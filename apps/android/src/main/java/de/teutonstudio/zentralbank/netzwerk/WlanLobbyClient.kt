@@ -42,6 +42,11 @@ class WlanLobbyClient(
         get("/api/v1/lobbies/${endpunkt.lobbyId}")
     }
 
+    /** Liest die einzige Lobby eines Android-WLAN-Hosts für den manuellen Beitritt aus. */
+    suspend fun lobbyAmHostLesen(): LobbyDto = withContext(Dispatchers.IO) {
+        get("/api/v1/lobby")
+    }
+
     suspend fun registrieren(name: String, passwort: String, farbe: String): LobbySitzungDto =
         withContext(Dispatchers.IO) {
             post(

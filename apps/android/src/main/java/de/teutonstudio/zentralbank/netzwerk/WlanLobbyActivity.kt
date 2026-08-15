@@ -278,6 +278,8 @@ private fun WlanSpielBeitretenBildschirm(
     var name by remember { mutableStateOf("") }
     var passwort by remember { mutableStateOf("") }
     var farbe by remember { mutableStateOf(SpielerFarbe.ORANGE) }
+    var manuellerHost by remember { mutableStateOf("") }
+    var manuellerPort by remember { mutableStateOf("") }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
         if (zustand.sitzung == null) return@LaunchedEffect
@@ -321,6 +323,46 @@ private fun WlanSpielBeitretenBildschirm(
                         OutlinedButton(onClick = WlanLobbyLaufzeit::sucheBeenden) { Text("Suche stoppen") }
                     }
                 }
+            }
+
+            item { Text("Manuell beitreten", style = MaterialTheme.typography.titleMedium) }
+            item {
+                OutlinedTextField(
+                    value = manuellerHost,
+                    onValueChange = { manuellerHost = it },
+                    label = { Text("Host-IP, z. B. 192.168.1.43") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = manuellerPort,
+                    onValueChange = { manuellerPort = it.filter(Char::isDigit) },
+                    label = { Text("Port") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+            val manuellerPortGueltig = manuellerPort.toIntOrNull()?.let { it in 1..65535 } == true
+            item {
+                Button(
+                    onClick = {
+                        berechtigung {
+                            scope.launch {
+                                WlanLobbyLaufzeit.manuellBeitreten(
+                                    host = manuellerHost,
+                                    port = requireNotNull(manuellerPort.toIntOrNull()),
+                                    spielerName = name,
+                                    passwort = passwort,
+                                    farbe = farbe.name,
+                                )
+                            }
+                        }
+                    },
+                    enabled = name.isNotBlank() && passwort.isNotBlank() &&
+                        manuellerHost.isNotBlank() && manuellerPortGueltig,
+                ) { Text("Mit IP und Port beitreten") }
             }
 
             if (zustand.gefundeneLobbys.isEmpty() && zustand.gefundeneSpiele.isEmpty()) {

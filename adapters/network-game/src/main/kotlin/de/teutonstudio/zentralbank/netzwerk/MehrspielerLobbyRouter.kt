@@ -46,6 +46,14 @@ class MehrspielerLobbyRouter(
                 ).bearbeiten(anfrage)
             }
 
+            // Ein WLAN-Host stellt genau eine Lobby bereit. Dieser kleine Endpunkt ist
+            // absichtlich nur auf dem bereits eingeschränkten Android-Host verfügbar
+            // und erlaubt einen manuellen Beitritt, falls mDNS im lokalen Netz nicht
+            // durchgereicht wird.
+            if (methode == "GET" && teile == listOf("api", "v1", "lobby") && freigegebeneLobbyId != null) {
+                return NetzwerkAntwort(200, json.encodeToString(lobbyDienst.lesen(freigegebeneLobbyId)))
+            }
+
             when {
                 methode == "POST" && teile == listOf("api", "v1", "lobbies") && freigegebeneLobbyId == null ->
                     runBlocking {

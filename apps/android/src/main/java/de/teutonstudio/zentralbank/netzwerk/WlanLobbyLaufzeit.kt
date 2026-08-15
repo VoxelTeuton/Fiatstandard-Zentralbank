@@ -151,6 +151,32 @@ object WlanLobbyLaufzeit {
         }.onFailure { meldeFehler(it.message ?: "Beitritt zur WLAN-Lobby fehlgeschlagen.") }
     }
 
+    suspend fun manuellBeitreten(
+        host: String,
+        port: Int,
+        spielerName: String,
+        passwort: String,
+        farbe: String,
+    ) {
+        runCatching {
+            require(host.isNotBlank()) { "Bitte eine Host-IP angeben." }
+            require(port in 1..65535) { "Bitte einen gültigen Port angeben." }
+            val vorlaeufigerEndpunkt = WlanLobbyEndpunkt(
+                host = host.trim(),
+                port = port,
+                lobbyId = "manuell",
+                name = "Manuell ${host.trim()}:$port",
+            )
+            val lobby = WlanLobbyClient(vorlaeufigerEndpunkt).lobbyAmHostLesen()
+            beitreten(
+                vorlaeufigerEndpunkt.copy(lobbyId = lobby.lobbyId, name = lobby.konfiguration.name),
+                spielerName,
+                passwort,
+                farbe,
+            )
+        }.onFailure { meldeFehler(it.message ?: "Manueller Beitritt zur WLAN-Lobby fehlgeschlagen.") }
+    }
+
     suspend fun laufendemSpielBeitreten(
         endpunkt: WlanEndpunkt,
         spielerName: String,

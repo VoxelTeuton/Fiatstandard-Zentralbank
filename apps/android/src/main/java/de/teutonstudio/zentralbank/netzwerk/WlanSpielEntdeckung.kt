@@ -30,8 +30,12 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
         beiFehler: (String) -> Unit = {},
     ) = veroeffentlichen(
         port = port,
-        name = name,
-        attribute = mapOf("art" to "lobby", "lobbyId" to lobbyId),
+        // Einige Android-NSD-Implementierungen liefern beim Auflösen keine
+        // TXT-Attribute zurück. Die Lobby-ID steckt deshalb zusätzlich im
+        // Dienstnamen; dieser bleibt mit UUID (54 Zeichen) innerhalb des
+        // DNS-SD-Limits für Instanznamen.
+        name = "$LOBBY_NAME_PREFIX$lobbyId",
+        attribute = mapOf("art" to "lobby", "lobbyId" to lobbyId, "name" to name),
         beiFehler = beiFehler,
     )
 
@@ -73,22 +77,25 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
         beiAufgeloest = { aufgeloest ->
             val art = aufgeloest.attributes["art"]?.toString(StandardCharsets.UTF_8)
             val host = aufgeloest.host?.hostAddress ?: return@suchen
-            when (art) {
-                "lobby" -> {
-                    val lobbyId = aufgeloest.attributes["lobbyId"]
-                        ?.toString(StandardCharsets.UTF_8)
-                        ?.takeIf(String::isNotBlank)
-                        ?: return@suchen
+            val lobbyId = aufgeloest.attributes["lobbyId"]
+                ?.toString(StandardCharsets.UTF_8)
+                ?.takeIf(String::isNotBlank)
+                ?: lobbyIdAusDienstnamen(aufgeloest.serviceName)
+            when {
+                art == "lobby" || lobbyId != null -> {
                     beiLobbyFund(
                         WlanLobbyEndpunkt(
                             host = host,
                             port = aufgeloest.port,
-                            lobbyId = lobbyId,
-                            name = aufgeloest.serviceName,
+                            lobbyId = lobbyId ?: return@suchen,
+                            name = aufgeloest.attributes["name"]
+                                ?.toString(StandardCharsets.UTF_8)
+                                ?.takeIf(String::isNotBlank)
+                                ?: aufgeloest.serviceName,
                         ),
                     )
                 }
-                "spiel", null -> {
+                art == "spiel" || art == null -> {
                     val spielId = aufgeloest.attributes["spielId"]
                         ?.toString(StandardCharsets.UTF_8)
                         ?.toLongOrNull()
@@ -194,5 +201,10 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
 
     companion object {
         const val DIENST_TYP = "_fiatstandard._tcp."
+        private const val LOBBY_NAME_PREFIX = "Fiatstandard-Lobby-"
+
+        private fun lobbyIdAusDienstnamen(name: String): String? =
+            name.removePrefix(LOBBY_NAME_PREFIX)
+                .takeIf { name.startsWith(LOBBY_NAME_PREFIX) && it.isNotBlank() }
     }
 }
