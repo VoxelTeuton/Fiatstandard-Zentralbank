@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.schnittstelle.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -78,7 +79,15 @@ fun CZBOracleRechnerTheme(
                 lineColor = colorScheme.outline,
                 textColor = colorScheme.onSurface,
             ),
-            content = content,
-        )
+        ) {
+            // Ohne eine Surface bleibt der Activity-Fensterhintergrund sichtbar.
+            // Der war bislang immer hell und führte im Dark Mode zu hellem Text
+            // auf hellem Untergrund, insbesondere in den WLAN-Aktivitäten.
+            Surface(
+                color = colorScheme.background,
+                contentColor = colorScheme.onBackground,
+                content = content,
+            )
+        }
     }
 }
