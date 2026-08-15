@@ -4,6 +4,7 @@ import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.KartenBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
@@ -73,6 +74,185 @@ fun KartenVorlage.zu3DModell(
 ): Spielbrett3DModell = alsSpielkarte().zu3DModell(
     zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
 )
+
+/**
+ * Reine Präsentationszuordnung der autoritativen Kartenbeobachtung.
+ *
+ * Diese Funktion darf keine Erreichbarkeits-, Kontroll- oder Wasserwegregeln
+ * nachbilden: alle dafür benötigten Werte stehen in [KartenBeobachtung].
+ */
+fun KartenBeobachtung.zu3DModell(
+    zeigeBearbeitungsRaster: Boolean = false,
+    spielerReihenfolge: List<SpielerId> = emptyList(),
+    hervorhebung: KartenOrt? = null,
+    routenHervorhebung: Set<KartenKante> = emptySet(),
+): Spielbrett3DModell {
+    val farben = spielerReihenfolge.mapIndexed { index, spieler ->
+        spieler to SpielerPalette.getOrElse(index) { Color(0xFF707070) }
+    }.toMap()
+    fun spielerFarbe(spieler: SpielerId?): Color = farben[spieler]
+        ?: spieler?.let { SpielerPalette[Math.floorMod(it.wert.hashCode(), SpielerPalette.size)] }
+        ?: NeutralFarbe
+    fun zustand(zustand: BauwerkZustand) = zustand.zuDarstellungsZustand()
+    fun zustand(zustand: AnlagenZustand) = when (zustand) {
+        AnlagenZustand.AKTIV -> ObjektDarstellungsZustand.INTAKT
+        AnlagenZustand.VERLASSEN -> ObjektDarstellungsZustand.VERLASSEN
+        AnlagenZustand.ZERSTOERT -> ObjektDarstellungsZustand.ZERSTOERT
+    }
+
+    return Spielbrett3DModell(
+        hexagon = hexagon,
+        zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
+        zeigeWasserFlaeche = !zeigeBearbeitungsRaster,
+        unbegrenztesBearbeitungsRaster = zeigeBearbeitungsRaster,
+        auflagen = felder.mapNotNull { feld -> feld.gelaende?.let { gelaende ->
+            DreieckAuflage(feld.position.zu3DPosition(), GelaendeDarstellung.getValue(gelaende))
+        } },
+        eckObjekte = spezialfelder.map { spezialfeld ->
+            EckObjektAuflage(
+                spezialfeld.mittelpunkt,
+                SpielObjektTyp("Teich", TeichFarbe, SpielObjektForm.TEICH),
+            )
+        } + eckBauwerke.map { eintrag ->
+            val objektZustand = zustand(eintrag.zustand)
+            val name = eintrag.typ.anzeigeName()
+            EckObjektAuflage(
+                eintrag.position,
+                SpielObjektTyp(
+                    name = name,
+                    farbe = when (objektZustand) {
+                        ObjektDarstellungsZustand.ZERSTOERT -> ZerstoertFarbe
+                        ObjektDarstellungsZustand.BELAGERT -> spielerFarbe(eintrag.besitzer).alsBelagert()
+                        else -> spielerFarbe(eintrag.besitzer)
+                    },
+                    form = eintrag.typ.zuForm(),
+                    zustand = objektZustand,
+                    istVerwaltungsstandort = objektZustand != ObjektDarstellungsZustand.ZERSTOERT,
+                    infos = bauwerkInfos(
+                        spieler = eintrag.besitzer?.wert ?: "neutral",
+                        gebaeude = name,
+                        bauteil = eintrag.typ.zuBauteilTyp(),
+                        gebautInRunde = null,
+                        zustand = objektZustand,
+                    ),
+                    spieler = setOfNotNull(eintrag.besitzer?.wert),
+                ),
+            )
+        } + (hervorhebung as? KartenOrt.Ecke)?.let { markierung ->
+            EckObjektAuflage(markierung.position, SpielObjektTyp(
+                "Ausgewählte Ecke", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
+                ObjektDarstellungsZustand.AUSGEWAEHLT,
+            ))
+        }.let(::listOfNotNull),
+        kantenObjekte = handelslinien.map { eintrag ->
+            val objektZustand = zustand(eintrag.zustand)
+            KantenObjektAuflage(
+                eintrag.position,
+                SpielObjektTyp(
+                    name = "Handelslinie",
+                    farbe = if (objektZustand == ObjektDarstellungsZustand.ZERSTOERT) ZerstoertFarbe
+                    else spielerFarbe(eintrag.erbautVon),
+                    form = SpielObjektForm.SCHIENE,
+                    zustand = objektZustand,
+                    infos = bauwerkInfos(
+                        spieler = eintrag.erbautVon?.wert ?: "neutral",
+                        gebaeude = "Handelslinie",
+                        bauteil = BauteilTyp.EISENBAHNLINIE,
+                        gebautInRunde = null,
+                        zustand = objektZustand,
+                    ),
+                    spieler = setOfNotNull(eintrag.erbautVon?.wert),
+                ),
+            )
+        } + seewege.filter { it.frachtschiffVorhanden }.mapNotNull { seeweg ->
+            val route = seeweg.route.takeIf(List<KartenKante>::isNotEmpty) ?: return@mapNotNull null
+            val gerichteteRoute = if (seeweg.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) route else route.asReversed()
+            KantenObjektAuflage(
+                position = gerichteteRoute.first(),
+                typ = SpielObjektTyp(
+                    name = "Frachtschiff ${seeweg.id}",
+                    farbe = if (seeweg.aktiv) spielerFarbe(seeweg.besitzer) else ZerstoertFarbe,
+                    form = SpielObjektForm.FRACHTSCHIFF,
+                    zustand = if (seeweg.aktiv) ObjektDarstellungsZustand.INTAKT else ObjektDarstellungsZustand.VERLASSEN,
+                    infos = listOf(
+                        SpielObjektInfoEintrag("Spieler", seeweg.besitzer.wert),
+                        SpielObjektInfoEintrag("Route", "${route.size} Kanten"),
+                        SpielObjektInfoEintrag("Betrieb", if (seeweg.aktiv) "aktiv" else "blockiert"),
+                    ),
+                    spieler = setOf(seeweg.besitzer.wert),
+                ),
+                objektId = seeweg.id,
+                bewegungsRoute = gerichteteRoute,
+                routenStart = if (seeweg.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) seeweg.hafenA else seeweg.hafenB,
+            )
+        } + kriegseinheiten.mapNotNull { einheit ->
+            (einheit.ort as? KartenOrt.Kante)?.let { kante -> kante.position to einheit }
+        }.groupBy { (kante, einheit) -> TruppenStapelSchluessel(kante, einheit.typ, einheit.besitzer) }
+            .map { (schluessel, stapel) ->
+                val ids = stapel.map { it.second.id }.sorted()
+                KantenObjektAuflage(
+                    schluessel.position,
+                    SpielObjektTyp(
+                        name = if (ids.size == 1) "${schluessel.typ.anzeigeName()} ${ids.single()}" else "${ids.size} × ${schluessel.typ.anzeigeName()}",
+                        farbe = spielerFarbe(schluessel.besitzer),
+                        form = if (schluessel.typ == KriegsEinheitTyp.PANZER) SpielObjektForm.PANZER else SpielObjektForm.KRIEGSSCHIFF,
+                        infos = listOf(
+                            SpielObjektInfoEintrag("Spieler", schluessel.besitzer.wert),
+                            SpielObjektInfoEintrag("Truppen", ids.size.toString()),
+                        ),
+                        spieler = setOf(schluessel.besitzer.wert),
+                    ),
+                    objektIds = ids,
+                )
+            } + (hervorhebung as? KartenOrt.Kante)?.let { markierung ->
+                KantenObjektAuflage(markierung.position, SpielObjektTyp(
+                    "Ausgewählte Kante", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
+                    ObjektDarstellungsZustand.AUSGEWAEHLT,
+                ))
+            }.let(::listOfNotNull) + routenHervorhebung.map { kante ->
+                KantenObjektAuflage(kante, SpielObjektTyp(
+                    "Frachtschiffroute", RoutenFarbe, SpielObjektForm.MARKIERUNG,
+                    ObjektDarstellungsZustand.AUSGEWAEHLT,
+                ))
+            },
+        feldObjekte = feldAnlagen.map { eintrag ->
+            val objektZustand = zustand(eintrag.zustand)
+            val name = when (val anlage = eintrag.anlage) {
+                FeldAnlage.Geschaeftsbank -> "Geschäftsbank"
+                is FeldAnlage.Abbaueinheit -> "Abbaueinheit ${anlage.rohstoff.anzeigeName()}"
+                is FeldAnlage.Wirtschaftsregion -> anlage.bauteil.anzeigeText.replaceFirstChar(Char::uppercase)
+            }
+            val bauteil = when (val anlage = eintrag.anlage) {
+                FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK
+                is FeldAnlage.Wirtschaftsregion -> anlage.bauteil
+                is FeldAnlage.Abbaueinheit -> null
+            }
+            FeldObjektAuflage(
+                eintrag.position.zu3DPosition(),
+                SpielObjektTyp(
+                    name = name,
+                    farbe = if (objektZustand == ObjektDarstellungsZustand.ZERSTOERT) ZerstoertFarbe
+                    else spielerFarbe(eintrag.kontrolliertVon.firstOrNull()),
+                    form = if (eintrag.anlage == FeldAnlage.Geschaeftsbank) SpielObjektForm.GESCHAEFTSBANK else SpielObjektForm.ABBAUEINHEIT,
+                    zustand = objektZustand,
+                    infos = bauwerkInfos(
+                        spieler = eintrag.kontrolliertVon.map(SpielerId::wert).toSet().anzeigeTextOderNeutral(),
+                        gebaeude = name,
+                        bauteil = bauteil,
+                        gebautInRunde = null,
+                        zustand = objektZustand,
+                    ),
+                    spieler = eintrag.kontrolliertVon.mapTo(mutableSetOf(), SpielerId::wert),
+                ),
+            )
+        } + (hervorhebung as? KartenOrt.Feld)?.let { markierung ->
+            FeldObjektAuflage(markierung.position.zu3DPosition(), SpielObjektTyp(
+                "Ausgewähltes Feld", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
+                ObjektDarstellungsZustand.AUSGEWAEHLT,
+            ))
+        }.let(::listOfNotNull),
+    )
+}
 
 fun Spielkarte.zu3DModell(
     zeigeBearbeitungsRaster: Boolean = false,

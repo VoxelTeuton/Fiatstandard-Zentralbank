@@ -211,6 +211,7 @@ internal object ZugRegelwerk {
                         ereignis.runde == zustand.rundenzähler,
                 ) { "Rundenwerte werden genau vor Beginn des neuen Prozuges aktualisiert." }
             }
+            is SpielEreignis.PreisstandNachZugGespeichert -> Unit
             is SpielEreignis.RundeBegonnen -> {
                 require(
                     zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen &&

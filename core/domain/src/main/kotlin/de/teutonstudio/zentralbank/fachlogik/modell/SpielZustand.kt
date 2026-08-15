@@ -123,6 +123,12 @@ data class SpielZustand(
     val marktpreisBeobachtungen: Map<Rohstoff, List<Geld>> = emptyMap(),
     val geldpolitik: Geldpolitik = Geldpolitik(),
     val rundenwerte: List<Rundenwerte> = emptyList(),
+    /**
+     * Autoritative Preisstände nach abgeschlossenen Spielerzügen.  Anders als
+     * [rundenwerte] ist diese Historie bewusst zugaufgelöst; sie wird nie aus
+     * Rundendaten interpoliert.
+     */
+    val preisHistorie: List<PreisSnapshot> = emptyList(),
     val ausgeschiedeneSpieler: Set<SpielerId> = emptySet(),
     val ausscheidensReihenfolge: List<SpielerId> = emptyList(),
     val ergebnis: SpielErgebnis? = null,
@@ -167,6 +173,30 @@ data class Rundenwerte(
     val marktpreise: Map<Rohstoff, Geld>,
     val leitzins: Basispunkte,
     val preisinflation: Basispunkte? = null,
+)
+
+/** Eine stabile Position auf der Preisachse; Sitzplätze bleiben auch nach einem Ausscheiden stabil. */
+@Serializable
+data class PreisZeitpunkt(
+    val runde: Int,
+    val spielerSitz: Int,
+    val sitzeInDerRunde: Int,
+    val zugId: Long,
+) {
+    init {
+        require(runde >= 0)
+        require(spielerSitz in 0 until sitzeInDerRunde)
+        require(zugId > 0)
+    }
+
+    /** Rundengrenzen liegen bei Vielfachen der kanonischen Sitzanzahl. */
+    val achsenPosition: Int get() = runde * sitzeInDerRunde + spielerSitz + 1
+}
+
+@Serializable
+data class PreisSnapshot(
+    val zeitpunkt: PreisZeitpunkt,
+    val marktpreise: Map<Rohstoff, Geld>,
 )
 
 @Serializable

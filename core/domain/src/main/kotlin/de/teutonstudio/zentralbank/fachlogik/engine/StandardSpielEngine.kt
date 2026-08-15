@@ -563,6 +563,24 @@ class StandardSpielEngine : SpielEngine {
         val zugHatGewechselt = zwischenzustand.zugStatus?.zugId != vorherigeZugId
         if (!zugHatGewechselt) return ereignisse
 
+        // Der Preisstand gehört fachlich zum gerade abgeschlossenen Zug, nicht zur
+        // nachfolgenden Runde.  Dadurch ist die Historie auch bei Reconnects nur
+        // einmal im Ereignisverlauf vorhanden und nie eine UI-Prognose.
+        val abgeschlossenerZug = requireNotNull(zustand.zugStatus)
+        val sitz = zustand.spieler.indexOfFirst { it.id == abgeschlossenerZug.spieler }
+        check(sitz >= 0) { "Der aktive Spieler besitzt keinen kanonischen Sitzplatz." }
+        val preisstand = SpielEreignis.PreisstandNachZugGespeichert(
+            zeitpunkt = de.teutonstudio.zentralbank.fachlogik.modell.PreisZeitpunkt(
+                runde = vorherigeRunde,
+                spielerSitz = sitz,
+                sitzeInDerRunde = zustand.spieler.size,
+                zugId = abgeschlossenerZug.zugId,
+            ),
+            marktpreise = zustand.marktpreise,
+        )
+        ereignisse += preisstand
+        zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, preisstand).getOrThrow()
+
         if (zwischenzustand.rundenzähler > vorherigeRunde) {
             val ablauf = ablaufereignis(zwischenzustand)
             if (ablauf != null) {

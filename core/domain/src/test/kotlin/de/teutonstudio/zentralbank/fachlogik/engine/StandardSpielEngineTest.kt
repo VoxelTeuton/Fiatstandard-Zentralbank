@@ -133,6 +133,11 @@ class StandardSpielEngineTest {
         assertEquals(Geld.mark(20), zustand.marktpreise[Rohstoff.HOLZ])
         assertEquals(Basispunkte.prozent(4), zustand.leitzins)
         assertEquals(2, zustand.rundenwerte.size)
+        assertEquals(4, zustand.preisHistorie.size)
+        assertEquals(listOf(1, 2, 3, 4), zustand.preisHistorie.map { it.zeitpunkt.achsenPosition })
+        assertEquals(listOf(0, 0, 1, 1), zustand.preisHistorie.map { it.zeitpunkt.runde })
+        // Inflation bleibt eine Vollrundengröße und folgt nicht der Zahl der Preis-Snapshots.
+        assertEquals(1, zustand.rundenwerte.mapNotNull { it.preisinflation }.size)
         assertEquals(
             zustand,
             SpielAblauf(

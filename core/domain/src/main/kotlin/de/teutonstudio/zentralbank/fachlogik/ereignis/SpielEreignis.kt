@@ -446,6 +446,13 @@ sealed interface SpielEreignis {
         val leitzins: Basispunkte,
     ) : SpielEreignis
 
+    /** Autoritativer Preisstand unmittelbar nach dem Ende eines Spielerzuges. */
+    @Serializable
+    data class PreisstandNachZugGespeichert(
+        val zeitpunkt: de.teutonstudio.zentralbank.fachlogik.modell.PreisZeitpunkt,
+        val marktpreise: Map<Rohstoff, Geld>,
+    ) : SpielEreignis
+
     /** Vollständig vom Domain-Kern berechneter Beginn einer neuen Runde. */
     @Serializable
     data class RundeBegonnen(

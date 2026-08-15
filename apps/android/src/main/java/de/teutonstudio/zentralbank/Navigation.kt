@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
 import de.teutonstudio.zentralbank.datenbank.GameViewModel
 import de.teutonstudio.zentralbank.datenbank.Ausland
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
@@ -42,6 +44,7 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.LebensraeumeVerwalte
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielErstellen
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielLaden
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielstaendeVerwalten
+import de.teutonstudio.zentralbank.spielui.SpielUiBildschirm
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Spielmenü
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielmenueBereich
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielmenueDialog
@@ -170,6 +173,9 @@ fun Navigation(viewModel: GameViewModel) {
             MitAktuellemSpiel(viewModel, navController) { spiel ->
                 val spielUebersicht = viewModel.spielUebersicht.collectAsState().value
                 val spielZustand = viewModel.spielZustand.collectAsState().value
+                val uiScope = rememberCoroutineScope()
+                val spielUiSitzung = remember(spiel) { viewModel.spielUiSitzung(uiScope) }
+                val spielUiZustand by spielUiSitzung.zustand.collectAsState()
                 var geoeffneterBereich by remember(spiel) {
                     mutableStateOf<SpielmenueBereich?>(null)
                 }
@@ -243,18 +249,12 @@ fun Navigation(viewModel: GameViewModel) {
                         },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        KartenSpielBildschirm(
-                            zustand = spielZustand,
-                            beiEreignis = viewModel::kartenEreignisAnwenden,
-                            beiRueckgaengig = viewModel::ereignisRueckgaengig,
-                            beiWiederholen = viewModel::ereignisWiederholen,
+                        SpielUiBildschirm(
+                            ui = spielUiZustand,
+                            beiAktion = { interaktion ->
+                                uiScope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
+                            },
                             modifier = Modifier.fillMaxSize(),
-                            kompakteZentrale = true,
-                            vorgewaehltesBauteil = bauauftrag,
-                            beiBauauftragBeendet = { bauauftrag = null },
-                            beiBauAusFinanzmitteln = viewModel::baueMitAuslandseinkauf,
-                            beiBauplanAusLager = viewModel::bauplanAnwenden,
-                            beiBauplanAusFinanzmitteln = viewModel::baueBauplanMitAuslandseinkauf,
                         )
                     }
                 }
@@ -441,6 +441,9 @@ fun Navigation(viewModel: GameViewModel) {
         composable(route = Screen.GameMap.route) {
             MitAktuellemSpiel(viewModel, navController) {
                 val zustand = viewModel.spielZustand.collectAsState().value
+                val uiScope = rememberCoroutineScope()
+                val spielUiSitzung = remember { viewModel.spielUiSitzung(uiScope) }
+                val spielUiZustand by spielUiSitzung.zustand.collectAsState()
                 var rundeNullBegonnen by remember { mutableStateOf(false) }
                 LaunchedEffect(zustand?.spielabschnitt) {
                     when (zustand?.spielabschnitt) {
@@ -458,14 +461,12 @@ fun Navigation(viewModel: GameViewModel) {
                     if (zustand == null) {
                         Text("Der Spielzustand wird geladen.")
                     } else {
-                        KartenSpielBildschirm(
-                            zustand = zustand,
-                            beiEreignis = viewModel::kartenEreignisAnwenden,
-                            beiRueckgaengig = viewModel::ereignisRueckgaengig,
-                            beiWiederholen = viewModel::ereignisWiederholen,
+                        SpielUiBildschirm(
+                            ui = spielUiZustand,
+                            beiAktion = { interaktion ->
+                                uiScope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
+                            },
                             modifier = Modifier.fillMaxSize(),
-                            beiBauplanAusLager = viewModel::bauplanAnwenden,
-                            beiBauplanAusFinanzmitteln = viewModel::baueBauplanMitAuslandseinkauf,
                         )
                     }
                 }

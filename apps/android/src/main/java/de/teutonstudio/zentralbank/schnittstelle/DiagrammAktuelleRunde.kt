@@ -53,11 +53,9 @@ internal fun rundenDiagrammMaxX(
     rundenAnzahl: Int,
 ): Double {
     val letzteRunde = (rundenAnzahl - 1).coerceAtLeast(1)
-    return if (zeitpunkt.runde == 0) {
-        letzteRunde.toDouble()
-    } else {
-        letzteRunde * zeitpunkt.spielerAnzahl.toDouble()
-    }
+    // Rundendaten bleiben auf der Vollrundenachse. Zugwerte besitzen ihre
+    // eigene explizite [PreisZeitpunkt]-Achse und werden nicht hier skaliert.
+    return letzteRunde.toDouble()
 }
 
 internal fun leeresLinienDiagrammModell(maxX: Number): CartesianChartModel =
@@ -93,53 +91,13 @@ internal fun erweitereDiagrammUmSubrunden(
     zeitpunkt: SpielZeitpunkt,
 ): DiagrammSubrundenDaten {
     require(x.size == y.size) { "X- und Y-Werte müssen gleich lang sein." }
-    if (x.isEmpty()) return DiagrammSubrundenDaten(emptyList(), emptyList(), zeitpunkt.prognoseAbX)
-
-    val rundenXWerte = x.map(Number::toDouble)
-    val yWerte = y.toList()
-    val aktuellerRundenIndex = rundenXWerte.indexOfFirst { wert ->
-        wert == zeitpunkt.runde.toDouble()
-    }
-    if (aktuellerRundenIndex < 0 || zeitpunkt.runde == 0) {
-        return DiagrammSubrundenDaten(
-            x = if (zeitpunkt.runde == 0) {
-                rundenXWerte
-            } else {
-                rundenXWerte.map { runde -> runde * zeitpunkt.spielerAnzahl }
-            },
-            y = yWerte,
-            prognoseAbX = if (zeitpunkt.runde == 0) 0.0 else zeitpunkt.prognoseAbX,
-        )
-    }
-
-    val xWerte = rundenXWerte.map { runde -> runde * zeitpunkt.spielerAnzahl }
-
-    val aktuelleRundeY = yWerte[aktuellerRundenIndex]
-    val vorherigeRundeY = yWerte.getOrNull(aktuellerRundenIndex - 1) ?: aktuelleRundeY
-    val neueX = mutableListOf<Double>()
-    val neueY = mutableListOf<Number>()
-
-    xWerte.indices.forEach { index ->
-        if (index != aktuellerRundenIndex) {
-            neueX += xWerte[index]
-            neueY += yWerte[index]
-            return@forEach
-        }
-
-        repeat(zeitpunkt.spielerAnzahl) { spielerIndex ->
-            neueX += zeitpunkt.xNachZug(spielerIndex)
-            neueY += if (spielerIndex < zeitpunkt.aktiverSpielerIndex) {
-                vorherigeRundeY
-            } else {
-                aktuelleRundeY
-            }
-        }
-    }
-
+    // Diese Kompatibilitätsfunktion nimmt ausschließlich Vollrundendaten an.
+    // Früher wurden daraus erfundene, duplizierte Subrunden erzeugt. Echte
+    // Preisdiagramme verwenden stattdessen PreisSnapshot.zeitpunkt.achsenPosition.
     return DiagrammSubrundenDaten(
-        x = neueX,
-        y = neueY,
-        prognoseAbX = zeitpunkt.prognoseAbX,
+        x = x.map(Number::toDouble),
+        y = y.toList(),
+        prognoseAbX = zeitpunkt.runde.toDouble(),
     )
 }
 
@@ -160,7 +118,8 @@ fun LineCartesianLayerModel.BuilderScope.seriesMitGepunkteterAktuellerRunde(
     val prognoseAbX = subrundenDaten?.prognoseAbX
         ?: (aktuelleRundeX ?: xWerte.last()).toDouble()
     val prognoseIndex = xWerte.indexOfFirst { wert -> wert.toDouble() >= prognoseAbX }
-    require(prognoseIndex >= 0) { "Die aktuelle Runde muss innerhalb der X-Werte liegen." }
+        .takeIf { it >= 0 }
+        ?: xWerte.lastIndex
     val historischeAnzahl = prognoseIndex.coerceAtLeast(1)
     val gepunkteterStart = (prognoseIndex - 1).coerceAtLeast(0)
 

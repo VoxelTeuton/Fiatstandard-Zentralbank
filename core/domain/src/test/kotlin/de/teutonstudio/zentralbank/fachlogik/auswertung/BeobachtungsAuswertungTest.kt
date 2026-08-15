@@ -15,6 +15,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
+import de.teutonstudio.zentralbank.fachlogik.modell.PreisSnapshot
+import de.teutonstudio.zentralbank.fachlogik.modell.PreisZeitpunkt
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -59,6 +61,31 @@ class BeobachtungsAuswertungTest {
         assertFalse(json.contains("AUCH_GEHEIM"))
         assertFalse(json.contains("passwort", ignoreCase = true))
         assertTrue(links.gegner.single().name == "Bert")
+    }
+
+    @Test
+    fun preisUndInflationsHistorieBleibenInDerBeobachtungZeitlichGetrennt() {
+        val zustand = SpielZustand(
+            spieler = listOf(Spieler(anna, "Anna")),
+            preisHistorie = listOf(
+                PreisSnapshot(PreisZeitpunkt(3, 0, 1, 11), mapOf(Rohstoff.HOLZ to Geld.mark(4))),
+                PreisSnapshot(PreisZeitpunkt(4, 0, 1, 12), mapOf(Rohstoff.HOLZ to Geld.mark(5))),
+            ),
+            rundenwerte = listOf(
+                de.teutonstudio.zentralbank.fachlogik.modell.Rundenwerte(
+                    3, mapOf(Rohstoff.HOLZ to Geld.mark(4)),
+                    de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte.NULL,
+                    de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte.prozent(2),
+                ),
+            ),
+        )
+
+        val beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, anna)
+
+        assertEquals(2, beobachtung.preisHistorie.size)
+        assertEquals(1, beobachtung.inflationsHistorie.size)
+        assertEquals(11L, beobachtung.preisHistorie.first().zeitpunkt.zugId)
+        assertEquals(3, beobachtung.inflationsHistorie.single().runde)
     }
 
     @Test

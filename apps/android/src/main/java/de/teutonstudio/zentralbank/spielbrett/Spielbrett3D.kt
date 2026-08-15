@@ -194,11 +194,23 @@ fun Spielbrett3D(
     val bauwerkHoverZiele = remember(modell, geometrie) {
         erstelleBauwerkHoverZiele(modell, geometrie)
     }
-    var bauwerkUnterZeiger by remember(modell, geometrie) {
+    var bauwerkUnterZeiger by remember(geometrie) {
         mutableStateOf<BauwerkHoverZiel?>(null)
     }
-    var angehefteteBauwerke by remember(modell, geometrie) {
+    var angehefteteBauwerke by remember(geometrie) {
         mutableStateOf<List<BauwerkHoverZiel>>(emptyList())
+    }
+    // Remote-Revisionen ersetzen das Modell, nicht aber lokale Kamera-, Hover-
+    // oder Pin-Entscheidungen. Existiert ein Objekt weiter, erhält das Fenster
+    // dabei seine neuen autoritativen Informationen; verschwindet es, schließt es.
+    SideEffect {
+        bauwerkUnterZeiger = bauwerkUnterZeiger?.let { vorher ->
+            bauwerkHoverZiele.firstOrNull { aktuell -> aktuell.schluessel == vorher.schluessel }
+        }
+        val aktualisiert = angehefteteBauwerke.mapNotNull { vorher ->
+            bauwerkHoverZiele.firstOrNull { aktuell -> aktuell.schluessel == vorher.schluessel }
+        }
+        if (aktualisiert != angehefteteBauwerke) angehefteteBauwerke = aktualisiert
     }
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)

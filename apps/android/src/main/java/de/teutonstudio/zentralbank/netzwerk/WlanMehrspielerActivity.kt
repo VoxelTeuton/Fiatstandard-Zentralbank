@@ -37,6 +37,8 @@ import androidx.core.content.ContextCompat
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
+import de.teutonstudio.zentralbank.spielui.SpielUiBildschirm
+import de.teutonstudio.zentralbank.spielui.WlanSpielUiSitzung
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +72,8 @@ private fun WlanMehrspielerBildschirm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val spielUiSitzung = remember { WlanSpielUiSitzung(scope) }
+    val spielUiZustand by spielUiSitzung.zustand.collectAsState()
     var spielerName by remember { mutableStateOf("") }
     var passwort by remember { mutableStateOf("") }
     var manuellerHost by remember { mutableStateOf("") }
@@ -108,6 +112,19 @@ private fun WlanMehrspielerBildschirm(
             nachBerechtigung = aktion
             permissionLauncher.launch(WLAN_BERECHTIGUNG)
         }
+    }
+
+    // Nach dem Beitritt ist die Lobby beendet: dieselbe 3D-Oberfläche wie im
+    // Einspieler zeigt ausschließlich Beobachtung und serverseitig erlaubte Aktionen.
+    if (zustand.sitzung != null) {
+        SpielUiBildschirm(
+            ui = spielUiZustand,
+            beiAktion = { interaktion ->
+                scope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
     }
 
     Column(

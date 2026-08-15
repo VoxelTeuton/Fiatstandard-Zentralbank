@@ -31,6 +31,19 @@ object BeobachtungsAuswertung {
                 bankkonto = zustand.bankkonto,
                 auslandskonto = zustand.auslandskonto,
             ),
+            preisHistorie = zustand.preisHistorie.map { snapshot ->
+                PreisSnapshotBeobachtung(
+                    zeitpunkt = snapshot.zeitpunkt,
+                    preise = Rohstoff.entries.map { rohstoff ->
+                        RohstoffPreisBeobachtung(rohstoff, snapshot.marktpreise[rohstoff] ?: Geld.NULL)
+                    },
+                )
+            },
+            inflationsHistorie = zustand.rundenwerte.mapNotNull { werte ->
+                werte.preisinflation?.let { inflation ->
+                    InflationswertBeobachtung(werte.runde, inflation)
+                }
+            },
             karte = karte?.let { kartenBeobachtung(zustand, it) },
             angebote = alleAngebote(zustand),
             kriege = zustand.konflikte.sortedBy { it.id.wert },
@@ -253,6 +266,7 @@ object BeobachtungsAuswertung {
                     aktiv = seeweg.hafenA in eigeneIntakteHaefen &&
                         seeweg.hafenB in eigeneIntakteHaefen &&
                         seeweg.hafenA !in blockierte && seeweg.hafenB !in blockierte,
+                    route = karte.kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB).orEmpty(),
                 )
             },
             kriegseinheiten = karte.belegung.kriegseinheiten.sortedBy { it.id }.map {

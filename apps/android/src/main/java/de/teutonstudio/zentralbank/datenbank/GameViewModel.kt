@@ -17,6 +17,8 @@ import de.teutonstudio.zentralbank.schnittstelle.domain.SpielUebersichtZustand
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueZustand
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsBereich
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueNavigationZiel
+import de.teutonstudio.zentralbank.spielui.SpielUiSitzung
+import kotlinx.coroutines.CoroutineScope
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val aktuellesSpielOderNull: Spiel?
         get() = koordinator.aktuellesSpielOderNull
+
+    fun spielUiSitzung(uiScope: CoroutineScope): SpielUiSitzung = koordinator.spielUiSitzung(uiScope)
 
     fun aktionAnwenden(aktion: SpielAktion) = koordinator.aktionAnwenden(aktion)
     fun kartenEreignisAnwenden(ereignis: SpielEreignis) =

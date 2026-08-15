@@ -141,6 +141,18 @@ object SpielRegelwerk {
                 marktpreise = ereignis.marktpreise,
                 leitzins = ereignis.leitzins,
             )
+            is SpielEreignis.PreisstandNachZugGespeichert -> {
+                require(zustand.preisHistorie.none { it.zeitpunkt.zugId == ereignis.zeitpunkt.zugId }) {
+                    "Für den Spielerzug ${ereignis.zeitpunkt.zugId} existiert bereits ein Preisstand."
+                }
+                zustand.copy(
+                    preisHistorie = zustand.preisHistorie +
+                        de.teutonstudio.zentralbank.fachlogik.modell.PreisSnapshot(
+                            ereignis.zeitpunkt,
+                            ereignis.marktpreise,
+                        ),
+                )
+            }
             is SpielEreignis.RundeBegonnen -> {
                 require(ereignis.runde == zustand.rundenzähler) {
                     "Die Rundenwerte gehören nicht zur laufenden Runde."

@@ -41,8 +41,8 @@ class DiagrammAktuelleRundeTest {
             spielerAnzahl = 7,
         )
 
-        assertEquals(28.0, rundenDiagrammMaxX(zeitpunkt, rundenAnzahl = 5), 0.0)
-        assertEquals(7.0, rundenDiagrammMaxX(zeitpunkt, rundenAnzahl = 0), 0.0)
+        assertEquals(4.0, rundenDiagrammMaxX(zeitpunkt, rundenAnzahl = 5), 0.0)
+        assertEquals(1.0, rundenDiagrammMaxX(zeitpunkt, rundenAnzahl = 0), 0.0)
     }
 
     @Test
@@ -54,7 +54,7 @@ class DiagrammAktuelleRundeTest {
     }
 
     @Test
-    fun siebenSpielerErzeugenSechsSubrundenpunkteZwischenZweiRunden() {
+    fun vollrundendatenWerdenNichtZuErfundenenSubrundenDupliziert() {
         val zeitpunkt = SpielZeitpunkt(
             runde = 3,
             aktiverSpielerIndex = 2,
@@ -67,21 +67,13 @@ class DiagrammAktuelleRundeTest {
             zeitpunkt = zeitpunkt,
         )
 
-        assertEquals(
-            listOf(0.0, 7.0, 14.0) +
-                (15..21).map(Int::toDouble) +
-                28.0,
-            daten.x,
-        )
-        assertEquals(
-            listOf<Number>(10, 20, 30, 30, 30, 40, 40, 40, 40, 40, 50),
-            daten.y,
-        )
-        assertEquals(17.0, daten.prognoseAbX, 0.0)
+        assertEquals(listOf(0.0, 1.0, 2.0, 3.0, 4.0), daten.x)
+        assertEquals(listOf<Number>(10, 20, 30, 40, 50), daten.y)
+        assertEquals(3.0, daten.prognoseAbX, 0.0)
     }
 
     @Test
-    fun subrundenSindBisZumAktuellenSpielerHistorischUndDanachGepunktet() {
+    fun vollrundenPrognoseBeginntOhneKuenstlicheSpielerpunkteAnDerAktuellenRunde() {
         val zeitpunkt = SpielZeitpunkt(
             runde = 3,
             aktiverSpielerIndex = 2,
@@ -96,17 +88,17 @@ class DiagrammAktuelleRundeTest {
         }
 
         assertEquals(
-            listOf(0.0, 7.0, 14.0, 15.0, 16.0),
+            listOf(0.0, 1.0, 2.0),
             model.series[0].map { eintrag -> eintrag.x },
         )
         assertEquals(
-            (16..21).map(Int::toDouble) + 28.0,
+            listOf(2.0, 3.0, 4.0),
             model.series[1].map { eintrag -> eintrag.x },
         )
     }
 
     @Test
-    fun subrundenVerwendenAuchBeiNichtTeilbarenSpielerzahlenExakteXWerte() {
+    fun vollrundenFallbackBleibtUnabhaengigVonDerSpielerzahl() {
         listOf(3, 6, 7).forEach { spielerAnzahl ->
             val zeitpunkt = SpielZeitpunkt(
                 runde = 3,
@@ -125,7 +117,7 @@ class DiagrammAktuelleRundeTest {
                 daten.x.all { wert -> wert % 1.0 == 0.0 },
             )
             assertEquals(
-                (2 * spielerAnzahl + 2).toDouble(),
+                3.0,
                 daten.prognoseAbX,
                 0.0,
             )

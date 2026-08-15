@@ -41,6 +41,8 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsBereichEintra
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueNavigationZiel
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueZustand
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AngezeigteAktion
+import de.teutonstudio.zentralbank.spielui.LokaleSpielUiSitzung
+import de.teutonstudio.zentralbank.spielui.SpielUiSitzung
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +108,13 @@ class LegacySpielKoordinator(
     lateinit var aktuellesSpiel: Spiel
     val aktuellesSpielOderNull: Spiel?
         get() = if (::aktuellesSpiel.isInitialized) aktuellesSpiel else null
+
+    /** Übergangsfassade: auch der lokale Pfad verwendet die Beobachtungs-basierte Spiel-UI. */
+    fun spielUiSitzung(uiScope: CoroutineScope): SpielUiSitzung {
+        val sitzung = requireNotNull(spielAblauf) { "Kein Spiel geladen." }
+        val spieler = requireNotNull(sitzung.zustand.aktiverSpieler) { "Kein aktiver Spieler vorhanden." }
+        return LokaleSpielUiSitzung(sitzung, spieler, uiScope)
+    }
 
     private fun setzeAktuellesSpiel(
         spiel: Spiel,

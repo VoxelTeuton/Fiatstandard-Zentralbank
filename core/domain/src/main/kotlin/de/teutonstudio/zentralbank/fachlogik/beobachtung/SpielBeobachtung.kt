@@ -14,6 +14,9 @@ data class SpielBeobachtung(
     /** Vollständige öffentliche Daten aller Spieler in Sitzreihenfolge. */
     val spieler: List<SpielerBeobachtung>,
     val markt: MarktBeobachtung,
+    val preisHistorie: List<PreisSnapshotBeobachtung> = emptyList(),
+    /** Genau ein festgeschriebener Wert pro vollständig abgeschlossener Runde. */
+    val inflationsHistorie: List<InflationswertBeobachtung> = emptyList(),
     val karte: KartenBeobachtung?,
     val angebote: List<AngebotBeobachtung>,
     val kriege: List<Konflikt>,
@@ -104,6 +107,18 @@ data class MarktBeobachtung(
     val leitzinsBasispunkte: Int,
     val bankkonto: Geld,
     val auslandskonto: Geld,
+)
+
+@Serializable
+data class PreisSnapshotBeobachtung(
+    val zeitpunkt: PreisZeitpunkt,
+    val preise: List<RohstoffPreisBeobachtung>,
+)
+
+@Serializable
+data class InflationswertBeobachtung(
+    val runde: Int,
+    val wert: Basispunkte,
 )
 
 @Serializable
@@ -217,6 +232,8 @@ data class SeewegBeobachtung(
     val richtung: FrachtRichtung,
     val frachtschiffVorhanden: Boolean = true,
     val aktiv: Boolean,
+    /** Vom Host bestimmte Route; Clients berechnen keine Wasserwegregeln. */
+    val route: List<KartenKante> = emptyList(),
 )
 
 @Serializable

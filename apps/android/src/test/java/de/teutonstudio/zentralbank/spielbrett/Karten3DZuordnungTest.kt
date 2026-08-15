@@ -26,6 +26,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
 import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 import de.teutonstudio.zentralbank.fachlogik.modell.wasserKanten
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +37,30 @@ import org.junit.Test
 class Karten3DZuordnungTest {
     private val anna = SpielerId("anna")
     private val bert = SpielerId("bert")
+
+    @Test
+    fun beobachteteKarteErzeugtDasselbeSichtbareBauwerkOhneLokaleRegelauswertung() {
+        val ecke = KartenEcke(6, 4)
+        val karte = Spielkarte(
+            id = "beobachtung-3d",
+            name = "Beobachtung 3D",
+            hexagon = KartenHexagon(radius = 4),
+            belegung = KartenBelegung(
+                ecken = listOf(EckBelegung(ecke, EckGebaeudeTyp.BAHNHOF, anna)),
+            ),
+        )
+        val beobachtung = requireNotNull(
+            BeobachtungsAuswertung.fuerSpieler(
+                SpielZustand(spieler = listOf(Spieler(anna, "Anna")), karte = karte),
+                anna,
+            ).karte,
+        )
+
+        val modell = beobachtung.zu3DModell(spielerReihenfolge = listOf(anna))
+
+        assertEquals(SpielObjektForm.BAHNHOF, modell.eckObjekte.single().typ.form)
+        assertEquals("Anna".lowercase(), modell.eckObjekte.single().typ.spieler.single())
+    }
 
     @Test
     fun wuesteWirdAlsSandfarbenesGelaendeDargestellt() {
