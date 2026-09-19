@@ -65,8 +65,8 @@ class KartenAuswertungTest {
     fun gleisAnDerFeldkanteErzeugtEinfachenErtrag() {
         val karte = karte(kanten = listOf(KantenBelegung(kante)))
 
-        assertEquals(mapOf(anna to 1), KartenAuswertung.ertrag(karte, feld))
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), KartenAuswertung.abbauErtrag(karte, anna))
+        assertEquals(mapOf(anna to 3), KartenAuswertung.ertrag(karte, feld))
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 3), KartenAuswertung.abbauErtrag(karte, anna))
     }
 
     @Test
@@ -99,15 +99,15 @@ class KartenAuswertungTest {
             ),
         )
 
-        assertEquals(mapOf(anna to 1), KartenAuswertung.ertrag(karte, feld))
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), KartenAuswertung.abbauErtrag(karte, anna))
+        assertTrue(KartenAuswertung.ertrag(karte, feld).isEmpty())
+        assertTrue(KartenAuswertung.abbauErtrag(karte, anna).isEmpty())
     }
 
     @Test
     fun verwaltungsgebaeudeAnDerFeldeckeVervielfachenDenErtrag() {
         val staerken = mapOf(
-            EckGebaeudeTyp.BAHNHOF to 2,
-            EckGebaeudeTyp.HAFEN to 2,
+            EckGebaeudeTyp.BAHNHOF to 3,
+            EckGebaeudeTyp.HAFEN to 3,
             EckGebaeudeTyp.GROSSBAHNHOF to 3,
             EckGebaeudeTyp.GROSSHAFEN to 3,
         )
@@ -160,18 +160,18 @@ class KartenAuswertungTest {
             kriegseinheiten = listOf(panzer),
         )
 
-        assertEquals(mapOf(anna to 1), KartenAuswertung.ertrag(direkterWeg, feld))
-        assertTrue(KartenAuswertung.ertrag(direkterWeg, feld, konflikt).isEmpty())
+        assertEquals(mapOf(anna to 3), KartenAuswertung.ertrag(direkterWeg, feld))
+        assertEquals(mapOf(anna to 3), KartenAuswertung.ertrag(direkterWeg, feld, konflikt))
         val umleitung = requireNotNull(
             KartenAuswertung.transportWeg(mitAlternative, feld, anna, konflikt),
         )
-        assertEquals(1, umleitung.anschlussStaerke)
+        assertEquals(3, umleitung.anschlussStaerke)
         assertTrue(
             umleitung.abschnitte.none { abschnitt ->
                 abschnitt == TransportAbschnitt.Handelslinie(blockierteLinie)
             },
         )
-        assertEquals(mapOf(anna to 1), KartenAuswertung.ertrag(mitAlternative, feld, konflikt))
+        assertEquals(mapOf(anna to 3), KartenAuswertung.ertrag(mitAlternative, feld, konflikt))
     }
 
     @Test
@@ -258,7 +258,7 @@ class KartenAuswertungTest {
 
         val friedensWeg = requireNotNull(KartenAuswertung.transportWeg(karte, quellFeld, anna))
         assertTrue(friedensWeg.abschnitte.any { it is TransportAbschnitt.Frachtschiff })
-        assertEquals(mapOf(anna to 2), KartenAuswertung.ertrag(karte, quellFeld))
+        assertEquals(mapOf(anna to 1), KartenAuswertung.ertrag(karte, quellFeld))
         assertTrue(KartenAuswertung.kannAussenhandelBetreiben(karte, anna))
         val gegenDieFrachtrichtung = karte.copy(
             belegung = karte.belegung.copy(
@@ -336,7 +336,7 @@ class KartenAuswertungTest {
             ),
         )
 
-        assertTrue(
+        assertFalse(
             KartenAuswertung.kannAussenhandelBetreiben(
                 karte,
                 anna,
@@ -354,7 +354,7 @@ class KartenAuswertungTest {
 
         assertTrue(KartenAuswertung.abbauErtrag(karte, anna).isEmpty())
         val standort = KartenAuswertung.verarbeitungsStandorte(karte, anna).single()
-        assertEquals(1, standort.maximaleLaeufe)
+        assertEquals(3, standort.maximaleLaeufe)
         assertEquals(mapOf(Rohstoff.LEHM to 1), standort.einsatzJeLauf)
         assertEquals(mapOf(Rohstoff.ZIEGEL to 1), standort.ertragJeLauf)
     }

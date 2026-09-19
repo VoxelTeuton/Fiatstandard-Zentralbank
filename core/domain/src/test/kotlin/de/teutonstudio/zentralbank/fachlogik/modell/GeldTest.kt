@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.fachlogik.modell
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class GeldTest {
@@ -24,5 +26,34 @@ class GeldTest {
     fun formatiertAlsMarkMitZweiCentstellen() {
         assertEquals("12,34 ℳ", Geld.cent(1234).zuMarkString())
         assertEquals("-12,34 ℳ", Geld.cent(-1234).zuMarkString())
+    }
+
+    @Test
+    fun hyperinflationsbetraegeBleibenExaktUndWerdenAlsDezimalstringSerialisiert() {
+        val riesig = Geld.cent("99999999999999999999999999999999999999")
+        val verdoppelt = riesig * 2
+
+        assertEquals(
+            "199999999999999999999999999999999999998",
+            verdoppelt.dezimalCent,
+        )
+        assertEquals(
+            "\"199999999999999999999999999999999999998\"",
+            Json.encodeToString(GeldDezimalstringSerializer, verdoppelt),
+        )
+        assertEquals(
+            verdoppelt,
+            Json.decodeFromString(
+                GeldDezimalstringSerializer,
+                "\"199999999999999999999999999999999999998\"",
+            ),
+        )
+    }
+
+    @Test
+    fun longKompatibilitaetsansichtLehntUebergrosseBetraegeAusdruecklichAb() {
+        assertThrows(ArithmeticException::class.java) {
+            Geld.cent("99999999999999999999999999999999999999").cent
+        }
     }
 }

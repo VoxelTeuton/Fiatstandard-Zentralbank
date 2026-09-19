@@ -227,9 +227,9 @@ class StandardSpielEngineTest {
     }
 
     @Test
-    fun anleiheKennungenWerdenDeterministischVomSpielkernVergeben() {
+    fun bankanleiheOhneAngeschlosseneGeschaeftsbankWirdAbgelehnt() {
         val begonnen = engine.anwenden(start, SpielAktion.ProzugBeginnen(1L)).getOrThrow()
-        val erste = engine.anwenden(
+        val ergebnis = engine.anwenden(
             begonnen.zustand,
             SpielAktion.AnleiheEmittieren(
                 spieler = anna,
@@ -237,26 +237,9 @@ class StandardSpielEngineTest {
                 zinsBasispunkte = 200,
                 laufzeitRunden = 2,
             ),
-        ).getOrThrow()
-        val aufgestockt = engine.anwenden(
-            erste.zustand,
-            SpielAktion.AnleiheAufstocken(
-                spieler = anna,
-                alteAnleihe = AnleiheId("anleihe-1"),
-                neuerNennwert = Geld.mark(20),
-                zinsBasispunkte = 300,
-                laufzeitRunden = 3,
-            ),
-        ).getOrThrow()
-
-        assertEquals(setOf("anleihe-2"), aufgestockt.zustand.anleihen.keys.map { it.wert }.toSet())
-        assertEquals(3L, aufgestockt.zustand.naechsteAnleiheNummer)
-        assertEquals(
-            aufgestockt.zustand,
-            SpielAblauf(
-                start,
-                begonnen.ereignisse + erste.ereignisse + aufgestockt.ereignisse,
-            ).zustand,
         )
+
+        assertTrue(ergebnis.isFailure)
+        assertTrue(ergebnis.exceptionOrNull()?.message.orEmpty().contains("Geschäftsbankplatz"))
     }
 }

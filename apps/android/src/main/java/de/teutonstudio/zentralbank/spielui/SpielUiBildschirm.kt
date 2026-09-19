@@ -31,6 +31,8 @@ fun SpielUiBildschirm(
     ui: SpielUiZustand,
     beiAktion: (SpielInteraktion) -> Unit,
     modifier: Modifier = Modifier,
+    interaktionSichtbar: (SpielInteraktion) -> Boolean = { true },
+    globaleAktionenSichtbar: Boolean = true,
 ) {
     val beobachtung = ui.beobachtung
     val karte = beobachtung?.karte
@@ -40,8 +42,8 @@ fun SpielUiBildschirm(
         }
         return
     }
-    val katalog = remember(ui.erlaubteAktionen) {
-        SpielInteraktionsKatalog.erstellen(ui.erlaubteAktionen)
+    val katalog = remember(ui.erlaubteAktionen, interaktionSichtbar) {
+        SpielInteraktionsKatalog.erstellen(ui.erlaubteAktionen).filter(interaktionSichtbar)
     }
     var auswahl by remember { mutableStateOf<KartenOrt?>(null) }
     val kamera = rememberBetrachtungsTransformationsStatus()
@@ -85,7 +87,7 @@ fun SpielUiBildschirm(
             if (kontextAktionen.isNotEmpty()) {
                 KartenAktionen("Aktionen am ausgewählten Kartenort", kontextAktionen, beiAktion)
             }
-            if (globaleAktionen.isNotEmpty()) {
+            if (globaleAktionenSichtbar && globaleAktionen.isNotEmpty()) {
                 KartenAktionen("Globale Aktionen", globaleAktionen, beiAktion)
             }
             ui.meldung?.let { meldung -> Card(Modifier.fillMaxWidth()) { Text(meldung, Modifier.padding(10.dp)) } }

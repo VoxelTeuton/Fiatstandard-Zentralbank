@@ -6,7 +6,7 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.Serializable
 
-const val AKTUELLE_JSON_SCHEMA_VERSION = 2
+const val AKTUELLE_JSON_SCHEMA_VERSION = 3
 
 @Serializable
 data class GespeichertesSpielFormat(

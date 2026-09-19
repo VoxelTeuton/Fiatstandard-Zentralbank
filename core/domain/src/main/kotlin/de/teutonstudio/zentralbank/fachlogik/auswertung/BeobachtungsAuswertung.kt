@@ -39,6 +39,18 @@ object BeobachtungsAuswertung {
                     },
                 )
             },
+            aussenhandelsHistorie = zustand.aussenhandelsHistorie.map { bilanz ->
+                AussenhandelsBilanzBeobachtung(
+                    runde = bilanz.runde,
+                    werte = Rohstoff.entries.map { rohstoff ->
+                        RohstoffBilanzBeobachtung(
+                            rohstoff = rohstoff,
+                            geld = bilanz.geldNachRohstoff.getOrDefault(rohstoff, Geld.NULL),
+                            menge = bilanz.mengeNachRohstoff.getOrDefault(rohstoff, 0),
+                        )
+                    },
+                )
+            },
             inflationsHistorie = zustand.rundenwerte.mapNotNull { werte ->
                 werte.preisinflation?.let { inflation ->
                     InflationswertBeobachtung(werte.runde, inflation)

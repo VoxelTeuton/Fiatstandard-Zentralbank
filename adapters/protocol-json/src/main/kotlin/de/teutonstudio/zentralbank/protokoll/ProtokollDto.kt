@@ -6,22 +6,28 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
-const val API_VERSION = 1
+const val API_VERSION = 2
 
 @Serializable
 data class LobbyKonfigurationDto(
     val name: String = "Fiatstandard WLAN-Spiel",
+    val spielVorlageId: String = "freier-aufbau",
     val maximaleSpieler: Int = 7,
     val karte: KartenVorlage,
-    val leitzinsBasispunkte: Int = 1_500,
+    val leitzinsBasispunkte: Int = 200,
     val inflationszielBasispunkte: Int = 200,
-    val normaleAbweichungBasispunkte: Int = 50,
-    val starkeAbweichungBasispunkte: Int = 200,
+    val normaleAbweichungBasispunkte: Int = 100,
+    val starkeAbweichungBasispunkte: Int = 300,
     val leitzinsSchrittBasispunkte: Int = 100,
-    val warenkorb: Map<String, Int> = emptyMap(),
-    val startGuthabenCent: Long = 10_000,
-    val startRohstoffe: Map<String, Int> = emptyMap(),
-    val startBauteile: Map<String, Int> = mapOf("HAUPTBAHNHOF" to 1),
+    val warenkorb: Map<String, Int> = de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.entries
+        .associate { it.name to 1 },
+    val startGuthabenCent: String = "10000",
+    val startRohstoffe: Map<String, Int> = mapOf("NAHRUNG" to 6, "KOHLE" to 6),
+    val startBauteile: Map<String, Int> = mapOf(
+        "HAUPTBAHNHOF" to 1,
+        "EISENBAHNLINIE" to 9,
+    ),
+    val freieStartWirtschaftseinheiten: Int = 3,
     val seed: Long? = null,
 )
 
@@ -109,10 +115,18 @@ data class SpielErstelltDto(
 )
 
 @Serializable
+data class SpielerAnmeldungDto(
+    val spielerName: String,
+    val passwort: String,
+)
+
+@Serializable
 data class SpielBeitretenAnfrageDto(
     val version: Int = API_VERSION,
-    val spielerName: String,
+    val spielerName: String = "",
     val passwort: String = "",
+    val anmeldungen: List<SpielerAnmeldungDto> = emptyList(),
+    val betrachteterSpieler: String? = null,
 )
 
 @Serializable
@@ -120,6 +134,7 @@ data class SpielSitzungDto(
     val version: Int = API_VERSION,
     val spielId: String,
     val spielerId: String,
+    val spielerIds: List<String> = listOf(spielerId),
     val sessionToken: String,
     val revision: Long,
 )
@@ -146,7 +161,7 @@ data class SpielerDto(
     val id: String,
     val name: String,
     val rohstoffe: Map<String, Int>,
-    val geldCent: Long,
+    val geldCent: String,
     val anleihen: List<String>,
     val bauteile: Map<String, Int>,
     val spielstil: String,
@@ -168,8 +183,8 @@ data class SpielZustandDto(
     val runde: Int,
     val aktiverSpieler: String?,
     val zug: ZugDto?,
-    val bankkontoCent: Long,
-    val auslandskontoCent: Long,
+    val bankkontoCent: String,
+    val auslandskontoCent: String,
     val zustandsHash: String,
 )
 
@@ -188,6 +203,8 @@ data class AktionAusfuehrenAnfrageDto(
     val aktion: SpielAktionDto,
     val commandId: String = "",
     val expectedRevision: Long? = null,
+    /** Nur für die erneute Freigabe auf einem von mehreren Spielern geteilten Gerät. */
+    val spielerPasswort: String = "",
 )
 
 @Serializable

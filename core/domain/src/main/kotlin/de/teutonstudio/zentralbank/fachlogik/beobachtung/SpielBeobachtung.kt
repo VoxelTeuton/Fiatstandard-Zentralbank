@@ -3,7 +3,7 @@ package de.teutonstudio.zentralbank.fachlogik.beobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlinx.serialization.Serializable
 
-const val AKTUELLE_BEOBACHTUNGS_VERSION = 2
+const val AKTUELLE_BEOBACHTUNGS_VERSION = 3
 
 @Serializable
 data class SpielBeobachtung(
@@ -15,6 +15,7 @@ data class SpielBeobachtung(
     val spieler: List<SpielerBeobachtung>,
     val markt: MarktBeobachtung,
     val preisHistorie: List<PreisSnapshotBeobachtung> = emptyList(),
+    val aussenhandelsHistorie: List<AussenhandelsBilanzBeobachtung> = emptyList(),
     /** Genau ein festgeschriebener Wert pro vollständig abgeschlossener Runde. */
     val inflationsHistorie: List<InflationswertBeobachtung> = emptyList(),
     val karte: KartenBeobachtung?,
@@ -119,6 +120,21 @@ data class PreisSnapshotBeobachtung(
 data class InflationswertBeobachtung(
     val runde: Int,
     val wert: Basispunkte,
+)
+
+@Serializable
+data class AussenhandelsBilanzBeobachtung(
+    val runde: Int,
+    val werte: List<RohstoffBilanzBeobachtung>,
+)
+
+@Serializable
+data class RohstoffBilanzBeobachtung(
+    val rohstoff: Rohstoff,
+    /** Positiv bedeutet Export, negativ Import. */
+    val geld: Geld,
+    /** Positiv bedeutet Export, negativ Import. */
+    val menge: Int,
 )
 
 @Serializable

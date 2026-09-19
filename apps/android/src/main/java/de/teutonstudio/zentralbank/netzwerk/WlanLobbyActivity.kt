@@ -45,6 +45,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerFarbe
+import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.protokoll.LobbyKonfigurationDto
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.KartenAuswahl
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.WarenkorbBearbeitenDialog
@@ -98,18 +99,31 @@ private fun WlanSpielErstellenBildschirm(
     var hostName by remember { mutableStateOf("") }
     var hostPasswort by remember { mutableStateOf("") }
     var hostFarbe by remember { mutableStateOf(SpielerFarbe.ORANGE) }
-    var leitzins by remember { mutableStateOf("15") }
+    var spielVorlageId by remember { mutableStateOf(SpielVorlagen.FREIER_AUFBAU.id) }
+    var leitzins by remember { mutableStateOf("2") }
     var inflationsziel by remember { mutableStateOf("2") }
     var normaleAbweichung by remember { mutableStateOf("0,5") }
     var starkeAbweichung by remember { mutableStateOf("2") }
     var leitzinsSchritt by remember { mutableStateOf("1") }
     var startGuthaben by remember { mutableStateOf("100") }
     var karte by remember { mutableStateOf<KartenVorlage?>(null) }
-    val warenkorb = remember { mutableStateMapOf<WarenkorbRohstoff, Int>() }
+    val warenkorb = remember {
+        mutableStateMapOf<WarenkorbRohstoff, Int>().apply {
+            WarenkorbRohstoff.entries.forEach { put(it, 1) }
+        }
+    }
     var warenkorbDialogOffen by remember { mutableStateOf(false) }
-    val startRohstoffe = remember { mutableStateMapOf<Rohstoff, String>() }
+    val startRohstoffe = remember {
+        mutableStateMapOf<Rohstoff, String>().apply {
+            put(Rohstoff.NAHRUNG, "6")
+            put(Rohstoff.KOHLE, "6")
+        }
+    }
     val startBauteile = remember {
-        mutableStateMapOf<BauteilTyp, String>().apply { put(BauteilTyp.HAUPTBAHNHOF, "1") }
+        mutableStateMapOf<BauteilTyp, String>().apply {
+            put(BauteilTyp.HAUPTBAHNHOF, "1")
+            put(BauteilTyp.EISENBAHNLINIE, "9")
+        }
     }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
@@ -140,8 +154,22 @@ private fun WlanSpielErstellenBildschirm(
             ) {
                 item { Text("Lobby und eigener Spieler", style = MaterialTheme.typography.titleLarge) }
                 item { Text("Der Host legt die Partie fest; jeder Spieler legt sein eigenes Profil und Passwort fest.") }
+                item {
+                    Text("Spielvorlage", style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SpielVorlagen.alle) { vorlage ->
+                            if (spielVorlageId == vorlage.id) {
+                                Button(onClick = {}) { Text(vorlage.name) }
+                            } else {
+                                OutlinedButton(onClick = { spielVorlageId = vorlage.id }) {
+                                    Text(vorlage.name)
+                                }
+                            }
+                        }
+                    }
+                }
                 item { Eingabe("Lobbyname", lobbyName) { lobbyName = it } }
-                item { Eingabe("Maximale Spieler (2–7)", maximaleSpieler) { maximaleSpieler = it } }
+                item { Eingabe("Maximale Spieler (3–7)", maximaleSpieler) { maximaleSpieler = it } }
                 item { Eingabe("Dein Spielername", hostName) { hostName = it } }
                 item {
                     OutlinedTextField(
@@ -227,6 +255,7 @@ private fun WlanSpielErstellenBildschirm(
                             runCatching {
                                 LobbyKonfigurationDto(
                                     name = lobbyName,
+                                    spielVorlageId = spielVorlageId,
                                     maximaleSpieler = maximaleSpieler.toInt(),
                                     karte = ausgewaehlteKarte,
                                     leitzinsBasispunkte = prozentZuBasispunkte(leitzins),
@@ -235,7 +264,7 @@ private fun WlanSpielErstellenBildschirm(
                                     starkeAbweichungBasispunkte = prozentZuBasispunkte(starkeAbweichung),
                                     leitzinsSchrittBasispunkte = prozentZuBasispunkte(leitzinsSchritt),
                                     warenkorb = warenkorb.alsLobbyWarenkorb(),
-                                    startGuthabenCent = markZuCent(startGuthaben),
+                                    startGuthabenCent = markZuCent(startGuthaben).toString(),
                                     startRohstoffe = startRohstoffe.positiveWerte(),
                                     startBauteile = startBauteile.positiveWerte(),
                                 )

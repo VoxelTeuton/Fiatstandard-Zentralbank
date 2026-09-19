@@ -65,13 +65,17 @@ class SpielNetzwerkRouter(
             methode == "GET" && teile.size == 5 &&
                 teile.take(3) == listOf("api", "v1", "games") && teile[4] == "actions" -> runBlocking {
                 val id = freigegebeneSpielId(teile[3])
-                jsonAntwort(200, json.encodeToString(dienst.erlaubteAktionen(id, bearer(anfrage))))
+                jsonAntwort(200, json.encodeToString(
+                    dienst.erlaubteAktionen(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                ))
             }
 
             methode == "GET" && teile.size == 5 &&
                 teile.take(3) == listOf("api", "v1", "games") && teile[4] == "observation" -> runBlocking {
                 val id = freigegebeneSpielId(teile[3])
-                jsonAntwort(200, json.encodeToString(dienst.beobachten(id, bearer(anfrage))))
+                jsonAntwort(200, json.encodeToString(
+                    dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                ))
             }
 
             methode == "POST" && teile.size == 5 &&
@@ -123,6 +127,17 @@ class SpielNetzwerkRouter(
         return wert.substringAfter(' ').trim().takeIf(String::isNotEmpty)
             ?: throw UngueltigeSpielSitzung()
     }
+
+    private fun queryParameter(pfad: String, name: String): String? = pfad.substringAfter('?', "")
+        .split('&')
+        .mapNotNull { teil ->
+            val schluessel = teil.substringBefore('=', "")
+            if (schluessel == name) java.net.URLDecoder.decode(
+                teil.substringAfter('=', ""),
+                Charsets.UTF_8.name(),
+            ) else null
+        }
+        .firstOrNull()
 
     private fun freigegebeneSpielId(text: String): Long {
         val id = text.toLongOrNull()

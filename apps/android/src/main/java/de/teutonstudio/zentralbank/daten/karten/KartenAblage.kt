@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGenerator
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
 import de.teutonstudio.zentralbank.fachlogik.generierung.stabilerKartenSeed
 import de.teutonstudio.zentralbank.fachlogik.modell.AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION
 import de.teutonstudio.zentralbank.fachlogik.modell.AKTUELLE_KARTEN_FORMAT_VERSION
@@ -47,18 +48,12 @@ class KartenAblage(context: Context) {
     }
 
     suspend fun alleKartenLaden(): List<KartenEintrag> = withContext(Dispatchers.IO) {
-        val vorlagen = anwendungskontext.assets
-            .list(VORLAGEN_PFAD)
-            .orEmpty()
-            .filter { dateiname -> dateiname.endsWith(JSON_ENDUNG) }
-            .sorted()
-            .map { dateiname ->
-                val text = anwendungskontext.assets
-                    .open("$VORLAGEN_PFAD/$dateiname")
-                    .bufferedReader()
-                    .use { leser -> leser.readText() }
-                text.zuKartenEintrag(KartenQuelle.VORLAGE)
-            }
+        val vorlagen = KartenRessourcen.vorlagenDateien.map { dateiname ->
+            KartenEintrag(
+                vorlage = KartenRessourcen.vorlage(dateiname),
+                quelle = KartenQuelle.VORLAGE,
+            )
+        }
 
         val eigeneKarten = eigeneKartenVerzeichnis
             .takeIf(File::isDirectory)
@@ -280,7 +275,6 @@ class KartenAblage(context: Context) {
         AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION..AKTUELLE_KARTEN_FORMAT_VERSION
 
     companion object {
-        private const val VORLAGEN_PFAD = "karten/vorlagen"
         private const val JSON_ENDUNG = ".json"
         private const val EIGENE_ID_PRAEFIX = "eigene-"
         private const val MAX_REFERENZ_DATEIGROESSE = 25L * 1024L * 1024L

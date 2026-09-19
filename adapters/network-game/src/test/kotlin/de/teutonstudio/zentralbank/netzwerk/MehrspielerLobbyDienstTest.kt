@@ -19,7 +19,7 @@ import org.junit.Test
 
 class MehrspielerLobbyDienstTest {
     @Test
-    fun zweiBereiteSpielerKoennenDieLobbyStarten() = runBlocking {
+    fun dreiBereiteSpielerKoennenDieLobbyStarten() = runBlocking {
         val ablage = ArbeitsspeicherSpielAblage()
         val dienst = MehrspielerLobbyDienst(ablage)
         val erstellt = dienst.erstellen(LobbyErstellenAnfrageDto(konfiguration = konfiguration()))
@@ -31,6 +31,10 @@ class MehrspielerLobbyDienstTest {
             dienst.spielerRegistrieren(
                 erstellt.lobbyId,
                 LobbySpielerRegistrierenDto(name = "Bernd", passwort = "bernd-pass", farbe = "BLAU"),
+            ),
+            dienst.spielerRegistrieren(
+                erstellt.lobbyId,
+                LobbySpielerRegistrierenDto(name = "Claudia", passwort = "claudia-pass", farbe = "VIOLETT"),
             ),
         )
 

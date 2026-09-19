@@ -48,12 +48,22 @@ class AktionsAuswertungTest {
     }
 
     @Test
-    fun nichtAktiverUndAusgeschiedenerSpielerErhaltenKeineAktionen() {
+    fun nichtAktiveSpielerErhaltenNurHandelsaktionen() {
         val start = SpielZustand(
-            spieler = listOf(Spieler(anna, "Anna"), Spieler(bert, "Bert")),
+            spieler = listOf(
+                Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
+                Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
+            ),
+            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(2)),
         )
 
-        assertTrue(AktionsAuswertung.erlaubteAktionen(start, bert).aktionen.isEmpty())
+        val bertAktionen = AktionsAuswertung.erlaubteAktionen(start, bert).aktionen
+        assertTrue(bertAktionen.any { it is SpielAktion.HandelsangebotErstellen })
+        assertFalse(bertAktionen.any { it is SpielAktion.ProzugBeginnen })
+        assertFalse(bertAktionen.any { it is SpielAktion.EckGebaeudeBauen })
+        val annaAktionen = AktionsAuswertung.erlaubteAktionen(start, anna).aktionen
+        assertTrue(annaAktionen.any { it is SpielAktion.ProzugBeginnen })
+        assertTrue(annaAktionen.any { it is SpielAktion.HandelsangebotErstellen })
         val ausgeschieden = start.copy(ausgeschiedeneSpieler = setOf(anna))
         assertTrue(AktionsAuswertung.erlaubteAktionen(ausgeschieden, anna).aktionen.isEmpty())
     }

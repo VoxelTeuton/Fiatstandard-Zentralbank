@@ -61,26 +61,21 @@ class SpielRegelwerkTest {
             .first { it.id.ecke == bahnhofEcke }
 
         assertEquals(mapOf(Rohstoff.KOHLE to 1), begonnen.spieler.first().rohstoffe)
-        assertEquals(mapOf(Rohstoff.KOHLE to 1), verpflichtung.bedarf)
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), verpflichtung.eigenversorgung)
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), verpflichtung.auszahlbarerErtrag)
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1), verpflichtung.bedarf)
+        assertTrue(verpflichtung.eigenversorgung.isEmpty())
+        assertTrue(verpflichtung.auszahlbarerErtrag.isEmpty())
         assertTrue(doppelt.isFailure)
-
-        val versorgt = anwenden(
-            begonnen,
-            SpielEreignis.VerwaltungsstandortVersorgt(1L, bahnhofEcke),
-        )
-
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), versorgt.spieler.first().rohstoffe)
-        assertEquals(
-            mapOf(Rohstoff.NAHRUNG to 1),
-            versorgt.zugStatus!!.prozug.abbauErtraege,
+        assertTrue(
+            SpielRegelwerk.wendeAn(
+                begonnen,
+                SpielEreignis.VerwaltungsstandortVersorgt(1L, bahnhofEcke),
+            ).isFailure,
         )
     }
 
     @Test
     fun vollstaendigeEigenversorgungGeschiehtAutomatisch() {
-        val bahnhofEcke = feld.ecken().last()
+        val bahnhofEcke = kante.anfang
         val begonnen = anwenden(
             zustand(karte = karteMitEigenversorgtemBahnhof()),
             SpielEreignis.ProzugBegonnen(1L),
@@ -90,16 +85,16 @@ class SpielRegelwerkTest {
 
         assertTrue(verpflichtung.bedarf.isEmpty())
         assertEquals(
-            mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1),
+            mapOf(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 3),
             verpflichtung.eigenversorgung,
         )
         assertEquals(
-            mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1),
+            emptyMap<Rohstoff, Int>(),
             verpflichtung.auszahlbarerErtrag,
         )
         assertTrue(verpflichtung.id in begonnen.zugStatus!!.prozug.versorgteStandorte)
         assertEquals(
-            mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1),
+            emptyMap<Rohstoff, Int>(),
             begonnen.spieler.first().rohstoffe,
         )
         assertTrue(
@@ -414,7 +409,16 @@ class SpielRegelwerkTest {
 
     @Test
     fun bankEmissionSchoepftGeldUndErzeugtKeineSofortigeFaelligkeit() {
-        val begonnen = anwenden(zustand(), SpielEreignis.ProzugBegonnen(1L))
+        val begonnen = anwenden(
+            zustand(karte = karte(FeldAnlage.Geschaeftsbank)).copy(
+                marktpreise = mapOf(
+                    Rohstoff.HOLZ to Geld.mark(100),
+                    Rohstoff.ZIEGEL to Geld.mark(100),
+                    Rohstoff.STAHL to Geld.mark(100),
+                ),
+            ),
+            SpielEreignis.ProzugBegonnen(1L),
+        )
         val anleihe = Anleihe(
             id = AnleiheId("neu"),
             emittent = anna,

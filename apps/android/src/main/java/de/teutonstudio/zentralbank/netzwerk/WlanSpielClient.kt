@@ -7,6 +7,8 @@ import de.teutonstudio.zentralbank.protokoll.FehlerAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
+import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
+import java.net.URLEncoder
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -38,22 +40,36 @@ class WlanSpielClient(
     }
 
     suspend fun beitreten(spielerName: String, passwort: String = ""): SpielSitzungDto =
+        beitreten(listOf(SpielerAnmeldungDto(spielerName, passwort)), spielerName)
+
+    suspend fun beitreten(
+        anmeldungen: List<SpielerAnmeldungDto>,
+        betrachteterSpieler: String = anmeldungen.firstOrNull()?.spielerName.orEmpty(),
+    ): SpielSitzungDto =
         withContext(Dispatchers.IO) {
             post(
                 pfad = "/api/v1/games/${endpunkt.spielId}/join",
                 inhalt = json.encodeToString(
-                    SpielBeitretenAnfrageDto(spielerName = spielerName, passwort = passwort),
+                    SpielBeitretenAnfrageDto(
+                        anmeldungen = anmeldungen,
+                        betrachteterSpieler = betrachteterSpieler,
+                    ),
                 ),
             )
         }
 
-    suspend fun beobachten(token: String): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
-        get("/api/v1/games/${endpunkt.spielId}/observation", token)
+    suspend fun beobachten(token: String, spieler: String? = null): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
+        get("/api/v1/games/${endpunkt.spielId}/observation${spielerQuery(spieler)}", token)
     }
 
-    suspend fun erlaubteAktionen(token: String): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
-        get("/api/v1/games/${endpunkt.spielId}/actions", token)
+    suspend fun erlaubteAktionen(token: String, spieler: String? = null): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
+        get("/api/v1/games/${endpunkt.spielId}/actions${spielerQuery(spieler)}", token)
     }
+
+    private fun spielerQuery(spieler: String?): String = spieler
+        ?.takeIf(String::isNotBlank)
+        ?.let { "?spieler=${URLEncoder.encode(it, Charsets.UTF_8.name())}" }
+        .orEmpty()
 
     suspend fun aktionAusfuehren(
         token: String,

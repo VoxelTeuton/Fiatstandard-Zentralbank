@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
@@ -13,10 +14,7 @@ internal object AnleihenRegelwerk {
         ereignis: SpielEreignis.AnleiheEmittiert,
     ): SpielZustand {
         val anleihe = ereignis.anleihe
-        pruefeNeueAnleihe(zustand, anleihe)
-        require(AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, anleihe.emittent) > 0) {
-            "Für eine weitere Anleihe ist kein Geschäftsbankplatz frei."
-        }
+        pruefeNeueAnleihe(zustand, anleihe, ereignis.erwerber, brauchtNeuenBankplatz = true)
         require(anleihe.id !in zustand.anleihen) { "Die Anleihe-ID ist bereits vergeben." }
         require(anleihe.emissionsRunde == zustand.rundenzähler) {
             "Die Emissionsrunde muss der laufenden Runde entsprechen."
@@ -66,19 +64,25 @@ internal object AnleihenRegelwerk {
         require(ereignis.glaeubiger != KontoId.Spieler(alt.emittent)) {
             "Eine eigene Anleihe kann nicht aufgestockt werden."
         }
-        pruefeNeueAnleihe(zustand, neu)
+        pruefeNeueAnleihe(zustand, neu, ereignis.glaeubiger, brauchtNeuenBankplatz = false)
         val ohneAlt = anleiheAusloesen(zustand, alt.id)
         val mitNeu = ohneAlt.copy(
             anleihen = ohneAlt.anleihen + (neu.id to neu),
             naechsteAnleiheNummer = ohneAlt.naechsteAnleiheNummer + 1L,
         )
         val mitBesitz = anleiheZuKontoHinzufuegen(mitNeu, neu.id, ereignis.glaeubiger)
-        return FinanzRegelwerk.geldUebertragen(
-            zustand = mitBesitz,
-            von = ereignis.glaeubiger,
-            an = KontoId.Spieler(neu.emittent),
-            betrag = ereignis.liquiditaetsDifferenz,
-        )
+        return when (ereignis.glaeubiger) {
+            KontoId.Bank -> SpielerRegelwerk.aendereSpieler(mitBesitz, neu.emittent) { spieler ->
+                spieler.copy(geldkonto = spieler.geldkonto + ereignis.liquiditaetsDifferenz)
+            }
+            is KontoId.Spieler -> FinanzRegelwerk.geldUebertragen(
+                zustand = mitBesitz,
+                von = ereignis.glaeubiger,
+                an = KontoId.Spieler(neu.emittent),
+                betrag = ereignis.liquiditaetsDifferenz,
+            )
+            KontoId.Ausland -> error("Das Ausland hält keine Anleihen.")
+        }
     }
 
     fun freiwilligZurueckkaufen(
@@ -237,12 +241,29 @@ internal object AnleihenRegelwerk {
         return ohneBesitzer.copy(anleihen = ohneBesitzer.anleihen - anleihe)
     }
 
-    private fun pruefeNeueAnleihe(zustand: SpielZustand, anleihe: de.teutonstudio.zentralbank.fachlogik.modell.Anleihe) {
+    private fun pruefeNeueAnleihe(
+        zustand: SpielZustand,
+        anleihe: de.teutonstudio.zentralbank.fachlogik.modell.Anleihe,
+        erwerber: KontoId,
+        brauchtNeuenBankplatz: Boolean,
+    ) {
         require(anleihe.nennwert > Geld.NULL) { "Der Anleihennennwert muss positiv sein." }
-        require(anleihe.zinsBasispunkte >= zustand.leitzins.wert) {
-            "Der Anleihezins darf den Leitzins nicht unterschreiten."
-        }
+        require(anleihe.zinsBasispunkte >= 0) { "Der Anleihezins darf nicht negativ sein." }
         require(anleihe.laufzeitRunden > 0) { "Die Anleihelaufzeit muss positiv sein." }
         require(anleihe.id !in zustand.anleihen) { "Die Anleihe-ID ist bereits vergeben." }
+        if (erwerber == KontoId.Bank) {
+            require(anleihe.zinsBasispunkte >= zustand.leitzins.wert) {
+                "Der Anleihezins darf den Leitzins nicht unterschreiten."
+            }
+            if (brauchtNeuenBankplatz) {
+                require(AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, anleihe.emittent) > 0) {
+                    "Für eine weitere Bankanleihe ist kein Geschäftsbankplatz frei."
+                }
+            }
+            val grenze = MarktAuswertung.spielerMarktwert(zustand, anleihe.emittent).geteiltDurch(10)
+            require(grenze > Geld.NULL && anleihe.nennwert <= grenze) {
+                "Die Bankanleihe überschreitet die Einzelgrenze von Marktwert / 10 (${grenze.zuMarkString()})."
+            }
+        }
     }
 }

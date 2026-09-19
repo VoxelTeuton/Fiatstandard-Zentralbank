@@ -9,6 +9,7 @@ import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
+import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -142,6 +143,14 @@ object WlanMehrspielerLaufzeit {
     }
 
     suspend fun beitreten(endpunkt: WlanEndpunkt, spielerName: String, passwort: String = ""): Boolean {
+        return beitreten(endpunkt, listOf(SpielerAnmeldungDto(spielerName, passwort)), spielerName)
+    }
+
+    suspend fun beitreten(
+        endpunkt: WlanEndpunkt,
+        anmeldungen: List<SpielerAnmeldungDto>,
+        betrachteterSpieler: String = anmeldungen.firstOrNull()?.spielerName.orEmpty(),
+    ): Boolean {
         client = null
         _zustand.value = _zustand.value.copy(
             verbundenMit = null,
@@ -152,9 +161,9 @@ object WlanMehrspielerLaufzeit {
             fehler = null,
         )
         return runCatching {
-            require(spielerName.isNotBlank()) { "Bitte den eigenen Spielernamen eingeben." }
+            require(anmeldungen.isNotEmpty()) { "Bitte mindestens einen Spieler zuordnen." }
             val neuerClient = WlanSpielClient(endpunkt)
-            val neueSitzung = neuerClient.beitreten(spielerName.trim(), passwort)
+            val neueSitzung = neuerClient.beitreten(anmeldungen, betrachteterSpieler)
             client = neuerClient
             _zustand.value = _zustand.value.copy(
                 verbundenMit = endpunkt,
@@ -168,6 +177,17 @@ object WlanMehrspielerLaufzeit {
             meldeFehler(it.message ?: "Beitritt zum WLAN-Spiel fehlgeschlagen.")
             false
         }
+    }
+
+    suspend fun spielerWechseln(spielerId: String) {
+        val sitzung = _zustand.value.sitzung ?: return
+        require(spielerId in sitzung.spielerIds) { "Spieler gehört nicht zu diesem Gerät." }
+        _zustand.value = _zustand.value.copy(
+            sitzung = sitzung.copy(spielerId = spielerId),
+            beobachtung = null,
+            erlaubteAktionen = null,
+        )
+        aktualisieren()
     }
 
     suspend fun manuellBeitreten(
@@ -187,8 +207,12 @@ object WlanMehrspielerLaufzeit {
         val sitzung = _zustand.value.sitzung ?: return
         runCatching {
             val (beobachtung, aktionen) = coroutineScope {
-                val beobachtung = async { aktuellerClient.beobachten(sitzung.sessionToken) }
-                val aktionen = async { aktuellerClient.erlaubteAktionen(sitzung.sessionToken) }
+                val beobachtung = async {
+                    aktuellerClient.beobachten(sitzung.sessionToken, sitzung.spielerId)
+                }
+                val aktionen = async {
+                    aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId)
+                }
                 beobachtung.await() to aktionen.await()
             }
             _zustand.value = _zustand.value.copy(
@@ -199,7 +223,20 @@ object WlanMehrspielerLaufzeit {
         }.onFailure { meldeFehler(it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.") }
     }
 
-    suspend fun aktionAusfuehren(aktion: SpielAktionDto) {
+    /** Trennt nur den lokalen Client; ein eventuell auf diesem Gerät laufender Host bleibt aktiv. */
+    fun verbindungVerlassen() {
+        client = null
+        _zustand.value = _zustand.value.copy(
+            verbundenMit = null,
+            sitzung = null,
+            beobachtung = null,
+            erlaubteAktionen = null,
+            meldung = "WLAN-Verbindung verlassen.",
+            fehler = null,
+        )
+    }
+
+    suspend fun aktionAusfuehren(aktion: SpielAktionDto, spielerPasswort: String = "") {
         val aktuellerClient = client ?: return
         val sitzung = _zustand.value.sitzung ?: return
         val revision = _zustand.value.erlaubteAktionen?.revision
@@ -212,6 +249,7 @@ object WlanMehrspielerLaufzeit {
                     aktion = aktion,
                     commandId = UUID.randomUUID().toString(),
                     expectedRevision = revision,
+                    spielerPasswort = spielerPasswort,
                 ),
             )
             aktualisieren()

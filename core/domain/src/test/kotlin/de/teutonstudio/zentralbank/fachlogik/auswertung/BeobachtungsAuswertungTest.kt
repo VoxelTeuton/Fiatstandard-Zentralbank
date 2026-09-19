@@ -17,6 +17,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
 import de.teutonstudio.zentralbank.fachlogik.modell.PreisSnapshot
 import de.teutonstudio.zentralbank.fachlogik.modell.PreisZeitpunkt
+import de.teutonstudio.zentralbank.fachlogik.modell.AussenhandelsBilanz
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -86,6 +87,26 @@ class BeobachtungsAuswertungTest {
         assertEquals(1, beobachtung.inflationsHistorie.size)
         assertEquals(11L, beobachtung.preisHistorie.first().zeitpunkt.zugId)
         assertEquals(3, beobachtung.inflationsHistorie.single().runde)
+    }
+
+    @Test
+    fun aussenhandelsbilanzWirdVollstaendigAlsBeobachtungExportiert() {
+        val zustand = SpielZustand(
+            spieler = listOf(Spieler(anna, "Anna")),
+            aussenhandelsHistorie = listOf(
+                AussenhandelsBilanz(
+                    runde = 2,
+                    geldNachRohstoff = mapOf(Rohstoff.HOLZ to Geld.mark(7)),
+                    mengeNachRohstoff = mapOf(Rohstoff.HOLZ to 3, Rohstoff.KOHLE to -1),
+                ),
+            ),
+        )
+
+        val bilanz = BeobachtungsAuswertung.fuerSpieler(zustand, anna).aussenhandelsHistorie.single()
+
+        assertEquals(2, bilanz.runde)
+        assertEquals(Geld.mark(7), bilanz.werte.single { it.rohstoff == Rohstoff.HOLZ }.geld)
+        assertEquals(-1, bilanz.werte.single { it.rohstoff == Rohstoff.KOHLE }.menge)
     }
 
     @Test

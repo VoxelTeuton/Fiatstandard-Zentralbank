@@ -55,6 +55,11 @@ class StandardSpielEngine : SpielEngine {
     ): List<SpielEreignis> {
         if (aktion == SpielAktion.ZugBeenden) return zugBeendenEreignisse(zustand)
         if (aktion is SpielAktion.SchuldenstrichDurchfuehren) {
+            val plan = de.teutonstudio.zentralbank.fachlogik.auswertung
+                .ZahlungsfaehigkeitsAuswertung.plan(zustand, aktion.spieler)
+            require(plan.automatischeAbwicklungNoetig && plan.schuldenstrichMoeglich) {
+                "Ein Schuldenstrich ist nur nach festgestellter Zahlungsunfähigkeit zulässig."
+            }
             return schuldenstrichEreignisse(zustand, aktion)
         }
         if (aktion is SpielAktion.KriegsEinheitBewegen ||

@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
+import de.teutonstudio.zentralbank.fachlogik.modell.fortschreibenBis
 
 internal object ZugRegelwerk {
     fun pruefeFreigabe(
@@ -26,6 +27,11 @@ internal object ZugRegelwerk {
             ereignis is SpielEreignis.FriedensvertragAbgeschlossen
         ) return
         if (ereignis is SpielEreignis.WarenkorbGeaendert) return
+        // Angebote und Außenhandel sind echte Mehrspieler-Interaktionen. Sie
+        // dürfen nicht vom gerade laufenden Zug eines anderen Spielers abhängen.
+        // Die Eigentümerschaft der Aktion wird am Netzwerk-Rand geprüft; die
+        // jeweiligen Handelsregelwerke validieren anschließend Bestand und Preis.
+        if (zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL && ereignis.istHandelsaktion()) return
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             require(ereignis.istRundeNullPlatzierung()) {
                 "Prozug und Epizug beginnen erst nach Abschluss von Runde 0."
@@ -267,6 +273,7 @@ internal object ZugRegelwerk {
         return zustand.copy(
             aktiverSpieler = naechsterSpieler.id,
             rundenzähler = neueRunde,
+            aussenhandelsHistorie = zustand.aussenhandelsHistorie.fortschreibenBis(neueRunde),
             zugStatus = ZugStatus(
                 zugId = naechsteZugId,
                 spieler = naechsterSpieler.id,
@@ -306,6 +313,20 @@ internal object ZugRegelwerk {
             this is SpielEreignis.EckGebaeudeGebaut ||
             this is SpielEreignis.SchieneGebaut ||
             this is SpielEreignis.NeutraleAnlageErrichtet
+
+    private fun SpielEreignis.istHandelsaktion(): Boolean = when (this) {
+        is SpielEreignis.HandelsangebotErstellt,
+        is SpielEreignis.HandelsangebotAngenommen,
+        is SpielEreignis.HandelsangebotAbgelehnt,
+        is SpielEreignis.HandelsangebotZurueckgezogen,
+        is SpielEreignis.AnleihenangebotErstellt,
+        is SpielEreignis.AnleihenangebotAngenommen,
+        is SpielEreignis.AnleihenangebotAbgelehnt,
+        is SpielEreignis.AnleihenangebotZurueckgezogen,
+        is SpielEreignis.RohstoffHandel,
+        is SpielEreignis.AuslandsHandel -> true
+        else -> false
+    }
 
     private fun SpielEreignis.primaererSpieler(): SpielerId? = when (this) {
         is SpielEreignis.Expansion -> spieler

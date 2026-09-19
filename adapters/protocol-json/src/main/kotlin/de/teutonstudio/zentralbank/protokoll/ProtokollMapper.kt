@@ -28,7 +28,7 @@ fun SpielZustand.zuDto(): SpielZustandDto = SpielZustandDto(
             id = eintrag.id.wert,
             name = eintrag.name,
             rohstoffe = eintrag.rohstoffe.mapKeys { (rohstoff, _) -> rohstoff.name },
-            geldCent = eintrag.geldkonto.cent,
+            geldCent = eintrag.geldkonto.dezimalCent,
             anleihen = eintrag.anleihen.map { it.wert },
             bauteile = eintrag.bauteile.mapKeys { (bauteil, _) -> bauteil.name },
             spielstil = eintrag.spielstil.name,
@@ -49,8 +49,8 @@ fun SpielZustand.zuDto(): SpielZustandDto = SpielZustandDto(
             prozugAbgeschlossen = status.prozug.erfolgreichAbgeschlossen,
         )
     },
-    bankkontoCent = bankkonto.cent,
-    auslandskontoCent = auslandskonto.cent,
+    bankkontoCent = bankkonto.dezimalCent,
+    auslandskontoCent = auslandskonto.dezimalCent,
     zustandsHash = stabilerHash(),
 )
 

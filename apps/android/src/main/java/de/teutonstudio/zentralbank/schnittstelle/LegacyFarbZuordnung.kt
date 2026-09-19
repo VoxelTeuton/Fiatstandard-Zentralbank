@@ -6,6 +6,8 @@ import de.teutonstudio.zentralbank.datenbank.Handelslinie
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
 import de.teutonstudio.zentralbank.datenbank.Verwaltungsstandort
 import de.teutonstudio.zentralbank.datenbank.Wirtschaftsregionen
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 
 val Bauteil.farbe: Color get() = when (this) {
     Handelslinie.LAND -> Color(0xFF527681)
@@ -40,4 +42,40 @@ val Rohstoffe.farbe: Color get() = when (this) {
     Rohstoffe.KOHLE -> Color(0xFF697078)
     Rohstoffe.STAHL -> Color(0xFF718096)
     Rohstoffe.EISEN -> Color(0xFF858585)
+}
+
+/** Dieselbe Farbskala für die beobachtungsbasierte (WLAN-)Oberfläche. */
+val Rohstoff.farbe: Color get() = when (this) {
+    Rohstoff.NAHRUNG -> Color(0xFF8A6D8F)
+    Rohstoff.LEHM -> Color(0xFFB58B5A)
+    Rohstoff.ZIEGEL -> Color(0xFFA75D5D)
+    Rohstoff.HOLZ -> Color(0xFFC9826B)
+    Rohstoff.ROHOEL -> Color(0xFF6F8061)
+    Rohstoff.SCHWEROEL -> Color(0xFF795F7C)
+    Rohstoff.DIESEL -> Color(0xFF8A7A45)
+    Rohstoff.KOHLE -> Color(0xFF697078)
+    Rohstoff.STAHL -> Color(0xFF718096)
+    Rohstoff.EISEN -> Color(0xFF858585)
+}
+
+val BauteilTyp.farbe: Color get() = when (this) {
+    BauteilTyp.HAUPTBAHNHOF -> Color(0xFF536D55)
+    BauteilTyp.BAHNHOF -> Color(0xFF687B55)
+    BauteilTyp.GROSSBAHNHOF -> Color(0xFF946570)
+    BauteilTyp.HAFEN -> Color(0xFF5F7392)
+    BauteilTyp.GROSSHAFEN -> Color(0xFF88764F)
+    BauteilTyp.EISENBAHNLINIE -> Color(0xFF527681)
+    BauteilTyp.FRACHTSCHIFF -> Color(0xFF8F6D56)
+    BauteilTyp.GESCHAEFTSBANK -> Color(0xFF6B6288)
+    BauteilTyp.VIEHHOF -> Color(0xFF47756C)
+    BauteilTyp.ANGLER -> Color(0xFF3F728F)
+    BauteilTyp.ZIEGELBRENNER -> Color(0xFF8A604D)
+    BauteilTyp.LEHMINE -> Color(0xFF5F784F)
+    BauteilTyp.FOERSTER -> Color(0xFF786183)
+    BauteilTyp.BOHRTURM -> Color(0xFF466D87)
+    BauteilTyp.RAFFINERIE -> Color(0xFF8B7943)
+    BauteilTyp.SYNTHETIK_RAFFINERIE -> Color(0xFF4D7164)
+    BauteilTyp.KOHLEMINE -> Color(0xFF865B63)
+    BauteilTyp.STAHLFABRIK -> Color(0xFF666A7B)
+    BauteilTyp.EISENMINE -> Color(0xFF7B634B)
 }

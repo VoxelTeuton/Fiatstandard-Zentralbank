@@ -38,6 +38,6 @@ class MarktAuswertungTest {
             Geld.mark(9),
             MarktAuswertung.bauteilMarktwert(zustand, BauteilTyp.BAHNHOF),
         )
-        assertEquals(Geld.mark(18), MarktAuswertung.spielerMarktwert(zustand, anna))
+        assertEquals(Geld.NULL, MarktAuswertung.spielerMarktwert(zustand, anna))
     }
 }

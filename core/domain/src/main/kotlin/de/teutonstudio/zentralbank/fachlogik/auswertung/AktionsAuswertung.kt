@@ -47,21 +47,35 @@ object AktionsAuswertung {
     ): AktionsRaum {
         if (
             zustand.ergebnis != null ||
-            spieler in zustand.ausgeschiedeneSpieler ||
-            zustand.aktiverSpieler != spieler
+            spieler in zustand.ausgeschiedeneSpieler
         ) return AktionsRaum(spieler = spieler, aktionen = emptyList())
+
+        // Handel ist absichtlich nicht an den aktiven Zug gebunden. Alle anderen
+        // Entscheidungen werden weiterhin nur für den aktiven Spieler angeboten.
+        if (zustand.aktiverSpieler != spieler) {
+            return AktionsRaum(
+                spieler = spieler,
+                aktionen = zulassigeAktionen(zustand, handelsAktionen(zustand, spieler)),
+            )
+        }
 
         val kandidaten = if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             rundeNullAktionen(zustand, spieler)
         } else {
             regulaereAktionen(zustand, spieler)
         }
+        return AktionsRaum(spieler = spieler, aktionen = zulassigeAktionen(zustand, kandidaten))
+    }
+
+    private fun zulassigeAktionen(
+        zustand: SpielZustand,
+        kandidaten: List<SpielAktion>,
+    ): List<SpielAktion> {
         val pruefEngine = StandardSpielEngine()
-        val erlaubt = kandidaten
+        return kandidaten
             .distinct()
             .sortedBy(::aktionsSchluessel)
             .filter { aktion -> pruefEngine.pruefe(zustand, aktion).isSuccess }
-        return AktionsRaum(spieler = spieler, aktionen = erlaubt)
     }
 
     fun aktionsSchluessel(aktion: SpielAktion): String =
@@ -73,8 +87,10 @@ object AktionsAuswertung {
     ): List<SpielAktion> {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler) return emptyList()
-        if (!zug.prozug.begonnen) return listOf(SpielAktion.ProzugBeginnen(zug.zugId))
-        val gemeinsameAktionen = angebotsAktionen(zustand, spieler) +
+        if (!zug.prozug.begonnen) {
+            return listOf(SpielAktion.ProzugBeginnen(zug.zugId)) + handelsAktionen(zustand, spieler)
+        }
+        val gemeinsameAktionen = handelsAktionen(zustand, spieler) +
             ressourcenTransferAktionen(zustand, spieler)
         return when (zug.phase) {
             ZugPhase.Prozug -> {
@@ -104,8 +120,6 @@ object AktionsAuswertung {
                             aufstockungErlaubt = zahlungsplan.aufstockungMoeglich,
                         ),
                     )
-                    addAll(aussenhandelsAktionen(zustand, spieler))
-                    addAll(insolvenzAktionen(zustand, spieler))
                     addAll(konfliktRettungsAktionen(zustand, spieler))
                     if (zahlungsplan.automatischeAbwicklungNoetig) {
                         add(SpielAktion.ZahlungsunfaehigkeitFeststellen(spieler, zug.zugId))
@@ -117,11 +131,18 @@ object AktionsAuswertung {
                 addAll(anleihenAktionen(zustand, spieler))
                 addAll(kartenAktionen(zustand, spieler))
                 addAll(konfliktAktionen(zustand, spieler))
-                addAll(insolvenzAktionen(zustand, spieler))
                 add(SpielAktion.ZugBeenden)
             }
         }
     }
+
+    /** Aktionen, die jeder noch aktive Spieler auch außerhalb seines Zuges ausführen darf. */
+    private fun handelsAktionen(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+    ): List<SpielAktion> = angebotsAktionen(zustand, spieler) +
+        anleihenAngebotsAktionen(zustand, spieler) +
+        aussenhandelsAktionen(zustand, spieler)
 
     private fun angebotsAktionen(
         zustand: SpielZustand,
@@ -184,16 +205,18 @@ object AktionsAuswertung {
         emissionErlaubt: Boolean = true,
         aufstockungErlaubt: Boolean = true,
     ): List<SpielAktion> = buildList {
-        val planFehlbetrag = ProzugAuswertung.plan(zustand)?.fehlendesGeld?.cent ?: 0L
+        val planFehlbetrag = ProzugAuswertung.plan(zustand)?.fehlendesGeld?.centWert
+            ?: java.math.BigInteger.ZERO
         val kandidatenCent = buildSet {
-            add(Geld.mark(10).cent)
-            if (planFehlbetrag > 0L) {
-                add(((planFehlbetrag + 99L) / 100L) * 100L)
+            add(Geld.mark(10).centWert)
+            if (planFehlbetrag > java.math.BigInteger.ZERO) {
+                val hundert = 100L.toBigInteger()
+                add(((planFehlbetrag + 99L.toBigInteger()) / hundert) * hundert)
             }
             zustand.anleihen.values.filter { it.emittent == spieler }.forEach { anleihe ->
-                add(anleihe.nennwert.cent + Geld.mark(10).cent)
+                add(anleihe.nennwert.centWert + Geld.mark(10).centWert)
             }
-        }.filter { it > 0L }.sorted()
+        }.filter { it > java.math.BigInteger.ZERO }.sorted()
         if (emissionErlaubt && AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, spieler) > 0) {
             kandidatenCent.forEach { nennwertCent ->
                 add(
@@ -204,15 +227,6 @@ object AktionsAuswertung {
                         laufzeitRunden = 3,
                     ),
                 )
-            }
-        }
-        val bestand = zustand.spieler.first { it.id == spieler }
-        val andere = zustand.spieler.map { it.id }
-            .filter { it != spieler && it !in zustand.ausgeschiedeneSpieler }
-        bestand.anleihen.sortedBy { it.wert }.forEach { anleiheId ->
-            val nennwert = zustand.anleihen[anleiheId]?.nennwert ?: return@forEach
-            andere.forEach { ziel ->
-                add(SpielAktion.AnleihenangebotErstellen(spieler, ziel, anleiheId, nennwert))
             }
         }
         zustand.anleihen.values.filter { it.emittent == spieler }
@@ -235,6 +249,21 @@ object AktionsAuswertung {
             }
     }
 
+    private fun anleihenAngebotsAktionen(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+    ): List<SpielAktion> {
+        val bestand = zustand.spieler.first { it.id == spieler }
+        val andere = zustand.spieler.map { it.id }
+            .filter { it != spieler && it !in zustand.ausgeschiedeneSpieler }
+        return bestand.anleihen.sortedBy { it.wert }.flatMap { anleiheId ->
+            val nennwert = zustand.anleihen[anleiheId]?.nennwert ?: return@flatMap emptyList()
+            andere.map { ziel ->
+                SpielAktion.AnleihenangebotErstellen(spieler, ziel, anleiheId, nennwert)
+            }
+        }
+    }
+
     private fun aussenhandelsAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
@@ -247,42 +276,35 @@ object AktionsAuswertung {
         Rohstoff.entries.forEach { rohstoff ->
             val preis = zustand.marktpreise[rohstoff]?.takeIf { it > Geld.NULL } ?: return@forEach
             if (bestand.rohstoffe.getOrDefault(rohstoff, 0) > 0) {
+                val exportpreis = AussenhandelsAuswertung.gesamtpreis(
+                    zustand, spieler, rohstoff, 1,
+                    de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.EXPORT,
+                )
                 add(
                     SpielAktion.MitAuslandHandeln(
                         spieler,
                         rohstoff,
                         1,
-                        preis,
+                        exportpreis,
                         de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.EXPORT,
                     ),
                 )
             }
-            if (bestand.geldkonto >= preis) {
+            val importpreis = AussenhandelsAuswertung.gesamtpreis(
+                zustand, spieler, rohstoff, 1,
+                de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.IMPORT,
+            )
+            if (bestand.geldkonto >= importpreis) {
                 add(
                     SpielAktion.MitAuslandHandeln(
                         spieler,
                         rohstoff,
                         1,
-                        preis,
+                        importpreis,
                         de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.IMPORT,
                     ),
                 )
             }
-        }
-    }
-
-    private fun insolvenzAktionen(
-        zustand: SpielZustand,
-        spieler: SpielerId,
-    ): List<SpielAktion> {
-        val imKrieg = zustand.konflikte.any { spieler in it.teilnehmer }
-        val herabstufbar = zustand.karte?.belegung?.ecken?.any {
-            it.besitzer == spieler && it.typ != EckGebaeudeTyp.HAUPTBAHNHOF
-        } == true
-        return if (!imKrieg && herabstufbar) {
-            listOf(SpielAktion.SchuldenstrichDurchfuehren(spieler))
-        } else {
-            emptyList()
         }
     }
 
@@ -532,6 +554,7 @@ object AktionsAuswertung {
         val ecken = felder.flatMap { it.ecken() }.distinct().sorted()
         val kanten = felder.flatMap { it.kanten() }.distinct().sortedMitKanten()
         val rest = zustand.rundeNullRestbestand?.get(spieler).orEmpty()
+        val freieWirtschaft = zustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(spieler, 0)
         return buildList {
             if (rest.getOrDefault(BauteilTyp.HAUPTBAHNHOF, 0) > 0 || rest.isEmpty()) {
                 ecken.forEach { add(SpielAktion.HauptbahnhofPlatzieren(spieler, it)) }
@@ -552,6 +575,13 @@ object AktionsAuswertung {
             }.forEach { (typ, _) ->
                 felder.forEach { feld ->
                     add(SpielAktion.AnlageErrichten(spieler, feld, FeldAnlage.Wirtschaftsregion(typ)))
+                }
+            }
+            if (freieWirtschaft > 0) {
+                BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION }.forEach { typ ->
+                    felder.forEach { feld ->
+                        add(SpielAktion.AnlageErrichten(spieler, feld, FeldAnlage.Wirtschaftsregion(typ)))
+                    }
                 }
             }
         }

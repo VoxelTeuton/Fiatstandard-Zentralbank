@@ -102,11 +102,14 @@ data class Anleihe(
 
 @Serializable
 data class SpielZustand(
+    val regelprofilId: String = Regelprofil.MK2_ID,
     val spieler: List<Spieler>,
     val karte: Spielkarte? = null,
     val spielabschnitt: Spielabschnitt = Spielabschnitt.REGULAER,
     /** Noch zu platzierende, bereits zum Startbestand der Spieler gehörende Bauwerke. */
     val rundeNullRestbestand: Map<SpielerId, Map<BauteilTyp, Int>>? = null,
+    /** Frei wählbare Wirtschaftsregionen, die in Runde 0 ohne Baukosten gesetzt werden. */
+    val rundeNullFreieWirtschaftseinheiten: Map<SpielerId, Int> = emptyMap(),
     val bankkonto: Geld = Geld.NULL,
     val auslandskonto: Geld = Geld.NULL,
     val bankAnleihen: List<AnleiheId> = emptyList(),
@@ -129,6 +132,8 @@ data class SpielZustand(
      * Rundendaten interpoliert.
      */
     val preisHistorie: List<PreisSnapshot> = emptyList(),
+    /** Kumulierte Außenhandelsbilanz je Runde für Salden und Diagramme. */
+    val aussenhandelsHistorie: List<AussenhandelsBilanz> = emptyList(),
     val ausgeschiedeneSpieler: Set<SpielerId> = emptySet(),
     val ausscheidensReihenfolge: List<SpielerId> = emptyList(),
     val ergebnis: SpielErgebnis? = null,
@@ -174,6 +179,34 @@ data class Rundenwerte(
     val leitzins: Basispunkte,
     val preisinflation: Basispunkte? = null,
 )
+
+@Serializable
+data class AussenhandelsBilanz(
+    val runde: Int,
+    /** Positiv bedeutet Export, negativ Import. */
+    val geldNachRohstoff: Map<Rohstoff, Geld> = emptyMap(),
+    /** Positiv bedeutet Exportmenge, negativ Importmenge. */
+    val mengeNachRohstoff: Map<Rohstoff, Int> = emptyMap(),
+) {
+    init {
+        require(runde >= 0) { "Die Runde der Außenhandelsbilanz darf nicht negativ sein." }
+    }
+}
+
+/** Übernimmt den letzten kumulierten Stand, wenn eine neue Runde beginnt. */
+fun List<AussenhandelsBilanz>.fortschreibenBis(runde: Int): List<AussenhandelsBilanz> {
+    if (runde < 0 || lastOrNull()?.runde == runde) return this
+    val letzterStand = lastOrNull()
+    val start = (letzterStand?.runde ?: -1) + 1
+    if (start > runde) return this
+    return this + (start..runde).map { zielRunde ->
+        AussenhandelsBilanz(
+            runde = zielRunde,
+            geldNachRohstoff = letzterStand?.geldNachRohstoff.orEmpty(),
+            mengeNachRohstoff = letzterStand?.mengeNachRohstoff.orEmpty(),
+        )
+    }
+}
 
 /** Eine stabile Position auf der Preisachse; Sitzplätze bleiben auch nach einem Ausscheiden stabil. */
 @Serializable

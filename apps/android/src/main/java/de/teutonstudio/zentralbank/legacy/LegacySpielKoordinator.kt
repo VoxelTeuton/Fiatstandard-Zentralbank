@@ -31,6 +31,8 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefePasswort
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION
+import de.teutonstudio.zentralbank.anwendung.AKTUELLE_SPIELSTAND_SCHEMA_VERSION
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.schnittstelle.domain.SpielUebersichtZustand
@@ -948,6 +950,15 @@ class LegacySpielKoordinator(
         }
         val gespeichertesSpiel = spielAblage.spielLaden(id)
             ?: error("Spielstand $id wurde nicht gefunden.")
+        require(
+            gespeichertesSpiel.schemaVersion == AKTUELLE_SPIELSTAND_SCHEMA_VERSION &&
+                gespeichertesSpiel.engineVersion == AKTUELLE_ENGINE_VERSION &&
+                gespeichertesSpiel.startzustand.regelprofilId ==
+                de.teutonstudio.zentralbank.fachlogik.modell.Regelprofil.MK2_ID,
+        ) {
+            "Dieser Spielstand verwendet ältere Regeln und bleibt unverändert gespeichert. " +
+                "Er kann nicht als mk2-Partie fortgesetzt werden."
+        }
         val wirtschaftsdaten = _spielDatenListe.value.entries
             .firstOrNull { (spiel, _) -> spiel.spielID == id }
             ?.let { (spiel, daten) -> spiel to daten }

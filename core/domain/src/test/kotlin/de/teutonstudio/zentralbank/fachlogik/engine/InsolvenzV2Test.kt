@@ -15,10 +15,15 @@ class InsolvenzV2Test {
 
     @Test
     fun schuldenstrichZahltGlaeubigerMitProtokollierterGeldschoepfungUndIstWiederholbar() {
-        val start = zustandMitStandortenUndSchuld()
+        val start = StandardSpielEngine().anwenden(
+            zustandMitStandortenUndSchuld().copy(
+                zugStatus = ZugStatus(1L, anna, ZugPhase.Prozug),
+            ),
+            SpielAktion.ProzugBeginnen(1L),
+        ).getOrThrow().zustand
         val erster = StandardSpielEngine().anwenden(
             start,
-            SpielAktion.SchuldenstrichDurchfuehren(anna),
+            SpielAktion.ZahlungsunfaehigkeitFeststellen(anna, 1L),
         ).getOrThrow()
 
         assertTrue(erster.ereignisse.first() is SpielEreignis.ZentralbankgeldGeschoepft)
@@ -52,9 +57,13 @@ class InsolvenzV2Test {
                 }
             },
         )
+        val begonnen = StandardSpielEngine().anwenden(
+            selbst.copy(zugStatus = ZugStatus(1L, anna, ZugPhase.Prozug)),
+            SpielAktion.ProzugBeginnen(1L),
+        ).getOrThrow().zustand
         val schritt = StandardSpielEngine().anwenden(
-            selbst,
-            SpielAktion.SchuldenstrichDurchfuehren(anna),
+            begonnen,
+            SpielAktion.ZahlungsunfaehigkeitFeststellen(anna, 1L),
         ).getOrThrow()
 
         assertTrue(schritt.ereignisse.none { it is SpielEreignis.ZentralbankgeldGeschoepft })

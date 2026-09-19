@@ -17,6 +17,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SchuldUebertragung
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.WaffenstillstandsAngebot
+import java.math.BigInteger
 
 internal object KonfliktRegelwerk {
     fun kampfAufloesen(
@@ -330,7 +331,7 @@ internal object KonfliktRegelwerk {
         data class AlteForderung(
             val anleihe: Anleihe,
             val glaeubiger: KontoId,
-            var restCent: Long,
+            var restCent: BigInteger,
         )
 
         val forderungen = alteAnleihen.map { anleihe ->
@@ -338,15 +339,15 @@ internal object KonfliktRegelwerk {
                 anleihe = anleihe,
                 glaeubiger = AnleihenAuswertung.besitzer(zustand, anleihe.id)
                     ?: error("Anleihe ${anleihe.id.wert} besitzt keinen Gläubiger."),
-                restCent = anleihe.nennwert.cent,
+                restCent = anleihe.nennwert.centWert,
             )
         }
         val neue = mutableListOf<Pair<Anleihe, KontoId>>()
         var forderungsIndex = 0
         vertrag.schuldUebertragungen.sortedBy { it.verlierer.wert }.forEach { uebertragung ->
-            var restAnteil = uebertragung.betrag.cent
-            while (restAnteil > 0L) {
-                while (forderungen[forderungsIndex].restCent == 0L) forderungsIndex += 1
+            var restAnteil = uebertragung.betrag.centWert
+            while (restAnteil > BigInteger.ZERO) {
+                while (forderungen[forderungsIndex].restCent == BigInteger.ZERO) forderungsIndex += 1
                 val alt = forderungen[forderungsIndex]
                 val teil = minOf(restAnteil, alt.restCent)
                 val id = AnleiheId("friedensschuld-${vertrag.id.wert}-${neue.size + 1}")
@@ -368,7 +369,7 @@ internal object KonfliktRegelwerk {
                 restAnteil -= teil
             }
         }
-        require(forderungen.all { it.restCent == 0L }) {
+        require(forderungen.all { it.restCent == BigInteger.ZERO }) {
             "Die Friedensschuld deckt nicht alle Siegeranleihen."
         }
 
@@ -390,17 +391,11 @@ internal object KonfliktRegelwerk {
             naechsteAnleiheNummer = neuZustand.naechsteAnleiheNummer + neue.size,
         )
 
-        val externeNeueJeVerlierer = neue
-            .filter { (anleihe, glaeubiger) -> glaeubiger != KontoId.Spieler(anleihe.emittent) }
-            .groupingBy { it.first.emittent }
-            .eachCount()
-        val schuldenstrichDanach = vertrag.verlierer.filterTo(mutableSetOf()) { verlierer ->
-            externeNeueJeVerlierer.getOrDefault(verlierer, 0) >
-                AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, verlierer)
-        }
         return neuZustand to vertrag.copy(
             entstehendeAnleihen = neue.map { it.first.id },
-            schuldenstrichDanach = schuldenstrichDanach,
+            // Friedensschulden sind eine Kriegsfolge und dürfen die regulären
+            // Emissionsgrenzen überschreiten. Sanierung folgt erst bei Zahlungsunfähigkeit.
+            schuldenstrichDanach = emptySet(),
         )
     }
 
@@ -411,26 +406,28 @@ internal object KonfliktRegelwerk {
     ): List<SchuldUebertragung> {
         val schuldCent = zustand.anleihen.values
             .filter { it.emittent in gewinner }
-            .sumOf { it.nennwert.cent }
-        if (schuldCent == 0L) return verlierer.sortedBy { it.wert }.map {
+            .fold(BigInteger.ZERO) { summe, anleihe -> summe + anleihe.nennwert.centWert }
+        if (schuldCent == BigInteger.ZERO) return verlierer.sortedBy { it.wert }.map {
             SchuldUebertragung(it, de.teutonstudio.zentralbank.fachlogik.modell.Geld.NULL,
                 MarktAuswertung.spielerMarktwert(zustand, it))
         }
         val marktwerte = verlierer.sortedBy { it.wert }.associateWith {
             MarktAuswertung.spielerMarktwert(zustand, it)
         }
-        val summe = marktwerte.values.sumOf { maxOf(0L, it.cent) }
+        val summe = marktwerte.values.fold(BigInteger.ZERO) { gesamt, wert ->
+            gesamt + wert.centWert.max(BigInteger.ZERO)
+        }
         val basis = marktwerte.mapValues { (_, wert) ->
-            if (summe == 0L) schuldCent / verlierer.size
-            else Math.floorDiv(Math.multiplyExact(schuldCent, maxOf(0L, wert.cent)), summe)
+            if (summe == BigInteger.ZERO) schuldCent / verlierer.size.toBigInteger()
+            else schuldCent * wert.centWert.max(BigInteger.ZERO) / summe
         }.toMutableMap()
-        var rest = schuldCent - basis.values.sum()
+        var rest = schuldCent - basis.values.fold(BigInteger.ZERO, BigInteger::add)
         val rundungsReste = marktwerte.keys.associateWith { 0L }.toMutableMap()
         marktwerte.keys.sortedBy { it.wert }.forEach { spieler ->
-            if (rest > 0L) {
-                basis[spieler] = basis.getValue(spieler) + 1L
+            if (rest > BigInteger.ZERO) {
+                basis[spieler] = basis.getValue(spieler) + BigInteger.ONE
                 rundungsReste[spieler] = 1L
-                rest -= 1L
+                rest -= BigInteger.ONE
             }
         }
         return marktwerte.keys.sortedBy { it.wert }.map { spieler ->

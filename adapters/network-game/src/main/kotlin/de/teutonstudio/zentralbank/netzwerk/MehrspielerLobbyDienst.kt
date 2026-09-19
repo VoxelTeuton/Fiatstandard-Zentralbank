@@ -218,10 +218,15 @@ class MehrspielerLobbyDienst(
                     )
                 },
                 karte = konfiguration.karte.alsSpielkarte("spiel-$spielId"),
-                spielabschnitt = if (startBauteile.isEmpty()) Spielabschnitt.REGULAER else Spielabschnitt.RUNDE_NULL,
+                spielabschnitt = if (
+                    startBauteile.isEmpty() && konfiguration.freieStartWirtschaftseinheiten == 0
+                ) Spielabschnitt.REGULAER else Spielabschnitt.RUNDE_NULL,
                 rundeNullRestbestand = if (startBauteile.isEmpty()) null else lobby.spieler.associate {
                     it.id to startBauteile
                 },
+                rundeNullFreieWirtschaftseinheiten = if (
+                    konfiguration.freieStartWirtschaftseinheiten > 0
+                ) lobby.spieler.associate { it.id to konfiguration.freieStartWirtschaftseinheiten } else emptyMap(),
                 warenkorb = konfiguration.warenkorb.zuRohstoffe(),
                 leitzins = Basispunkte(konfiguration.leitzinsBasispunkte),
                 geldpolitik = Geldpolitik(
@@ -255,11 +260,19 @@ class MehrspielerLobbyDienst(
     }
 
     private fun pruefeKonfiguration(konfiguration: LobbyKonfigurationDto) {
+        require(de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen.finde(
+            konfiguration.spielVorlageId,
+        ) != null) { "Unbekannte Spielvorlage: ${konfiguration.spielVorlageId}" }
         require(konfiguration.name.trim().isNotBlank()) { "Lobbyname darf nicht leer sein." }
         require(konfiguration.maximaleSpieler in MINDEST_SPIELER..MAXIMALE_SPIELER) {
             "Spielerzahl muss zwischen $MINDEST_SPIELER und $MAXIMALE_SPIELER liegen."
         }
-        require(konfiguration.startGuthabenCent >= 0) { "Startguthaben darf nicht negativ sein." }
+        require(konfiguration.startGuthabenCent.toBigIntegerOrNull()?.signum()?.let { it >= 0 } == true) {
+            "Startguthaben muss ein nichtnegativer ganzzahliger Centbetrag sein."
+        }
+        require(konfiguration.freieStartWirtschaftseinheiten >= 0) {
+            "Freie Start-Wirtschaftseinheiten dürfen nicht negativ sein."
+        }
         require(konfiguration.normaleAbweichungBasispunkte >= 0) {
             "Normale Inflationsabweichung darf nicht negativ sein."
         }
@@ -341,7 +354,7 @@ class MehrspielerLobbyDienst(
     }
 
     companion object {
-        const val MINDEST_SPIELER = 2
+        const val MINDEST_SPIELER = 3
         const val MAXIMALE_SPIELER = 7
     }
 }

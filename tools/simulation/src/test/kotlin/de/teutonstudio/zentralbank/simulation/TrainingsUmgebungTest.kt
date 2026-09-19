@@ -138,7 +138,7 @@ class TrainingsUmgebungTest {
                 szenarioId = "generiert-startaufstellung-3",
             ),
         )
-        assertTrue(lauf.statistik.fehler.isEmpty())
+        assertTrue(lauf.statistik.fehler.joinToString(), lauf.statistik.fehler.isEmpty())
         assertEquals(1, lauf.statistik.beendet)
         assertTrue(lauf.episoden.single().entscheidungen.any {
             it.gewaehlteAktion is SpielAktion.HauptbahnhofPlatzieren

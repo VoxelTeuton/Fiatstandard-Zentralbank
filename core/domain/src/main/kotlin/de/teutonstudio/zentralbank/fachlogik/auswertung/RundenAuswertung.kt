@@ -14,7 +14,11 @@ object RundenAuswertung {
             if (beobachtungen.isEmpty()) {
                 zustand.marktpreise[rohstoff] ?: Geld.NULL
             } else {
-                Geld.cent(beobachtungen.sumOf(Geld::cent) / beobachtungen.size)
+                Geld.cent(
+                    beobachtungen.fold(java.math.BigInteger.ZERO) { summe, geld ->
+                        summe + geld.centWert
+                    } / beobachtungen.size.toBigInteger(),
+                )
             }
         }
         val inflation = warenkorbInflation(zustand, neuePreise)
@@ -31,7 +35,7 @@ object RundenAuswertung {
         return Rundenwerte(
             runde = zustand.rundenzähler,
             marktpreise = neuePreise,
-            leitzins = Basispunkte(zustand.leitzins.wert + leitzinsAenderung),
+            leitzins = Basispunkte((zustand.leitzins.wert + leitzinsAenderung).coerceAtLeast(0)),
             preisinflation = inflation,
         )
     }
@@ -41,11 +45,25 @@ object RundenAuswertung {
         neuePreise: Map<Rohstoff, Geld>,
     ): Basispunkte? {
         if (zustand.rundenzähler <= 1) return null
+        val bepreist = zustand.warenkorb
+            .filterValues { it > 0 }
+            .keys
+            .all { rohstoff ->
+                zustand.marktpreise[rohstoff]?.let { it > Geld.NULL } == true &&
+                    neuePreise[rohstoff]?.let { it > Geld.NULL } == true
+            }
+        if (!bepreist) return null
         val vorher = warenkorbPreis(zustand.warenkorb, zustand.marktpreise)
-        if (vorher.cent == 0L) return null
+        if (vorher.istNull()) return null
         val nachher = warenkorbPreis(zustand.warenkorb, neuePreise)
-        val basispunkte = Math.multiplyExact(nachher.cent - vorher.cent, 10_000L) / vorher.cent
-        return Basispunkte(basispunkte.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt())
+        val basispunkte = (nachher.centWert - vorher.centWert) * 10_000L.toBigInteger() /
+            vorher.centWert
+        return Basispunkte(
+            basispunkte.coerceIn(
+                Int.MIN_VALUE.toBigInteger(),
+                Int.MAX_VALUE.toBigInteger(),
+            ).toInt(),
+        )
     }
 
     private fun warenkorbPreis(

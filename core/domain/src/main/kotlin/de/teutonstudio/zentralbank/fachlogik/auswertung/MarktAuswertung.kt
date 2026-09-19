@@ -5,6 +5,10 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
+import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 
 object MarktAuswertung {
     fun aktuellerPreis(
@@ -23,16 +27,13 @@ object MarktAuswertung {
         zustand: SpielZustand,
         spieler: SpielerId,
     ): Geld {
-        val bestand = zustand.spieler.firstOrNull { kandidat -> kandidat.id == spieler }
-            ?: error("Unbekannter Spieler: ${spieler.wert}")
-        val rohstoffwert = bestand.rohstoffe.entries.fold(Geld.NULL) { summe, (rohstoff, menge) ->
-            summe + aktuellerPreis(zustand, rohstoff) * menge
-        }
-        val bauteilwert = bestand.bauteile.entries.fold(Geld.NULL) { summe, (bauteil, menge) ->
-            summe + bauteilMarktwert(zustand, bauteil) * menge
+        require(zustand.spieler.any { kandidat -> kandidat.id == spieler }) {
+            "Unbekannter Spieler: ${spieler.wert}"
         }
         val kartenwert = zustand.karte?.let { karte ->
-            val verwaltung = karte.belegung.ecken.filter { it.besitzer == spieler }
+            val verwaltung = karte.belegung.ecken.filter {
+                it.besitzer == spieler && it.zustand != BauwerkZustand.ZERSTOERT
+            }
                 .fold(Geld.NULL) { summe, standort ->
                     val typ = when (standort.typ) {
                         de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp.HAUPTBAHNHOF -> BauteilTyp.HAUPTBAHNHOF
@@ -43,6 +44,9 @@ object MarktAuswertung {
                     }
                     summe + bauteilMarktwert(zustand, typ)
                 }
+            val schienen = karte.belegung.kanten.count {
+                it.erbautVon == spieler && it.zustand != BauwerkZustand.ZERSTOERT
+            }
             val fracht = karte.belegung.seewege.count { it.besitzer == spieler }
             val einheiten = karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }
                 .fold(Geld.NULL) { summe, einheit ->
@@ -56,14 +60,30 @@ object MarktAuswertung {
                         teil + aktuellerPreis(zustand, rohstoff) * menge
                     }
                 }
-            verwaltung + bauteilMarktwert(zustand, BauteilTyp.FRACHTSCHIFF) * fracht + einheiten
+            val wirtschaft = karte.belegung.felder
+                .filter { it.zustand != AnlagenZustand.ZERSTOERT }
+                .fold(Geld.NULL) { summe, feld ->
+                    val nutzer = KartenAuswertung.angeschlosseneSpieler(
+                        karte,
+                        feld.position,
+                        zustand.konflikte,
+                    ).sortedBy { it.wert }
+                    if (spieler !in nutzer || nutzer.isEmpty()) return@fold summe
+                    val typ = when (val anlage = feld.anlage) {
+                        FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK
+                        is FeldAnlage.Wirtschaftsregion -> anlage.bauteil
+                        is FeldAnlage.Abbaueinheit -> BauteilTyp.entries.firstOrNull {
+                            it.produktionsArt == de.teutonstudio.zentralbank.fachlogik.modell.ProduktionsArt.ABBAU &&
+                                it.ertrag.containsKey(anlage.rohstoff)
+                        } ?: BauteilTyp.GESCHAEFTSBANK
+                    }
+                    summe + bauteilMarktwert(zustand, typ).geteiltDurch(nutzer.size)
+                }
+            verwaltung +
+                bauteilMarktwert(zustand, BauteilTyp.EISENBAHNLINIE) * schienen +
+                bauteilMarktwert(zustand, BauteilTyp.FRACHTSCHIFF) * fracht +
+                einheiten + wirtschaft
         } ?: Geld.NULL
-        val anleiheVermoegen = bestand.anleihen.fold(Geld.NULL) { summe, id ->
-            summe + (zustand.anleihen[id]?.nennwert ?: Geld.NULL)
-        }
-        val schulden = zustand.anleihen.values.filter { it.emittent == spieler }
-            .fold(Geld.NULL) { summe, anleihe -> summe + anleihe.nennwert }
-        val brutto = bestand.geldkonto + rohstoffwert + bauteilwert + kartenwert + anleiheVermoegen
-        return if (brutto >= schulden) brutto - schulden else Geld.NULL
+        return kartenwert
     }
 }

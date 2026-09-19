@@ -945,7 +945,9 @@ internal object KartenRegelwerk {
         val restbestand = requireNotNull(zustand.rundeNullRestbestand) {
             "Dieser Spielstand besitzt keinen individuellen Runde-0-Bestand."
         }
-        require((restbestand[spieler]?.getOrDefault(bauteil, 0) ?: 0) > 0) {
+        val freieWirtschaft = bauteil.art == de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt.WIRTSCHAFTSREGION &&
+            zustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(spieler, 0) > 0
+        require(freieWirtschaft || (restbestand[spieler]?.getOrDefault(bauteil, 0) ?: 0) > 0) {
             "Für ${bauteil.name.lowercase().replace('_', ' ')} ist keine weitere Startplatzierung vorgesehen."
         }
     }
@@ -956,30 +958,37 @@ internal object KartenRegelwerk {
         bauteil: BauteilTyp,
     ): SpielZustand {
         val restbestand = requireNotNull(zustand.rundeNullRestbestand)
+        val nutztFreieWirtschaft = bauteil.art == de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt.WIRTSCHAFTSREGION &&
+            zustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(spieler, 0) > 0
         val neuerRestbestand = restbestand.mapValues { (id, bauteile) ->
             if (id != spieler) {
                 bauteile
             } else {
                 bauteile.mapValues { (typ, menge) ->
-                    if (typ == bauteil) menge - 1 else menge
+                    if (!nutztFreieWirtschaft && typ == bauteil) menge - 1 else menge
                 }.filterValues { menge -> menge > 0 }
             }
         }.filterValues { bauteile -> bauteile.isNotEmpty() }
-        val fertig = neuerRestbestand.isEmpty()
+        val neueFreieWirtschaft = zustand.rundeNullFreieWirtschaftseinheiten.mapValues { (id, menge) ->
+            if (nutztFreieWirtschaft && id == spieler) menge - 1 else menge
+        }.filterValues { it > 0 }
+        val offeneSpieler = neuerRestbestand.keys + neueFreieWirtschaft.keys
+        val fertig = offeneSpieler.isEmpty()
         val naechster = if (fertig) {
             zustand.spieler.firstOrNull()?.id
-        } else if (spieler in neuerRestbestand) {
+        } else if (spieler in offeneSpieler) {
             spieler
         } else {
             val index = zustand.spieler.indexOfFirst { it.id == spieler }
             (1..zustand.spieler.size)
                 .asSequence()
                 .map { versatz -> zustand.spieler[(index + versatz) % zustand.spieler.size].id }
-                .first { kandidat -> kandidat in neuerRestbestand }
+                .first { kandidat -> kandidat in offeneSpieler }
         }
         return zustand.copy(
             spielabschnitt = if (fertig) Spielabschnitt.REGULAER else Spielabschnitt.RUNDE_NULL,
             rundeNullRestbestand = neuerRestbestand,
+            rundeNullFreieWirtschaftseinheiten = neueFreieWirtschaft,
             aktiverSpieler = naechster,
             zugStatus = if (fertig && naechster != null) {
                 ZugStatus(

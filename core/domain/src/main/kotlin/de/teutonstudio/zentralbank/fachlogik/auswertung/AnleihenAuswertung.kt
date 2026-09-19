@@ -20,9 +20,9 @@ object AnleihenAuswertung {
                 zustand.konflikte,
             )
         }
-        val kapazitaet = maxOf(1, kontrollierteBanken)
+        val kapazitaet = kontrollierteBanken
         val belegt = zustand.anleihen.values.count { anleihe ->
-            anleihe.emittent == spieler && besitzer(zustand, anleihe.id) != KontoId.Spieler(spieler)
+            anleihe.emittent == spieler && besitzer(zustand, anleihe.id) == KontoId.Bank
         }
         return (kapazitaet - belegt).coerceAtLeast(0)
     }
@@ -38,7 +38,10 @@ object AnleihenAuswertung {
     }
 
     fun zinszahlung(anleihe: Anleihe): Geld = anleihe.zinsbetrag
-        ?: Geld.cent(anleihe.nennwert.cent * anleihe.zinsBasispunkte / 10_000L)
+        ?: Geld.cent(
+            anleihe.nennwert.centWert * anleihe.zinsBasispunkte.toBigInteger() /
+                10_000L.toBigInteger(),
+        )
 
     fun gesamtschuld(anleihe: Anleihe): Geld =
         anleihe.nennwert + zinszahlung(anleihe) * anleihe.laufzeitRunden

@@ -15,7 +15,7 @@ class BelohnungsModellV2Test {
     )
 
     @Test
-    fun profitableProduktionErzeugtPositivesEigenesPotential() {
+    fun reinerVorratszuwachsErhoehtDenAnlagenMarktwertNicht() {
         val vorher = basis.copy(marktpreise = mapOf(Rohstoff.KOHLE to Geld.mark(10)))
         val nachher = vorher.copy(
             spieler = vorher.spieler.map {
@@ -32,8 +32,7 @@ class BelohnungsModellV2Test {
             null,
         )
 
-        assertTrue(rewards.getValue(anna) > 0f)
-        assertTrue(rewards.getValue(bert) < 0f)
+        assertEquals(rewards.getValue(anna), rewards.getValue(bert), 0f)
     }
 
     @Test

@@ -86,8 +86,8 @@ class KonfliktV2Test {
         val anteile = KonfliktRegelwerk.schuldUebertragungen(zustand, setOf(a), setOf(b, c))
 
         assertEquals(10_001L, anteile.sumOf { it.betrag.cent })
-        assertEquals(2_501L, anteile.single { it.verlierer == b }.betrag.cent)
-        assertEquals(7_500L, anteile.single { it.verlierer == c }.betrag.cent)
+        assertEquals(5_001L, anteile.single { it.verlierer == b }.betrag.cent)
+        assertEquals(5_000L, anteile.single { it.verlierer == c }.betrag.cent)
         assertEquals(1L, anteile.single { it.verlierer == b }.rundungsRestCent)
         assertEquals(0L, anteile.single { it.verlierer == c }.rundungsRestCent)
     }
@@ -125,8 +125,8 @@ class KonfliktV2Test {
 
         assertTrue(alteSchuld.id !in danach.anleihen)
         assertEquals(10_001L, danach.anleihen.values.sumOf { it.nennwert.cent })
-        assertEquals(2_501L, danach.anleihen.values.single { it.emittent == b }.nennwert.cent)
-        assertEquals(7_500L, danach.anleihen.values.single { it.emittent == c }.nennwert.cent)
+        assertEquals(5_001L, danach.anleihen.values.single { it.emittent == b }.nennwert.cent)
+        assertEquals(5_000L, danach.anleihen.values.single { it.emittent == c }.nennwert.cent)
         assertTrue(danach.anleihen.values.all { it.zinsBasispunkte >= 250 })
         assertEquals(danach.anleihen.keys, danach.bankAnleihen.toSet())
         assertEquals(danach.anleihen.keys, danach.friedensvertraege.single().entstehendeAnleihen.toSet())

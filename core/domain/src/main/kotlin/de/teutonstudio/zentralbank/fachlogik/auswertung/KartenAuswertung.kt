@@ -183,7 +183,7 @@ object KartenAuswertung {
             feld = belegung.position,
             typ = typ,
             verwaltungsstandort = verantwortlicherVerwaltungsstandort(karte, weg),
-            maximaleLaeufe = 1,
+            maximaleLaeufe = weg.anschlussStaerke,
             einsatzJeLauf = typ.verbrauch,
             ertragJeLauf = typ.ertrag,
         )
@@ -219,21 +219,82 @@ object KartenAuswertung {
         karte: Spielkarte,
         spieler: SpielerId,
         konflikte: Set<Konflikt> = emptySet(),
-    ): Boolean {
+    ): Boolean = aussenhandelsHafenpunkte(karte, spieler, konflikte) > 0
+
+    /** Ein Hafen zählt einfach, ein Großhafen doppelt. Nur der freie Weg zum Hauptbahnhof zählt. */
+    fun aussenhandelsHafenpunkte(
+        karte: Spielkarte,
+        spieler: SpielerId,
+        konflikte: Set<Konflikt> = emptySet(),
+    ): Int {
         val blockierteHaefen = blockierteHaefen(karte, spieler, konflikte)
-        val eigeneIntakteHaefen = karte.belegung.ecken
+        return karte.belegung.ecken
             .filter { belegung ->
                 belegung.besitzer == spieler &&
                     belegung.zustand == BauwerkZustand.INTAKT &&
                     belegung.position !in blockierteHaefen &&
                     belegung.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
             }
-            .mapTo(mutableSetOf()) { it.position }
-        return karte.belegung.seewege.any { seeweg ->
-            seeweg.besitzer == spieler &&
-                seeweg.hafenA in eigeneIntakteHaefen &&
-                seeweg.hafenB in eigeneIntakteHaefen
+            .filter { hafen -> gebaeudeMitHauptbahnhofVerbunden(karte, hafen.position, spieler, konflikte) }
+            .sumOf { hafen ->
+                if (hafen.typ == EckGebaeudeTyp.GROSSHAFEN) 2 else 1
+            }
+    }
+
+    /** Alle Spieler, die die Anlage mit einem intakten Verwaltungsstandort erschließen. */
+    fun angeschlosseneSpieler(
+        karte: Spielkarte,
+        feld: KartenFeld,
+        konflikte: Set<Konflikt> = emptySet(),
+    ): Set<SpielerId> = karte.belegung.ecken
+        .asSequence()
+        .mapNotNull(EckBelegung::besitzer)
+        .distinct()
+        .filter { spieler -> transportWeg(karte, feld, spieler, konflikte) != null }
+        .toSet()
+
+    private fun gebaeudeMitHauptbahnhofVerbunden(
+        karte: Spielkarte,
+        start: KartenEcke,
+        spieler: SpielerId,
+        konflikte: Set<Konflikt>,
+    ): Boolean {
+        val hauptbahnhof = karte.belegung.ecken.firstOrNull { belegung ->
+            belegung.typ == EckGebaeudeTyp.HAUPTBAHNHOF && belegung.besitzer == spieler &&
+                belegung.zustand == BauwerkZustand.INTAKT
+        }?.position ?: return false
+        if (start == hauptbahnhof) return true
+        val blockierteHaefen = blockierteHaefen(karte, spieler, konflikte)
+        if (start in blockierteHaefen) return false
+        val befahrbareGleise = karte.belegung.kanten.asSequence()
+            .filter { it.zustand == BauwerkZustand.INTAKT }
+            .filter { it.position !in blockierteKanten(karte, spieler, konflikte, KriegsEinheitTyp.PANZER) }
+            .mapTo(mutableSetOf(), KantenBelegung::position)
+        val graph = transportGraph(karte, spieler, befahrbareGleise, blockierteHaefen)
+        return findeTransportWeg(
+            graph,
+            listOf(TransportAnschluss(start, 1, emptyList())),
+            hauptbahnhof,
+        ) != null
+    }
+
+    private fun felderImEinzugsgebiet(
+        karte: Spielkarte,
+        ecke: KartenEcke,
+        radius: Int,
+    ): Set<KartenFeld> {
+        var erreicht = angrenzendeFelder(ecke).filterTo(mutableSetOf()) { it in karte.landNachPosition }
+        var rand = erreicht.toSet()
+        repeat((radius - 1).coerceAtLeast(0)) {
+            val naechsterRand = rand.asSequence()
+                .flatMap { feld -> feld.kanten().asSequence() }
+                .flatMap { kante -> angrenzendeFelder(kante).asSequence() }
+                .filter { it in karte.landNachPosition && it !in erreicht }
+                .toSet()
+            erreicht.addAll(naechsterRand)
+            rand = naechsterRand
         }
+        return erreicht
     }
 
     fun kontrolliertGeschaeftsbank(
@@ -243,7 +304,9 @@ object KartenAuswertung {
         konflikte: Set<Konflikt> = emptySet(),
     ): Boolean {
         val belegung = karte.belegung.felderNachPosition[feld] ?: return false
-        return belegung.anlage == FeldAnlage.Geschaeftsbank &&
+        val istBank = belegung.anlage == FeldAnlage.Geschaeftsbank ||
+            (belegung.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil == BauteilTyp.GESCHAEFTSBANK
+        return istBank &&
             effektiverZustand(karte, belegung, konflikte) == AnlagenZustand.AKTIV &&
             spieler in anschlussStaerke(karte, feld, konflikte)
     }
@@ -280,24 +343,18 @@ object KartenAuswertung {
             befahrbareGleise = befahrbareGleise,
             blockierteHaefen = blockierteHaefen,
         )
-        val anschluesse = buildList {
-            feld.ecken().forEach { ecke ->
-                karte.belegung.eckenNachPosition[ecke]
-                    ?.takeIf { gebaeude ->
-                        gebaeude.besitzer == spieler &&
-                            gebaeude.zustand == BauwerkZustand.INTAKT &&
-                            gebaeude.position !in blockierteHaefen
-                    }
-                    ?.anschlussStaerke()
-                    ?.takeIf { staerke -> staerke > 0 }
-                    ?.let { staerke -> add(TransportAnschluss(ecke, staerke, emptyList())) }
+        val anschluesse = karte.belegung.ecken.asSequence()
+            .filter { gebaeude ->
+                gebaeude.besitzer == spieler && gebaeude.zustand == BauwerkZustand.INTAKT &&
+                    gebaeude.position !in blockierteHaefen
             }
-            feld.ecken().forEach { ecke ->
-                if (befahrbareGleise.any { kante -> kante.anfang == ecke || kante.ende == ecke }) {
-                    add(TransportAnschluss(ecke, 1, emptyList()))
-                }
+            .filter { gebaeude ->
+                feld in felderImEinzugsgebiet(karte, gebaeude.position, gebaeude.einzugsRadius())
             }
-        }
+            .map { gebaeude ->
+                TransportAnschluss(gebaeude.position, gebaeude.produktionsFaktor(), emptyList())
+            }
+            .toList()
         anschluesse.map(TransportAnschluss::staerke)
             .distinct()
             .sortedDescending()
@@ -482,11 +539,13 @@ object KartenAuswertung {
         return null
     }
 
-    private fun EckBelegung.anschlussStaerke(): Int = when (typ) {
-        EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 3
-        EckGebaeudeTyp.BAHNHOF, EckGebaeudeTyp.HAFEN -> 2
-        EckGebaeudeTyp.HAUPTBAHNHOF -> 0
+    private fun EckBelegung.einzugsRadius(): Int = when (typ) {
+        EckGebaeudeTyp.BAHNHOF, EckGebaeudeTyp.HAFEN -> 1
+        EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 2
+        EckGebaeudeTyp.HAUPTBAHNHOF -> 3
     }
+
+    private fun EckBelegung.produktionsFaktor(): Int = einzugsRadius()
 
     private fun verantwortlicherVerwaltungsstandort(
         karte: Spielkarte,

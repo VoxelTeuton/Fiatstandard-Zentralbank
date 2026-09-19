@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 const val AKTUELLE_ENGINE_VERSION = AKTUELLE_REGEL_VERSION
-const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 2
+const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 3
 
 @Serializable
 data class SpielstandUebersicht(

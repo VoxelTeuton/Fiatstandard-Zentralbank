@@ -99,6 +99,13 @@ internal object InsolvenzRegelwerk {
                     it.besitzer == ereignis.spieler &&
                         it.typ in setOf(KriegsEinheitTyp.PANZER, KriegsEinheitTyp.KRIEGSSCHIFF)
                 },
+                seewege = karte.belegung.seewege.filter { seeweg ->
+                    val a = neueEcken.firstOrNull { it.position == seeweg.hafenA }
+                    val b = neueEcken.firstOrNull { it.position == seeweg.hafenB }
+                    a?.besitzer == seeweg.besitzer && b?.besitzer == seeweg.besitzer &&
+                        a.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) &&
+                        b.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
+                },
             ),
         )
         neuerZustand = neuerZustand.copy(

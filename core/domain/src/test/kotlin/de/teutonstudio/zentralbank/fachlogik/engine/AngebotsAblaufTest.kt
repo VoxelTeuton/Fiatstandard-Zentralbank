@@ -59,6 +59,30 @@ class AngebotsAblaufTest {
     }
 
     @Test
+    fun handelIstAuchFuerNichtAktivenSpielerZulaessig() {
+        val start = SpielZustand(
+            spieler = listOf(
+                Spieler(anna, "Anna", geldkonto = Geld.mark(20)),
+                Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
+            ),
+        )
+        val prozugVonAnna = engine.anwenden(start, SpielAktion.ProzugBeginnen(1L)).getOrThrow().zustand
+
+        val ergebnis = engine.anwenden(
+            prozugVonAnna,
+            SpielAktion.HandelsangebotErstellen(
+                spieler = bert,
+                empfaenger = anna,
+                angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1),
+                geforderterGeldbetrag = Geld.mark(2),
+            ),
+        )
+
+        assertTrue(ergebnis.isSuccess)
+        assertEquals(bert, ergebnis.getOrThrow().zustand.handelsAngebote.single().anbieter)
+    }
+
+    @Test
     fun nichtReserviertesUnbedecktesAngebotWirdBeiAnnahmeAbgelehnt() {
         val start = SpielZustand(
             spieler = listOf(

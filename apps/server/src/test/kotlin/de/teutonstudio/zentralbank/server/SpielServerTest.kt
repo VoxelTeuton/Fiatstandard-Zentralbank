@@ -34,7 +34,9 @@ class SpielServerTest {
     fun serveraktionVerwendetDieInjizierteGemeinsameEngine() = runBlocking {
         val zaehlend = ZaehlendeEngine()
         val dienst = SpielServerDienst(ArbeitsspeicherSpielAblage(), zaehlend)
-        val erstellt = dienst.erstellen(SpielErstellenAnfrageDto(spielerNamen = listOf("Anna")))
+        val erstellt = dienst.erstellen(
+            SpielErstellenAnfrageDto(spielerNamen = listOf("Anna", "Bernd", "Claudia")),
+        )
         val sitzung = dienst.beitreten(
             erstellt.spielId.toLong(),
             SpielBeitretenAnfrageDto(spielerName = "Anna"),
@@ -59,7 +61,7 @@ class SpielServerTest {
     fun sitzungBindetBeobachtungAnDenBeigetretenenSpieler() = runBlocking {
         val dienst = SpielServerDienst(ArbeitsspeicherSpielAblage())
         val erstellt = dienst.erstellen(
-            SpielErstellenAnfrageDto(spielerNamen = listOf("Anna", "Bernd")),
+            SpielErstellenAnfrageDto(spielerNamen = listOf("Anna", "Bernd", "Claudia")),
         )
         val sitzung = dienst.beitreten(
             erstellt.spielId.toLong(),
@@ -104,7 +106,11 @@ class SpielServerTest {
             val erstelltAntwort = client.send(
                 jsonAnfrage(
                     "$basis/api/v1/games",
-                    json.encodeToString(SpielErstellenAnfrageDto(spielerNamen = listOf("Anna"))),
+                    json.encodeToString(
+                        SpielErstellenAnfrageDto(
+                            spielerNamen = listOf("Anna", "Bernd", "Claudia"),
+                        ),
+                    ),
                 ),
                 HttpResponse.BodyHandlers.ofString(),
             )
@@ -188,7 +194,11 @@ class SpielServerTest {
             val erstelltAntwort = client.send(
                 jsonAnfrage(
                     "$basis/api/v1/games",
-                    json.encodeToString(SpielErstellenAnfrageDto(spielerNamen = listOf("Anna"))),
+                    json.encodeToString(
+                        SpielErstellenAnfrageDto(
+                            spielerNamen = listOf("Anna", "Bernd", "Claudia"),
+                        ),
+                    ),
                 ),
                 HttpResponse.BodyHandlers.ofString(),
             )

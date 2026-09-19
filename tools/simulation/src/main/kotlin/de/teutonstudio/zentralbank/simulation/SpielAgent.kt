@@ -61,7 +61,8 @@ class SicherheitsAgent : SpielAgent {
         val export = aktionen.filterIsInstance<SpielAktion.MitAuslandHandeln>()
             .filter { it.art == AussenhandelsArt.EXPORT }
             .maxWithOrNull(compareBy({ bestaende.getOrDefault(it.rohstoff, 0) }, { it.rohstoff.name }))
-        return erste { it is SpielAktion.VerbindlichkeitBegleichen }
+        return erste { it is SpielAktion.ProzugBeginnen }
+            ?: erste { it is SpielAktion.VerbindlichkeitBegleichen }
             ?: erste { it is SpielAktion.VerwaltungsstandortVersorgen }
             ?: erste { it is SpielAktion.VerarbeitungAusfuehren }
             ?: erste { it is SpielAktion.ProzugAbschliessen }

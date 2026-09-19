@@ -5,6 +5,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
+import de.teutonstudio.zentralbank.fachlogik.modell.fortschreibenBis
 
 internal object PartieRegelwerk {
     fun spielerAusscheiden(
@@ -70,6 +71,7 @@ internal object PartieRegelwerk {
             ausscheidensReihenfolge = zustand.ausscheidensReihenfolge + ereignis.spieler,
             aktiverSpieler = naechster,
             rundenzähler = neueRunde,
+            aussenhandelsHistorie = zustand.aussenhandelsHistorie.fortschreibenBis(neueRunde),
             zugStatus = if (warAktiv) {
                 naechster?.let { spieler -> ZugStatus(neueZugId, spieler, ZugPhase.Prozug) }
             } else {

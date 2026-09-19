@@ -142,12 +142,8 @@ class VorlagenSzenario(
     override val id: String = "vorlage-${ressourcenName.substringBeforeLast('.')}"
 
     override fun startzustand(seed: Long): SpielZustand {
-        val strom = requireNotNull(javaClass.classLoader.getResourceAsStream(
-            "karten/vorlagen/$ressourcenName",
-        )) { "Kartenvorlage $ressourcenName wurde nicht gefunden." }
-        val vorlage = strom.bufferedReader().use { reader ->
-            Json { ignoreUnknownKeys = false }.decodeFromString<KartenVorlage>(reader.readText())
-        }
+        val vorlage = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
+            .vorlage(ressourcenName)
         val ids = (1..optionen.spielerAnzahl).map { SpielerId("spieler-$it") }
         val alleKandidaten = vorlage.gelaendefelder.flatMap { it.position.ecken() }.distinct().sorted()
         // Vollständig von Land umschlossene Ecken bleiben bevorzugt. Kleine Inselkarten

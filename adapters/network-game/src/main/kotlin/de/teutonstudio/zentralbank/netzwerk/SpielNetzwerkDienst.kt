@@ -34,7 +34,7 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Transportneutrale, serverautoritative Mehrspieler-Fassade.
  *
- * Eine Sitzung bindet genau einen Spieler an ein Spiel. Netzwerkclients senden nur
+ * Eine Sitzung bindet ein Gerät an einen oder mehrere Spieler. Netzwerkclients senden nur
  * [SpielAktion]-Absichten; die gemeinsame Engine auf dem Host validiert und verändert den Zustand.
  */
 class SpielNetzwerkDienst(
@@ -42,7 +42,11 @@ class SpielNetzwerkDienst(
     engine: SpielEngine = StandardSpielEngine(),
     ersteSpielId: Long = 1,
 ) {
-    private data class Sitzung(val spielId: Long, val spieler: SpielerId)
+    private data class Sitzung(
+        val spielId: Long,
+        val spieler: Set<SpielerId>,
+        val betrachteterSpieler: SpielerId,
+    )
 
     private val spielDienst = SpielDienst(ablage, engine)
     private val naechsteId = AtomicLong(ersteSpielId)
@@ -54,7 +58,7 @@ class SpielNetzwerkDienst(
     suspend fun erstellen(anfrage: SpielErstellenAnfrageDto): SpielErstelltDto {
         pruefeVersion(anfrage.version)
         val namen = anfrage.spielerNamen.map(String::trim)
-        require(namen.isNotEmpty()) { "Mindestens ein Spieler ist erforderlich." }
+        require(namen.size in 3..7) { "Ein mk2-Spiel benötigt drei bis sieben Spieler." }
         require(namen.all(String::isNotBlank)) { "Spielernamen dürfen nicht leer sein." }
         require(namen.distinct().size == namen.size) { "Spielernamen müssen eindeutig sein." }
         require(anfrage.spielstile.isEmpty() || anfrage.spielstile.size == namen.size) {
@@ -90,48 +94,86 @@ class SpielNetzwerkDienst(
 
     suspend fun beitreten(id: Long, anfrage: SpielBeitretenAnfrageDto): SpielSitzungDto {
         pruefeVersion(anfrage.version)
-        val name = anfrage.spielerName.trim()
-        require(name.isNotBlank()) { "Spielername darf nicht leer sein." }
         val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
-        val spieler = gespeichert.aktuellerZustand().spieler.singleOrNull {
-            it.name == name || it.id.wert == name
-        } ?: throw IllegalArgumentException("Spieler '$name' gehört nicht zu Spiel $id.")
-        if (spieler.passwortHash.isNotBlank() && !spieler.pruefePasswort(anfrage.passwort)) {
-            throw UngueltigeSpielerAnmeldung()
+        val anmeldungen = anfrage.anmeldungen.ifEmpty {
+            listOf(de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto(
+                anfrage.spielerName,
+                anfrage.passwort,
+            ))
+        }
+        val zustand = gespeichert.aktuellerZustand()
+        val spieler = anmeldungen.map { anmeldung ->
+            val name = anmeldung.spielerName.trim()
+            require(name.isNotBlank()) { "Spielername darf nicht leer sein." }
+            val gefunden = zustand.spieler.singleOrNull { it.name == name || it.id.wert == name }
+                ?: throw IllegalArgumentException("Spieler '$name' gehört nicht zu Spiel $id.")
+            if (gefunden.passwortHash.isNotBlank() && !gefunden.pruefePasswort(anmeldung.passwort)) {
+                throw UngueltigeSpielerAnmeldung()
+            }
+            gefunden
+        }
+        require(spieler.isNotEmpty() && spieler.map { it.id }.distinct().size == spieler.size) {
+            "Jeder Spieler darf einem Gerät höchstens einmal zugeordnet werden."
+        }
+        val ids = spieler.mapTo(linkedSetOf()) { it.id }
+        val betrachtet = anfrage.betrachteterSpieler?.let { auswahl ->
+            spieler.singleOrNull { it.id.wert == auswahl || it.name == auswahl }?.id
+                ?: throw IllegalArgumentException("Der betrachtete Spieler gehört nicht zur Gerätesitzung.")
+        } ?: spieler.first().id
+        sitzungen.entries.toList().forEach { (altesToken, alt) ->
+            if (alt.spielId != id || alt.spieler.intersect(ids).isEmpty()) return@forEach
+            val verbleibend = alt.spieler - ids
+            if (verbleibend.isEmpty()) sitzungen.remove(altesToken)
+            else sitzungen[altesToken] = alt.copy(
+                spieler = verbleibend,
+                betrachteterSpieler = alt.betrachteterSpieler.takeIf { it in verbleibend }
+                    ?: verbleibend.first(),
+            )
         }
         val token = neuesToken()
-        sitzungen[token] = Sitzung(id, spieler.id)
+        sitzungen[token] = Sitzung(id, ids, betrachtet)
         return SpielSitzungDto(
             spielId = id.toString(),
-            spielerId = spieler.id.wert,
+            spielerId = betrachtet.wert,
+            spielerIds = ids.map { it.wert },
             sessionToken = token,
             revision = gespeichert.ereignisse.size.toLong(),
         )
     }
 
-    suspend fun erlaubteAktionen(id: Long, sessionToken: String): ErlaubteAktionenDto {
+    suspend fun erlaubteAktionen(
+        id: Long,
+        sessionToken: String,
+        betrachteterSpieler: String? = null,
+    ): ErlaubteAktionenDto {
         val sitzung = pruefeSitzung(id, sessionToken)
+        val spieler = sitzung.spielerAuswaehlen(betrachteterSpieler)
         val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
         return ErlaubteAktionenDto(
             spielId = id.toString(),
-            spieler = sitzung.spieler.wert,
-            aktionen = spielDienst.erlaubteAktionen(id, sitzung.spieler).map { it.zuDto() },
+            spieler = spieler.wert,
+            aktionen = spielDienst.erlaubteAktionen(id, spieler).map { it.zuDto() },
             revision = gespeichert.ereignisse.size.toLong(),
         )
     }
 
-    suspend fun beobachten(id: Long, sessionToken: String): SpielBeobachtungAntwortDto {
+    suspend fun beobachten(
+        id: Long,
+        sessionToken: String,
+        betrachteterSpieler: String? = null,
+    ): SpielBeobachtungAntwortDto {
         val sitzung = pruefeSitzung(id, sessionToken)
+        val spieler = sitzung.spielerAuswaehlen(betrachteterSpieler)
         val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
         val zustand = gespeichert.aktuellerZustand()
-        require(zustand.spieler.any { it.id == sitzung.spieler }) {
+        require(zustand.spieler.any { it.id == spieler }) {
             "Der Spieler der Sitzung ist nicht mehr Teil des Spiels."
         }
         return SpielBeobachtungAntwortDto(
             spielId = id.toString(),
-            spieler = sitzung.spieler.wert,
+            spieler = spieler.wert,
             revision = gespeichert.ereignisse.size.toLong(),
-            beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, sitzung.spieler),
+            beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler),
         )
     }
 
@@ -158,7 +200,13 @@ class SpielNetzwerkDienst(
 
             val zustand = gespeichert.aktuellerZustand()
             val aktion = anfrage.aktion.zuDomain()
-            pruefeAkteur(zustand, aktion, sitzung.spieler)
+            val akteur = pruefeAkteur(zustand, aktion, sitzung.spieler)
+            if (sitzung.spieler.size > 1 && aktion.brauchtGeteiltesGeraetPasswort()) {
+                val bestand = zustand.spieler.single { it.id == akteur }
+                require(bestand.pruefePasswort(anfrage.spielerPasswort)) {
+                    "Für diese verbindliche Aktion ist das Passwort von ${bestand.name} erforderlich."
+                }
+            }
             val schritt = spielDienst.aktionAusfuehren(id, aktion).getOrThrow()
             val neueRevision = spielDienst.spielLaden(id)
                 ?.ereignisse
@@ -177,7 +225,11 @@ class SpielNetzwerkDienst(
         }
     }
 
-    private fun pruefeAkteur(zustand: SpielZustand, aktion: SpielAktion, sitzungsSpieler: SpielerId) {
+    private fun pruefeAkteur(
+        zustand: SpielZustand,
+        aktion: SpielAktion,
+        sitzungsSpieler: Set<SpielerId>,
+    ): SpielerId {
         val akteur = when (aktion) {
             is SpielAktion.SpielerStilSetzen -> aktion.spieler
             is SpielAktion.HauptbahnhofPlatzieren -> aktion.spieler
@@ -230,9 +282,22 @@ class SpielNetzwerkDienst(
             is SpielAktion.WarenkorbAendern -> zustand.aktiverSpieler
                 ?: throw IllegalStateException("Es ist kein Spieler aktiv.")
         }
-        require(akteur == sitzungsSpieler) {
-            "Die Aktion gehört zu Spieler ${akteur.wert}, die Sitzung aber zu ${sitzungsSpieler.wert}."
+        require(akteur in sitzungsSpieler) {
+            "Die Gerätesitzung darf keine Aktion für Spieler ${akteur.wert} ausführen."
         }
+        return akteur
+    }
+
+    private fun Sitzung.spielerAuswaehlen(auswahl: String?): SpielerId {
+        if (auswahl == null) return betrachteterSpieler
+        return spieler.singleOrNull { it.wert == auswahl } ?: throw UngueltigeSpielSitzung()
+    }
+
+    private fun SpielAktion.brauchtGeteiltesGeraetPasswort(): Boolean = when (this) {
+        SpielAktion.ZugBeenden,
+        is SpielAktion.HandelsangebotAnnehmen,
+        is SpielAktion.AnleihenangebotAnnehmen -> true
+        else -> false
     }
 
     private fun pruefeSitzung(id: Long, token: String): Sitzung {

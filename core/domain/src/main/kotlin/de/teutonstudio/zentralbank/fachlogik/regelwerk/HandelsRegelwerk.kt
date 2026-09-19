@@ -2,10 +2,12 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.modell.AussenhandelsBilanz
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
 
 internal object HandelsRegelwerk {
     fun ressourcenUebertragen(
@@ -83,7 +85,17 @@ internal object HandelsRegelwerk {
                 zustand.konflikte,
             ),
         ) {
-            "Außenhandel benötigt einen aktiven Hafen mit Frachtschiffverbindung."
+            "Außenhandel benötigt einen aktiven Hafen mit freiem Weg zum Hauptbahnhof."
+        }
+        val autoritativerPreis = AussenhandelsAuswertung.gesamtpreis(
+            zustand,
+            ereignis.spieler,
+            ereignis.rohstoff,
+            ereignis.menge,
+            ereignis.art,
+        )
+        require(ereignis.preis == autoritativerPreis) {
+            "Der Außenhandelspreis ist veraltet oder wurde nicht vom Host berechnet."
         }
         val mengen = mapOf(ereignis.rohstoff to ereignis.menge)
         return when (ereignis.art) {
@@ -116,6 +128,7 @@ internal object HandelsRegelwerk {
                 )
             }
         }.marktpreisBeobachten(ereignis.rohstoff, ereignis.preis, ereignis.menge)
+            .aussenhandelBeobachten(ereignis.rohstoff, ereignis.preis, ereignis.menge, ereignis.art)
     }
 
     private fun SpielZustand.marktpreisBeobachten(
@@ -123,10 +136,37 @@ internal object HandelsRegelwerk {
         gesamtpreis: Geld,
         menge: Int,
     ): SpielZustand {
-        val einzelpreis = Geld.cent(gesamtpreis.cent / menge)
+        val einzelpreis = Geld.cent(gesamtpreis.centWert / menge.toBigInteger())
         return copy(
             marktpreisBeobachtungen = marktpreisBeobachtungen +
                 (rohstoff to (marktpreisBeobachtungen[rohstoff].orEmpty() + einzelpreis)),
+        )
+    }
+
+    private fun SpielZustand.aussenhandelBeobachten(
+        rohstoff: de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff,
+        preis: Geld,
+        menge: Int,
+        art: AussenhandelsArt,
+    ): SpielZustand {
+        val vorher = aussenhandelsHistorie.lastOrNull { it.runde == rundenzähler }
+            ?: aussenhandelsHistorie.lastOrNull()?.let {
+                AussenhandelsBilanz(rundenzähler, it.geldNachRohstoff, it.mengeNachRohstoff)
+            }
+            ?: AussenhandelsBilanz(rundenzähler)
+        val geldDifferenz = if (art == AussenhandelsArt.EXPORT) preis else -preis
+        val mengenDifferenz = if (art == AussenhandelsArt.EXPORT) menge else -menge
+        val aktualisiert = vorher.copy(
+            geldNachRohstoff = vorher.geldNachRohstoff + (
+                rohstoff to (vorher.geldNachRohstoff.getOrDefault(rohstoff, Geld.NULL) + geldDifferenz)
+            ),
+            mengeNachRohstoff = vorher.mengeNachRohstoff + (
+                rohstoff to (vorher.mengeNachRohstoff.getOrDefault(rohstoff, 0) + mengenDifferenz)
+            ),
+        )
+        return copy(
+            aussenhandelsHistorie = aussenhandelsHistorie
+                .filterNot { it.runde == rundenzähler } + aktualisiert,
         )
     }
 }

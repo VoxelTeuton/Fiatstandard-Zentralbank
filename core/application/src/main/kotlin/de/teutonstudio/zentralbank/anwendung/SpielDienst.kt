@@ -29,12 +29,13 @@ class SpielDienst(
         }
     }
 
-    suspend fun spielLaden(id: Long): GespeichertesSpiel? = spielAblage.spielLaden(id)
+    suspend fun spielLaden(id: Long): GespeichertesSpiel? =
+        spielAblage.spielLaden(id)?.also(::pruefeMk2Kompatibilitaet)
 
-    suspend fun zustandLaden(id: Long): SpielZustand? = spielAblage.spielLaden(id)?.aktuellerZustand()
+    suspend fun zustandLaden(id: Long): SpielZustand? = spielLaden(id)?.aktuellerZustand()
 
     suspend fun erlaubteAktionen(id: Long, spieler: SpielerId): List<SpielAktion> =
-        spielAblage.spielLaden(id)?.let { gespeichert ->
+        spielLaden(id)?.let { gespeichert ->
             engine.erlaubteAktionen(gespeichert.aktuellerZustand(), spieler)
         }.orEmpty()
 
@@ -45,7 +46,7 @@ class SpielDienst(
         runCatching {
             val gespeichert = requireNotNull(spielAblage.spielLaden(id)) {
                 "Spielstand $id wurde nicht gefunden."
-            }
+            }.also(::pruefeMk2Kompatibilitaet)
             val sitzung = SpielSitzung(
                 startzustand = gespeichert.startzustand,
                 ereignisse = gespeichert.ereignisse,
@@ -61,4 +62,19 @@ class SpielDienst(
 
     private suspend fun <T> mitSpielsperre(id: Long, block: suspend () -> T): T =
         spielSperren.computeIfAbsent(id) { Mutex() }.withLock { block() }
+
+    private fun pruefeMk2Kompatibilitaet(spiel: GespeichertesSpiel) {
+        require(spiel.schemaVersion == AKTUELLE_SPIELSTAND_SCHEMA_VERSION) {
+            "Spielstand ${spiel.id} verwendet Schema ${spiel.schemaVersion}; mk2 benötigt " +
+                "$AKTUELLE_SPIELSTAND_SCHEMA_VERSION. Der alte Spielstand bleibt unverändert erhalten."
+        }
+        require(spiel.engineVersion == AKTUELLE_ENGINE_VERSION) {
+            "Spielstand ${spiel.id} verwendet ${spiel.engineVersion}; mk2 benötigt " +
+                "$AKTUELLE_ENGINE_VERSION. Der alte Spielstand bleibt unverändert erhalten."
+        }
+        require(spiel.startzustand.regelprofilId ==
+            de.teutonstudio.zentralbank.fachlogik.modell.Regelprofil.MK2_ID) {
+            "Spielstand ${spiel.id} verwendet kein kompatibles mk2-Regelprofil."
+        }
+    }
 }

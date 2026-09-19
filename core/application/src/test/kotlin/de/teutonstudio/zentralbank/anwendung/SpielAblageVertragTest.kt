@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SpielAblageVertragTest {
@@ -54,6 +55,20 @@ class SpielAblageVertragTest {
 
         assertNull(ablage.spielLaden(spiel.id))
         assertEquals(emptyList<SpielstandUebersicht>(), ablage.spielstaendeBeobachten().first())
+    }
+
+    @Test
+    fun alterSpielstandBleibtGespeichertWirdAberNichtAlsMk2Geladen() = runBlocking {
+        val ablage = ArbeitsspeicherSpielAblage()
+        val alt = spiel.copy(schemaVersion = 2, engineVersion = "2.0.0")
+        ablage.spielSpeichern(alt)
+
+        val fehler = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { SpielDienst(ablage).spielLaden(alt.id) }
+        }
+
+        assertEquals(alt, ablage.spielLaden(alt.id))
+        assertEquals(true, fehler.message.orEmpty().contains("bleibt unverändert erhalten"))
     }
 
     private class ArbeitsspeicherSpielAblage : SpielAblage {
