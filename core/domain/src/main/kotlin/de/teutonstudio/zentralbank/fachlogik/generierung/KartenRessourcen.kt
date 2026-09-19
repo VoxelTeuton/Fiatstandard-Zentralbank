@@ -5,14 +5,8 @@ import kotlinx.serialization.json.Json
 
 /** Gemeinsame, in core/domain liegende Kartenquelle für Android, Server und Simulation. */
 object KartenRessourcen {
-    val vorlagenDateien: List<String> = listOf(
-        "europa-1-kompakt.json",
-        "europa-2-klein.json",
-        "europa-3-mittel.json",
-        "europa-4-gross.json",
-        "europa-5-kontinental.json",
-        "inselreich.json",
-    )
+    val vorlagenDateien: List<String> = KartenKatalog.familien
+        .flatMap { familie -> familie.aufloesungen.map { it.dateiname } }
 
     fun text(dateiname: String): String {
         require(dateiname in vorlagenDateien) { "Unbekannte Kartenvorlage: $dateiname" }

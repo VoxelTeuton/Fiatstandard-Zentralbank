@@ -1,0 +1,44 @@
+package de.teutonstudio.zentralbank.schnittstelle.kategorien
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import de.teutonstudio.zentralbank.daten.karten.KartenEintrag
+import de.teutonstudio.zentralbank.daten.karten.KartenQuelle
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class KartenvorlagenDialogTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun telefonAuswahlZeigtOrdnerDannAufloesungenMitEmpfehlung() {
+        val eintraege = KartenRessourcen.vorlagenDateien.map {
+            KartenEintrag(KartenRessourcen.vorlage(it), KartenQuelle.VORLAGE)
+        }
+        var ausgewaehlt: String? = null
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    KartenvorlagenListe(eintraege, null, { ausgewaehlt = it.vorlage.id })
+                }
+            }
+        }
+        compose.onNodeWithText("Europa / Eurasien").assertIsDisplayed()
+        compose.onNodeWithText("Kompakt").assertDoesNotExist()
+        compose.onNodeWithText("Westeros").performClick()
+        compose.onNodeWithText("Empfohlen: 3–4 Spieler").assertIsDisplayed()
+        compose.onNodeWithText("Mittel").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("vorlage-westeros-3-mittel", ausgewaehlt) }
+        compose.onNodeWithText("Westeros · Auflösung").assertDoesNotExist()
+    }
+}

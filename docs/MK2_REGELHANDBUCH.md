@@ -231,15 +231,30 @@ Lokale Partie, WLAN-Host und JVM-Server verwenden dieselbe Domain-Engine. Alte S
 bleiben gespeichert, werden aber wegen abweichender Regel- oder Schemaversion nicht als
 mk2-Partie geöffnet.
 
-## 14. Europakarten
+## 14. Kartenvorlagen: Europa / Eurasien und Westeros
 
-Die fünf Größen werden aus der gemeinsamen Domain-Ressource geladen. Grundlage der
-Küstenprüfung ist die europäische Küstenlinie von Natural Earth im Maßstab 1:10m; das
-Dreiecksraster vereinfacht Küsten, erhält aber Inseln, Meerengen und wesentliche
-Landverbindungen vor symmetrischer Balance. Jede Größe wird separat auf gültige
-Hauptbahnhofplätze für 3–7 Spieler, Produktionsketten, Hafenzugang und Transportwege
-geprüft. Geografisch bedingte Startunterschiede sind Teil der Karte; strukturell
-unspielbare Starts werden abgelehnt.
+Vorlagen erscheinen als Ordner. Ein Klick öffnet die Auflösungswahl mit Feldzahl
+und Spielerempfehlung: Kompakt 3–4, Klein 3–5, Mittel 4–6, Groß 5–7 und
+Kontinental 6–7 Spieler. Alle Größen erlauben weiterhin 3–7 Spieler.
+Größere Karten zeigen mehr Küstendetails und führen zu längeren Wegen.
+
+Europa / Eurasien umfasst Iberien, Balkan, den historischen byzantinischen
+Mittelmeerraum einschließlich Nordafrika und Levante, Kaukasus, ganz Russland
+bis zum Pazifik und das übrige Asien. Norden liegt in der Standardansicht oben.
+Grundlage ist Natural Earth 1:10m. Westeros reicht vom bekannten und teilweise
+spekulativen hohen Norden bis Dorne, mit vorgelagerten Inseln. Beide Familien
+haben fünf aus jeweils derselben Geometrie erzeugte Auflösungen.
+
+Die Dreiecksraster vereinfachen Küsten und Gelände; sehr kleine Inseln können
+entfallen oder zu Inselgruppen zusammengefasst sein. Schmale Festlandverbindungen
+und die Trennung wichtiger Inseln werden bei der Rasterung geschützt.
+Geografische Ungleichheit gehört zur Karte. Spielerempfehlungen sind eine
+Orientierung nach Raum und Weglängen, keine Balancegarantie.
+
+Android, Server und Simulation verwenden die gemeinsamen Domain-Ressourcen.
+Bereits gespeicherte Partien behalten ihre eingebettete Karte.
+Quellen, Projektionsregeln, Reproduktion und die CC-BY-NC-SA-3.0-Lizenz der
+Westeros-Fankartendaten stehen in [Kartenquellen](../tools/karten/quellen/README.md).
 
 ## 15. Verbindliche digitale Kartenangaben
 

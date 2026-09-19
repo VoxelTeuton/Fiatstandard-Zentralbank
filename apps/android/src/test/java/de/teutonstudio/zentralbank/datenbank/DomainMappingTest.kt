@@ -61,8 +61,12 @@ class DomainMappingTest {
         assertEquals(TestSpiel.spielerStringListe, state.spieler.map { it.name })
         assertEquals(Basispunkte((TestSpiel.aktuellerLeitzinssatz * 100).toInt()), state.leitzins)
         assertEquals("testspiel-europa-5-kontinental", state.karte?.id)
-        assertEquals(19, state.karte?.hexagon?.radius)
-        assertEquals(1281, state.karte?.gelaendefelder?.size)
+        assertEquals(46, state.karte?.hexagon?.radius)
+        assertEquals(
+            de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
+                .vorlage("europa-5-kontinental.json").gelaendefelder,
+            state.karte?.gelaendefelder,
+        )
         val karte = requireNotNull(state.karte)
         val hauptbahnhoefe = karte.belegung.ecken.filter { belegung ->
             belegung.typ == EckGebaeudeTyp.HAUPTBAHNHOF

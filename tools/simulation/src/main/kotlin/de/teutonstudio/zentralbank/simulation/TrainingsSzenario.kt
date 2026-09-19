@@ -190,14 +190,7 @@ class VorlagenSzenario(
 }
 
 object SzenarioKatalog {
-    val echteKarten = listOf(
-        "europa-1-kompakt.json",
-        "europa-2-klein.json",
-        "europa-3-mittel.json",
-        "europa-4-gross.json",
-        "europa-5-kontinental.json",
-        "inselreich.json",
-    )
+    val echteKarten = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlagenDateien
 
     fun szenario(id: String): TrainingsSzenario {
         if (id == "kleine-wirtschaft-v1" || id == "kleine-wirtschaft-v2") {

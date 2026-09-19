@@ -1,190 +1,22 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "id": "vorlage-europa-2-klein",
-  "name": "Europa 2 – Klein",
+  "name": "Europa / Eurasien – Klein",
   "hexagon": {
     "zentrum": {
       "x": 0,
       "y": 0
     },
-    "radius": 15
+    "radius": 28
   },
   "landfelder": [
     {
       "position": {
-        "zeile": -14,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -14,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -13,
-        "spalte": 8,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
         "zeile": -12,
-        "spalte": 0,
+        "spalte": -5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -192,39 +24,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -232,31 +32,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -264,15 +40,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -280,7 +48,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -288,55 +56,7 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 9,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -12,
-        "spalte": 9,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -344,95 +64,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -440,15 +72,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -456,15 +80,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -11,
-        "spalte": 8,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -472,7 +88,7 @@
         "spalte": 9,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -480,7 +96,15 @@
         "spalte": 9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -488,47 +112,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
       "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -541,40 +125,8 @@
     {
       "position": {
         "zeile": -10,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -10,
         "spalte": 3,
         "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -10,
-        "spalte": 4,
-        "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
     },
@@ -592,7 +144,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -608,7 +160,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -624,7 +176,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -639,6 +191,14 @@
         "zeile": -10,
         "spalte": 8,
         "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 9,
+        "haelfte": "OBEN"
       },
       "gelaende": "WALD"
     },
@@ -646,6 +206,86 @@
       "position": {
         "zeile": -10,
         "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -7,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -654,6 +294,38 @@
       "position": {
         "zeile": -9,
         "spalte": -6,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -6,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": -3,
         "haelfte": "OBEN"
       },
       "gelaende": "WALD"
@@ -672,14 +344,6 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -9,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
       "gelaende": "WALD"
     },
     {
@@ -688,36 +352,12 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -9,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
         "zeile": -9,
         "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -9,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -9,
-        "spalte": 2,
         "haelfte": "OBEN"
       },
       "gelaende": "WALD"
@@ -750,6 +390,30 @@
       "position": {
         "zeile": -9,
         "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 5,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -806,6 +470,246 @@
       "position": {
         "zeile": -9,
         "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 17,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 17,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 18,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 18,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 19,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 20,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 20,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 21,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 21,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -8,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -838,6 +742,14 @@
       "position": {
         "zeile": -8,
         "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -4,
         "haelfte": "OBEN"
       },
       "gelaende": "WALD"
@@ -845,7 +757,15 @@
     {
       "position": {
         "zeile": -8,
-        "spalte": -5,
+        "spalte": -3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": -3,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -861,10 +781,18 @@
     {
       "position": {
         "zeile": -8,
+        "spalte": -2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -880,7 +808,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -896,7 +824,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -904,7 +832,15 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -917,6 +853,54 @@
     {
       "position": {
         "zeile": -8,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
         "spalte": 6,
         "haelfte": "OBEN"
       },
@@ -958,6 +942,230 @@
       "position": {
         "zeile": -8,
         "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 17,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 17,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 18,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 18,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 19,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 19,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 20,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 21,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 21,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -8,
+        "spalte": 22,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -10,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -973,6 +1181,22 @@
     {
       "position": {
         "zeile": -7,
+        "spalte": -9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
         "spalte": -7,
         "haelfte": "OBEN"
       },
@@ -1006,6 +1230,46 @@
       "position": {
         "zeile": -7,
         "spalte": -5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": -3,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -1032,7 +1296,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1048,7 +1312,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1056,7 +1320,7 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1064,7 +1328,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1072,7 +1336,71 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1110,7 +1438,175 @@
       "position": {
         "zeile": -7,
         "spalte": 8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 8,
         "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 17,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 17,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -7,
+        "spalte": 18,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -13,
+        "haelfte": "OBEN"
       },
       "gelaende": "WALD"
     },
@@ -1173,10 +1669,58 @@
     {
       "position": {
         "zeile": -6,
-        "spalte": -2,
+        "spalte": -5,
         "haelfte": "OBEN"
       },
       "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": -2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1192,7 +1736,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1208,7 +1752,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1216,7 +1760,15 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1224,7 +1776,55 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1237,6 +1837,14 @@
     {
       "position": {
         "zeile": -6,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
         "spalte": 6,
         "haelfte": "OBEN"
       },
@@ -1247,6 +1855,150 @@
         "zeile": -6,
         "spalte": 6,
         "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -6,
+        "spalte": 16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -12,
+        "haelfte": "OBEN"
       },
       "gelaende": "WALD"
     },
@@ -1269,7 +2021,15 @@
     {
       "position": {
         "zeile": -5,
-        "spalte": -10,
+        "spalte": -9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -9,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -1280,7 +2040,7 @@
         "spalte": -8,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1296,7 +2056,7 @@
         "spalte": -7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1312,12 +2072,44 @@
         "spalte": -6,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": -5,
         "spalte": -6,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -4,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -1328,7 +2120,15 @@
         "spalte": -3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": -3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1344,7 +2144,7 @@
         "spalte": -2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1352,7 +2152,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1360,7 +2160,7 @@
         "spalte": -1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "SUMPF"
     },
     {
       "position": {
@@ -1368,7 +2168,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1376,7 +2176,71 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "SUMPF"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1384,7 +2248,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1400,7 +2264,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1424,7 +2288,95 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 8,
+        "haelfte": "OBEN"
+      },
       "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -5,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": -13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
     },
     {
       "position": {
@@ -1437,6 +2389,14 @@
     {
       "position": {
         "zeile": -4,
+        "spalte": -12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -4,
         "spalte": -11,
         "haelfte": "OBEN"
       },
@@ -1454,6 +2414,14 @@
       "position": {
         "zeile": -4,
         "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": -10,
         "haelfte": "UNTEN"
       },
       "gelaende": "WALD"
@@ -1464,6 +2432,14 @@
         "spalte": -9,
         "haelfte": "OBEN"
       },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": -9,
+        "haelfte": "UNTEN"
+      },
       "gelaende": "WALD"
     },
     {
@@ -1472,7 +2448,7 @@
         "spalte": -8,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1480,7 +2456,7 @@
         "spalte": -8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1488,7 +2464,7 @@
         "spalte": -7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1496,7 +2472,15 @@
         "spalte": -7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": -6,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1504,7 +2488,7 @@
         "spalte": -6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1517,6 +2501,14 @@
     {
       "position": {
         "zeile": -4,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -4,
         "spalte": -4,
         "haelfte": "OBEN"
       },
@@ -1544,7 +2536,7 @@
         "spalte": -3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1616,7 +2608,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1624,7 +2616,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1632,7 +2624,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1640,7 +2632,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1648,7 +2640,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1656,7 +2648,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1664,7 +2656,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1672,7 +2664,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1688,7 +2680,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1740,11 +2732,67 @@
     },
     {
       "position": {
+        "zeile": -4,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -4,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -3,
+        "spalte": -14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -3,
+        "spalte": -13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -3,
+        "spalte": -13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
         "zeile": -3,
         "spalte": -12,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1752,7 +2800,7 @@
         "spalte": -12,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1760,7 +2808,7 @@
         "spalte": -11,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1768,7 +2816,7 @@
         "spalte": -11,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -1776,7 +2824,15 @@
         "spalte": -10,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -3,
+        "spalte": -10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1784,7 +2840,7 @@
         "spalte": -9,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1792,7 +2848,7 @@
         "spalte": -9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1800,7 +2856,7 @@
         "spalte": -8,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1808,7 +2864,7 @@
         "spalte": -8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1816,15 +2872,7 @@
         "spalte": -7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -3,
-        "spalte": -7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1839,14 +2887,6 @@
         "zeile": -3,
         "spalte": -6,
         "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -3,
-        "spalte": -5,
-        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -1928,7 +2968,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1944,7 +2984,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1952,7 +2992,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1960,7 +3000,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1968,7 +3008,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1976,7 +3016,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -1984,7 +3024,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -1992,7 +3032,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2000,7 +3040,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2008,7 +3048,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2016,7 +3056,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2101,34 +3141,74 @@
     {
       "position": {
         "zeile": -2,
-        "spalte": -9,
+        "spalte": -15,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": -2,
-        "spalte": -9,
+        "spalte": -15,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
         "zeile": -2,
-        "spalte": -8,
+        "spalte": -14,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": -2,
-        "spalte": -8,
+        "spalte": -14,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -2,
+        "spalte": -12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -2,
+        "spalte": -12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -2,
+        "spalte": -11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -2,
+        "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -2,
+        "spalte": -10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2136,15 +3216,7 @@
         "spalte": -7,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": -7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2152,7 +3224,7 @@
         "spalte": -6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -2160,23 +3232,7 @@
         "spalte": -6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -2232,7 +3288,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2240,7 +3296,7 @@
         "spalte": -1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2248,7 +3304,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2256,7 +3312,7 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2264,7 +3320,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2272,7 +3328,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2280,7 +3336,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2288,7 +3344,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2296,7 +3352,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2304,7 +3360,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2312,7 +3368,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2320,7 +3376,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2336,7 +3392,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2390,30 +3446,6 @@
       "position": {
         "zeile": -2,
         "spalte": 9,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": 9,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": 10,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -2,
-        "spalte": 10,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -2429,10 +3461,106 @@
     {
       "position": {
         "zeile": -1,
-        "spalte": -6,
+        "spalte": -16,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -2496,7 +3624,7 @@
         "spalte": -2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2512,7 +3640,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2520,55 +3648,55 @@
         "spalte": -1,
         "haelfte": "UNTEN"
       },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
       "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": -1,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": -1,
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -2622,14 +3750,6 @@
       "position": {
         "zeile": -1,
         "spalte": 6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 6,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -2645,22 +3765,6 @@
     {
       "position": {
         "zeile": -1,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": 8,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
         "spalte": 8,
         "haelfte": "UNTEN"
       },
@@ -2668,48 +3772,56 @@
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 9,
+        "zeile": 0,
+        "spalte": -16,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 9,
+        "zeile": 0,
+        "spalte": -16,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 10,
+        "zeile": 0,
+        "spalte": -15,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 10,
+        "zeile": 0,
+        "spalte": -15,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 11,
+        "zeile": 0,
+        "spalte": -14,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": -1,
-        "spalte": 11,
+        "zeile": 0,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 0,
+        "spalte": -13,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -2749,6 +3861,14 @@
     {
       "position": {
         "zeile": 0,
+        "spalte": -8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 0,
         "spalte": -7,
         "haelfte": "OBEN"
       },
@@ -2757,6 +3877,14 @@
     {
       "position": {
         "zeile": 0,
+        "spalte": -7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 0,
         "spalte": -6,
         "haelfte": "OBEN"
       },
@@ -2816,7 +3944,7 @@
         "spalte": -3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -2824,7 +3952,7 @@
         "spalte": -2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -2832,31 +3960,31 @@
         "spalte": -2,
         "haelfte": "UNTEN"
       },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": 0,
+        "spalte": -1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": 0,
+        "spalte": -1,
+        "haelfte": "UNTEN"
+      },
       "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": 0,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WALD"
-    },
-    {
-      "position": {
-        "zeile": 0,
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2864,7 +3992,7 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2872,7 +4000,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2880,7 +4008,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2896,7 +4024,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -2949,55 +4077,7 @@
     {
       "position": {
         "zeile": 0,
-        "spalte": 6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": 7,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
         "spalte": 8,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": 8,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": 9,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
@@ -3012,24 +4092,48 @@
     },
     {
       "position": {
-        "zeile": 0,
-        "spalte": 10,
+        "zeile": 1,
+        "spalte": -17,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 0,
-        "spalte": 10,
+        "zeile": 1,
+        "spalte": -17,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": 0,
-        "spalte": 11,
+        "zeile": 1,
+        "spalte": -16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -15,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -3040,6 +4144,14 @@
         "spalte": -14,
         "haelfte": "OBEN"
       },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
       "gelaende": "EBENE"
     },
     {
@@ -3047,6 +4159,14 @@
         "zeile": 1,
         "spalte": -13,
         "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -13,
+        "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },
@@ -3056,7 +4176,7 @@
         "spalte": -12,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3064,15 +4184,7 @@
         "spalte": -11,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3080,15 +4192,7 @@
         "spalte": -10,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": -10,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3224,7 +4328,7 @@
         "spalte": -1,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "GEBIRGE"
     },
     {
       "position": {
@@ -3232,7 +4336,7 @@
         "spalte": -1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -3240,7 +4344,7 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -3248,7 +4352,7 @@
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -3256,7 +4360,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -3264,7 +4368,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WALD"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -3332,83 +4436,51 @@
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 6,
+        "zeile": 2,
+        "spalte": -18,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 6,
+        "zeile": 2,
+        "spalte": -18,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 7,
+        "zeile": 2,
+        "spalte": -17,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 7,
+        "zeile": 2,
+        "spalte": -17,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 8,
+        "zeile": 2,
+        "spalte": -16,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 1,
-        "spalte": 8,
+        "zeile": 2,
+        "spalte": -16,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": 9,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": 9,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": 10,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 1,
-        "spalte": 10,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3416,7 +4488,15 @@
         "spalte": -15,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": -15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3424,7 +4504,7 @@
         "spalte": -14,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3432,7 +4512,7 @@
         "spalte": -14,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3440,7 +4520,7 @@
         "spalte": -13,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3448,7 +4528,7 @@
         "spalte": -13,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3456,7 +4536,7 @@
         "spalte": -12,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3464,7 +4544,7 @@
         "spalte": -12,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3472,7 +4552,7 @@
         "spalte": -11,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3480,7 +4560,7 @@
         "spalte": -11,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3488,15 +4568,7 @@
         "spalte": -10,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": -10,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3504,7 +4576,7 @@
         "spalte": -9,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3512,7 +4584,7 @@
         "spalte": -9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3520,7 +4592,7 @@
         "spalte": -8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3528,23 +4600,7 @@
         "spalte": -8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": -7,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": -7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3552,7 +4608,7 @@
         "spalte": -6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3560,7 +4616,7 @@
         "spalte": -6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
@@ -3648,11 +4704,675 @@
         "spalte": 0,
         "haelfte": "OBEN"
       },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
       "gelaende": "GEBIRGE"
     },
     {
       "position": {
         "zeile": 2,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -19,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -19,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -18,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -18,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -17,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -17,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": -1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 3,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -20,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -19,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -19,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -18,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -18,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -17,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -17,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -16,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "GEBIRGE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": -2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 4,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 4,
         "spalte": 0,
         "haelfte": "UNTEN"
       },
@@ -3660,1707 +5380,325 @@
     },
     {
       "position": {
-        "zeile": 2,
+        "zeile": 4,
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 2,
+        "zeile": 4,
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 2,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 7,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 8,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 8,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 9,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 9,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 2,
-        "spalte": 10,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -12,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -12,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -11,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
+        "zeile": 5,
         "spalte": -10,
-        "haelfte": "UNTEN"
+        "haelfte": "OBEN"
       },
       "gelaende": "GEBIRGE"
     },
     {
       "position": {
-        "zeile": 3,
+        "zeile": 5,
         "spalte": -9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WUESTE"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": -8,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -8,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -7,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
+        "zeile": 5,
         "spalte": -4,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": 3,
+        "zeile": 5,
         "spalte": -4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": -3,
+        "zeile": 5,
+        "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": -3,
+        "zeile": 5,
+        "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
+        "zeile": 5,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 5,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": -5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": -4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": -1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 6,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 7,
+        "spalte": -5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 7,
+        "spalte": -1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 7,
+        "spalte": -1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 7,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 8,
+        "spalte": -2,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 8,
+        "spalte": -1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 8,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 9,
         "spalte": -2,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
+        "zeile": 9,
         "spalte": -2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 3,
+        "zeile": 9,
         "spalte": 0,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
+        "zeile": 9,
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 3,
+        "zeile": 9,
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 3,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -12,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -12,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -11,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -10,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": -3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 4,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -12,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -12,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -11,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 5,
+        "zeile": 9,
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 5,
-        "spalte": 5,
+        "zeile": 10,
+        "spalte": -2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -15,
+        "zeile": 10,
+        "spalte": -2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -12,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -12,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 6,
+        "zeile": 10,
         "spalte": 0,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
+        "zeile": 10,
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
+        "zeile": 10,
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
+        "zeile": 10,
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "WALD"
     },
     {
       "position": {
-        "zeile": 6,
+        "zeile": 10,
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 7,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 6,
-        "spalte": 8,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -12,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 7,
-        "spalte": 7,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -15,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -14,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -14,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -13,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 3,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 8,
-        "spalte": 6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": 3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": 4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 9,
-        "spalte": 5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -4,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -3,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -2,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -1,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": -1,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": 0,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 10,
-        "spalte": 0,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "WUESTE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -6,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -6,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -5,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -5,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -4,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 11,
-        "spalte": -2,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "WUESTE"
+      "gelaende": "WALD"
     },
     {
       "position": {
         "zeile": 11,
         "spalte": -1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 11,
+        "spalte": 2,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "WALD"
+    },
+    {
+      "position": {
+        "zeile": 11,
+        "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "WUESTE"
+      "gelaende": "WALD"
     }
-  ]
+  ],
+  "spezialfelder": [],
+  "vorkommen": []
 }

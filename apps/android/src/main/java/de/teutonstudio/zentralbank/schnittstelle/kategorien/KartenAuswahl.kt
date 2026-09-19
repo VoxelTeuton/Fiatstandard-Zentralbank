@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -164,41 +161,12 @@ private fun KartenListe(
     beiAuswahl: (KartenVorlage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
+    KartenvorlagenListe(
+        eintraege = eintraege,
+        ausgewaehlteId = ausgewaehlteKarte?.id,
+        beiAuswahl = { beiAuswahl(it.vorlage) },
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(eintraege, key = { eintrag -> "${eintrag.quelle}-${eintrag.vorlage.id}" }) { eintrag ->
-            val istAusgewaehlt = eintrag.vorlage.id == ausgewaehlteKarte?.id
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { beiAuswahl(eintrag.vorlage) },
-                colors = if (istAusgewaehlt) {
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                } else {
-                    CardDefaults.cardColors()
-                },
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(eintrag.vorlage.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (eintrag.quelle == KartenQuelle.VORLAGE) "Vorlage" else "Eigene Karte",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Text(
-                        "Hexagonradius ${eintrag.vorlage.hexagon.radius} · " +
-                            "${eintrag.vorlage.hexagon.anzahlFelder} Dreiecke · " +
-                            "${eintrag.vorlage.gelaendefelder.size} Geländedreiecke · " +
-                            "${eintrag.vorlage.spezialfelder.size} Spezialfelder",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
