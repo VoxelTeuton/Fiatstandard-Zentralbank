@@ -7,7 +7,27 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
 }
 
+val buildDateinamenPruefen by tasks.registering {
+    group = "verification"
+    description = "Prueft portable ASCII-Pfade der JVM- und Android-Quelldateien."
+    doLast {
+        val ungueltig = listOf("core", "adapters", "apps", "tools").flatMap { wurzel ->
+            fileTree(wurzel) {
+                include("**/src/**/*.kt", "**/src/**/*.java")
+                exclude("**/build/**", "**/node_modules/**")
+            }.files.map { it.relativeTo(projectDir).path }
+                .filter { pfad -> pfad.any { it.code > 127 } }
+        }
+        check(ungueltig.isEmpty()) {
+            "Nicht portable Quelldateinamen (auch Verzeichnisse muessen ASCII verwenden):\n" +
+                ungueltig.sorted().joinToString("\n") +
+                "\nBitte ae/oe/ue/ss verwenden. Deutsche Texte im Dateiinhalt sind erlaubt."
+        }
+    }
+}
+
 val architekturPruefen by tasks.registering {
+    dependsOn(buildDateinamenPruefen)
     group = "verification"
     description = "Prueft die erlaubten Import- und Abhaengigkeitsrichtungen."
 
@@ -54,6 +74,11 @@ val architekturPruefen by tasks.registering {
 }
 
 subprojects {
+    tasks.matching {
+        it.name.startsWith("compile") && (it.name.endsWith("Kotlin") || it.name.endsWith("JavaWithJavac"))
+    }.configureEach {
+        dependsOn(rootProject.tasks.named("buildDateinamenPruefen"))
+    }
     tasks.matching { it.name == "check" || it.name == "test" }.configureEach {
         dependsOn(rootProject.tasks.named("architekturPruefen"))
     }

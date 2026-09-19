@@ -144,15 +144,15 @@ private fun Handelsregister.baueSchuldenstand(
 }
 private fun Kriegsregister.baueCache(idx: Int ,cache: List<Map<String, KonfliktStatus>>): Map<String, KonfliktStatus> {
     val status = cache.getOrNull(idx - 1).orEmpty().mapValues { (spieler, alterStatus) ->
-        VeränderbarerKonfliktStatus(
+        VeraenderbarerKonfliktStatus(
             krieg = alterStatus.krieg.toMutableSet(),
             waffenstillstand = alterStatus.waffenstillstand.toMutableSet(),
             frieden = alterStatus.frieden.toMutableSet()
         )
     }.toMutableMap()
 
-    fun statusVon(spieler: String): VeränderbarerKonfliktStatus {
-        return status.getOrPut(spieler) { VeränderbarerKonfliktStatus() }
+    fun statusVon(spieler: String): VeraenderbarerKonfliktStatus {
+        return status.getOrPut(spieler) { VeraenderbarerKonfliktStatus() }
     }
 
     fun setzeBeziehung(
@@ -821,9 +821,14 @@ sealed interface JuristischePerson{
     val name: String
 }
 
-data object Geschäftsbank: JuristischePerson {
+// ASCII im JVM-Klassennamen: Gradle muss die .class-Datei auch unter LC_ALL=C lesen können.
+data object Geschaeftsbank: JuristischePerson {
     override val name: String = "Geschäftsbank"
+    override fun toString(): String = name
 }
+
+// Bestehende Kotlin-Aufrufstellen und die sichtbare Bezeichnung bleiben kompatibel.
+typealias Geschäftsbank = Geschaeftsbank
 
 data object Ausland: JuristischePerson {
     override val name: String = "Ausland"
@@ -1154,7 +1159,7 @@ data class KonfliktStatus(
     val frieden: Set<String> = emptySet()
 )
 
-private data class VeränderbarerKonfliktStatus(
+private data class VeraenderbarerKonfliktStatus(
     val krieg: MutableSet<String> = mutableSetOf(),
     val waffenstillstand: MutableSet<String> = mutableSetOf(),
     val frieden: MutableSet<String> = mutableSetOf()

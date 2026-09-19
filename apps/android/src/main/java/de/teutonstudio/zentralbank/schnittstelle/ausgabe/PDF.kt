@@ -122,14 +122,14 @@ fun PdfAnzeige(
     }
 
     val dokument by produceState<PdfDocument?>(initialValue = null, datei) {
-        val geöffnet = withContext(Dispatchers.IO) {
+        val geoeffnet = withContext(Dispatchers.IO) {
             PdfDocument.open(datei)
         }
 
-        value = geöffnet
+        value = geoeffnet
 
         awaitDispose {
-            geöffnet.close()
+            geoeffnet.close()
         }
     }
 

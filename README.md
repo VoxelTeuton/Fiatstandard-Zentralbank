@@ -25,6 +25,21 @@ SDK. Der Web-Client benötigt eine aktuelle Node.js-/npm-Installation.
 ./gradlew architekturPruefen
 ```
 
+Quellpfade und JVM-Klassennamen verwenden ASCII (`ae`, `oe`, `ue`, `ss`), damit
+Android Studio und Gradle auch unter einer C-Locale dieselben Dateien finden.
+Deutsche Texte bleiben UTF-8. `buildDateinamenPruefen` kontrolliert die Quellpfade
+vor der Kompilierung. `-Dfile.encoding=UTF-8` allein korrigiert unter Linux nicht
+die vom Betriebssystem übernommene Dateinamenkodierung.
+
+Falls ein älterer Build noch Dateien wie `Geschäftsbank.class` enthält, einmal
+mit UTF-8-Locale bereinigen. Der anschließende Build muss auch unter `LC_ALL=C`
+funktionieren:
+
+```bash
+LC_ALL=C.UTF-8 ./gradlew :apps:android:clean
+LC_ALL=C ./gradlew :apps:android:assembleDebug :apps:android:testDebugUnitTest --no-daemon
+```
+
 ## Server starten
 
 Der Server speichert standardmäßig versionierte JSON-Dateien unter
