@@ -109,6 +109,7 @@ internal object KartenRegelwerk {
         }
         return mitPlatzierung.copy(
             spielabschnitt = if (fertig) Spielabschnitt.REGULAER else Spielabschnitt.RUNDE_NULL,
+            rundenzähler = if (fertig) 1 else zustand.rundenzähler,
             aktiverSpieler = naechster,
             zugStatus = if (fertig && naechster != null) {
                 ZugStatus(
@@ -987,6 +988,7 @@ internal object KartenRegelwerk {
         }
         return zustand.copy(
             spielabschnitt = if (fertig) Spielabschnitt.REGULAER else Spielabschnitt.RUNDE_NULL,
+            rundenzähler = if (fertig) 1 else zustand.rundenzähler,
             rundeNullRestbestand = neuerRestbestand,
             rundeNullFreieWirtschaftseinheiten = neueFreieWirtschaft,
             aktiverSpieler = naechster,

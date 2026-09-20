@@ -70,6 +70,8 @@ class KartenRegelwerkTest {
 
         assertEquals(bert, nachAnna.aktiverSpieler)
         assertEquals(Spielabschnitt.REGULAER, nachBert.spielabschnitt)
+        assertEquals(1, nachBert.rundenzähler)
+        assertEquals(ZugPhase.Prozug, nachBert.zugStatus?.phase)
         assertEquals(anna, nachBert.aktiverSpieler)
         assertEquals(2, nachBert.karte?.belegung?.ecken?.size)
     }
@@ -125,6 +127,8 @@ class KartenRegelwerkTest {
         assertEquals(anna, nachSchiene.karte?.belegung?.kanten?.single()?.erbautVon)
         assertEquals(bert, nachViehhof.aktiverSpieler)
         assertEquals(Spielabschnitt.REGULAER, danach.spielabschnitt)
+        assertEquals(1, danach.rundenzähler)
+        assertEquals(ZugPhase.Prozug, danach.zugStatus?.phase)
         assertTrue(danach.rundeNullRestbestand.orEmpty().isEmpty())
         assertEquals(annasStartbestand, danach.spieler.first { it.id == anna }.bauteile)
         assertEquals(1, danach.karte?.belegung?.kanten?.size)

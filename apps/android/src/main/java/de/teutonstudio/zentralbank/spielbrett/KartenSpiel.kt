@@ -129,6 +129,18 @@ private val planbareWerkzeuge: List<SpielKartenWerkzeug> =
 internal val planbareBauteilTypen: Set<BauteilTyp> =
     planbareWerkzeuge.mapNotNullTo(mutableSetOf(), SpielKartenWerkzeug::startBauteil)
 
+internal fun direkteKartenAuswahlAktiv(
+    spielabschnitt: Spielabschnitt,
+    kompakteZentrale: Boolean,
+    planungsmodus: Boolean,
+    bauteilVorgewaehlt: Boolean,
+    seewegWirdBearbeitet: Boolean,
+    truppenWerdenBewegt: Boolean,
+): Boolean =
+    spielabschnitt == Spielabschnitt.RUNDE_NULL ||
+        planungsmodus || !kompakteZentrale || bauteilVorgewaehlt ||
+        seewegWirdBearbeitet || truppenWerdenBewegt
+
 private val SpielKartenWerkzeug.planungsKosten: Map<Rohstoff, Int>?
     get() = when {
         startBauteil != null -> startBauteil.kosten
@@ -538,6 +550,14 @@ fun KartenSpielBildschirm(
                 } else {
                     emptySet()
                 }
+                val direkteAuswahlAktiv = direkteKartenAuswahlAktiv(
+                    spielabschnitt = zustand.spielabschnitt,
+                    kompakteZentrale = kompakteZentrale,
+                    planungsmodus = planungsmodus,
+                    bauteilVorgewaehlt = vorgewaehltesBauteil != null,
+                    seewegWirdBearbeitet = seewegBearbeitungId != null,
+                    truppenWerdenBewegt = ausgewaehlteTruppenIds.isNotEmpty(),
+                )
                 // Dialogzustand liegt oberhalb dieses Composables. Das Modell wird deshalb nur
                 // bei fachlich relevanten Karten-/Hervorhebungsänderungen neu aufgebaut.
                 val brettModell = remember(
@@ -606,11 +626,7 @@ fun KartenSpielBildschirm(
                             ausgewaehltesZiel = null
                         },
                         onDreieckBeruehrt = beruehrung@ { treffer ->
-                            if (
-                                planungsmodus || !kompakteZentrale ||
-                                vorgewaehltesBauteil != null || seewegBearbeitungId != null ||
-                                ausgewaehlteTruppenIds.isNotEmpty()
-                            ) {
+                            if (direkteAuswahlAktiv) {
                                 val ziel = treffer.zuKartenOrt(werkzeug.ziel)
                                     ?: return@beruehrung
                                 if (werkzeug == SpielKartenWerkzeug.FRACHTSCHIFF) {
@@ -637,10 +653,7 @@ fun KartenSpielBildschirm(
                             }
                         },
                     )
-                    if (
-                        planungsmodus || !kompakteZentrale || vorgewaehltesBauteil != null ||
-                        seewegBearbeitungId != null || ausgewaehlteTruppenIds.isNotEmpty()
-                    ) {
+                    if (direkteAuswahlAktiv) {
                         Surface(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
                             shape = MaterialTheme.shapes.medium,
@@ -751,6 +764,23 @@ fun KartenSpielBildschirm(
                 ) {
                     werkzeugleiste(Modifier.fillMaxWidth().heightIn(max = 300.dp))
                     brett(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+            if (kompakteZentrale && zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(
+                            top = KompakteKopfleistenHoehe,
+                            end = 8.dp,
+                            bottom = 56.dp,
+                        )
+                        .widthIn(max = 340.dp)
+                        .fillMaxHeight(),
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 6.dp,
+                ) {
+                    werkzeugleiste(Modifier.padding(10.dp))
                 }
             }
             if (zustand.spielabschnitt == Spielabschnitt.REGULAER &&
