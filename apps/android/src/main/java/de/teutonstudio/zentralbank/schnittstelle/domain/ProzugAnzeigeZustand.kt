@@ -8,6 +8,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitId
 
 data class ProzugAnzeigeZustand(
@@ -50,6 +51,7 @@ data class VerbindlichkeitAnzeige(
 )
 
 fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
+    if (spielabschnitt != Spielabschnitt.REGULAER) return null
     val plan = ProzugAuswertung.plan(this) ?: return null
     val zug = requireNotNull(zugStatus)
     val prozug = zug.prozug

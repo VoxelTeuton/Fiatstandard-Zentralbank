@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.schnittstelle.domain
 
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 
 data class ZugAnzeige(
@@ -12,6 +13,9 @@ fun SpielZustand.zuZugAnzeige(): ZugAnzeige {
     val kopf = "Runde $rundenzähler · Leitzins ${leitzins.zuProzentString()}"
     val zug = zugStatus ?: return ZugAnzeige(kopf)
     val spielerName = spieler.firstOrNull { it.id == zug.spieler }?.name ?: zug.spieler.wert
+    if (spielabschnitt == Spielabschnitt.RUNDE_NULL) {
+        return ZugAnzeige("$kopf\n$spielerName: Startaufbau · Startgebäude platzieren")
+    }
     val aktion = when (zug.phase) {
         ZugPhase.Prozug -> {
             val plan = ProzugAuswertung.plan(this)
