@@ -44,6 +44,24 @@ class SpielSitzung(
     val fachEreignisse: List<SpielEreignis>
         get() = ablauf.ereignisVerlauf.angewandteEreignisse
 
+    /**
+     * Rekonstruiert den letzten fachlichen Stand jeder begonnenen Runde.
+     *
+     * Oberflächen dürfen historische Diagramme nicht aus den alten Android-Tabellen ableiten:
+     * diese werden seit mk2 nicht mehr von der Engine fortgeschrieben. Die Rekonstruktion aus
+     * Startzustand und Ereignisverlauf funktioniert ebenso nach Laden, Undo und Redo.
+     */
+    @Synchronized
+    fun rundenZustaende(): List<SpielZustand> {
+        val rekonstruktion = SpielAblauf(ablauf.startzustand)
+        val jeRunde = linkedMapOf(ablauf.startzustand.rundenzähler to ablauf.startzustand)
+        ablauf.ereignisVerlauf.angewandteEreignisse.forEach { ereignis ->
+            rekonstruktion.ereignisAnwenden(ereignis).getOrThrow()
+            jeRunde[rekonstruktion.zustand.rundenzähler] = rekonstruktion.zustand
+        }
+        return jeRunde.toSortedMap().values.toList()
+    }
+
     @Synchronized
     fun aktionAnwenden(aktion: SpielAktion): Result<SpielSchrittErgebnis> =
         aktionenAtomarAnwenden(listOf(aktion))

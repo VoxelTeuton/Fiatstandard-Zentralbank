@@ -186,6 +186,7 @@ fun Navigation(viewModel: GameViewModel) {
             MitAktuellemSpiel(viewModel, navController) { spiel ->
                 val spielUebersicht = viewModel.spielUebersicht.collectAsState().value
                 val spielZustand = viewModel.spielZustand.collectAsState().value
+                val rundenZustaende = viewModel.rundenZustaende.collectAsState().value
                 var geoeffneterBereich by remember(spiel) {
                     mutableStateOf<SpielmenueBereich?>(null)
                 }
@@ -291,6 +292,7 @@ fun Navigation(viewModel: GameViewModel) {
                             SpielmenueBereich.SALDO -> zeigeSpieler(
                                 spiel = spiel,
                                 spielZustand = spielZustand,
+                                rundenZustaende = rundenZustaende,
                                 konfliktAktionenAktiv = spielZustand?.zugStatus?.phase == ZugPhase.Epizug,
                                 onDeclareWar = { (aggressor, verteidiger) ->
                                     viewModel.kriegErklaeren(aggressor, verteidiger)
@@ -301,6 +303,7 @@ fun Navigation(viewModel: GameViewModel) {
                             )
                             SpielmenueBereich.SCHULDEN -> AnleihenRegister(
                                 spiel = spiel,
+                                rundenZustaende = rundenZustaende,
                                 spielerBauSaldo = spiel.spielerListe.bauSaldoZurRunde(
                                     (spiel.aktuelleRunde - 1).coerceAtLeast(0),
                                 ),
@@ -477,10 +480,12 @@ fun Navigation(viewModel: GameViewModel) {
         composable(route = Screen.PlayerSaldo.route) { // TODO
             MitAktuellemSpiel(viewModel, navController) { spiel ->
                 val spielZustand = viewModel.spielZustand.collectAsState().value
+                val rundenZustaende = viewModel.rundenZustaende.collectAsState().value
                 Titel(Screen.Game.navigiere(navController)) {
                     zeigeSpieler(
                         spiel = spiel,
                         spielZustand = spielZustand,
+                        rundenZustaende = rundenZustaende,
                         konfliktAktionenAktiv = spielZustand?.zugStatus?.phase == ZugPhase.Epizug,
                         onDeclareWar = { (aggressor, verteidiger) ->
                             viewModel.kriegErklaeren(aggressor, verteidiger)
@@ -495,9 +500,11 @@ fun Navigation(viewModel: GameViewModel) {
 
         composable(route = Screen.DebtSaldo.route) { // TODO
             MitAktuellemSpiel(viewModel, navController) { spiel ->
+                val rundenZustaende = viewModel.rundenZustaende.collectAsState().value
                 Titel(Screen.Game.navigiere(navController)) {
                     AnleihenRegister(
                         spiel = spiel,
+                        rundenZustaende = rundenZustaende,
                         spielerBauSaldo = emptyMap(),
                         runden = emptyList(),
                         onDelete = {},

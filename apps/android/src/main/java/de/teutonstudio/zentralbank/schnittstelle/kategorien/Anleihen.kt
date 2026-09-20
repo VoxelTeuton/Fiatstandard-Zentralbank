@@ -106,6 +106,10 @@ import de.teutonstudio.zentralbank.schnittstelle.rememberSaeulenMitGepunkteterAk
 import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.schnittstelle.domain.SpielerFinanzstand
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlauf
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -128,8 +132,16 @@ private enum class SchuldenGraphTab(val titel: String) {
 private data class SchuldenDiagrammReihe(
     val eintrag: DiagrammLegendenEintrag,
     val runden: List<Int>,
-    val werte: List<Int>,
+    val werte: List<Number>,
 )
+
+private fun List<SpielerFinanzstand>.werteFuer(
+    spielerName: String,
+    auswahl: (SpielerFinanzstand) -> Map<de.teutonstudio.zentralbank.fachlogik.modell.SpielerId, de.teutonstudio.zentralbank.fachlogik.modell.Geld>,
+): List<Number> = map { stand ->
+    auswahl(stand).entries.firstOrNull { (spieler, _) -> spieler.wert == spielerName }
+        ?.value?.zuDiagrammMark() ?: 0.0
+}
 
 internal fun <T> List<T>.bisRundeFortgeschrieben(letzteRunde: Int): List<T> {
     if (isEmpty() || lastIndex >= letzteRunde) return this
@@ -285,6 +297,7 @@ fun Header(
     modifierChoseLegende: Modifier = Modifier.scale(.75f),
     modifierChoseLabel: Modifier = Modifier.scale(1.1f),
     spiel: Spiel,
+    finanzverlauf: List<SpielerFinanzstand>,
     spielerBauSaldo: Map<String, Map<Bauteil, Int>>,
     ausgewählterSpieler: String,
     selectedRound: Int?,
@@ -331,6 +344,7 @@ fun Header(
             when (angezeigterGraphTab) {
                 SchuldenGraphTab.BILANZ -> BalanceChart(
                     spiel = spiel,
+                    finanzverlauf = finanzverlauf,
                     ausgewählterSpieler = ausgewählterSpieler,
                     yAchsenExponent = yAchsenExponent,
                     onYAchsenExponentChange = { yAchsenExponent = it },
@@ -379,19 +393,15 @@ private fun SchuldenGraphHinweisCard(
 @Composable
 private fun BalanceChart(
     spiel: Spiel,
+    finanzverlauf: List<SpielerFinanzstand>,
     ausgewählterSpieler: String,
     yAchsenExponent: Float,
     onYAchsenExponentChange: (Float) -> Unit,
     tabAuswahl: (@Composable () -> Unit)?,
 ) {
-    val reihenLängen = listOf(
-        spiel.spielerSaldo.size,
-        spiel.spielerMarktwert.size,
-        spiel.spielerKombinierteSchulden.size,
-    )
-    if (reihenLängen.distinct().size != 1) {
+    if (finanzverlauf.isEmpty()) {
         SchuldenGraphHinweisCard(
-            "Bilanzdaten haben unterschiedliche Längen.",
+            "Noch keine Bilanzdaten vorhanden.",
             tabAuswahl,
         )
         return
@@ -400,6 +410,7 @@ private fun BalanceChart(
     if (ausgewählterSpieler == GLOBAL_PLAYER) {
         GlobalBalanceChart(
             spiel = spiel,
+            finanzverlauf = finanzverlauf,
             yAchsenExponent = yAchsenExponent,
             onYAchsenExponentChange = onYAchsenExponentChange,
             tabAuswahl = tabAuswahl,
@@ -407,8 +418,7 @@ private fun BalanceChart(
         return
     }
 
-    val prognoseRunden = spiel.schuldenProjektionsrunden
-    val letztePrognoseRunde = spiel.letzteSchuldenProjektionsrunde
+    val prognoseRunden = finanzverlauf.map { it.runde }
     val zeitpunkt = spiel.aktuellerZeitpunkt
     val modelProducer = remember { CartesianChartModelProducer() }
     val spieler = spiel.spielerListe.firstOrNull { it.name == ausgewählterSpieler }
@@ -439,27 +449,22 @@ private fun BalanceChart(
         SchuldenDiagrammReihe(
             legende[0],
             prognoseRunden,
-            spiel.spielerSaldo.toY(ausgewählterSpieler)
-                .bisRundeFortgeschrieben(letztePrognoseRunde),
+            finanzverlauf.werteFuer(ausgewählterSpieler) { it.geld },
         ),
         SchuldenDiagrammReihe(
             legende[1],
             prognoseRunden,
-            spiel.spielerMarktwert.toY(ausgewählterSpieler)
-                .bisRundeFortgeschrieben(letztePrognoseRunde),
+            finanzverlauf.werteFuer(ausgewählterSpieler) { it.marktwert },
         ),
         SchuldenDiagrammReihe(
             legende[2],
             prognoseRunden,
-            spiel.spielerKombinierteSchuldenMitProjektion.toY(ausgewählterSpieler)
-                .bisRundeFortgeschrieben(letztePrognoseRunde),
+            finanzverlauf.werteFuer(ausgewählterSpieler) { it.schulden },
         ),
         SchuldenDiagrammReihe(
             legende[3],
             prognoseRunden,
-            spiel.spielerKombinierteBankschuldenMitProjektion
-                .toY(ausgewählterSpieler)
-                .bisRundeFortgeschrieben(letztePrognoseRunde),
+            finanzverlauf.werteFuer(ausgewählterSpieler) { it.bankschulden },
         ),
     )
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
@@ -544,24 +549,22 @@ private fun BalanceChart(
 @Composable
 private fun GlobalBalanceChart(
     spiel: Spiel,
+    finanzverlauf: List<SpielerFinanzstand>,
     yAchsenExponent: Float,
     onYAchsenExponentChange: (Float) -> Unit,
     tabAuswahl: (@Composable () -> Unit)?,
 ) {
-    val letztePrognoseRunde = spiel.letzteSchuldenProjektionsrunde
-    val prognoseRunden = spiel.schuldenProjektionsrunden
-    val spielerBarvermögen = spiel.spielerBarvermögen
-        .map { it.toIntOderNull() ?: 0 }
-        .bisRundeFortgeschrieben(letztePrognoseRunde)
-    val globalesBarvermögen = spiel.globalesBarvermögen
-        .map { it.toIntOderNull() ?: 0 }
-        .bisRundeFortgeschrieben(letztePrognoseRunde)
-    val globaleSchulden = spiel.globaleKombinierteSchuldenMitProjektion
-        .map { it.toIntOderNull() ?: 0 }
-        .bisRundeFortgeschrieben(letztePrognoseRunde)
-    val zinsgewinne = spiel.bankZinsgewinneMitProjektion
-        .map { it.toIntOderNull() ?: 0 }
-        .bisRundeFortgeschrieben(letztePrognoseRunde)
+    val prognoseRunden = finanzverlauf.map { it.runde }
+    val spielerBarvermögen = finanzverlauf.map { stand ->
+        stand.geld.values.sumOf { it.zuDiagrammMark() }
+    }
+    val globalesBarvermögen = finanzverlauf.map { stand ->
+        stand.geld.values.sumOf { it.zuDiagrammMark() } + stand.auslandskonto.zuDiagrammMark()
+    }
+    val globaleSchulden = finanzverlauf.map { stand ->
+        stand.schulden.values.sumOf { it.zuDiagrammMark() }
+    }
+    val zinsgewinne = finanzverlauf.map { it.bankkonto.zuDiagrammMark() }
     val zeitpunkt = spiel.aktuellerZeitpunkt
 
     val modelProducer = remember { CartesianChartModelProducer() }
@@ -583,7 +586,7 @@ private fun GlobalBalanceChart(
         ),
         DiagrammLegendenEintrag(
             id = "global-zinsgewinne",
-            bezeichnung = "Zinsgewinne",
+            bezeichnung = "Bankkonto",
             farbe = Color(0xFF8A7552),
         ),
     )
@@ -1082,12 +1085,16 @@ private fun EmptyInfoCard(text: String) {
 @Composable
 fun AnleihenRegister(
     spiel: Spiel,
+    rundenZustaende: List<SpielZustand> = emptyList(),
     spielerBauSaldo: Map<String, Map<Bauteil, Int>>,
     runden: List<Runde>,
     onDelete: (AnleiheAnzeige) -> Unit = {},
     onNew: (Anleihe) -> Unit = {},
     beiEmission: () -> Unit = {},
 ) {
+    val finanzverlauf = remember(rundenZustaende) {
+        rundenZustaende.zuSpielerFinanzverlauf()
+    }
     var eingabeSpieler by remember(spiel.spielerStringListe) { mutableStateOf(GLOBAL_PLAYER) }
     var eingabeRunde by remember(spiel.aktuelleRunde) {
         mutableIntStateOf((spiel.aktuelleRunde - 1).coerceAtLeast(0))
@@ -1105,6 +1112,7 @@ fun AnleihenRegister(
     ) {
         Header(
             spiel = spiel,
+            finanzverlauf = finanzverlauf,
             spielerBauSaldo = spielerBauSaldo,
             ausgewählterSpieler = eingabeSpieler,
             selectedRound = eingabeRunde,
@@ -1710,6 +1718,12 @@ private fun AnleiheTabellenZelle(
 private fun AnleihenRegisterPreview() {
     val spiel = remember { TestSpiel }
     Column() {
-        AnleihenRegister(spiel,emptyMap(),emptyList(),{},{})
+        AnleihenRegister(
+            spiel = spiel,
+            spielerBauSaldo = emptyMap(),
+            runden = emptyList(),
+            onDelete = {},
+            onNew = {},
+        )
     }
 }

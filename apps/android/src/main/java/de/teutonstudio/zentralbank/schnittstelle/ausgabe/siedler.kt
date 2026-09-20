@@ -97,6 +97,8 @@ import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.domain.LaufenderKriegAnzeige
 import de.teutonstudio.zentralbank.schnittstelle.domain.laufendeKriegeFuer
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlauf
 import java.util.Locale
 import kotlin.math.abs
 
@@ -105,10 +107,11 @@ private val spielerKartenMindestbreite = 340.dp
 @Composable
 fun SpielerBilanz(
     spiel: Spiel,
+    rundenZustaende: List<SpielZustand>,
 ) {
-    val spielerSaldo = spiel.spielerSaldo
+    val finanzverlauf = remember(rundenZustaende) { rundenZustaende.zuSpielerFinanzverlauf() }
     val zeitpunkt = spiel.aktuellerZeitpunkt
-    val spielerListe = spielerSaldo.firstOrNull()?.keys?.toList() ?: spiel.spielerListe
+    val spielerListe = spiel.spielerListe
     Card(modifier = ModiPad5) {
         val spielerFarben = erhalteSpielerFarben(spielerListe)
 
@@ -120,10 +123,11 @@ fun SpielerBilanz(
         )
         val bottomAxis = rememberRundenachse(zeitpunkt)
 
-        val serien = remember(spielerListe, spielerSaldo) {
+        val serien = remember(spielerListe, finanzverlauf) {
             spielerListe.mapNotNull { spieler ->
-                val yWerte: List<Number> = spielerSaldo.map { saldoProRunde ->
-                    saldoProRunde[spieler]?.toIntOderNull() ?: 0
+                val yWerte: List<Number> = finanzverlauf.map { stand ->
+                    stand.geld.entries.firstOrNull { it.key.wert == spieler.name }
+                        ?.value?.zuDiagrammMark() ?: 0.0
                 }
 
                 if (yWerte.isEmpty()) null else spieler to yWerte
@@ -142,10 +146,10 @@ fun SpielerBilanz(
             legendenStatus.istSichtbar("spieler:${spieler.name}")
         }
 
-        val chartModel = remember(sichtbareSerien, spielerSaldo.size, zeitpunkt) {
+        val chartModel = remember(sichtbareSerien, finanzverlauf.size, zeitpunkt) {
             if (sichtbareSerien.isEmpty()) {
                 leeresLinienDiagrammModell(
-                    rundenDiagrammMaxX(zeitpunkt, spielerSaldo.size),
+                    rundenDiagrammMaxX(zeitpunkt, finanzverlauf.size),
                 )
             } else {
                 CartesianChartModel(
@@ -202,6 +206,7 @@ fun SpielerBilanz(
 fun zeigeSpieler(
     spiel: Spiel,
     spielZustand: SpielZustand? = null,
+    rundenZustaende: List<SpielZustand> = listOfNotNull(spielZustand),
     konfliktAktionenAktiv: Boolean,
     onDeclareWar: (Pair<String, String>) -> Unit,
     onDeclarePeace: (Pair<String, String>) -> Unit,
@@ -233,7 +238,7 @@ fun zeigeSpieler(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SpielerBilanz(spiel)
+            SpielerBilanz(spiel, rundenZustaende)
             VerticalGrid(
                 columns = SimpleGridCells.Adaptive(spielerKartenMindestbreite),
                 horizontalArrangement = Arrangement.Center,

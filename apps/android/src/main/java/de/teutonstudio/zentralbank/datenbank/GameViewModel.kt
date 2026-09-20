@@ -32,6 +32,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val spielstaende: StateFlow<List<SpielstandUebersicht>> = koordinator.spielstaende
     val spielZustand: StateFlow<SpielZustand?> = koordinator.spielZustand
+    val rundenZustaende: StateFlow<List<SpielZustand>> = koordinator.rundenZustaende
     val spielUebersicht: StateFlow<SpielUebersichtZustand?> = koordinator.spielUebersicht
     val rundenwechselAnzeige: StateFlow<SpielZustand?> = koordinator.rundenwechselAnzeige
     val spielFehler: SharedFlow<String> = koordinator.spielFehler

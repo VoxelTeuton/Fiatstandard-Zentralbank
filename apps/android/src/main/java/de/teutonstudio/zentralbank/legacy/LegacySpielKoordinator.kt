@@ -86,6 +86,7 @@ class LegacySpielKoordinator(
     )
     private val _spielstaende = MutableStateFlow(listOf(testSpielstandUebersicht))
     private val _spielZustand = MutableStateFlow<SpielZustand?>(null)
+    private val _rundenZustaende = MutableStateFlow<List<SpielZustand>>(emptyList())
     private val _spielUebersicht = MutableStateFlow<SpielUebersichtZustand?>(null)
     private val _rundenwechselAnzeige = MutableStateFlow<SpielZustand?>(null)
     private val _spielFehler = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -100,6 +101,7 @@ class LegacySpielKoordinator(
 
     val spielstaende: StateFlow<List<SpielstandUebersicht>> = _spielstaende.asStateFlow()
     val spielZustand: StateFlow<SpielZustand?> = _spielZustand.asStateFlow()
+    val rundenZustaende: StateFlow<List<SpielZustand>> = _rundenZustaende.asStateFlow()
     val spielUebersicht: StateFlow<SpielUebersichtZustand?> = _spielUebersicht.asStateFlow()
     val rundenwechselAnzeige: StateFlow<SpielZustand?> = _rundenwechselAnzeige.asStateFlow()
     val spielFehler: SharedFlow<String> = _spielFehler.asSharedFlow()
@@ -742,6 +744,7 @@ class LegacySpielKoordinator(
     private fun aktualisiereSpielZustand(zustand: SpielZustand) {
         aktuellesSpielOderNull?.aktualisiereAktivenSpieler(zustand.zugStatus?.spieler?.wert)
         _spielZustand.value = zustand
+        _rundenZustaende.value = spielAblauf?.rundenZustaende().orEmpty()
         _spielUebersicht.value = zustand.zuSpielUebersichtZustand()
         if (_aktionsMenueZustand.value != null) {
             aktionsMenueOeffnen()

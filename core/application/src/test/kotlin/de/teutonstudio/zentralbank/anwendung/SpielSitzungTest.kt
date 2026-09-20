@@ -53,4 +53,17 @@ class SpielSitzungTest {
 
         assertEquals(begonnen, sitzung.zustand)
     }
+
+    @Test
+    fun rundenZustaendeEnthaltenJeRundeDenLetztenAutoritativenStand() {
+        val sitzung = SpielSitzung(start)
+        sitzung.aktionAnwenden(SpielAktion.ProzugBeginnen(1L)).getOrThrow()
+        sitzung.aktionAnwenden(SpielAktion.ProzugAbschliessen(1L)).getOrThrow()
+        sitzung.aktionAnwenden(SpielAktion.ZugBeenden).getOrThrow()
+
+        val verlauf = sitzung.rundenZustaende()
+
+        assertEquals(listOf(0, 1), verlauf.map { it.rundenzähler })
+        assertEquals(sitzung.zustand, verlauf.last())
+    }
 }
