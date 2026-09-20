@@ -1,5 +1,9 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkSchaltflaeche
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.LocalRegelwerkAbschnitt
+
 import de.teutonstudio.zentralbank.schnittstelle.farbe
 
 import androidx.compose.foundation.horizontalScroll
@@ -275,6 +279,7 @@ private fun RohstoffBestandsGruppe(
 fun SpielmenueDialog(
     titel: String,
     beiSchliessen: () -> Unit,
+    regelwerkAbschnitt: RegelwerkAbschnitt = LocalRegelwerkAbschnitt.current,
     inhalt: @Composable () -> Unit,
 ) {
     Dialog(
@@ -294,9 +299,10 @@ fun SpielmenueDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(titel, style = MaterialTheme.typography.headlineSmall)
+                    Text(titel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     TextButton(onClick = beiSchliessen) { Text("Schließen") }
                 }
+                RegelwerkSchaltflaeche(regelwerkAbschnitt, Modifier.padding(horizontal = 10.dp))
                 Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(10.dp)) {
                     inhalt()
                 }

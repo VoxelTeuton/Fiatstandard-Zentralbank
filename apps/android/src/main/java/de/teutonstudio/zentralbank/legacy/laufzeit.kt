@@ -268,6 +268,9 @@ open class Spiel(
     val karte: Spielkarte? = null,
     val startRohstoffe: Map<String, Map<Rohstoffe, Int>> = emptyMap(),
 ) {
+    /** Unveränderliche Ansicht für die historischen Fachdiagramme. */
+    val rundenListe: List<Runde>
+        get() = runden.toList()
     init {
         require(startRohstoffe.keys.all { name -> spieler.any { it.name == name } }) {
             "Startrohstoffe dürfen nur Spielern des Spiels zugeordnet werden."

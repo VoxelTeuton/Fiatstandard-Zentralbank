@@ -13,15 +13,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.launch
 import de.teutonstudio.zentralbank.datenbank.GameViewModel
 import de.teutonstudio.zentralbank.datenbank.Ausland
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
@@ -30,8 +29,9 @@ import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
 import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
-import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeSpieler
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.ProzugDialog
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuProzugAnzeigeZustand
@@ -39,12 +39,12 @@ import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.AnleiheDialog
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.HandelDialog
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AnleihenRegister
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.bauSaldoZurRunde
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Hauptmenü
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.LebensraeumeVerwalten
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielErstellen
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielLaden
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielstaendeVerwalten
-import de.teutonstudio.zentralbank.spielui.SpielUiBildschirm
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Spielmenü
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielmenueBereich
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielmenueDialog
@@ -109,6 +109,18 @@ sealed class Screen(val route: String) {
 @Composable
 fun Navigation(viewModel: GameViewModel) {
     val navController = rememberNavController()
+    val aktuelleRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val regelwerkAbschnitt = when (aktuelleRoute) {
+        Screen.NewGame.route, Screen.GameMap.route, Screen.NewBuild.route -> RegelwerkAbschnitt.AUFBAU
+        Screen.NewTrade.route -> RegelwerkAbschnitt.HANDEL
+        Screen.NewCredit.route, Screen.DebtSaldo.route -> RegelwerkAbschnitt.ANLEIHEN
+        Screen.MarketSaldo.route, Screen.PriceIndex.route -> RegelwerkAbschnitt.PREISE_UND_LEITZINS
+        Screen.ForeignSaldo.route -> RegelwerkAbschnitt.AUSSENHANDEL
+        Screen.PlayerSaldo.route -> RegelwerkAbschnitt.GELDORDNUNG
+        Screen.Game.route -> RegelwerkAbschnitt.SPIELZUG
+        Screen.LoadGame.route, Screen.Spielstaende.route -> RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG
+        else -> RegelwerkAbschnitt.INHALTSVERZEICHNIS
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val rundenwechselZustand by viewModel.rundenwechselAnzeige.collectAsState()
     val aktionsMenueZustand by viewModel.aktionsMenueZustand.collectAsState()
@@ -120,6 +132,7 @@ fun Navigation(viewModel: GameViewModel) {
         }
     }
 
+    RegelwerkRahmen(abschnitt = regelwerkAbschnitt) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -148,7 +161,7 @@ fun Navigation(viewModel: GameViewModel) {
                 SpielErstellen(
                     { navController.popBackStack() },
                     viewModel::erstelleSpiel,
-                    Screen.GameMap.navigiere(navController),
+                    Screen.Game.navigiere(navController),
                 )
             }
 
@@ -173,9 +186,6 @@ fun Navigation(viewModel: GameViewModel) {
             MitAktuellemSpiel(viewModel, navController) { spiel ->
                 val spielUebersicht = viewModel.spielUebersicht.collectAsState().value
                 val spielZustand = viewModel.spielZustand.collectAsState().value
-                val uiScope = rememberCoroutineScope()
-                val spielUiSitzung = remember(spiel) { viewModel.spielUiSitzung(uiScope) }
-                val spielUiZustand by spielUiSitzung.zustand.collectAsState()
                 var geoeffneterBereich by remember(spiel) {
                     mutableStateOf<SpielmenueBereich?>(null)
                 }
@@ -249,12 +259,18 @@ fun Navigation(viewModel: GameViewModel) {
                         },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        SpielUiBildschirm(
-                            ui = spielUiZustand,
-                            beiAktion = { interaktion ->
-                                uiScope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
-                            },
+                        KartenSpielBildschirm(
+                            zustand = spielZustand,
+                            beiEreignis = viewModel::kartenEreignisAnwenden,
+                            beiRueckgaengig = viewModel::ereignisRueckgaengig,
+                            beiWiederholen = viewModel::ereignisWiederholen,
                             modifier = Modifier.fillMaxSize(),
+                            kompakteZentrale = true,
+                            vorgewaehltesBauteil = bauauftrag,
+                            beiBauauftragBeendet = { bauauftrag = null },
+                            beiBauAusFinanzmitteln = viewModel::baueMitAuslandseinkauf,
+                            beiBauplanAusLager = viewModel::bauplanAnwenden,
+                            beiBauplanAusFinanzmitteln = viewModel::baueBauplanMitAuslandseinkauf,
                         )
                     }
                 }
@@ -262,6 +278,13 @@ fun Navigation(viewModel: GameViewModel) {
                 geoeffneterBereich?.let { bereich ->
                     SpielmenueDialog(
                         titel = bereich.beschriftung,
+                        regelwerkAbschnitt = when (bereich) {
+                            SpielmenueBereich.SALDO -> RegelwerkAbschnitt.GELDORDNUNG
+                            SpielmenueBereich.SCHULDEN -> RegelwerkAbschnitt.ANLEIHEN
+                            SpielmenueBereich.MARKTPLATZ -> RegelwerkAbschnitt.HANDEL
+                            SpielmenueBereich.AUSSENHANDEL -> RegelwerkAbschnitt.AUSSENHANDEL
+                            SpielmenueBereich.AKTIONEN -> RegelwerkAbschnitt.SPIELZUG
+                        },
                         beiSchliessen = { geoeffneterBereich = null },
                     ) {
                         when (bereich) {
@@ -278,8 +301,10 @@ fun Navigation(viewModel: GameViewModel) {
                             )
                             SpielmenueBereich.SCHULDEN -> AnleihenRegister(
                                 spiel = spiel,
-                                spielerBauSaldo = emptyMap(),
-                                runden = emptyList(),
+                                spielerBauSaldo = spiel.spielerListe.bauSaldoZurRunde(
+                                    (spiel.aktuelleRunde - 1).coerceAtLeast(0),
+                                ),
+                                runden = spiel.rundenListe,
                                 beiEmission = {
                                     geoeffneterBereich = null
                                     anleiheDialogOffen = true
@@ -438,37 +463,13 @@ fun Navigation(viewModel: GameViewModel) {
             }
         }
 
+        // Kompatibilität für bereits gespeicherte Navigationszustände: Seit mk2
+        // gibt es nur noch einen Spielrahmen für Runde 0 und reguläre Runden.
         composable(route = Screen.GameMap.route) {
-            MitAktuellemSpiel(viewModel, navController) {
-                val zustand = viewModel.spielZustand.collectAsState().value
-                val uiScope = rememberCoroutineScope()
-                val spielUiSitzung = remember { viewModel.spielUiSitzung(uiScope) }
-                val spielUiZustand by spielUiSitzung.zustand.collectAsState()
-                var rundeNullBegonnen by remember { mutableStateOf(false) }
-                LaunchedEffect(zustand?.spielabschnitt) {
-                    when (zustand?.spielabschnitt) {
-                        Spielabschnitt.RUNDE_NULL -> rundeNullBegonnen = true
-                        Spielabschnitt.REGULAER -> if (rundeNullBegonnen) {
-                            navController.navigate(Screen.Game.route) {
-                                popUpTo(Screen.StartScreen.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        }
-                        null -> Unit
-                    }
-                }
-                Titel(beiZurück = { navController.popBackStack() }) {
-                    if (zustand == null) {
-                        Text("Der Spielzustand wird geladen.")
-                    } else {
-                        SpielUiBildschirm(
-                            ui = spielUiZustand,
-                            beiAktion = { interaktion ->
-                                uiScope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+            LaunchedEffect(Unit) {
+                navController.navigate(Screen.Game.route) {
+                    popUpTo(Screen.GameMap.route) { inclusive = true }
+                    launchSingleTop = true
                 }
             }
         }
@@ -630,5 +631,6 @@ fun Navigation(viewModel: GameViewModel) {
                 },
             )
         }
+    }
     }
 }

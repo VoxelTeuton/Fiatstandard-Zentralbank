@@ -9,11 +9,15 @@ import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerLaufzeit
 import de.teutonstudio.zentralbank.protokoll.zuDomain
 import de.teutonstudio.zentralbank.protokoll.zuDto
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 enum class VerbindungsZustand { LOKAL, VERBINDEN, VERBUNDEN, AKTUALISIERT, FEHLER }
 
@@ -43,16 +47,19 @@ class LokaleSpielUiSitzung(
     override val zustand: StateFlow<SpielUiZustand> = _zustand.asStateFlow()
 
     init {
-        scope.launch {
-            sitzung.zustandsFluss.collect { domain ->
+        scope.launch(Dispatchers.Default) {
+            sitzung.zustandsFluss.collectLatest { domain ->
                 val betrachtenderSpieler = domain.aktiverSpieler ?: spieler
-                _zustand.value = _zustand.value.copy(
-                    beobachtung = BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler),
-                    revision = sitzung.fachEreignisse.size.toLong(),
-                    erlaubteAktionen = sitzung.erlaubteAktionen(betrachtenderSpieler),
+                val beobachtung = BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler)
+                val aktionen = sitzung.erlaubteAktionen(domain, betrachtenderSpieler)
+                _zustand.update { vorher -> vorher.copy(
+                    beobachtung = beobachtung,
+                    revision = vorher.revision + 1L,
+                    erlaubteAktionen = aktionen,
                     verbindung = VerbindungsZustand.LOKAL,
                     ausstehendeAktionen = emptySet(),
-                )
+                    meldung = null,
+                ) }
             }
         }
     }
@@ -60,12 +67,13 @@ class LokaleSpielUiSitzung(
     override suspend fun aktualisieren() = Unit
 
     override suspend fun aktionAusfuehren(aktion: SpielAktion) {
-        val id = aktion.hashCode().toString()
-        _zustand.value = _zustand.value.copy(ausstehendeAktionen = setOf(id))
-        sitzung.aktionAnwenden(aktion).onFailure { fehler ->
-            _zustand.value = _zustand.value.copy(
-                ausstehendeAktionen = emptySet(),
-                meldung = fehler.message ?: "Aktion wurde abgelehnt.",
+        val id = UUID.randomUUID().toString()
+        _zustand.update { it.copy(ausstehendeAktionen = it.ausstehendeAktionen + id, meldung = null) }
+        val ergebnis = withContext(Dispatchers.Default) { sitzung.aktionAnwenden(aktion) }
+        _zustand.update { vorher ->
+            vorher.copy(
+                ausstehendeAktionen = vorher.ausstehendeAktionen - id,
+                meldung = ergebnis.exceptionOrNull()?.message,
             )
         }
     }
@@ -100,7 +108,7 @@ class WlanSpielUiSitzung(scope: CoroutineScope) : SpielUiSitzung {
     override suspend fun aktualisieren() = WlanMehrspielerLaufzeit.aktualisieren()
 
     override suspend fun aktionAusfuehren(aktion: SpielAktion) {
-        val id = aktion.hashCode().toString()
+        val id = UUID.randomUUID().toString()
         _zustand.value = _zustand.value.copy(ausstehendeAktionen = setOf(id))
         WlanMehrspielerLaufzeit.aktionAusfuehren(aktion.zuDto())
     }

@@ -39,7 +39,9 @@ import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad10
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad15
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeHandbuch
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialog
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.LocalRegelwerkAbschnitt
+import androidx.compose.runtime.saveable.rememberSaveable
 import de.teutonstudio.zentralbank.schnittstelle.isLandscape
 
 
@@ -53,26 +55,14 @@ fun Titel(
     inhalt: @Composable BoxScope.() -> Unit
 ) {
     val schriftzug = @Composable { str: String, onClick: () -> Unit -> Card(modifier = ModiPad5, onClick = onClick) { Text(text = str, modifier = ModiPad5, fontSize = 30.sp, textAlign = TextAlign.Center) } }
-    var zeigeAnleitung by remember { mutableStateOf(false) }
+    var zeigeAnleitung by rememberSaveable { mutableStateOf(false) }
     val Modi = { it: PaddingValues -> Modifier
         .fillMaxSize()
         .padding(it)
         .consumeWindowInsets(it) }
     val schalter = { zeigeAnleitung = !zeigeAnleitung }
-    if (zeigeAnleitung) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            zeigeHandbuch(Modifier.fillMaxSize())
-            schriftzug("Schließen",schalter)
-            /*Card(
-                modifier = ModiPad5.align(Alignment.BottomCenter).zIndex(1f),
-                onClick = schalter,
-                enabled = true
-            ) {  }*/
-        }
-    } else {
+    if (zeigeAnleitung) RegelwerkDialog(LocalRegelwerkAbschnitt.current) { zeigeAnleitung = false }
+    run {
         Scaffold(
             modifier = ModiPad5.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -89,7 +79,7 @@ fun Titel(
                     if (beiWeiter != null) schriftzug("Weiter",beiWeiter)
                 }
             },
-            floatingActionButton = { if (!zeigeAnleitung && anleitung.value) {
+            floatingActionButton = { if (anleitung.value) {
                 FloatingActionButton(onClick = schalter, modifier = Modifier) {
                     Icon(painterResource(R.drawable.anleitung),null,null,ModiPad5)
                 }
@@ -106,25 +96,10 @@ fun SteuerContainer( hatZurückWeiter: Boolean = true,
     inhalt: @Composable () -> Unit,
 ) {
     val schriftzug = @Composable { str: String -> Box(modifier = ModiPad10, contentAlignment = Alignment.Center) { Text(text = str, fontSize = 30.sp, textAlign = TextAlign.Center) } }
-    var zeigeAnleitung by remember { mutableStateOf(false) }
+    var zeigeAnleitung by rememberSaveable { mutableStateOf(false) }
     val schalter = { zeigeAnleitung = !zeigeAnleitung }
-    if (zeigeAnleitung) { Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Bottom,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        zeigeHandbuch(Modifier.fillMaxSize())
-        Card(
-            modifier = ModiPad5
-                .align(Alignment.BottomCenter)
-                .zIndex(1f),
-            onClick = schalter,
-            enabled = true
-        ) { schriftzug("Schließen") }
-    } } } else { Column(
+    if (zeigeAnleitung) RegelwerkDialog(LocalRegelwerkAbschnitt.current) { zeigeAnleitung = false }
+    run { Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally,

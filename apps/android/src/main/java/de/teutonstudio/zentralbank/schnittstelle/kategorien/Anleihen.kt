@@ -179,11 +179,12 @@ private val durationStrings = listOf(
     "alle",
 )
 
-fun List<Spieler>.bauSaldoZurRunde(runde: Int): Map<String, Map<out Bauteil, Int>> {
-    return associate { spieler ->
-        spieler.name to spieler.erhalteBauSaldoZurRunde(runde)
+fun List<Spieler>.bauSaldoZurRunde(runde: Int): Map<String, Map<Bauteil, Int>> =
+    associate { spieler ->
+        spieler.name to buildMap {
+            putAll(spieler.erhalteBauSaldoZurRunde(runde))
+        }
     }
-}
 
 private fun Color.abgedunkelt(anteil: Float): Color = Color(
     red = red * (1f - anteil),

@@ -32,7 +32,7 @@ fun SpielUiBildschirm(
     beiAktion: (SpielInteraktion) -> Unit,
     modifier: Modifier = Modifier,
     interaktionSichtbar: (SpielInteraktion) -> Boolean = { true },
-    globaleAktionenSichtbar: Boolean = true,
+    globaleAktionenSichtbar: Boolean = false,
 ) {
     val beobachtung = ui.beobachtung
     val karte = beobachtung?.karte

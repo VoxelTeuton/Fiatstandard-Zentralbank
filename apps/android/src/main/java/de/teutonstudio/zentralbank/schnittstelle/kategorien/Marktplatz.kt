@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -65,6 +66,7 @@ import de.teutonstudio.zentralbank.datenbank.Verwaltungsstandort
 import de.teutonstudio.zentralbank.datenbank.Wirtschaftsregionen
 import de.teutonstudio.zentralbank.datenbank.entries
 import de.teutonstudio.zentralbank.schnittstelle.farbe
+import de.teutonstudio.zentralbank.schnittstelle.lesbareSchriftfarbe
 import de.teutonstudio.zentralbank.datenbank.summeGeld
 import de.teutonstudio.zentralbank.schnittstelle.DiagrammLegendenEintrag
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad15
@@ -178,6 +180,11 @@ private fun LeeresMarktpreisDiagramm(zeitpunkt: SpielZeitpunkt) {
             Text(
                 text = MarktpreisKategorie.HANDELSGUETER.überschrift,
                 fontSize = 24.sp,
+                modifier = ModiPad5,
+            )
+            Text(
+                text = "Noch kein Marktpreis. Der erste abgeschlossene Spielerhandel " +
+                    "legt den Preis des jeweiligen Rohstoffs fest.",
                 modifier = ModiPad5,
             )
             CartesianChartHost(
@@ -579,6 +586,39 @@ fun zeigeMarktplatz(
                         nicht_null_zeilen = false,
                         beiKlick = beiBauteilKlick,
                     )
+                }
+            }
+        } else {
+            Text(
+                text = "Baukatalog · Geldwerte folgen nach der ersten Preisbildung",
+                fontSize = 20.sp,
+                modifier = ModiPad5,
+            )
+            VerticalGrid(
+                columns = SimpleGridCells.Adaptive(280.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Bauteil.entries.forEach { bauteil ->
+                    Card(
+                        modifier = ModiPad5,
+                        onClick = { beiBauteilKlick(bauteil) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = bauteil.farbe,
+                            contentColor = bauteil.farbe.lesbareSchriftfarbe(),
+                        ),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(bauteil.str, fontWeight = FontWeight.Bold)
+                            Text(
+                                bauteil.kosten.entries
+                                    .filter { it.value > 0 }
+                                    .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.str}" }
+                                    .ifBlank { "Keine Rohstoffkosten" },
+                            )
+                            Text("Marktwert: noch nicht bestimmbar")
+                        }
+                    }
                 }
             }
         }

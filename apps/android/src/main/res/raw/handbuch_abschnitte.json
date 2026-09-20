@@ -1,0 +1,1682 @@
+{
+  "pruefsumme": "9831a48fba625ea8d1aead162cda03a4c06374bea624f73d6b752cc331e69802",
+  "abschnitte": [
+    {
+      "kennung": "inhalt",
+      "titel": "Inhaltsverzeichnis",
+      "seite": 1,
+      "hoehe": 0.03468
+    },
+    {
+      "kennung": "praeambel",
+      "titel": "Präambel",
+      "seite": 3,
+      "hoehe": 0.03468
+    },
+    {
+      "kennung": "art:geltung",
+      "titel": "Artikel 1: Verbindlichkeit und sachlicher Geltungsbereich",
+      "seite": 4,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:teilnehmer",
+      "titel": "Artikel 2: Teilnehmer, Gemeinwesen und Handlungszuständigkeit",
+      "seite": 4,
+      "hoehe": 0.381255
+    },
+    {
+      "kennung": "art:ziel",
+      "titel": "Artikel 3: Fortbestand, Ausscheiden und Sieg",
+      "seite": 4,
+      "hoehe": 0.618913
+    },
+    {
+      "kennung": "art:geld",
+      "titel": "Artikel 4: Währung, Geld und Geldmenge",
+      "seite": 5,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:sachen",
+      "titel": "Artikel 5: Sachwerte, Eigentum und Nutzung",
+      "seite": 5,
+      "hoehe": 0.453748
+    },
+    {
+      "kennung": "art:schuldbegriffe",
+      "titel": "Artikel 6: Anleihe, Sondervermögen und Unvermögen",
+      "seite": 5,
+      "hoehe": 0.674025
+    },
+    {
+      "kennung": "art:ueberschuldung",
+      "titel": "Artikel 7: Überschuldung und Verzettelung",
+      "seite": 6,
+      "hoehe": 0.14286
+    },
+    {
+      "kennung": "art:gruendung",
+      "titel": "Artikel 8: Gründungsbestand und vereinbarte Ausgangslage",
+      "seite": 7,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:rundenull",
+      "titel": "Artikel 9: Platzierung in Runde null",
+      "seite": 7,
+      "hoehe": 0.424065
+    },
+    {
+      "kennung": "art:spielfeld",
+      "titel": "Artikel 10: Dreiecksfelder, Ecken und Kanten",
+      "seite": 7,
+      "hoehe": 0.626961
+    },
+    {
+      "kennung": "art:bauabstand",
+      "titel": "Artikel 11: Bauplätze und Mindestabstand",
+      "seite": 8,
+      "hoehe": 0.26357
+    },
+    {
+      "kennung": "art:schienen",
+      "titel": "Artikel 12: Schienenrichtungen und Anschluss",
+      "seite": 9,
+      "hoehe": 0.059294
+    },
+    {
+      "kennung": "art:baukosten",
+      "titel": "Artikel 13: Baukosten und Aufwertung",
+      "seite": 9,
+      "hoehe": 0.476242
+    },
+    {
+      "kennung": "art:haefen",
+      "titel": "Artikel 14: Frachtschiffe und Seewege",
+      "seite": 10,
+      "hoehe": 0.29394
+    },
+    {
+      "kennung": "art:einzug",
+      "titel": "Artikel 15: Einzugsgebiet und örtliche Zuständigkeit",
+      "seite": 11,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:transport",
+      "titel": "Artikel 16: Durchgehender Transportweg",
+      "seite": 11,
+      "hoehe": 0.743409
+    },
+    {
+      "kennung": "art:neutraleanlagen",
+      "titel": "Artikel 17: Gemeinsame Nutzung neutraler Anlagen",
+      "seite": 12,
+      "hoehe": 0.425627
+    },
+    {
+      "kennung": "art:produktion",
+      "titel": "Artikel 18: Abbau und freiwillige Verarbeitung",
+      "seite": 12,
+      "hoehe": 0.645904
+    },
+    {
+      "kennung": "art:versorgung",
+      "titel": "Artikel 19: Versorgung und Eigenversorgung",
+      "seite": 13,
+      "hoehe": 0.593871
+    },
+    {
+      "kennung": "art:zug",
+      "titel": "Artikel 20: Spielrunde, Prozug und Epizug",
+      "seite": 15,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:prozug",
+      "titel": "Artikel 21: Feststellung und Erfüllung der Pflichten",
+      "seite": 15,
+      "hoehe": 0.346493
+    },
+    {
+      "kennung": "art:epizug",
+      "titel": "Artikel 22: Freie Handlungen und Rundenabschluss",
+      "seite": 16,
+      "hoehe": 0.477619
+    },
+    {
+      "kennung": "art:handel",
+      "titel": "Artikel 23: Vertragsfreiheit im Rohstoffhandel",
+      "seite": 17,
+      "hoehe": 0.158167
+    },
+    {
+      "kennung": "art:preise",
+      "titel": "Artikel 24: Entstehung und Fortschreibung der Marktpreise",
+      "seite": 17,
+      "hoehe": 0.438635
+    },
+    {
+      "kennung": "art:aussenhandel",
+      "titel": "Artikel 25: Berechtigung und Gegenstand des Außenhandels",
+      "seite": 17,
+      "hoehe": 0.766167
+    },
+    {
+      "kennung": "art:aussenpreis",
+      "titel": "Artikel 26: Außenhandelspreis und Rundung",
+      "seite": 18,
+      "hoehe": 0.14286
+    },
+    {
+      "kennung": "art:marktwert",
+      "titel": "Artikel 27: Umfang und Zurechnung des Marktwerts",
+      "seite": 18,
+      "hoehe": 0.466426
+    },
+    {
+      "kennung": "art:inflation",
+      "titel": "Artikel 28: Warenkorb und Preisinflation",
+      "seite": 18,
+      "hoehe": 0.76096
+    },
+    {
+      "kennung": "art:leitzins",
+      "titel": "Artikel 29: Zielbandsteuerung des Leitzinses",
+      "seite": 19,
+      "hoehe": 0.235741
+    },
+    {
+      "kennung": "art:bankanleihe",
+      "titel": "Artikel 30: Zugang zur Geschäftsbankfinanzierung",
+      "seite": 20,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:spieleranleihe",
+      "titel": "Artikel 31: Finanzierung durch einen anderen Spieler",
+      "seite": 20,
+      "hoehe": 0.424065
+    },
+    {
+      "kennung": "art:faelligkeit",
+      "titel": "Artikel 32: Laufzeit, Unvermögen und Tilgung",
+      "seite": 20,
+      "hoehe": 0.644342
+    },
+    {
+      "kennung": "art:aufstockung",
+      "titel": "Artikel 33: Aufstockung, Erwerb und eigener Rückkauf",
+      "seite": 21,
+      "hoehe": 0.347095
+    },
+    {
+      "kennung": "art:geldschoepfung",
+      "titel": "Artikel 34: Geldschöpfung und Entzug aus dem Spielerumlauf",
+      "seite": 21,
+      "hoehe": 0.627563
+    },
+    {
+      "kennung": "art:zahlungsunfaehigkeit",
+      "titel": "Artikel 35: Fällige Pflicht und tatsächlich ausführbare Rettung",
+      "seite": 23,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:sanierungsfolge",
+      "titel": "Artikel 36: Vorrang der Kriegsabwicklung und Sanierungsfähigkeit",
+      "seite": 23,
+      "hoehe": 0.406684
+    },
+    {
+      "kennung": "art:schuldenstrich",
+      "titel": "Artikel 37: Einheitliche Rechtsfolgen des Schuldenstrichs",
+      "seite": 23,
+      "hoehe": 0.626961
+    },
+    {
+      "kennung": "art:krieg",
+      "titel": "Artikel 38: Begründung des Kriegszustands",
+      "seite": 25,
+      "hoehe": 0.158167
+    },
+    {
+      "kennung": "art:allianz",
+      "titel": "Artikel 39: Kriegsallianz und Unterstützung",
+      "seite": 25,
+      "hoehe": 0.378444
+    },
+    {
+      "kennung": "art:streitkraefte",
+      "titel": "Artikel 40: Errichtung und Bewegung der Streitkräfte",
+      "seite": 25,
+      "hoehe": 0.58134
+    },
+    {
+      "kennung": "art:kampf",
+      "titel": "Artikel 41: Kampfentscheidung",
+      "seite": 26,
+      "hoehe": 0.059294
+    },
+    {
+      "kennung": "art:blockade",
+      "titel": "Artikel 42: Blockade und Ausweichverbindungen",
+      "seite": 26,
+      "hoehe": 0.321597
+    },
+    {
+      "kennung": "art:belagerung",
+      "titel": "Artikel 43: Vollständige Einschließung und Belagerungsbestand",
+      "seite": 26,
+      "hoehe": 0.524491
+    },
+    {
+      "kennung": "art:ruinen",
+      "titel": "Artikel 44: Reparatur und Abriss von Ruinen",
+      "seite": 27,
+      "hoehe": 0.059294
+    },
+    {
+      "kennung": "art:waffenstillstand",
+      "titel": "Artikel 45: Paarweiser Waffenstillstand",
+      "seite": 28,
+      "hoehe": 0.122903
+    },
+    {
+      "kennung": "art:frieden",
+      "titel": "Artikel 46: Friedensvertrag und Kapitulation",
+      "seite": 28,
+      "hoehe": 0.286302
+    },
+    {
+      "kennung": "art:kriegsschuld",
+      "titel": "Artikel 47: Verteilung der Kriegsschuld",
+      "seite": 28,
+      "hoehe": 0.56677
+    },
+    {
+      "kennung": "art:nachweis",
+      "titel": "Artikel 48: Eindeutigkeit der Vorgänge",
+      "seite": 30,
+      "hoehe": 0.126216
+    },
+    {
+      "kennung": "art:fortsetzung",
+      "titel": "Artikel 49: Gerätezuordnung und Wiederaufnahme",
+      "seite": 30,
+      "hoehe": 0.286302
+    },
+    {
+      "kennung": "anhang:bedienung",
+      "titel": "Bedienung und Auslegungshilfen",
+      "seite": 31,
+      "hoehe": 0.03468
+    },
+    {
+      "kennung": "anhang:begriffe",
+      "titel": "Begriffsverzeichnis",
+      "seite": 33,
+      "hoehe": 0.03468
+    }
+  ],
+  "seiten": [
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.107850812060288,
+          "oben": 0.14151492475263988,
+          "breite": 0.0917053602026623,
+          "hoehe": 0.011425483139127474,
+          "ziel": {
+            "seite": 3,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.1718549929325684,
+          "breite": 0.349508463301057,
+          "hoehe": 0.013943626839610914,
+          "ziel": {
+            "seite": 4,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.18936796968725134,
+          "breite": 0.4559263266115215,
+          "hoehe": 0.013811780636425103,
+          "ziel": {
+            "seite": 4,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.20674910023874846,
+          "breite": 0.5215916650427701,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 4,
+            "hoehe": 0.381255
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.22413023079024574,
+          "breite": 0.3608595004670103,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 4,
+            "hoehe": 0.618913
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.2543372649633563,
+          "breite": 0.34336341461775716,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.2718502417180391,
+          "breite": 0.33510002083067353,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.28923256007316867,
+          "breite": 0.360043072457146,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.453748
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3066136906246659,
+          "breite": 0.42606958788864324,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.674025
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3221656035824157,
+          "breite": 0.3431433486315592,
+          "hoehe": 0.01564218603380487,
+          "ziel": {
+            "seite": 6,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.3542018553492736,
+          "breite": 0.36187919553282855,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.37171483210395656,
+          "breite": 0.47700058460277256,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3890959626554538,
+          "breite": 0.2875036117700025,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.424065
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.406477093206951,
+          "breite": 0.3609636538345239,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.626961
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.4238594115620805,
+          "breite": 0.34034464685288845,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 8,
+            "hoehe": 0.26357
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.44124054211357777,
+          "breite": 0.3651852250048717,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 9,
+            "hoehe": 0.059294
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.458621672665075,
+          "breite": 0.30923974761287204,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 9,
+            "hoehe": 0.476242
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.4760028032165722,
+          "breite": 0.2970235655393465,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 10,
+            "hoehe": 0.29394
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.5062098373896827,
+          "breite": 0.4292294666675627,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.5237228141443656,
+          "breite": 0.41726358865467456,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.5411051324994952,
+          "breite": 0.3251735329494218,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.743409
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.5584862630509924,
+          "breite": 0.4155568173418717,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 12,
+            "hoehe": 0.425627
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.5758673936024896,
+          "breite": 0.37312607933126823,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 12,
+            "hoehe": 0.645904
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.5932485241539869,
+          "breite": 0.3532747834617892,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 13,
+            "hoehe": 0.593871
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.6234555583270973,
+          "breite": 0.4304490690032859,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 15,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.6409685350817803,
+          "breite": 0.3394778220522917,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 15,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.6583508534369098,
+          "breite": 0.41069688682224714,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 15,
+            "hoehe": 0.346493
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.6757319839884071,
+          "breite": 0.40947392470047517,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 16,
+            "hoehe": 0.477619
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.7059390181615175,
+          "breite": 0.45065986197998925,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.7234519949162005,
+          "breite": 0.36594957633097924,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.158167
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.7408331254676978,
+          "breite": 0.47585657745314774,
+          "hoehe": 0.013812968440057478,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.438635
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.7582142560191949,
+          "breite": 0.47959601932548934,
+          "hoehe": 0.013812968440057478,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.766167
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.7755965743743244,
+          "breite": 0.3541382484763371,
+          "hoehe": 0.013811780636425203,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.7929777049258218,
+          "breite": 0.4186377411486437,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.466426
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.8103588354773188,
+          "breite": 0.32614283122450766,
+          "hoehe": 0.011292449132309453,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.76096
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.8277399660288162,
+          "breite": 0.3517981574933309,
+          "hoehe": 0.013812968440057478,
+          "ziel": {
+            "seite": 19,
+            "hoehe": 0.235741
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.8579470002019267,
+          "breite": 0.43546690946720507,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.8754599769566095,
+          "breite": 0.39987837574503254,
+          "hoehe": 0.013812968440057496,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.8928411075081067,
+          "breite": 0.42281227531430804,
+          "hoehe": 0.013812968440057478,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.424065
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.9102234258632363,
+          "breite": 0.3702249040781083,
+          "hoehe": 0.013811780636425177,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.644342
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.08034897670717076,
+          "breite": 0.43838824343665794,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 21,
+            "hoehe": 0.347095
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.09773010725866803,
+          "breite": 0.49425476585651024,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 21,
+            "hoehe": 0.627563
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.12793714143177845,
+          "breite": 0.4083601556252898,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.1454501181864614,
+          "breite": 0.5014363085358725,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.16283124873795865,
+          "breite": 0.5297139478158032,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.406684
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.1802135670930882,
+          "breite": 0.45131838004555874,
+          "hoehe": 0.013811780636425103,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.626961
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.21042060126619863,
+          "breite": 0.47293692337671944,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.22793357802088157,
+          "breite": 0.3452314556609036,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.158167
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.24531470857237883,
+          "breite": 0.3503736082086293,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.378444
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.26269583912387595,
+          "breite": 0.42820809170872004,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.58134
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.28007696967537327,
+          "breite": 0.24683004186293422,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 26,
+            "hoehe": 0.059294
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.2974592880305028,
+          "breite": 0.3866173002103227,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 26,
+            "hoehe": 0.321597
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.31484041858200007,
+          "breite": 0.5052782238827032,
+          "hoehe": 0.013811780636425103,
+          "ziel": {
+            "seite": 26,
+            "hoehe": 0.524491
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3322215491334972,
+          "breite": 0.3621311794864904,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 27,
+            "hoehe": 0.059294
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.36242858330660777,
+          "breite": 0.4063728421774102,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3799415600612907,
+          "breite": 0.31051310652537645,
+          "hoehe": 0.01129363693594166,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.122903
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.3973226906127879,
+          "breite": 0.3577046613671642,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.286302
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.4147050089679174,
+          "breite": 0.31071805347435477,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.56677
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.44491204314102795,
+          "breite": 0.2826839986829639,
+          "hoehe": 0.013943626839610847,
+          "ziel": {
+            "seite": 30,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.46242501989571083,
+          "breite": 0.3086820231287672,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 30,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.13533890161874493,
+          "oben": 0.47980615044720804,
+          "breite": 0.40583359651657386,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 30,
+            "hoehe": 0.286302
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.5100131846203185,
+          "breite": 0.3410384426719707,
+          "hoehe": 0.01394481464324319,
+          "ziel": {
+            "seite": 31,
+            "hoehe": 0.03468
+          }
+        },
+        {
+          "links": 0.107850812060288,
+          "oben": 0.540353252800247,
+          "breite": 0.21044859863323906,
+          "hoehe": 0.013943626839610847,
+          "ziel": {
+            "seite": 33,
+            "hoehe": 0.03468
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.7868282947741888,
+          "oben": 0.3361270474765112,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.013811780636425236,
+          "ziel": {
+            "seite": 21,
+            "hoehe": 0.627563
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.512857901208851,
+          "oben": 0.35276936416871557,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.8504105658551664,
+          "oben": 0.45791849291475134,
+          "breite": 0.021324562051888565,
+          "hoehe": 0.013812968440057445,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.644342
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.499417077120529,
+          "oben": 0.25773794676264117,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.019747235387045814,
+          "ziel": {
+            "seite": 9,
+            "hoehe": 0.476242
+          }
+        },
+        {
+          "links": 0.5605047070602543,
+          "oben": 0.25773794676264117,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.019747235387045814,
+          "ziel": {
+            "seite": 13,
+            "hoehe": 0.593871
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.24960186535321432,
+          "oben": 0.39167705994844937,
+          "breite": 0.021764694024284565,
+          "hoehe": 0.015640998230172527,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.378444
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.4646886486268555,
+          "oben": 0.784537172314673,
+          "breite": 0.022040196480288144,
+          "hoehe": 0.01532385466034753,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.626961
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.3994903204563933,
+          "oben": 0.3789354903847295,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.01381296844005758,
+          "ziel": {
+            "seite": 6,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.2722367439641444,
+          "oben": 0.5818313556402855,
+          "breite": 0.012474885599285017,
+          "hoehe": 0.013812968440057513,
+          "ziel": {
+            "seite": 4,
+            "hoehe": 0.618913
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.2973125071395454,
+          "oben": 0.5428440770171875,
+          "breite": 0.02041741981870594,
+          "hoehe": 0.010519188967679857,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.626961
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.14412096592191373,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.6054922422540133,
+          "oben": 0.14412096592191373,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 7,
+            "hoehe": 0.424065
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.18270795472092546,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 8,
+            "hoehe": 0.26357
+          }
+        },
+        {
+          "links": 0.6066127309012962,
+          "oben": 0.18270795472092546,
+          "breite": 0.02167397980096635,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 10,
+            "hoehe": 0.29394
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.2039126251648078,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.6066127309012962,
+          "oben": 0.2039126251648078,
+          "breite": 0.02167397980096635,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 13,
+            "hoehe": 0.593871
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.22511848341232224,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 15,
+            "hoehe": 0.346493
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.24632315385620443,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.158167
+          }
+        },
+        {
+          "links": 0.6146560587021819,
+          "oben": 0.24632315385620443,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.438635
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.26752782430008676,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.766167
+          }
+        },
+        {
+          "links": 0.6146560587021819,
+          "oben": 0.26752782430008676,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.28873368254760123,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.466426
+          }
+        },
+        {
+          "links": 0.6146560587021819,
+          "oben": 0.28873368254760123,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.3099383529914834,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.644342
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.331144211238998,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.6066127309012962,
+          "oben": 0.331144211238998,
+          "breite": 0.02167397980096635,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.626961
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.3523488816828802,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 25,
+            "hoehe": 0.58134
+          }
+        },
+        {
+          "links": 0.6066127309012962,
+          "oben": 0.3523488816828802,
+          "breite": 0.02167397980096635,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 27,
+            "hoehe": 0.059294
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.3735547399303947,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.122903
+          }
+        },
+        {
+          "links": 0.6066127309012962,
+          "oben": 0.3735547399303947,
+          "breite": 0.02167397980096635,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.56677
+          }
+        },
+        {
+          "links": 0.49192139444560173,
+          "oben": 0.3947594103742769,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 30,
+            "hoehe": 0.286302
+          }
+        }
+      ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": [
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.21703666749812922,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.674025
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.23824252574564367,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 21,
+            "hoehe": 0.347095
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.2594471961895259,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 17,
+            "hoehe": 0.766167
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.2806518666334082,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.023571963083063006,
+          "ziel": {
+            "seite": 26,
+            "hoehe": 0.524491
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.30185772488092266,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 26,
+            "hoehe": 0.321597
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.32306239532480485,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 13,
+            "hoehe": 0.593871
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.34426825357231944,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.36547292401620163,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.674025
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.3866787822637161,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 16,
+            "hoehe": 0.477619
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.40788345270759835,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.644342
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.4290881231514806,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.4502939813989951,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 21,
+            "hoehe": 0.627563
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.4714986518428773,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 20,
+            "hoehe": 0.126216
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.49270451009039185,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.286302
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.513909180534274,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 19,
+            "hoehe": 0.235741
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.5351150387817886,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.466426
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.5563197092256709,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.76096
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.5775243796695531,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 15,
+            "hoehe": 0.346493
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.5987302379170676,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.626961
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.6199349083609497,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.56677
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.6411407666084643,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.674025
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.6623454370523466,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306307,
+          "ziel": {
+            "seite": 6,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.6835512952998609,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.02357196308306314,
+          "ziel": {
+            "seite": 5,
+            "hoehe": 0.674025
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.7047559657437432,
+          "breite": 0.0125101633527977,
+          "hoehe": 0.023571963083063106,
+          "ziel": {
+            "seite": 6,
+            "hoehe": 0.14286
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.7259606361876254,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.023571963083063106,
+          "ziel": {
+            "seite": 28,
+            "hoehe": 0.122903
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.7471664944351399,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.023571963083063106,
+          "ziel": {
+            "seite": 18,
+            "hoehe": 0.76096
+          }
+        },
+        {
+          "links": 0.5153491825640544,
+          "oben": 0.7683711648790222,
+          "breite": 0.02167229990794188,
+          "hoehe": 0.023571963083063106,
+          "ziel": {
+            "seite": 23,
+            "hoehe": 0.126216
+          }
+        }
+      ]
+    }
+  ]
+}

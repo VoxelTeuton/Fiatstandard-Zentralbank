@@ -1,0 +1,282 @@
+% Geometrische Makros nach FiatstandardModul0.tex (25. Mai 2026).
+% Koordinaten und Sechseckpfade übernommen, Grundmuster parametrisiert.
+% Die ehemalige leere Schleife a=0 wurde berichtigt; Draufsicht für Lesbarkeit.
+\pgfmathsetmacro{\dreieckhoehe}{sqrt(3)/2}
+\newcommand{\kreispunkt}[2]{({#2*cos((#1)*60)},{#2*sin((#1)*60)})}
+\newcommand{\kreispunkte}[3]{\expanded{($\kreispunkt{#1}{#2}+\kreispunkt{(#1)+2}{#3}$)}}
+\newcommand{\hexagonpunkte}[4]{\expanded{($\kreispunkte{#2}{#3}{#4}+\kreispunkt{#1}{1}$)}}
+\newcommand{\hexagonpfad}[3]{\hexagonpunkte{0}{#1}{#2}{#3} -- \hexagonpunkte{1}{#1}{#2}{#3} -- \hexagonpunkte{2}{#1}{#2}{#3} -- \hexagonpunkte{3}{#1}{#2}{#3} -- \hexagonpunkte{4}{#1}{#2}{#3} -- \hexagonpunkte{5}{#1}{#2}{#3} -- cycle}
+\newcommand{\grundmuster}[1]{
+ \foreach \idx in {0,...,5}{
+  \foreach \a in {0,...,2}{
+   \foreach \b in {0,...,\a}{
+    \draw[#1] \kreispunkte{\idx}{\a}{\b} --
+      \kreispunkte{\idx}{int(\a+1)}{\b} --
+      \kreispunkte{\idx}{int(\a+1)}{int(\b+1)} -- cycle;
+   }
+   \ifnum\a>0
+    \foreach \b in {1,...,\a}{
+     \draw[#1] \kreispunkte{\idx}{\a}{int(\b-1)} --
+       \kreispunkte{\idx}{\a}{\b} --
+       \kreispunkte{\idx}{int(\a+1)}{\b} -- cycle;
+    }
+   \fi
+  }
+ }
+}
+\newcommand{\gitterdreieck}[4]{%
+ \ifnum#3=0
+  \path[#4] (#1,#2) -- ({#1+1},#2) -- (#1,{#2+1}) -- cycle;
+ \else
+  \path[#4] ({#1+1},#2) -- ({#1+1},{#2+1}) -- (#1,{#2+1}) -- cycle;
+ \fi
+}
+\input{regelwerk-einzugsfelder}
+
+\newcommand{\grafikGrundbegriffe}{
+\begin{regelgrafik}{Ecke, Kante und Feld: drei verschiedene Orte einer Belegung.}{abb:grundbegriffe}
+\begin{tikzpicture}
+ \begin{scope}[scale=.7]
+  \grundmuster{gray!40}
+  \fill[raumblau!18] (0,0)--(0:1)--(60:1)--cycle;
+  \draw[raumblau,ultra thick] (0,0)--(0:1);
+  \fill[black] (0,0) circle (3pt);
+ \end{scope}
+ \node[raumkarte,anchor=west] (e) at (4,1.4) {Ecke\\Verwaltungsstandort};
+ \node[raumkarte,anchor=west] (k) at (4,0) {Kante\\Eisenbahnlinie};
+ \node[raumkarte,anchor=west] (f) at (4,-1.4) {Dreiecksfeld\\Wirtschaftsstandort};
+ \draw[raumfluss] (e.west)--(0,0);
+ \draw[raumfluss] (k.west)--(.35,0);
+ \draw[raumfluss] (f.west)--(.35,.2);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikAbstand}{
+\begin{regelgrafik}{Kürzester Kantenweg: zwei Kanten sind unzulässig, drei erfüllen den Mindestabstand.}{abb:abstand}
+\begin{tikzpicture}
+ \foreach \x/\zahl/\wort in {0/2/unzulässig,7/3/zulässig}{
+  \begin{scope}[shift={(\x,0)},scale=.67]
+   \grundmuster{gray!35}
+   \draw[very thick] (0,0)--(\zahl,0);
+   \fill (0,0) circle (4pt);
+   \draw[fill=white,very thick] (\zahl,0) circle (4pt);
+   \foreach \n in {1,...,\zahl}{\node[above,font=\small] at ({\n-.5},0) {\n};}
+   \node[align=center] at (0,-3.3) {\zahl\ Kanten: \wort};
+  \end{scope}
+ }
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikHaefen}{
+\begin{regelgrafik}{Küstenbeispiele am Mittelpunkt: zwei bis vier Wasserfelder ermöglichen einen Hafen; fünf lassen zu wenig Land.}{abb:haefen}
+\begin{tikzpicture}
+ \foreach \x/\wasser/\urteil in {0/2/zulässig,3.8/4/zulässig,7.6/5/unzulässig}{
+  \begin{scope}[shift={(\x,0)}]
+   \foreach \n in {0,...,5}{
+    \ifnum\n<\wasser
+     \fill[raumblau!20] (0,0)--({60*\n}:1.4)--({60*(\n+1)}:1.4)--cycle;
+     \node[font=\scriptsize] at ({60*\n+30}:.83) {Wasser};
+    \else
+     \fill[raumgruen!16] (0,0)--({60*\n}:1.4)--({60*(\n+1)}:1.4)--cycle;
+     \node[font=\scriptsize] at ({60*\n+30}:.83) {Land};
+    \fi
+    \draw[gray] (0,0)--({60*\n}:1.4)--({60*(\n+1)}:1.4)--cycle;
+   }
+   \fill (0,0) circle (2pt);
+   \node[below] at (0,-1.45) {\urteil};
+  \end{scope}
+ }
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikSchienen}{
+\begin{regelgrafik}{Zulässige Schienenrichtungen nach der Art des Verwaltungsstandorts.}{abb:schienen}
+\begin{tikzpicture}
+ \foreach \x/\n/\name in {0/2/freie Ecke,3.4/3/Bahnhof,6.8/4/Großbahnhof,10.2/6/Hauptbahnhof}{
+  \begin{scope}[shift={(\x,0)}]
+   \foreach \a in {0,60,...,300}{\draw[gray!35] (0,0)--(\a:1);}
+   \foreach \i in {1,...,\n}{\draw[raumblau,very thick] (0,0)--({60*(\i-1)}:1);}
+   \draw[fill=white,thick] (0,0) circle (3pt);
+   \node[font=\small,align=center] at (0,-1.65) {\name\\höchstens \n};
+  \end{scope}
+ }
+ \node[font=\small] at (5.1,-2.6) {Hafen und Großhafen: ebenfalls höchstens zwei Schienenrichtungen.};
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikEinzugsgebiete}{
+\begin{regelgrafik}{Tatsächliche Feldmengen auf durchgehendem Land: sechs Anfangsdreiecke und zwei Erweiterungen über gemeinsame Kanten.}{abb:einzug}
+\begin{tikzpicture}
+ \foreach \pos/\stufe/\titel/\anzahl in {0/1/Bahnhof/6,4.9/2/Großbahnhof/12,9.8/3/Hauptbahnhof/24}{
+  \begin{scope}[shift={(\pos,0)},scale=.67]
+   \grundmuster{gray!35}
+   \begin{scope}[x={(1cm,0cm)},y={(.5cm,.8660254cm)}]
+    \csname einzugsfelder\romannumeral\stufe\endcsname
+   \end{scope}
+   \fill (0,0) circle (3pt);
+   \node[font=\small,align=center] at (0,-3.25) {\titel\\\anzahl\ Landdreiecke\\Produktionsfaktor \stufe};
+  \end{scope}
+ }
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikBaukosten}{
+\begin{regelgrafik}{Grundbau und Aufwertung sind getrennte Aufwendungen; Versorgung ist wiederkehrend. Mengen gemäß Artikel \ref{art:baukosten} und \ref{art:versorgung}.}{abb:baukosten}
+\begin{tikzpicture}[node distance=16mm]
+ \node[raumkarte] (b) {Bahnhof\\2 Holz, 2 Ziegel, 1 Stahl};
+ \node[raumkarte,right=25mm of b] (g) {Großbahnhof\\zusätzlich 4 Holz,\\3 Ziegel, 2 Stahl};
+ \node[raumhinweis,below=of b] (bv) {je Prozug\\1 Nahrung, 1 Kohle};
+ \node[raumhinweis,below=of g] (gv) {je Prozug\\2 Nahrung, 2 Kohle};
+ \draw[raumfluss] (b)--node[above,font=\small]{Aufwertung}(g);
+ \draw[raumfluss] (b)--(bv);
+ \draw[raumfluss] (g)--(gv);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikTransport}{
+\begin{regelgrafik}{Seeweg als Teil einer Verbindung: Eine Sperre wirkt nur dann trennend, wenn kein zulässiger Ausweichweg besteht.}{abb:transport}
+\begin{tikzpicture}[node distance=14mm]
+ \node[raumkarte] (a) {neutrale Anlage};
+ \node[raumkarte,right=26mm of a] (v) {zuständiger\\Verwaltungsstandort};
+ \node[raumkarte,below=of v] (h1) {eigener Hafen};
+ \node[raumkarte,left=26mm of h1] (h2) {eigener Hafen};
+ \node[raumkarte,below=of h2] (hb) {eigener Hauptbahnhof};
+ \draw[raumfluss] (a)--node[above,font=\small]{Einzugsgebiet}(v);
+ \draw[raumfluss] (v)--node[right,font=\small]{Schiene}(h1);
+ \draw[raumfluss,dashed] (h1)--node[above,font=\small]{Frachtschiff}(h2);
+ \draw[raumfluss] (h2)--node[left,font=\small]{Schiene}(hb);
+ \node[raumwarnung,below=of h1] (s) {Sperre durch\\feindliches Kriegsschiff};
+ \draw[raumrot,->] (s.west)--($(h1)!.5!(h2)$);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikWirtschaft}{
+\begin{regelgrafik}{Verarbeitungsrezepte: Zahlen an den Stoffströmen gelten je vollständigem Lauf.}{abb:wirtschaft}
+\begin{tikzpicture}
+ \foreach \y/\eingang/\anlage/\ausgang in {0/{1 Lehm}/Ziegelbrennerei/{1 Ziegel},-1.8/{1 Eisen\\1 Kohle}/Stahlwerk/{2 Stahl},-3.6/{2 Rohöl}/Raffinerie/{2 Diesel\\1 Schweröl},-5.4/{3 Kohle}/Syntheseraffinerie/{2 Diesel\\1 Schweröl}}{
+  \node[raumhinweis] (e) at (0,\y) {\eingang};
+  \node[raumkarte] (a) at (4.6,\y) {\anlage};
+  \node[raumhinweis] (r) at (9.2,\y) {\ausgang};
+  \draw[raumfluss] (e)--(a);
+  \draw[raumfluss] (a)--(r);
+ }
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikVersorgung}{
+\begin{regelgrafik}{Eigenversorgung: Nur der nach Abzug des Verbrauchs verbleibende Ertrag wird frei verfügbar.}{abb:versorgung}
+\begin{tikzpicture}
+ \node[raumkarte] (brutto) at (0,0) {zugeordneter Abbauertrag\\4 Nahrung und 3 Kohle};
+ \node[raumkarte] (bedarf) at (7,0) {Bedarf des Hauptbahnhofs\\3 Nahrung und 3 Kohle};
+ \node[raumkarte] (netto) at (0,-2.2) {frei verfügbarer Ertrag\\1 Nahrung};
+ \node[raumhinweis] (rest) at (7,-2.2) {Restbedarf aus Vorrat\\keiner};
+ \draw[raumfluss] (brutto)--node[above,font=\small]{Eigenversorgung}(bedarf);
+ \draw[raumfluss] (brutto)--(netto);
+ \draw[raumfluss] (bedarf)--(rest);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikZugfolge}{
+\begin{regelgrafik}{Der Übergang zum Epizug setzt die Erfüllung sämtlicher festgestellten Pflichten voraus.}{abb:zug}
+\begin{tikzpicture}[node distance=10mm]
+ \node[raumkarte,text width=5.8cm] (beginn) {Prozug beginnt:\\Erträge und Pflichten einmal feststellen};
+ \node[raumkarte,text width=5.8cm,below=of beginn] (pflicht) {Versorgung und Zahlungen erfüllen;\\Verarbeitung freiwillig ausführen};
+ \node[raumhinweis,right=9mm of pflicht,text width=3cm] (hilfe) {Handel und Finanzierung\\nach ihren Voraussetzungen};
+ \node[raumkarte,text width=5.8cm,below=of pflicht] (pruef) {Sämtliche Pflichten erfüllt};
+ \node[raumkarte,text width=5.8cm,below=of pruef] (epi) {Epizug:\\freie zulässige Handlungen};
+ \node[raumkarte,text width=5.8cm,below=of epi] (ende) {Zugende; nach dem letzten Spieler\\Fortschreibung der Runde};
+ \draw[raumfluss] (beginn)--(pflicht);
+ \draw[raumfluss,<->] (pflicht)--(hilfe);
+ \draw[raumfluss] (pflicht)--(pruef);
+ \draw[raumfluss] (pruef)--(epi);
+ \draw[raumfluss] (epi)--(ende);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikPreisordnung}{
+\begin{regelgrafik}{Aus vollzogenen Geschäften entstehen Preisbeobachtungen; nur vollständige Warenkörbe erlauben eine Inflationsberechnung.}{abb:preise}
+\begin{tikzpicture}[node distance=10mm]
+ \node[raumkarte,text width=5cm] (preise) {tatsächlich gezahlte Einzelpreise};
+ \node[raumkarte,text width=5cm,below=of preise] (mittel) {arithmetisches Mittel je Rohstoff};
+ \node[raumkarte,text width=5cm,below=of mittel] (korb) {neuer Warenkorbpreis};
+ \node[raumkarte,text width=5cm,below=of korb] (infl) {Vergleich mit vollständig\\bepreistem früherem Warenkorb};
+ \node[raumkarte,text width=5cm,below=of infl] (zins) {Preisinflation und Zielabweichung\\bestimmen Leitzinsänderung};
+ \draw[raumfluss] (preise)--(mittel); \draw[raumfluss] (mittel)--(korb);
+ \draw[raumfluss] (korb)--(infl); \draw[raumfluss] (infl)--(zins);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikAnleihe}{
+\begin{regelgrafik}{Anleihe aus Runde vier: drei Zinsrunden, anschließend Tilgung; keine zusätzliche Zinszahlung in der Fälligkeitsrunde.}{abb:anleihe}
+\begin{tikzpicture}
+ \draw[raumfluss] (0,0)--(12.7,0);
+ \foreach \x/\runde/\ereignis in {0/4/{Ausgabe},3/5/{2 Mark\\Unvermögen},6/6/{2 Mark\\Unvermögen},9/7/{2 Mark\\Unvermögen},12/8/{100 Mark\\Sondervermögen}}{
+  \fill[raumblau] (\x,0) circle (2pt);
+  \node[above=4mm,font=\small] at (\x,0) {Runde \runde};
+  \node[below=5mm,align=center,font=\small,text width=2.5cm] at (\x,0) {\ereignis};
+ }
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikGeldstroeme}{
+\begin{regelgrafik}{Gleiche Vertragsform, unterschiedliche Geldwirkung: Bankfinanzierung schafft Geld; Spielerfinanzierung überträgt vorhandenes Geld.}{abb:geld}
+\begin{tikzpicture}
+ \node[raumkarte] (b) at (0,0) {Geschäftsbank};
+ \node[raumkarte] (s) at (8,0) {Emittent};
+ \draw[raumfluss] ([yshift=3mm]b.east)--node[above,font=\small]{Ausgabe: Geldschöpfung}([yshift=3mm]s.west);
+ \draw[raumfluss,dashed] ([yshift=-3mm]s.west)--node[below,font=\small]{Zins und Tilgung: Geldentzug}([yshift=-3mm]b.east);
+ \node[raumkarte] (k) at (0,-2.7) {Spielergläubiger};
+ \node[raumkarte] (e) at (8,-2.7) {Emittent};
+ \draw[raumfluss] ([yshift=3mm]k.east)--node[above,font=\small]{Erwerb: Geldübertragung}([yshift=3mm]e.west);
+ \draw[raumfluss,dashed] ([yshift=-3mm]e.west)--node[below,font=\small]{Zins und Tilgung: Geldübertragung}([yshift=-3mm]k.east);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikSanierung}{
+\begin{regelgrafik}{Abwicklung bei Zahlungsunfähigkeit. Bestehende Kriegsteilnahme ist vor dem Schuldenstrich zu beenden.}{abb:sanierung}
+\begin{tikzpicture}[node distance=11mm]
+ \node[raumkarte,text width=5cm] (offen) {Fällige Pflicht bleibt unerfüllt};
+ \node[raumkarte,text width=5cm,below=of offen] (rettung) {Sofort ausführbare Rettung prüfen};
+ \node[raumhinweis,right=13mm of rettung] (ja) {Rettung ausführen;\\Pflicht erfüllen};
+ \node[raumkarte,text width=5cm,below=of rettung] (fest) {Keine Rettung:\\Zahlungsunfähigkeit feststellen};
+ \node[raumkarte,text width=5cm,below=of fest] (krieg) {Kriegsbeteiligung, soweit vorhanden,\\durch ihre geregelte Folge beenden};
+ \node[raumkarte,text width=5cm,below=of krieg] (reserve) {Sanierungsfähiger Verwaltungsstandort\\außer dem Hauptbahnhof vorhanden?};
+ \node[raumkarte,text width=3cm,below left=14mm and -2mm of reserve] (strich) {Ja: Schuldenstrich\\nach Artikel \ref{art:schuldenstrich}};
+ \node[raumwarnung,text width=3cm,below right=14mm and -2mm of reserve] (aus) {Nein: Ausscheiden};
+ \draw[raumfluss] (offen)--(rettung);
+ \draw[raumfluss] (rettung)--node[above,font=\small]{möglich}(ja);
+ \draw[raumfluss] (rettung)--(fest); \draw[raumfluss] (fest)--(krieg);
+ \draw[raumfluss] (krieg)--(reserve);
+ \draw[raumfluss] (reserve)--(strich); \draw[raumfluss] (reserve)--(aus);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikKrieg}{
+\begin{regelgrafik}{Verkehrssperre und vollständige Belagerung sind unterschiedliche Tatbestände.}{abb:krieg}
+\begin{tikzpicture}[node distance=12mm and 16mm]
+ \node[raumkarte] (block) {Blockade einzelner Wege};
+ \node[raumkarte,right=of block] (voll) {Sämtliche angeschlossenen\\Linien feindlich besetzt};
+ \node[raumhinweis,below=of block] (umweg) {Freier Ausweichweg\\erhält Erreichbarkeit};
+ \node[raumkarte,below=of voll] (zeit) {Vollständige Belagerung:\\3, 5 oder 7 Runden};
+ \node[raumkarte,below=of zeit] (ruine) {Neutrale Ruine;\\Bestand an führenden Belagerer};
+ \node[raumwarnung,left=of ruine] (haupt) {Hauptbahnhof zerstört:\\Besitzer scheidet aus};
+ \draw[raumfluss] (block)--(umweg);
+ \draw[raumfluss] (voll)--(zeit); \draw[raumfluss] (zeit)--(ruine);
+ \draw[raumfluss] (ruine)--(haupt);
+\end{tikzpicture}
+\end{regelgrafik}}
+
+\newcommand{\grafikFrieden}{
+\begin{regelgrafik}{Friedensschluss: Der Schuldner wechselt; Gläubiger und Summe der Hauptforderungen bleiben erhalten.}{abb:frieden}
+\begin{tikzpicture}[node distance=12mm]
+ \node[raumkarte,text width=5cm] (vertrag) {Vertrag und erforderliche Zustimmungen};
+ \node[raumkarte,text width=5cm,below=of vertrag] (fest) {Siegeranleihen und Marktwerte\\der Verlierer feststellen};
+ \node[raumkarte,text width=5cm,below=of fest] (anteil) {Schuldanteile berechnen;\\Restcent eindeutig zuweisen};
+ \node[raumkarte,text width=5cm,below=of anteil] (ersatz) {Forderungen beim selben Gläubiger\\gegen die Verlierer neu begründen};
+ \node[raumhinweis,text width=5cm,below=of ersatz] (folge) {Keine Geldzahlung aus der bloßen Übernahme;\\keine zusätzlichen Geschäftsbankplätze};
+ \draw[raumfluss] (vertrag)--(fest);
+ \draw[raumfluss] (fest)--(anteil);
+ \draw[raumfluss] (anteil)--(ersatz);
+ \draw[raumfluss] (ersatz)--(folge);
+\end{tikzpicture}
+\end{regelgrafik}}

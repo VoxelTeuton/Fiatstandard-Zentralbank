@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.filament.android)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment.ktx)
-    implementation(libs.androidx.pdf.viewer.fragment)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
@@ -78,4 +77,10 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Die Integritätsprüfungen lesen die ausgelieferten Dateien direkt.
+// Deshalb müssen auch reine Änderungen am Regelwerk die Prüfung erneut auslösen.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    inputs.files("src/main/res/raw/handbuch.pdf", "src/main/res/raw/handbuch_abschnitte.json")
 }

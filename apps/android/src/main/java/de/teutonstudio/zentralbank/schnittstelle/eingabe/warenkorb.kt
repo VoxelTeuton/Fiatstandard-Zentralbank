@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -102,7 +104,7 @@ fun WarenkorbBearbeitenDialog(
 
     AlertDialog(
         onDismissRequest = beiAbbruch,
-        title = { Text("Warenkorb bearbeiten") },
+        title = { RegelwerkDialogTitel("Warenkorb bearbeiten", RegelwerkAbschnitt.PREISE_UND_LEITZINS) },
         text = {
             LazyColumn(modifier = Modifier.heightIn(max = 560.dp)) {
                 items(

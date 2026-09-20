@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +42,8 @@ import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import de.teutonstudio.zentralbank.protokoll.zuDto
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
 import de.teutonstudio.zentralbank.spielui.WlanSpielUiSitzung
 import de.teutonstudio.zentralbank.spielui.WlanPartieHud
 import kotlinx.coroutines.delay
@@ -57,7 +60,9 @@ class WlanMehrspielerActivity : AppCompatActivity() {
                 val spielstaende by remember(applicationContext) {
                     WlanMehrspielerLaufzeit.spielstaende(applicationContext)
                 }.collectAsState(initial = emptyList())
-                WlanMehrspielerBildschirm(zustand, spielstaende, ::finish)
+                RegelwerkRahmen(RegelwerkAbschnitt.SPIELZUG) {
+                    WlanMehrspielerBildschirm(zustand, spielstaende, ::finish)
+                }
             }
         }
     }
@@ -126,7 +131,7 @@ private fun WlanMehrspielerBildschirm(
         if (passwortAktion != null) {
             AlertDialog(
                 onDismissRequest = { passwortAktion = null; aktionsPasswort = "" },
-                title = { Text("Aktion bestätigen") },
+                title = { RegelwerkDialogTitel("Aktion bestätigen", RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) },
                 text = {
                     OutlinedTextField(
                         value = aktionsPasswort,

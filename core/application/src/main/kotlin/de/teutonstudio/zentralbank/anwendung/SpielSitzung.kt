@@ -103,8 +103,15 @@ class SpielSitzung(
         _zustand.value = it
     }
 
+    @Synchronized
     fun erlaubteAktionen(spieler: SpielerId): List<SpielAktion> =
         engine.erlaubteAktionen(ablauf.zustand, spieler)
+
+    /** Wertet exakt den Zustand aus, der bereits an die Oberfläche geliefert wurde. */
+    fun erlaubteAktionen(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+    ): List<SpielAktion> = engine.erlaubteAktionen(zustand, spieler)
 
     fun alsGespeichertesSpiel(id: Long, seed: Long? = null): GespeichertesSpiel =
         GespeichertesSpiel(

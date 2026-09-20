@@ -1,329 +1,206 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
-import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.view.View
-import androidx.annotation.RawRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.FileProvider
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentActivity
-import androidx.fragment.app.FragmentContainerView
-import androidx.pdf.viewer.fragment.PdfViewerFragment
 import de.teutonstudio.zentralbank.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.Closeable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 import kotlin.math.roundToInt
 
-class PdfDocument private constructor(
-    private val pfd: ParcelFileDescriptor,
-    private val renderer: PdfRenderer
-) : Closeable {
+@Serializable
+data class RegelwerkZiel(val seite: Int, val hoehe: Float)
 
-    val seitenAnzahl: Int
-        get() = renderer.pageCount
+@Serializable
+data class RegelwerkEintrag(val kennung: String, val titel: String, val seite: Int, val hoehe: Float)
 
-    fun renderSeite(
-        seite: Int,
-        breitePx: Int
-    ): Bitmap {
-        synchronized(renderer) {
-            val page = renderer.openPage(seite)
+@Serializable
+data class RegelwerkVerweis(val links: Float, val oben: Float, val breite: Float, val hoehe: Float, val ziel: RegelwerkZiel)
 
+@Serializable
+data class RegelwerkSeite(val verhaeltnis: Float, val verweise: List<RegelwerkVerweis>)
+
+@Serializable
+data class RegelwerkVerzeichnis(val pruefsumme: String, val abschnitte: List<RegelwerkEintrag>, val seiten: List<RegelwerkSeite>)
+
+private data class RegelwerkDatei(val datei: File, val verzeichnis: RegelwerkVerzeichnis)
+
+private fun pruefsumme(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+    .digest(bytes).joinToString("") { "%02x".format(it) }
+
+private fun ladeRegelwerk(context: Context): RegelwerkDatei {
+    val verzeichnis = context.resources.openRawResource(R.raw.handbuch_abschnitte).bufferedReader().use {
+        Json.decodeFromString<RegelwerkVerzeichnis>(it.readText())
+    }
+    val bytes = context.resources.openRawResource(R.raw.handbuch).use { it.readBytes() }
+    check(pruefsumme(bytes) == verzeichnis.pruefsumme) { "Dokument und Verzeichnis passen nicht zusammen." }
+    // Neue Fassungen überschreiben keine bereits geöffneten Dateien.
+    val datei = File(context.cacheDir, "regelwerk-${verzeichnis.pruefsumme}.pdf")
+    synchronized(RegelwerkVerzeichnis::class.java) {
+        if (!datei.isFile || pruefsumme(datei.readBytes()) != verzeichnis.pruefsumme) {
+            val zwischen = File.createTempFile("regelwerk-", ".pdf", context.cacheDir)
             try {
-                val faktor = breitePx.toFloat() / page.width.toFloat()
-                val hoehePx = (page.height * faktor).roundToInt()
-
-                val bitmap = Bitmap.createBitmap(
-                    breitePx,
-                    hoehePx,
-                    Bitmap.Config.ARGB_8888
-                )
-
-                val canvas = Canvas(bitmap)
-                canvas.drawColor(Color.WHITE)
-
-                val matrix = Matrix().apply {
-                    postScale(faktor, faktor)
-                }
-
-                page.render(
-                    bitmap,
-                    null,
-                    matrix,
-                    PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
-                )
-
-                return bitmap
+                zwischen.writeBytes(bytes)
+                check(zwischen.renameTo(datei)) { "Das Dokument konnte nicht bereitgestellt werden." }
             } finally {
-                page.close()
+                zwischen.delete()
             }
         }
     }
-
-    override fun close() {
-        renderer.close()
-        pfd.close()
-    }
-
-    companion object {
-        fun open(file: File): PdfDocument {
-            val pfd = ParcelFileDescriptor.open(
-                file,
-                ParcelFileDescriptor.MODE_READ_ONLY
-            )
-            return PdfDocument(
-                pfd = pfd,
-                renderer = PdfRenderer(pfd)
-            )
-        }
-    }
+    return RegelwerkDatei(datei, verzeichnis)
 }
 
+/** Öffentliche PdfRenderer-Schnittstelle, auch auf der Mindestversion der Anwendung.
+ * Querverweise und Sprungziele stammen aus genau demselben gesetzten PDF. */
 @Composable
-fun PdfAnzeige(
-    datei: File,
-    modifier: Modifier = Modifier
-) {
-    val istPreview = LocalInspectionMode.current
-
-    if (istPreview) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("PDF-Anzeige läuft nicht in der Compose Preview")
-        }
+fun RegelwerkPdf(kennung: String, modifier: Modifier = Modifier) {
+    if (LocalInspectionMode.current) {
+        Text("Verfassung des Lebensraums", modifier)
         return
     }
-
-    val dokument by produceState<PdfDocument?>(initialValue = null, datei) {
-        val geoeffnet = withContext(Dispatchers.IO) {
-            PdfDocument.open(datei)
-        }
-
-        value = geoeffnet
-
-        awaitDispose {
-            geoeffnet.close()
+    val context = LocalContext.current
+    var versuch by remember { mutableIntStateOf(0) }
+    val ergebnis by produceState<Result<RegelwerkDatei>?>(null, context, versuch) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            try { Result.success(ladeRegelwerk(context)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Result.failure(e) }
         }
     }
-
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val breitePx = with(density) {
-            maxWidth.roundToPx()
-        }.coerceAtLeast(1)
-
-        val pdf = dokument
-
-        if (pdf == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+    val geladen = ergebnis?.getOrNull()
+    if (geladen != null) {
+        key(geladen.verzeichnis.pruefsumme, kennung) { RegelwerkLesen(geladen, kennung, modifier) }
+    } else {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (ergebnis == null) CircularProgressIndicator()
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Das Regelwerk konnte nicht geöffnet werden.")
+                TextButton(onClick = { versuch++ }) { Text("Erneut versuchen") }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(pdf.seitenAnzahl) { seite ->
-                    PdfSeite(
-                        dokument = pdf,
-                        seite = seite,
-                        breitePx = breitePx
-                    )
+        }
+    }
+}
+
+@Composable
+private fun RegelwerkLesen(dokument: RegelwerkDatei, kennung: String, modifier: Modifier) {
+    val index = dokument.verzeichnis
+    val start = index.abschnitte.firstOrNull { it.kennung == kennung } ?: index.abschnitte.first()
+    var seite by rememberSaveable { mutableIntStateOf(start.seite) }
+    var sprungHoehe by rememberSaveable { mutableFloatStateOf(start.hoehe) }
+    var sprungOffen by rememberSaveable { mutableStateOf(true) }
+    var vergroesserung by rememberSaveable { mutableFloatStateOf(1f) }
+    var inhaltOffen by rememberSaveable { mutableStateOf(false) }
+    val senkrecht = rememberScrollState()
+    val waagerecht = rememberScrollState()
+    val springen: (RegelwerkZiel) -> Unit = { ziel ->
+        seite = ziel.seite.coerceIn(index.seiten.indices)
+        sprungHoehe = ziel.hoehe
+        sprungOffen = true
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { inhaltOffen = true }) { Text("Inhalt") }
+            TextButton(onClick = { vergroesserung = (vergroesserung - .5f).coerceAtLeast(1f) }, enabled = vergroesserung > 1f) { Text("−", Modifier.semantics { contentDescription = "Verkleinern" }) }
+            Text("${(vergroesserung * 100).roundToInt()} %")
+            TextButton(onClick = { vergroesserung = (vergroesserung + .5f).coerceAtMost(3f) }, enabled = vergroesserung < 3f) { Text("+", Modifier.semantics { contentDescription = "Vergrößern" }) }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val breite = maxWidth * vergroesserung
+            val hoehe = breite * index.seiten[seite].verhaeltnis
+            val density = LocalDensity.current
+            val bildbreite = with(density) { breite.roundToPx() }.coerceIn(1, 2200)
+            val bildhoehe = with(density) { hoehe.roundToPx() }
+            val aktuelleSeite = seite
+            val bild by produceState<Result<Bitmap>?>(null, dokument.datei, aktuelleSeite, bildbreite) {
+                value = null
+                value = withContext(Dispatchers.IO) {
+                    try {
+                        val bitmap = ParcelFileDescriptor.open(dokument.datei, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                            PdfRenderer(fd).use { renderer ->
+                                renderer.openPage(aktuelleSeite).use { page ->
+                                    Bitmap.createBitmap(bildbreite, (bildbreite * page.height.toFloat() / page.width).roundToInt(), Bitmap.Config.ARGB_8888).also {
+                                        it.eraseColor(Color.WHITE)
+                                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    }
+                                }
+                            }
+                        }
+                        Result.success(bitmap)
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { Result.failure(e) }
+                }
+            }
+            LaunchedEffect(sprungOffen, aktuelleSeite, bild?.getOrNull(), senkrecht.maxValue) {
+                if (sprungOffen && bild?.isSuccess == true && senkrecht.maxValue != Int.MAX_VALUE) {
+                    senkrecht.scrollTo((bildhoehe * sprungHoehe).roundToInt())
+                    waagerecht.scrollTo(0)
+                    sprungOffen = false
+                }
+            }
+            Box(Modifier.fillMaxSize().verticalScroll(senkrecht).horizontalScroll(waagerecht)) {
+                Box(Modifier.requiredSize(breite, hoehe)) {
+                    val bitmap = bild?.getOrNull()
+                    if (bitmap != null) {
+                        Image(bitmap.asImageBitmap(), "Regelwerk, Seite ${seite + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                        index.seiten[seite].verweise.forEach { verweis ->
+                            Box(Modifier.offset(breite * verweis.links, hoehe * verweis.oben)
+                                .size(breite * verweis.breite, hoehe * verweis.hoehe)
+                                .semantics { contentDescription = "Verweis auf Seite ${verweis.ziel.seite + 1}" }
+                                .clickable { springen(verweis.ziel) })
+                        }
+                    } else if (bild == null) CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(24.dp))
+                    else Text("Diese Seite konnte nicht dargestellt werden.", Modifier.padding(16.dp))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PdfSeite(
-    dokument: PdfDocument,
-    seite: Int,
-    breitePx: Int,
-    modifier: Modifier = Modifier
-) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, dokument, seite, breitePx) {
-        value = withContext(Dispatchers.IO) {
-            dokument.renderSeite(
-                seite = seite,
-                breitePx = breitePx
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { springen(RegelwerkZiel(seite - 1, 0f)) }, enabled = seite > 0) { Text("Vorherige") }
+            Text("${seite + 1} / ${index.seiten.size}")
+            TextButton(onClick = { springen(RegelwerkZiel(seite + 1, 0f)) }, enabled = seite < index.seiten.lastIndex) { Text("Nächste") }
         }
     }
-
-    if (bitmap == null) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(220.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator()
-        }
-    } else {
-        Image(
-            bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = "PDF-Seite ${seite + 1}",
-            modifier = modifier.fillMaxWidth()
-        )
-    }
-}
-
-fun Context.rawPdfAlsDatei(
-    @RawRes resId: Int,
-    dateiname: String
-): File {
-    val ziel = File(cacheDir, dateiname)
-
-    if (!ziel.exists()) {
-        resources.openRawResource(resId).use { input ->
-            ziel.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-    }
-
-    return ziel
-}
-
-fun Context.rawPdfUri(
-    @RawRes resId: Int,
-    dateiname: String
-): Uri {
-    val datei = File(cacheDir, dateiname)
-
-    if (!datei.exists()) {
-        resources.openRawResource(resId).use { input ->
-            datei.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-    }
-
-    return FileProvider.getUriForFile(
-        this,
-        "$packageName.fileprovider",
-        datei
-    )
-}
-
-@Composable
-fun PdfAnzeigeMitLinks(
-    uri: Uri,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val activity = context.findFragmentActivity()
-    val fragmentManager = activity.supportFragmentManager
-
-    val containerId = remember { View.generateViewId() }
-    val tag = remember { "pdf_viewer_$containerId" }
-
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            FragmentContainerView(ctx).apply {
-                id = containerId
+    if (inhaltOffen) AlertDialog(
+        onDismissRequest = { inhaltOffen = false },
+        title = { Text("Inhaltsauswahl") },
+        text = {
+            LazyColumn {
+                items(index.abschnitte, key = { it.kennung }) { eintrag ->
+                    TextButton(onClick = {
+                        springen(RegelwerkZiel(eintrag.seite, eintrag.hoehe))
+                        inhaltOffen = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text(eintrag.titel, Modifier.fillMaxWidth()) }
+                }
             }
         },
-        update = {
-            val vorhandenesFragment =
-                fragmentManager.findFragmentByTag(tag) as? PdfViewerFragment
-
-            val fragment = vorhandenesFragment ?: PdfViewerFragment()
-
-            if (vorhandenesFragment == null) {
-                fragmentManager
-                    .beginTransaction()
-                    .replace(containerId, fragment, tag)
-                    .commitNow()
-            }
-
-            fragment.documentUri = uri
-        }
-    )
-
-    DisposableEffect(Unit) {
-        onDispose {
-            val fragment: Fragment? = fragmentManager.findFragmentByTag(tag)
-
-            if (fragment != null && !fragmentManager.isStateSaved) {
-                fragmentManager
-                    .beginTransaction()
-                    .remove(fragment)
-                    .commitNow()
-            }
-        }
-    }
-}
-
-private fun Context.findFragmentActivity(): FragmentActivity {
-    var current = this
-
-    while (current is ContextWrapper) {
-        if (current is FragmentActivity) {
-            return current
-        }
-
-        current = current.baseContext
-    }
-
-    error("PdfAnzeigeMitLinks braucht eine FragmentActivity als Host.")
-}
-
-private fun Context.findActivity(): Activity {
-    var context = this
-    while (context is ContextWrapper) {
-        if (context is Activity) return context
-        context = context.baseContext
-    }
-    error("Kein Activity-Kontext gefunden")
-}
-
-@Preview
-@Composable
-private fun PDFPreview() {
-    val context = LocalContext.current
-    val datei = remember {
-        context.rawPdfAlsDatei(
-            resId = R.raw.handbuch,
-            dateiname = "handbuch.pdf"
-        )
-    }
-
-    PdfAnzeige(
-        datei = datei,
-        modifier = Modifier.fillMaxSize(),
+        confirmButton = { TextButton(onClick = { inhaltOffen = false }) { Text("Schließen") } },
     )
 }

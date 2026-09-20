@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -30,7 +32,7 @@ fun SpielerPasswortDialog(
 
     AlertDialog(
         onDismissRequest = beiAbbruch,
-        title = { Text("Willenserklärung bestätigen") },
+        title = { RegelwerkDialogTitel("Willenserklärung bestätigen", RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Die beteiligten Spieler bestätigen die Aktion mit ihrem Passwort.")

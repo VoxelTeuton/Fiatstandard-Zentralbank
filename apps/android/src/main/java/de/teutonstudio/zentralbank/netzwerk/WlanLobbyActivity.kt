@@ -50,6 +50,8 @@ import de.teutonstudio.zentralbank.protokoll.LobbyKonfigurationDto
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.KartenAuswahl
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.WarenkorbBearbeitenDialog
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -62,7 +64,9 @@ class WlanSpielErstellenActivity : AppCompatActivity() {
         setContent {
             CZBOracleRechnerTheme {
                 val zustand by WlanLobbyLaufzeit.zustand.collectAsState()
-                WlanSpielErstellenBildschirm(zustand = zustand, beiZurueck = ::finish)
+                RegelwerkRahmen(RegelwerkAbschnitt.AUFBAU) {
+                    WlanSpielErstellenBildschirm(zustand = zustand, beiZurueck = ::finish)
+                }
             }
         }
     }
@@ -75,7 +79,9 @@ class WlanSpielBeitretenActivity : AppCompatActivity() {
         setContent {
             CZBOracleRechnerTheme {
                 val zustand by WlanLobbyLaufzeit.zustand.collectAsState()
-                WlanSpielBeitretenBildschirm(zustand = zustand, beiZurueck = ::finish)
+                RegelwerkRahmen(RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) {
+                    WlanSpielBeitretenBildschirm(zustand = zustand, beiZurueck = ::finish)
+                }
             }
         }
     }

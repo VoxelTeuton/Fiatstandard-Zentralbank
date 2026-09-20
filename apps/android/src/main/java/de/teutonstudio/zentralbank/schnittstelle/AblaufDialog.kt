@@ -1,5 +1,8 @@
 package de.teutonstudio.zentralbank.schnittstelle
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkSchaltflaeche
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,6 +97,7 @@ fun AblaufDialog(
                 ) {
                     inhalt()
                 }
+                RegelwerkSchaltflaeche(RegelwerkAbschnitt.SPIELZUG)
             }
         }
     }

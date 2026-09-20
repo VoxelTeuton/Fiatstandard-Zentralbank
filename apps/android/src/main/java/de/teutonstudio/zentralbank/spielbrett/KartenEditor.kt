@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -186,7 +188,7 @@ fun KartenEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Spielkarte – Draufsicht", style = MaterialTheme.typography.headlineSmall)
+                    RegelwerkDialogTitel("Spielkarte – Draufsicht", RegelwerkAbschnitt.AUFBAU)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = true, onClick = {}, label = { Text("Bauen") })
                         FilterChip(

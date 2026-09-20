@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -190,7 +192,7 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
     zuLoeschen?.let { eintrag ->
         AlertDialog(
             onDismissRequest = { zuLoeschen = null },
-            title = { Text("Lebensraum löschen?") },
+            title = { RegelwerkDialogTitel("Lebensraum löschen?", RegelwerkAbschnitt.AUFBAU) },
             text = {
                 Text(
                     "„${eintrag.vorlage.name}“ und das zugehörige Referenzbild werden " +

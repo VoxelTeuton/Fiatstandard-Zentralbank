@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -161,6 +163,13 @@ fun WlanPartieHud(
     bereich?.let { geoeffneterBereich ->
         SpielmenueDialog(
             titel = geoeffneterBereich.titel,
+            regelwerkAbschnitt = when (geoeffneterBereich) {
+                WlanHudBereich.SALDO -> RegelwerkAbschnitt.GELDORDNUNG
+                WlanHudBereich.SCHULDEN -> RegelwerkAbschnitt.ANLEIHEN
+                WlanHudBereich.MARKTPLATZ -> RegelwerkAbschnitt.HANDEL
+                WlanHudBereich.AUSSENHANDEL -> RegelwerkAbschnitt.AUSSENHANDEL
+                WlanHudBereich.AKTIONEN -> RegelwerkAbschnitt.SPIELZUG
+            },
             beiSchliessen = { bereich = null },
         ) {
             when (geoeffneterBereich) {

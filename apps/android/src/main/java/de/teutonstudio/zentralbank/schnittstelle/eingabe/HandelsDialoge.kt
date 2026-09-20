@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -208,7 +210,7 @@ fun HandelDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Handel erfassen") },
+        title = { RegelwerkDialogTitel("Handel erfassen", when { handelsgut is HandelsgutAuswahl.AnleiheWert -> RegelwerkAbschnitt.ANLEIHEN; besitzer == Ausland || erwerber == Ausland -> RegelwerkAbschnitt.AUSSENHANDEL; else -> RegelwerkAbschnitt.HANDEL }) },
         text = {
             Column(
                 modifier = Modifier
@@ -421,7 +423,7 @@ fun AnleiheDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Anleihe erfassen") },
+        title = { RegelwerkDialogTitel("Anleihe erfassen", RegelwerkAbschnitt.ANLEIHEN) },
         text = {
             Column(
                 modifier = Modifier
