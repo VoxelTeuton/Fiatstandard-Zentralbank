@@ -1,5 +1,8 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.alsDomainRohstoffKosten
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -616,6 +619,7 @@ fun zeigeMarktplatz(
                                     .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.str}" }
                                     .ifBlank { "Keine Rohstoffkosten" },
                             )
+                            RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten())
                             Text("Marktwert: noch nicht bestimmbar")
                         }
                     }

@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
@@ -67,6 +69,7 @@ data class DreieckTyp(
     val metallisch: Float = 0.05f,
     val rauheit: Float = 0.62f,
     val relief: DreieckRelief = DreieckRelief.FLACH,
+    val modellAsset: SpielbrettModellAsset? = null,
 ) {
     init {
         require(name.isNotBlank()) { "Der Name eines DreieckTyps darf nicht leer sein." }
@@ -97,12 +100,14 @@ data class SpielObjektTyp(
     val istVerwaltungsstandort: Boolean = false,
     val infos: List<SpielObjektInfoEintrag> = emptyList(),
     val spieler: Set<String> = emptySet(),
+    val modellAsset: SpielbrettModellAsset? = SpielbrettModellAsset.fuerForm(form),
 )
 
 @Immutable
 data class SpielObjektInfoEintrag(
     val bezeichnung: String,
     val wert: String,
+    val rohstoffMengen: Map<Rohstoff, Int>? = null,
 )
 
 enum class SpielObjektForm {

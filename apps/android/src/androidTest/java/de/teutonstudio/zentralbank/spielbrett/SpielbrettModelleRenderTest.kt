@@ -1,0 +1,140 @@
+package de.teutonstudio.zentralbank.spielbrett
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import de.teutonstudio.zentralbank.MainActivity
+import de.teutonstudio.zentralbank.fachlogik.modell.*
+import io.github.sceneview.*
+import io.github.sceneview.math.Position
+import io.github.sceneview.math.Scale
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+class SpielbrettModelleRenderTest {
+    @Test
+    fun alleGlbsRendernMitGetrenntenSpielerfarbenNachDreiSzenenwechseln() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assertEquals(34, context.assets.list("spielbrett")!!.size)
+        val generation = mutableIntStateOf(0)
+        val fertig = AtomicInteger(-1)
+        val pool = AtomicReference<SpielbrettModelle>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    key(generation.intValue) {
+                        val nummer = generation.intValue
+                        val engine = rememberEngine()
+                        val materialien = rememberMaterialLoader(engine)
+                        val loader = rememberModelLoader(engine)
+                        val modelle = remember(loader) { SpielbrettModelle(loader, materialien) }
+                        val kamera = rememberCameraNode(engine).apply {
+                            position = Position(0f, 18f, 23f)
+                            lookAt(Position(0f, 0f, 0f), smooth = false)
+                        }
+                        LaunchedEffect(modelle) { modelle.laden(context, SpielbrettModellAsset.entries.toSet()) }
+                        val geladen = SpielbrettModellAsset.entries.all { modelle.verfuegbar(it) }
+                        SceneView(engine = engine, materialLoader = materialien, modelLoader = loader,
+                            cameraNode = kamera, cameraManipulator = null) {
+                            SpielbrettModellAsset.entries.forEachIndexed { index, asset ->
+                                key(asset) {
+                                    SpielbrettModellNode(modelle, asset,
+                                        position = Position((index % 7 - 3) * 2.7f, 0f, (index / 7 - 2) * 2.7f),
+                                        scale = Scale(1.2f), farbe = Color.Red)
+                                }
+                            }
+                            SideEffect {
+                                if (geladen) {
+                                    pool.set(modelle)
+                                    fertig.set(nummer)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            repeat(3) { nummer ->
+                if (nummer > 0) scenario.onActivity { generation.intValue = nummer }
+                val ende = SystemClock.uptimeMillis() + 20_000
+                while (fertig.get() != nummer && SystemClock.uptimeMillis() < ende) SystemClock.sleep(100)
+                assertEquals("Alle 34 Modelle in Szene $nummer", nummer, fertig.get())
+                scenario.onActivity { activity ->
+                    android.util.Log.i("SpielbrettRenderTest", "Szene $nummer: Native-Heap ${android.os.Debug.getNativeHeapAllocatedSize()}")
+                    assertFalse(activity.isFinishing)
+                    val modelle = pool.get()
+                    SpielbrettModellAsset.entries.forEach { asset ->
+                        val node = requireNotNull(modelle.nehmen(asset)) { asset.name }
+                        modelle.zurueck(asset, node)
+                    }
+                    val a = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
+                    val b = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
+                    assertSame(a.model, b.model)
+                    assertTrue(a.spielerMaterialien.isNotEmpty())
+                    assertNotSame(a.spielerMaterialien.first(), b.spielerMaterialien.first())
+                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, a)
+                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
+                    assertSame(b, modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
+                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
+                }
+            }
+            SystemClock.sleep(700)
+            instrumentation.uiAutomation.takeScreenshot()?.let { bild ->
+                File(context.cacheDir, "spielbrett-modelle.png").outputStream().use {
+                    bild.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bild.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun grosseKarteMitGelaendeVorkommenUndAnlagenBleibtBedienbar() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val hexagon = KartenHexagon(radius = 12)
+        val geometrie = berechneSpielbrettGeometrie(hexagon)
+        val typen = GelaendeTyp.entries
+        val modell = Spielbrett3DModell(
+            hexagon = hexagon,
+            auflagen = geometrie.dreiecke.filterIndexed { index, _ -> index % 7 != 0 }.mapIndexed { index, dreieck ->
+                DreieckAuflage(dreieck.position, DreieckTyp(typen[index % typen.size].name, Color.Green,
+                    modellAsset = SpielbrettModellAsset.fuerGelaende(typen[index % typen.size])))
+            },
+            kantenObjekte = listOf(
+                KantenObjektAuflage(geometrie.dreiecke[0].position.zuKartenFeld().kanten().first(),
+                    SpielObjektTyp("Frachtschiff", Color.Red, SpielObjektForm.FRACHTSCHIFF),
+                    objektId = "render-schiff",
+                    bewegungsRoute = listOf(geometrie.dreiecke[0].position.zuKartenFeld().kanten().first())),
+                KantenObjektAuflage(geometrie.dreiecke[4].position.zuKartenFeld().kanten().first(),
+                    SpielObjektTyp("Schiene", Color.Red, SpielObjektForm.SCHIENE)),
+            ),
+            feldObjekte = BauteilTyp.entries.mapIndexed { index, bauteil ->
+                FeldObjektAuflage(geometrie.dreiecke[index * 7 + 1].position,
+                    SpielObjektTyp(bauteil.name, Color.Red, SpielObjektForm.ABBAUEINHEIT,
+                        modellAsset = SpielbrettModellAsset.fuerBauteil(bauteil)))
+            } + VorkommensArt.entries.mapIndexed { index, art ->
+                FeldObjektAuflage(geometrie.dreiecke[index * 7 + 1].position,
+                    SpielObjektTyp(art.name, Color.Gray, SpielObjektForm.MARKIERUNG,
+                        modellAsset = SpielbrettModellAsset.fuerVorkommen(art)))
+            },
+        )
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { Spielbrett3D(modell) } }
+            SystemClock.sleep(5_000)
+            scenario.onActivity { assertFalse(it.isFinishing) }
+            instrumentation.uiAutomation.takeScreenshot()?.let { bild ->
+                File(instrumentation.targetContext.cacheDir, "spielbrett-grosse-karte.png").outputStream().use {
+                    bild.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bild.recycle()
+            }
+        }
+    }
+}

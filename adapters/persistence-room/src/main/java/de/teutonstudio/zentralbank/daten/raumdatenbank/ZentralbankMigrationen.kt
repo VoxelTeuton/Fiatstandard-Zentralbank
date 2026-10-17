@@ -64,4 +64,12 @@ object ZentralbankMigrationen {
             db.execSQL("ALTER TABLE `FachSpielstand_neu` RENAME TO `FachSpielstand`")
         }
     }
+
+    val VON_4_NACH_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `FachSpielstand` ADD COLUMN `arbeitsbereicheJson` TEXT NOT NULL DEFAULT '{}'",
+            )
+        }
+    }
 }

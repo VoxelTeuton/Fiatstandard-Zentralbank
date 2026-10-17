@@ -31,6 +31,7 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefePasswort
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION
 import de.teutonstudio.zentralbank.anwendung.AKTUELLE_SPIELSTAND_SCHEMA_VERSION
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
@@ -45,6 +46,10 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueZustand
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AngezeigteAktion
 import de.teutonstudio.zentralbank.spielui.LokaleSpielUiSitzung
 import de.teutonstudio.zentralbank.spielui.SpielUiSitzung
+import de.teutonstudio.zentralbank.spielui.SPIEL_EVENT_SCHEMA_VERSION
+import de.teutonstudio.zentralbank.spielui.SpielEventArbeitsbereich
+import de.teutonstudio.zentralbank.spielui.SpielEventArbeitsbereichCodec
+import de.teutonstudio.zentralbank.spielui.SpielEventReducer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,12 +97,16 @@ class LegacySpielKoordinator(
     private val _spielFehler = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val _aktionsMenueZustand = MutableStateFlow<AktionsMenueZustand?>(null)
     private val _aktionsMenueNavigation = MutableStateFlow<AktionsMenueNavigationZiel?>(null)
+    private val _eventArbeitsbereich = MutableStateFlow(SpielEventArbeitsbereich())
+    private val _eventArbeitsbereichFehler = MutableStateFlow<String?>(null)
     private var aktionsMenueJob: Job? = null
     private var aktionsMenueGeneration = 0L
     private var aktionsMenueEintraege: Map<String, DomainAktionsEintrag> = emptyMap()
     private var aktionsMenueBewegungsZiele = emptyMap<String, de.teutonstudio.zentralbank.fachlogik.modell.KartenKante>()
     private var ausstehendeAktionsMenueAktion: String? = null
     private var spielAblauf: SpielSitzung? = null
+    private var arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap()
+    private var arbeitsbereichSpieler: String? = null
 
     val spielstaende: StateFlow<List<SpielstandUebersicht>> = _spielstaende.asStateFlow()
     val spielZustand: StateFlow<SpielZustand?> = _spielZustand.asStateFlow()
@@ -107,6 +116,8 @@ class LegacySpielKoordinator(
     val spielFehler: SharedFlow<String> = _spielFehler.asSharedFlow()
     val aktionsMenueZustand: StateFlow<AktionsMenueZustand?> = _aktionsMenueZustand.asStateFlow()
     val aktionsMenueNavigation: StateFlow<AktionsMenueNavigationZiel?> = _aktionsMenueNavigation.asStateFlow()
+    val eventArbeitsbereich: StateFlow<SpielEventArbeitsbereich> = _eventArbeitsbereich.asStateFlow()
+    val eventArbeitsbereichFehler: StateFlow<String?> = _eventArbeitsbereichFehler.asStateFlow()
 
     lateinit var aktuelleDaten: Pair<SpielDaten,List<SpeicherDaten>>
     lateinit var aktuellesSpiel: Spiel
@@ -127,11 +138,13 @@ class LegacySpielKoordinator(
     ) {
         aktuellesSpiel = spiel
         aktuelleDaten = daten
+        arbeitsbereiche = gespeichertesSpiel?.arbeitsbereiche.orEmpty()
         val ablauf = gespeichertesSpiel?.let { gespeichert ->
             SpielSitzung(gespeichert.startzustand, gespeichert.ereignisse)
         } ?: SpielSitzung(spiel.zuSpielZustand())
         spielAblauf = ablauf
         _rundenwechselAnzeige.value = null
+        arbeitsbereichSpieler = null
         aktualisiereSpielZustand(ablauf.zustand)
         starteProzugFallsNoetig()
     }
@@ -154,6 +167,29 @@ class LegacySpielKoordinator(
 
     fun meldeSpielFehler(meldung: String) {
         _spielFehler.tryEmit(meldung)
+    }
+
+    fun eventArbeitsbereichSpeichern(arbeitsbereich: SpielEventArbeitsbereich) {
+        val spieler = arbeitsbereichSpieler ?: return
+        val vorher = arbeitsbereiche[spieler]
+        val datensatz = SpielerArbeitsbereichDatensatz(
+            revision = (vorher?.revision ?: 0L) + 1L,
+            eventSchemaVersion = SPIEL_EVENT_SCHEMA_VERSION,
+            inhalt = SpielEventArbeitsbereichCodec.kodieren(arbeitsbereich),
+        )
+        arbeitsbereiche = arbeitsbereiche + (spieler to datensatz)
+        _eventArbeitsbereich.value = arbeitsbereich
+        _eventArbeitsbereichFehler.value = null
+        speichereAktuellenFachSpielstand()
+    }
+
+    fun eventArbeitsbereichZuruecksetzen() {
+        val spieler = arbeitsbereichSpieler ?: return
+        arbeitsbereiche = arbeitsbereiche - spieler
+        _eventArbeitsbereich.value = SpielEventArbeitsbereich()
+        _eventArbeitsbereichFehler.value = null
+        arbeitsbereichMitPhaseAbgleichen(_spielZustand.value)
+        speichereAktuellenFachSpielstand()
     }
 
     fun passwortGeschuetzteSpieler(spielerNamen: Collection<String>): List<String> {
@@ -336,6 +372,11 @@ class LegacySpielKoordinator(
             return
         }
         wendeAktionAn(SpielAktion.ProzugAbschliessen(zug.zugId))
+    }
+
+    fun prozugVarianteAnwenden(schritte: List<SpielAktion.ProzugVariantenSchritt>) {
+        val zugId = spielAblauf?.zustand?.zugStatus?.zugId ?: return
+        wendeAktionAn(SpielAktion.ProzugVarianteAnwenden(zugId, schritte))
     }
 
     fun verarbeitungAusfuehren(feld: KartenFeld, laeufe: Int) {
@@ -592,7 +633,9 @@ class LegacySpielKoordinator(
     }
 
     private fun Anleihenhandel.zuEmissionsEreignis(): SpielEreignis.AnleiheEmittiert {
-        val runde = aktuelleRundenDaten().index
+        val runde = requireNotNull(spielAblauf?.zustand) {
+            "Kein autoritativer Spielzustand geladen."
+        }.rundenzähler
         val emittent = anleihe.schuldiger.zuSpielerId()
         val id = AnleiheId(
             listOf(
@@ -742,12 +785,96 @@ class LegacySpielKoordinator(
     }
 
     private fun aktualisiereSpielZustand(zustand: SpielZustand) {
+        gleicheLegacyRundenAn(zustand)
         aktuellesSpielOderNull?.aktualisiereAktivenSpieler(zustand.zugStatus?.spieler?.wert)
         _spielZustand.value = zustand
         _rundenZustaende.value = spielAblauf?.rundenZustaende().orEmpty()
         _spielUebersicht.value = zustand.zuSpielUebersichtZustand()
+        arbeitsbereichMitPhaseAbgleichen(zustand)
         if (_aktionsMenueZustand.value != null) {
             aktionsMenueOeffnen()
+        }
+    }
+
+    /**
+     * Die alte Android-Darstellung führt parallele Rundentabellen. Der Spielkern ist
+     * autoritativ; deshalb werden fehlende reine Darstellungsrunden hier nachgezogen,
+     * bevor Handel oder Anleihen in die laufende Runde geschrieben werden.
+     */
+    private fun gleicheLegacyRundenAn(zustand: SpielZustand) {
+        val spiel = aktuellesSpielOderNull ?: return
+        if (!::aktuelleDaten.isInitialized) return
+        val neueRunden = mutableListOf<RundeDaten>()
+        while (spiel.aktuelleRunde - 1 < zustand.rundenzähler) {
+            spiel.beginneNaechsteRunde(
+                zustand.leitzins.wert.toFloat() /
+                    de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte.BASISPUNKTE_PRO_PROZENT,
+            )
+            neueRunden += RundeDaten(
+                index = spiel.aktuelleRunde - 1,
+                zinsatz = spiel.aktuellerLeitzinssatz,
+            ).copy(spielID = aktuelleDaten.first.spielID)
+        }
+        if (neueRunden.isEmpty()) return
+
+        val spielDaten = aktuelleDaten.first
+        aktuelleDaten = spielDaten to (aktuelleDaten.second + neueRunden)
+        if (spielDaten.spielID == -1L) return
+
+        _spielDatenListe.update { spiele ->
+            (spiele - spielDaten) + (spielDaten to aktuelleDaten.second)
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                datenbankBereit.await()
+                neueRunden.forEach { runde -> tabellenSpeicher.insertRunde(runde) }
+            } catch (throwable: Throwable) {
+                _spielFehler.tryEmit(
+                    throwable.message ?: "Rundendaten konnten nicht synchronisiert werden.",
+                )
+            }
+        }
+    }
+
+    private fun arbeitsbereichMitPhaseAbgleichen(zustand: SpielZustand?) {
+        val spieler = zustand?.aktiverSpieler?.wert
+        var basis = _eventArbeitsbereich.value
+        if (spieler != arbeitsbereichSpieler) {
+            arbeitsbereichSpieler = spieler
+            val datensatz = spieler?.let(arbeitsbereiche::get)
+            basis = if (datensatz == null) {
+                _eventArbeitsbereichFehler.value = null
+                SpielEventArbeitsbereich()
+            } else {
+                _eventArbeitsbereichFehler.value = null
+                SpielEventArbeitsbereichCodec.dekodieren(datensatz.eventSchemaVersion, datensatz.inhalt)
+                    .onFailure {
+                        _eventArbeitsbereichFehler.value =
+                            "Der Arbeitsbereich von $spieler konnte nicht wiederhergestellt werden."
+                    }
+                    .getOrDefault(SpielEventArbeitsbereich())
+            }
+        }
+        val zug = zustand?.zugStatus
+        val istRegulaer = zustand?.spielabschnitt ==
+            de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.REGULAER
+        val phasenZugId: Long? = if (istRegulaer) zug?.zugId else null
+        val phasenName: String? = if (istRegulaer) zug?.phase?.toString() else null
+        val abgeglichen = SpielEventReducer.phaseAbgleichen(
+            arbeitsbereich = basis,
+            zugId = phasenZugId,
+            phase = phasenName,
+        )
+        _eventArbeitsbereich.value = abgeglichen
+        if (spieler != null && abgeglichen != basis) {
+            val vorher = arbeitsbereiche[spieler]
+            arbeitsbereiche = arbeitsbereiche + (
+                spieler to SpielerArbeitsbereichDatensatz(
+                    revision = (vorher?.revision ?: 0L) + 1L,
+                    eventSchemaVersion = SPIEL_EVENT_SCHEMA_VERSION,
+                    inhalt = SpielEventArbeitsbereichCodec.kodieren(abgeglichen),
+                )
+            )
         }
     }
 
@@ -802,6 +929,7 @@ class LegacySpielKoordinator(
                 id = spielId,
                 startzustand = ablauf.startzustand,
                 ereignisse = ablauf.ereignisVerlauf.angewandteEreignisse,
+                arbeitsbereiche = arbeitsbereiche,
             ),
         )
     }
@@ -1082,21 +1210,23 @@ class LegacySpielKoordinator(
         )
     }
 
-    fun aktionsMenueBestaetigen() {
-        val id = ausstehendeAktionsMenueAktion ?: return
-        val eintrag = aktionsMenueEintraege[id] ?: return
+    fun aktionsMenueBestaetigen(): Boolean {
+        val id = ausstehendeAktionsMenueAktion ?: return false
+        val eintrag = aktionsMenueEintraege[id] ?: return false
         val aktion = AktionsMenueAuswertung.konkreteAktion(
-            spielAblauf?.zustand ?: return,
+            spielAblauf?.zustand ?: return false,
             eintrag,
             aktionsMenueBewegungsZiele[id],
-        ) ?: return
+        ) ?: return false
         ausstehendeAktionsMenueAktion = null
-        if (!wendeAktionAn(aktion)) {
+        val erfolgreich = wendeAktionAn(aktion)
+        if (!erfolgreich) {
             _aktionsMenueZustand.value = _aktionsMenueZustand.value?.copy(
                 bestaetigung = null,
                 fehler = "Die Aktion wurde vom aktuellen Spielzustand abgelehnt.",
             )
         }
+        return erfolgreich
     }
 
     fun aktionsMenueAbbrechen() {

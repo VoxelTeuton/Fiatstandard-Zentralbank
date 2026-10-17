@@ -10,4 +10,5 @@ data class SpielstandEntitaet(
     val formatVersion: Int,
     val startzustandJson: String,
     val ereignisseJson: String,
+    val arbeitsbereicheJson: String = "{}",
 )

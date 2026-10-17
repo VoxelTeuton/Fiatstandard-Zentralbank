@@ -26,13 +26,18 @@ import de.teutonstudio.zentralbank.datenbank.Ausland
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
 import de.teutonstudio.zentralbank.datenbank.Spiel
 import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
+import de.teutonstudio.zentralbank.datenbank.toZahlungsmittel
 import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeSpieler
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.ProzugDialog
+import de.teutonstudio.zentralbank.schnittstelle.eingabe.ProzugInhalt
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuProzugAnzeigeZustand
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
@@ -56,12 +61,19 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenue
 import de.teutonstudio.zentralbank.spielbrett.KartenSpielBildschirm
 import de.teutonstudio.zentralbank.spielbrett.RundenwechselNacht
 import de.teutonstudio.zentralbank.spielbrett.spielzugZeitfenster
+import de.teutonstudio.zentralbank.spielui.EventDatenseite
+import de.teutonstudio.zentralbank.spielui.SpielEvent
+import de.teutonstudio.zentralbank.spielui.SpielEventArbeitsbereich
+import de.teutonstudio.zentralbank.spielui.SpielEventHost
+import de.teutonstudio.zentralbank.spielui.SpielEventInhalt
+import de.teutonstudio.zentralbank.spielui.SpielEventReducer
 
 private fun Screen.navigiere(navController: NavHostController): () -> Unit = { navController.navigate(route = this.route) }
 
 private data class HandelsVorauswahl(
     val rohstoff: Rohstoffe,
     val gesamtpreis: Zahlungsmittel,
+    val menge: Int = 1,
 )
 
 private data class PasswortAnfrage(
@@ -187,263 +199,441 @@ fun Navigation(viewModel: GameViewModel) {
                 val spielUebersicht = viewModel.spielUebersicht.collectAsState().value
                 val spielZustand = viewModel.spielZustand.collectAsState().value
                 val rundenZustaende = viewModel.rundenZustaende.collectAsState().value
-                var geoeffneterBereich by remember(spiel) {
-                    mutableStateOf<SpielmenueBereich?>(null)
-                }
-                var bauauftrag by remember(spiel) { mutableStateOf<BauteilTyp?>(null) }
-                var handelDialogOffen by remember(spiel) { mutableStateOf(false) }
-                var handelsVorauswahl by remember(spiel) {
-                    mutableStateOf<HandelsVorauswahl?>(null)
-                }
-                var anleiheDialogOffen by remember(spiel) { mutableStateOf(false) }
+                val arbeitsbereich = viewModel.eventArbeitsbereich.collectAsState().value
+                val arbeitsbereichFehler = viewModel.eventArbeitsbereichFehler.collectAsState().value
                 var kiDebugOffen by remember(spiel) { mutableStateOf(false) }
                 var passwortAnfrage by remember(spiel) { mutableStateOf<PasswortAnfrage?>(null) }
+
+                fun speichern(neu: SpielEventArbeitsbereich) = viewModel.eventArbeitsbereichSpeichern(neu)
+                fun entwurfOeffnen(inhalt: SpielEventInhalt, veraendert: Boolean = true) {
+                    val neu = SpielEventReducer.entwurfOeffnen(
+                        arbeitsbereich,
+                        inhalt,
+                        basisRevision = null,
+                    )
+                    val id = neu.aktivesEventId
+                    speichern(
+                        if (veraendert && id != null) SpielEventReducer.aktualisieren(
+                            neu,
+                            requireNotNull(neu.events.firstOrNull { it.id == id }).copy(veraendert = true),
+                        ) else neu,
+                    )
+                }
+                fun handelOeffnen(vorauswahl: HandelsVorauswahl? = null) {
+                    entwurfOeffnen(
+                        SpielEventInhalt.Handelsentwurf(
+                            besitzer = vorauswahl?.let { Ausland.name },
+                            erwerber = vorauswahl?.let { spielZustand?.aktiverSpieler?.wert },
+                            gegenstand = vorauswahl?.rohstoff?.name,
+                            menge = vorauswahl?.menge ?: 1,
+                            gesamtpreisCent = vorauswahl?.gesamtpreis?.toIntOderNull()?.toString().orEmpty(),
+                        ),
+                    )
+                }
+                fun nachPasswort(spielerNamen: Collection<String>, aktion: () -> Unit) {
+                    val geschuetzteSpieler = viewModel.passwortGeschuetzteSpieler(spielerNamen)
+                    if (geschuetzteSpieler.isEmpty()) aktion()
+                    else passwortAnfrage = PasswortAnfrage(geschuetzteSpieler, aktion)
+                }
+
                 LaunchedEffect(aktionsMenueNavigation) {
                     when (aktionsMenueNavigation) {
                         de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueNavigationZiel.HANDEL -> {
-                            handelsVorauswahl = null
-                            handelDialogOffen = true
+                            handelOeffnen()
                             viewModel.aktionsMenueNavigationVerbrauchen()
                         }
                         de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueNavigationZiel.ANLEIHEN -> {
-                            anleiheDialogOffen = true
+                            entwurfOeffnen(SpielEventInhalt.Anleiheentwurf(spielZustand?.aktiverSpieler?.wert))
                             viewModel.aktionsMenueNavigationVerbrauchen()
                         }
                         null -> Unit
                     }
                 }
-                fun nachPasswort(spielerNamen: Collection<String>, aktion: () -> Unit) {
-                    val geschuetzteSpieler = viewModel.passwortGeschuetzteSpieler(spielerNamen)
-                    if (geschuetzteSpieler.isEmpty()) {
-                        aktion()
-                    } else {
-                        passwortAnfrage = PasswortAnfrage(geschuetzteSpieler, aktion)
-                    }
-                }
-                val aktiverIndex = spielZustand?.let { zustand ->
-                    zustand.spieler.indexOfFirst { it.id == zustand.aktiverSpieler }
-                } ?: -1
-                val zugZeitText = spielZustand
-                    ?.takeIf { aktiverIndex >= 0 && it.spieler.isNotEmpty() }
-                    ?.let { zustand ->
-                        spielzugZeitfenster(aktiverIndex, zustand.spieler.size).text
-                    }
-                if (spielZustand == null) {
+
+                val zustand = spielZustand
+                if (zustand == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Der Spielzustand wird geladen.")
                     }
                 } else {
-                    Spielmenü(
-                        zustand = spielZustand,
-                        zugText = spielUebersicht?.zug?.text ?: "Kein Zug aktiv",
-                        zugZeitText = zugZeitText,
-                        beiBereich = { bereich ->
-                            if (bereich == SpielmenueBereich.AKTIONEN) {
-                                viewModel.aktionsMenueOeffnen()
-                                geoeffneterBereich = null
-                            } else {
-                                geoeffneterBereich = bereich
-                            }
-                        },
-                        beiZugBeenden = {
-                            spielZustand.aktiverSpieler?.wert?.let { name ->
-                                nachPasswort(listOf(name), viewModel::beendeZug)
-                            }
-                        },
-                        beiSpielBeenden = {
-                            viewModel.spielstandBeenden {
-                                navController.navigate(Screen.StartScreen.route) {
-                                    popUpTo(Screen.StartScreen.route) { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        KartenSpielBildschirm(
-                            zustand = spielZustand,
-                            beiEreignis = viewModel::kartenEreignisAnwenden,
-                            beiRueckgaengig = viewModel::ereignisRueckgaengig,
-                            beiWiederholen = viewModel::ereignisWiederholen,
-                            modifier = Modifier.fillMaxSize(),
-                            kompakteZentrale = true,
-                            vorgewaehltesBauteil = bauauftrag,
-                            beiBauauftragBeendet = { bauauftrag = null },
-                            beiBauAusFinanzmitteln = viewModel::baueMitAuslandseinkauf,
-                            beiBauplanAusLager = viewModel::bauplanAnwenden,
-                            beiBauplanAusFinanzmitteln = viewModel::baueBauplanMitAuslandseinkauf,
-                        )
+                    val aktiverIndex = zustand.spieler.indexOfFirst { it.id == zustand.aktiverSpieler }
+                    val zugZeitText = zustand.takeIf { aktiverIndex >= 0 && it.spieler.isNotEmpty() }
+                        ?.let { spielzugZeitfenster(aktiverIndex, it.spieler.size).text }
+                    val aktivesEvent = arbeitsbereich.events.firstOrNull { it.id == arbeitsbereich.aktivesEventId }
+                    val bauauftrag = (aktivesEvent?.inhalt as? SpielEventInhalt.Kartenentwurf)
+                        ?.geplanterBau?.let { runCatching { BauteilTyp.valueOf(it) }.getOrNull() }
+                    val aktiverKartenentwurf = aktivesEvent?.takeIf {
+                        it.inhalt is SpielEventInhalt.Kartenentwurf
                     }
-                }
-
-                geoeffneterBereich?.let { bereich ->
-                    SpielmenueDialog(
-                        titel = bereich.beschriftung,
-                        regelwerkAbschnitt = when (bereich) {
-                            SpielmenueBereich.SALDO -> RegelwerkAbschnitt.GELDORDNUNG
-                            SpielmenueBereich.SCHULDEN -> RegelwerkAbschnitt.ANLEIHEN
-                            SpielmenueBereich.MARKTPLATZ -> RegelwerkAbschnitt.HANDEL
-                            SpielmenueBereich.AUSSENHANDEL -> RegelwerkAbschnitt.AUSSENHANDEL
-                            SpielmenueBereich.AKTIONEN -> RegelwerkAbschnitt.SPIELZUG
-                        },
-                        beiSchliessen = { geoeffneterBereich = null },
-                    ) {
-                        when (bereich) {
-                            SpielmenueBereich.SALDO -> zeigeSpieler(
-                                spiel = spiel,
-                                spielZustand = spielZustand,
-                                rundenZustaende = rundenZustaende,
-                                konfliktAktionenAktiv = spielZustand?.zugStatus?.phase == ZugPhase.Epizug,
-                                onDeclareWar = { (aggressor, verteidiger) ->
-                                    viewModel.kriegErklaeren(aggressor, verteidiger)
+                    SpielEventHost(
+                        arbeitsbereich = arbeitsbereich,
+                        beiAenderung = ::speichern,
+                        modifier = Modifier.fillMaxSize(),
+                        spielbrett = {
+                            Spielmenü(
+                                zustand = zustand,
+                                zugText = spielUebersicht?.zug?.text ?: "Kein Zug aktiv",
+                                zugZeitText = zugZeitText,
+                                beiBereich = { bereich ->
+                                    if (bereich == SpielmenueBereich.AKTIONEN) {
+                                        arbeitsbereich.events.firstOrNull { it.istPhase }?.let {
+                                            speichern(SpielEventReducer.umschalten(arbeitsbereich, it.id))
+                                            viewModel.aktionsMenueOeffnen()
+                                        }
+                                    } else {
+                                        val seite = when (bereich) {
+                                            SpielmenueBereich.SALDO -> EventDatenseite.SALDO
+                                            SpielmenueBereich.SCHULDEN -> EventDatenseite.SCHULDEN
+                                            SpielmenueBereich.MARKTPLATZ -> EventDatenseite.MARKTPLATZ
+                                            SpielmenueBereich.AUSSENHANDEL -> EventDatenseite.AUSSENHANDEL
+                                            SpielmenueBereich.AKTIONEN -> error("bereits behandelt")
+                                        }
+                                        speichern(SpielEventReducer.datenseiteOeffnen(arbeitsbereich, seite))
+                                    }
                                 },
-                                onDeclarePeace = { (spielerA, spielerB) ->
-                                    viewModel.friedenSchliessen(spielerA, spielerB)
+                                beiZugBeenden = {
+                                    val aktuellerIndex = zustand.spieler.indexOfFirst {
+                                        it.id == zustand.aktiverSpieler
+                                    }
+                                    val naechsterSpieler = if (aktuellerIndex >= 0) {
+                                        (1..zustand.spieler.size)
+                                            .asSequence()
+                                            .map { versatz ->
+                                                zustand.spieler[(aktuellerIndex + versatz) % zustand.spieler.size]
+                                            }
+                                            .firstOrNull { spieler ->
+                                                spieler.id !in zustand.ausgeschiedeneSpieler
+                                            }
+                                    } else null
+                                    val uebergabeSpieler = listOfNotNull(
+                                        zustand.spieler.getOrNull(aktuellerIndex)?.name,
+                                        naechsterSpieler?.name,
+                                    ).distinct()
+                                    nachPasswort(uebergabeSpieler, viewModel::beendeZug)
                                 },
-                            )
-                            SpielmenueBereich.SCHULDEN -> AnleihenRegister(
-                                spiel = spiel,
-                                rundenZustaende = rundenZustaende,
-                                spielerBauSaldo = spiel.spielerListe.bauSaldoZurRunde(
-                                    (spiel.aktuelleRunde - 1).coerceAtLeast(0),
-                                ),
-                                runden = spiel.rundenListe,
-                                beiEmission = {
-                                    geoeffneterBereich = null
-                                    anleiheDialogOffen = true
-                                },
-                            )
-                            SpielmenueBereich.MARKTPLATZ -> zeigeMarktplatz(
-                                spiel = spiel,
-                                onWarenkorbAendern = viewModel::aktualisiereWarenkorb,
-                                beiBauteilKlick = { bauteil ->
-                                    when (val typ = bauteil.zuBauteilTyp()) {
-                                        BauteilTyp.HAUPTBAHNHOF -> viewModel.meldeSpielFehler(
-                                            "Der Hauptbahnhof kann nur in Runde 0 platziert werden."
-                                        )
-                                        BauteilTyp.GROSSBAHNHOF,
-                                        BauteilTyp.GROSSHAFEN -> viewModel.meldeSpielFehler(
-                                            "Großbahnhof und Großhafen werden über Aufwerten " +
-                                                "im Hoverfenster des bestehenden Gebäudes gebaut."
-                                        )
-                                        else -> {
-                                            bauauftrag = typ
-                                            geoeffneterBereich = null
+                                beiSpielBeenden = {
+                                    viewModel.spielstandBeenden {
+                                        navController.navigate(Screen.StartScreen.route) {
+                                            popUpTo(Screen.StartScreen.route) { inclusive = false }
+                                            launchSingleTop = true
                                         }
                                     }
                                 },
-                            )
-                            SpielmenueBereich.AUSSENHANDEL -> zeigeAussenhandel(
-                                spiel = spiel,
-                                beiRohstoffKlick = { rohstoff, importpreis ->
-                                    handelsVorauswahl = HandelsVorauswahl(rohstoff, importpreis)
-                                    geoeffneterBereich = null
-                                    handelDialogOffen = true
-                                },
-                            )
-                            SpielmenueBereich.AKTIONEN -> {
-                                // Wird über den StateFlow für das Aktionsmenü verwaltet
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                KartenSpielBildschirm(
+                                    zustand = zustand,
+                                    beiEreignis = viewModel::kartenEreignisAnwenden,
+                                    beiRueckgaengig = viewModel::ereignisRueckgaengig,
+                                    beiWiederholen = viewModel::ereignisWiederholen,
+                                    modifier = Modifier.fillMaxSize(),
+                                    kompakteZentrale = true,
+                                    vorgewaehltesBauteil = bauauftrag,
+                                    beiBauauftragBeendet = {
+                                        aktivesEvent?.takeIf { it.inhalt is SpielEventInhalt.Kartenentwurf }?.let {
+                                            speichern(SpielEventReducer.schliessen(arbeitsbereich, it.id))
+                                        }
+                                    },
+                                    beiBauAusFinanzmitteln = viewModel::baueMitAuslandseinkauf,
+                                    beiBauplanAusLager = viewModel::bauplanAnwenden,
+                                    beiBauplanAusFinanzmitteln = viewModel::baueBauplanMitAuslandseinkauf,
+                                    vorgewaehltesWerkzeug = (aktiverKartenentwurf?.inhalt as? SpielEventInhalt.Kartenentwurf)?.werkzeug,
+                                    entwurfErsterOrt = (aktiverKartenentwurf?.inhalt as? SpielEventInhalt.Kartenentwurf)?.ersterOrt,
+                                    entwurfZielOrt = (aktiverKartenentwurf?.inhalt as? SpielEventInhalt.Kartenentwurf)?.zielOrt,
+                                    entwurfTruppen = (aktiverKartenentwurf?.inhalt as? SpielEventInhalt.Kartenentwurf)?.ausgewaehlteTruppen.orEmpty(),
+                                    beiKartenWerkzeugAusgewaehlt = { werkzeug, bauteil ->
+                                        val aktuell = aktiverKartenentwurf
+                                        if (aktuell == null) {
+                                            entwurfOeffnen(
+                                                SpielEventInhalt.Kartenentwurf(
+                                                    werkzeug = werkzeug,
+                                                    geplanterBau = bauteil?.name,
+                                                    ortsauswahlAktiv = true,
+                                                ),
+                                            )
+                                        } else {
+                                            val inhalt = aktuell.inhalt as SpielEventInhalt.Kartenentwurf
+                                            speichern(SpielEventReducer.aktualisieren(
+                                                arbeitsbereich,
+                                                aktuell.copy(
+                                                    inhalt = inhalt.copy(
+                                                        werkzeug = werkzeug,
+                                                        ersterOrt = null,
+                                                        zielOrt = null,
+                                                        ausgewaehlteTruppen = emptyList(),
+                                                        geplanterBau = bauteil?.name,
+                                                        ortsauswahlAktiv = true,
+                                                    ),
+                                                    veraendert = true,
+                                                ),
+                                            ))
+                                        }
+                                    },
+                                    beiKartenTeilzustandAenderung = { ersterOrt, zielOrt, truppen ->
+                                        val aktuell = aktiverKartenentwurf ?: return@KartenSpielBildschirm
+                                        val inhalt = aktuell.inhalt as SpielEventInhalt.Kartenentwurf
+                                        val neu = inhalt.copy(
+                                            ersterOrt = ersterOrt,
+                                            zielOrt = zielOrt,
+                                            ausgewaehlteTruppen = truppen,
+                                            ortsauswahlAktiv = zielOrt == null,
+                                        )
+                                        if (neu != inhalt) {
+                                            speichern(SpielEventReducer.aktualisieren(
+                                                arbeitsbereich,
+                                                aktuell.copy(inhalt = neu, veraendert = true),
+                                            ))
+                                        }
+                                    },
+                                )
                             }
-                        }
-                    }
-                }
-                                // Aktionsmenü-Dialog anzeigen, wenn der Zustand nicht null ist
-                                aktionsMenueZustand?.let { zustand ->
-                                    SpielmenueDialog(
-                                        titel = "Aktionen",
-                                        beiSchliessen = { viewModel.aktionsMenueSchliessen() },
-                                    ) {
+                        },
+                    ) { event, eventAktualisieren ->
+                        when (val inhalt = event.inhalt) {
+                            is SpielEventInhalt.Phase -> {
+                                if (inhalt.phase.contains("Prozug", ignoreCase = true)) {
+                                    val prozug = zustand.takeIf { rundenwechselZustand == null }
+                                        ?.zuProzugAnzeigeZustand()
+                                    if (prozug == null) Text("Der Prozug wird vorbereitet.")
+                                    else {
+                                        val vorauswahl = prozug.varianten.indexOfFirst {
+                                            it.titel == inhalt.ausgewaehlteVariante
+                                        }.takeIf { it >= 0 } ?: prozug.varianten.indexOfFirst {
+                                            it.titel == "Alles versorgen"
+                                        }.coerceAtLeast(0)
+                                        ProzugInhalt(
+                                            zustand = prozug,
+                                            ausgewaehlt = vorauswahl,
+                                            beiAuswahl = { index ->
+                                                eventAktualisieren(
+                                                    event.copy(
+                                                        inhalt = inhalt.copy(
+                                                            ausgewaehlteVariante = prozug.varianten.getOrNull(index)?.titel,
+                                                        ),
+                                                        veraendert = true,
+                                                    ),
+                                                )
+                                            },
+                                            onHandel = { handelOeffnen() },
+                                            onAussenhandel = {
+                                                speichern(SpielEventReducer.datenseiteOeffnen(arbeitsbereich, EventDatenseite.AUSSENHANDEL))
+                                            },
+                                            onAnleihe = {
+                                                entwurfOeffnen(SpielEventInhalt.Anleiheentwurf(zustand.aktiverSpieler?.wert))
+                                            },
+                                            onVarianteAnwenden = viewModel::prozugVarianteAnwenden,
+                                            onFehlendenRohstoffKaufen = { rohstoff, menge ->
+                                                val preis = runCatching {
+                                                    AussenhandelsAuswertung.gesamtpreis(
+                                                        zustand,
+                                                        requireNotNull(zustand.aktiverSpieler),
+                                                        rohstoff,
+                                                        menge,
+                                                        AussenhandelsArt.IMPORT,
+                                                    )
+                                                }.getOrNull()
+                                                handelOeffnen(
+                                                    HandelsVorauswahl(
+                                                        rohstoff.zuRohstoffe(),
+                                                        preis?.centWert
+                                                            ?.divide(de.teutonstudio.zentralbank.fachlogik.modell.Geld.CENT_PRO_MARK.toBigInteger())
+                                                            ?.intValueExact()?.toZahlungsmittel() ?: Zahlungsmittel(),
+                                                        menge,
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    LaunchedEffect(event.id) {
+                                        viewModel.aktionsMenueOeffnen()
+                                        inhalt.ausgewaehlterBereich
+                                            ?.let { runCatching {
+                                                de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsBereich.valueOf(it)
+                                            }.getOrNull() }
+                                            ?.let(viewModel::aktionsBereichAuswaehlen)
+                                    }
+                                    aktionsMenueZustand?.let { menue ->
                                         AktionsMenue(
-                                            zustand = zustand,
-                                            beiBereichAuswaehlen = viewModel::aktionsBereichAuswaehlen,
-                                            beiEintragAuswaehlen = viewModel::aktionsEintragAuswaehlen,
-                                            beiBestaetigen = viewModel::aktionsMenueBestaetigen,
+                                            zustand = menue,
+                                            beiBereichAuswaehlen = { bereich ->
+                                                viewModel.aktionsBereichAuswaehlen(bereich)
+                                                eventAktualisieren(event.copy(
+                                                    inhalt = inhalt.copy(ausgewaehlterBereich = bereich.name),
+                                                    veraendert = true,
+                                                ))
+                                            },
+                                            beiEintragAuswaehlen = { id ->
+                                                viewModel.aktionsEintragAuswaehlen(id)
+                                                if (viewModel.aktionsMenueZustand.value?.bestaetigung != null) {
+                                                    entwurfOeffnen(
+                                                        SpielEventInhalt.Aktionsentwurf(
+                                                            aktionsart = id,
+                                                            felder = mapOf("bereich" to (inhalt.ausgewaehlterBereich ?: "")),
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            beiBestaetigen = { viewModel.aktionsMenueBestaetigen() },
                                             beiAbbrechen = viewModel::aktionsMenueAbbrechen,
                                             beiErneutVersuchen = viewModel::aktionsMenueErneutVersuchen,
                                             beiKiStil = viewModel::aktionsMenueKiStilSetzen,
-                                            beiSchliessen = viewModel::aktionsMenueSchliessen,
+                                            beiSchliessen = { speichern(SpielEventReducer.minimieren(arbeitsbereich)) },
                                             debugZugaenglich = BuildConfig.DEBUG,
                                             beiDebugOeffnen = { kiDebugOffen = true },
                                             modifier = Modifier.fillMaxSize(),
                                         )
-                                    }
+                                    } ?: Text("Aktionen werden geladen.")
                                 }
-                                if (BuildConfig.DEBUG && kiDebugOffen && spielZustand != null) {
-                                    SpielmenueDialog(
-                                        titel = "KI-Debug",
-                                        beiSchliessen = { kiDebugOffen = false },
-                                    ) {
-                                        KiDebugOberflaeche(
-                                            zustand = spielZustand,
-                                            beiAktion = viewModel::aktionAnwenden,
-                                            modifier = Modifier.fillMaxSize(),
+                            }
+                            is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
+                                EventDatenseite.SALDO -> zeigeSpieler(
+                                    spiel, zustand, rundenZustaende,
+                                    konfliktAktionenAktiv = zustand.zugStatus?.phase == ZugPhase.Epizug,
+                                    onDeclareWar = { (a, v) -> viewModel.kriegErklaeren(a, v) },
+                                    onDeclarePeace = { (a, b) -> viewModel.friedenSchliessen(a, b) },
+                                )
+                                EventDatenseite.SCHULDEN -> AnleihenRegister(
+                                    spiel = spiel,
+                                    rundenZustaende = rundenZustaende,
+                                    spielerBauSaldo = spiel.spielerListe.bauSaldoZurRunde((spiel.aktuelleRunde - 1).coerceAtLeast(0)),
+                                    runden = spiel.rundenListe,
+                                    beiEmission = { entwurfOeffnen(SpielEventInhalt.Anleiheentwurf(zustand.aktiverSpieler?.wert)) },
+                                )
+                                EventDatenseite.MARKTPLATZ -> zeigeMarktplatz(
+                                    spiel = spiel,
+                                    onWarenkorbAendern = viewModel::aktualisiereWarenkorb,
+                                    beiBauteilKlick = { bauteil ->
+                                        when (val typ = bauteil.zuBauteilTyp()) {
+                                            BauteilTyp.HAUPTBAHNHOF -> viewModel.meldeSpielFehler("Der Hauptbahnhof kann nur in Runde 0 platziert werden.")
+                                            BauteilTyp.GROSSBAHNHOF, BauteilTyp.GROSSHAFEN -> viewModel.meldeSpielFehler("Großgebäude werden am bestehenden Gebäude aufgewertet.")
+                                            else -> entwurfOeffnen(
+                                                SpielEventInhalt.Kartenentwurf(
+                                                    werkzeug = "BAUEN",
+                                                    geplanterBau = typ.name,
+                                                    ortsauswahlAktiv = true,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                                EventDatenseite.AUSSENHANDEL -> zeigeAussenhandel(
+                                    spiel = spiel,
+                                    beiRohstoffKlick = { rohstoff, preis -> handelOeffnen(HandelsVorauswahl(rohstoff, preis)) },
+                                )
+                            }
+                            is SpielEventInhalt.Handelsentwurf -> {
+                                val aktiverSpieler = spiel.spielerListe.firstOrNull { it.name == zustand.aktiverSpieler?.wert }
+                                HandelDialog(
+                                    spiel = spiel,
+                                    onDismiss = { speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id)) },
+                                    onCreateRohstoff = { handel ->
+                                        nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
+                                            if (viewModel.erfasseRohstoffhandel(handel)) speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                        }
+                                    },
+                                    onCreateAnleihe = { handel ->
+                                        nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
+                                            if (viewModel.erfasseAnleihenhandel(handel)) speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                        }
+                                    },
+                                    initialerRohstoff = inhalt.gegenstand?.let { runCatching { Rohstoffe.valueOf(it) }.getOrNull() },
+                                    initialerBesitzer = if (inhalt.besitzer == Ausland.name) Ausland
+                                        else spiel.spielerListe.firstOrNull { it.name == inhalt.besitzer },
+                                    initialerErwerber = spiel.spielerListe.firstOrNull { it.name == inhalt.erwerber }
+                                        ?: aktiverSpieler?.takeIf { inhalt.erwerber == null },
+                                    initialerGesamtpreis = inhalt.gesamtpreisCent.toIntOrNull()?.toZahlungsmittel(),
+                                    initialeMenge = inhalt.menge,
+                                    alsDialog = false,
+                                    beiZustandAenderung = { formular ->
+                                        eventAktualisieren(
+                                            event.copy(
+                                                inhalt = inhalt.copy(
+                                                    besitzer = formular.besitzer,
+                                                    erwerber = formular.erwerber,
+                                                    gegenstandArt = formular.gegenstandArt,
+                                                    gegenstand = formular.gegenstand,
+                                                    menge = formular.menge ?: inhalt.menge,
+                                                    gesamtpreisCent = formular.gesamtpreis?.toString().orEmpty(),
+                                                ),
+                                                veraendert = true,
+                                            ),
                                         )
+                                    },
+                                )
+                            }
+                            is SpielEventInhalt.Anleiheentwurf -> AnleiheDialog(
+                                spiel = spiel,
+                                aktuellerSpielerName = inhalt.emittent ?: zustand.aktiverSpieler?.wert.orEmpty(),
+                                onDismiss = { speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id)) },
+                                onCreate = { handel ->
+                                    nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
+                                        if (viewModel.erfasseAnleihenhandel(handel)) speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                    }
+                                },
+                                alsDialog = false,
+                                initialerNennwert = inhalt.nennwertCent.toIntOrNull(),
+                                initialerZins = inhalt.zinsBasispunkte,
+                                initialeLaufzeit = inhalt.laufzeitRunden,
+                                beiZustandAenderung = { formular ->
+                                    eventAktualisieren(
+                                        event.copy(
+                                            inhalt = inhalt.copy(
+                                                emittent = formular.emittent,
+                                                nennwertCent = formular.nennwert?.toString().orEmpty(),
+                                                zinsBasispunkte = formular.zins ?: 0,
+                                                laufzeitRunden = formular.laufzeit ?: 1,
+                                            ),
+                                            veraendert = true,
+                                        ),
+                                    )
+                                },
+                            )
+                            is SpielEventInhalt.Aktionsentwurf -> {
+                                val menue = aktionsMenueZustand
+                                val bestaetigung = menue?.bestaetigung
+                                androidx.compose.foundation.layout.Column {
+                                    Text(bestaetigung?.titel ?: "Aktionsentwurf", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                                    Text(bestaetigung?.zusammenfassung ?: menue?.fehler ?: "Die Aktion ist nicht mehr verfügbar.")
+                                    androidx.compose.foundation.layout.Row {
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            viewModel.aktionsMenueAbbrechen()
+                                            speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                        }) { Text("Abbrechen") }
+                                        androidx.compose.material3.Button(
+                                            enabled = bestaetigung != null,
+                                            onClick = {
+                                                if (viewModel.aktionsMenueBestaetigen()) {
+                                                    speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                                } else {
+                                                    eventAktualisieren(event.copy(
+                                                        ungueltig = true,
+                                                        meldung = "Die Aktion wurde vom aktuellen Spielzustand abgelehnt.",
+                                                    ))
+                                                }
+                                            },
+                                        ) { Text("Ausführen") }
                                     }
                                 }
-                val prozugAnzeige = spielZustand
-                    ?.takeIf { rundenwechselZustand == null }
-                    ?.zuProzugAnzeigeZustand()
-                if (prozugAnzeige != null) {
-                    ProzugDialog(
-                        zustand = prozugAnzeige,
-                        onVerarbeiten = viewModel::verarbeitungAusfuehren,
-                        onVersorgen = viewModel::verwaltungsstandortVersorgen,
-                        onBezahlen = viewModel::verbindlichkeitBegleichen,
-                        onHandel = {
-                            handelsVorauswahl = null
-                            handelDialogOffen = true
-                        },
-                        onAussenhandel = {
-                            handelsVorauswahl = null
-                            handelDialogOffen = true
-                        },
-                        onAnleihe = { anleiheDialogOffen = true },
-                        onAbschliessen = viewModel::prozugAbschliessen,
-                    )
-                }
-                if (handelDialogOffen) {
-                    val aktiverSpieler = spiel.spielerListe.firstOrNull { spieler ->
-                        spieler.name == spielZustand?.aktiverSpieler?.wert
+                            }
+                            is SpielEventInhalt.Kartenentwurf -> Text("${inhalt.werkzeug}: Auswahl auf dem Spielbrett fortsetzen.")
+                        }
                     }
-                    HandelDialog(
-                        spiel = spiel,
-                        onDismiss = {
-                            handelDialogOffen = false
-                            handelsVorauswahl = null
-                        },
-                        onCreateRohstoff = { handel ->
-                            nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
-                                if (viewModel.erfasseRohstoffhandel(handel)) {
-                                    handelDialogOffen = false
-                                    handelsVorauswahl = null
-                                }
-                            }
-                        },
-                        onCreateAnleihe = { handel ->
-                            nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
-                                if (viewModel.erfasseAnleihenhandel(handel)) {
-                                    handelDialogOffen = false
-                                    handelsVorauswahl = null
-                                }
-                            }
-                        },
-                        initialerRohstoff = handelsVorauswahl?.rohstoff,
-                        initialerBesitzer = handelsVorauswahl?.let { Ausland },
-                        initialerErwerber = handelsVorauswahl?.let { aktiverSpieler },
-                        initialerGesamtpreis = handelsVorauswahl?.gesamtpreis,
-                    )
                 }
-                if (anleiheDialogOffen) {
-                    AnleiheDialog(
-                        spiel = spiel,
-                        aktuellerSpielerName = spielZustand?.zugStatus?.spieler?.wert
-                            ?: spiel.spielerStringListe.firstOrNull().orEmpty(),
-                        onDismiss = { anleiheDialogOffen = false },
-                        onCreate = { handel ->
-                            nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
-                                if (viewModel.erfasseAnleihenhandel(handel)) {
-                                    anleiheDialogOffen = false
-                                }
+
+                if (BuildConfig.DEBUG && kiDebugOffen && zustand != null) {
+                    SpielmenueDialog("KI-Debug", { kiDebugOffen = false }) {
+                        KiDebugOberflaeche(zustand, viewModel::aktionAnwenden, Modifier.fillMaxSize())
+                    }
+                }
+                if (arbeitsbereichFehler != null) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Arbeitsbereich beschädigt") },
+                        text = { Text(arbeitsbereichFehler) },
+                        confirmButton = {
+                            androidx.compose.material3.Button(onClick = viewModel::eventArbeitsbereichZuruecksetzen) {
+                                Text("Diesen Arbeitsbereich zurücksetzen")
                             }
                         },
                     )
@@ -457,9 +647,7 @@ fun Navigation(viewModel: GameViewModel) {
                                 passwortAnfrage = null
                                 anfrage.aktion()
                                 true
-                            } else {
-                                false
-                            }
+                            } else false
                         },
                     )
                 }

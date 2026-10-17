@@ -98,18 +98,20 @@ import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRu
 import de.teutonstudio.zentralbank.schnittstelle.domain.LaufenderKriegAnzeige
 import de.teutonstudio.zentralbank.schnittstelle.domain.laufendeKriegeFuer
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
-import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlauf
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlaufMitLegacyFallback
 import java.util.Locale
 import kotlin.math.abs
 
-private val spielerKartenMindestbreite = 340.dp
+private val spielerKartenMindestbreite = 280.dp
 
 @Composable
 fun SpielerBilanz(
     spiel: Spiel,
     rundenZustaende: List<SpielZustand>,
 ) {
-    val finanzverlauf = remember(rundenZustaende) { rundenZustaende.zuSpielerFinanzverlauf() }
+    val finanzverlauf = remember(spiel.aktuelleRunde, rundenZustaende) {
+        rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
+    }
     val zeitpunkt = spiel.aktuellerZeitpunkt
     val spielerListe = spiel.spielerListe
     Card(modifier = ModiPad5) {

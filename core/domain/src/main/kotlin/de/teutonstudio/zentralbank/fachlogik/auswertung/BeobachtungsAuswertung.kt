@@ -242,6 +242,9 @@ object BeobachtungsAuswertung {
                     seekante = nachbarn.any { it !in karte.landNachPosition },
                 )
             },
+            vorkommen = karte.vorkommen.sortedWith(
+                compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte.name }),
+            ),
             gelaendefelder = karte.gelaendefelder.sortedWith(
                 compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte.name }),
             ),

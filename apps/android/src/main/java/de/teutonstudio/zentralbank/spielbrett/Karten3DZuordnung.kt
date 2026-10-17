@@ -38,7 +38,7 @@ private val GelaendeDarstellung = mapOf(
     ),
     GelaendeTyp.WUESTE to DreieckTyp("Wüste", Color(0xFFD8B56A), rauheit = 0.96f),
     GelaendeTyp.SUMPF to DreieckTyp("Sumpf", Color(0xFF607D3B), rauheit = 0.72f),
-)
+).mapValues { (typ, darstellung) -> darstellung.copy(modellAsset = SpielbrettModellAsset.fuerGelaende(typ)) }
 
 private val VorkommensDarstellung = mapOf(
     VorkommensArt.ROHOEL to Color(0xFF151515),
@@ -215,7 +215,17 @@ fun KartenBeobachtung.zu3DModell(
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ))
             },
-        feldObjekte = feldAnlagen.map { eintrag ->
+        feldObjekte = vorkommen.map { eintrag ->
+            FeldObjektAuflage(
+                eintrag.position.zu3DPosition(),
+                SpielObjektTyp(
+                    name = "${eintrag.art.anzeigeName}-Vorkommen",
+                    farbe = VorkommensDarstellung.getValue(eintrag.art),
+                    form = SpielObjektForm.MARKIERUNG,
+                    modellAsset = SpielbrettModellAsset.fuerVorkommen(eintrag.art),
+                ),
+            )
+        } + feldAnlagen.map { eintrag ->
             val objektZustand = zustand(eintrag.zustand)
             val name = when (val anlage = eintrag.anlage) {
                 FeldAnlage.Geschaeftsbank -> "Geschäftsbank"
@@ -231,6 +241,7 @@ fun KartenBeobachtung.zu3DModell(
                 eintrag.position.zu3DPosition(),
                 SpielObjektTyp(
                     name = name,
+                    modellAsset = bauteil?.let(SpielbrettModellAsset::fuerBauteil) ?: SpielbrettModellAsset.ABBAUEINHEIT,
                     farbe = if (objektZustand == ObjektDarstellungsZustand.ZERSTOERT) ZerstoertFarbe
                     else spielerFarbe(eintrag.kontrolliertVon.firstOrNull()),
                     form = if (eintrag.anlage == FeldAnlage.Geschaeftsbank) SpielObjektForm.GESCHAEFTSBANK else SpielObjektForm.ABBAUEINHEIT,
@@ -460,6 +471,7 @@ fun Spielkarte.zu3DModell(
                 position = eintrag.position.zu3DPosition(),
                 typ = SpielObjektTyp(
                     name = "${eintrag.art.anzeigeName}-Vorkommen",
+                    modellAsset = SpielbrettModellAsset.fuerVorkommen(eintrag.art),
                     farbe = VorkommensDarstellung.getValue(eintrag.art),
                     form = SpielObjektForm.MARKIERUNG,
                 ),
@@ -507,6 +519,7 @@ fun Spielkarte.zu3DModell(
                 position = eintrag.position.zu3DPosition(),
                 typ = SpielObjektTyp(
                     name = name,
+                    modellAsset = bauteil?.let(SpielbrettModellAsset::fuerBauteil) ?: SpielbrettModellAsset.ABBAUEINHEIT,
                     farbe = when (effektiv) {
                         AnlagenZustand.AKTIV,
                         AnlagenZustand.VERLASSEN ->
@@ -631,7 +644,7 @@ private fun bauwerkInfos(
 ): List<SpielObjektInfoEintrag> = listOf(
     SpielObjektInfoEintrag("Spieler", spieler),
     SpielObjektInfoEintrag("Gebäude", gebaeude),
-    SpielObjektInfoEintrag("Kosten", bauteil?.kosten.alsRohstoffText()),
+    SpielObjektInfoEintrag("Kosten", bauteil?.kosten.alsRohstoffText(), bauteil?.kosten),
     SpielObjektInfoEintrag("Erträge", ertrag.alsRohstoffText()),
     SpielObjektInfoEintrag("Verbrauch", bauteil?.verbrauch.alsRohstoffText()),
     SpielObjektInfoEintrag(

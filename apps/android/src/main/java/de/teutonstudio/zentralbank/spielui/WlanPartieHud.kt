@@ -1,6 +1,9 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
+
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
@@ -59,7 +62,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
-import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielmenueDialog
 import de.teutonstudio.zentralbank.schnittstelle.DiagrammLegendenEintrag
 import de.teutonstudio.zentralbank.schnittstelle.UmschaltbareDiagrammLegende
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.bauteilIconPfadOderNull
@@ -87,13 +89,79 @@ fun WlanPartieHud(
     geraeteSpieler: List<String> = emptyList(),
     betrachteterSpieler: String? = null,
     beiSpielerwechsel: (String) -> Unit = {},
+    arbeitsbereichAntwort: ArbeitsbereichAntwortDto? = null,
+    beiArbeitsbereichAenderung: (SpielEventArbeitsbereich) -> Unit = {},
+    beiEntwurfAusfuehren: ((SpielInteraktion, (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val beobachtung = ui.beobachtung ?: run {
         SpielUiBildschirm(ui, beiAktion, modifier)
         return
     }
-    var bereich by remember { mutableStateOf<WlanHudBereich?>(null) }
-    var kartenAuswahl by remember { mutableStateOf<String?>(null) }
+    var arbeitsbereich by remember(beobachtung.betrachtenderSpieler) {
+        mutableStateOf(SpielEventArbeitsbereich())
+    }
+    var arbeitsbereichFehler by remember(beobachtung.betrachtenderSpieler) { mutableStateOf<String?>(null) }
+    LaunchedEffect(
+        arbeitsbereichAntwort?.revision,
+        beobachtung.betrachtenderSpieler,
+        beobachtung.zug?.zugId,
+        beobachtung.zug?.phase,
+    ) {
+        val geladen = arbeitsbereichAntwort
+            ?.takeIf { it.spieler == beobachtung.betrachtenderSpieler.wert }
+            ?.let { antwort ->
+                arbeitsbereichFehler = null
+                SpielEventArbeitsbereichCodec.dekodieren(antwort.eventSchemaVersion, antwort.inhalt)
+                    .onFailure { arbeitsbereichFehler = "Der Arbeitsbereich konnte nicht wiederhergestellt werden." }
+                    .getOrDefault(SpielEventArbeitsbereich())
+            } ?: arbeitsbereich
+        val abgeglichen = SpielEventReducer.phaseAbgleichen(
+            geladen,
+            beobachtung.zug?.zugId?.takeIf { beobachtung.runde > 0 },
+            beobachtung.zug?.phase?.toString()?.takeIf { beobachtung.runde > 0 },
+        )
+        val validiert = SpielEventReducer.neuValidieren(abgeglichen, ui.revision) { event ->
+            when (val inhalt = event.inhalt) {
+                is SpielEventInhalt.Aktionsentwurf ->
+                    ui.erlaubteAktionen.any { it.toString() == inhalt.felder["aktion"] }
+                is SpielEventInhalt.Kartenentwurf ->
+                    ui.erlaubteAktionen.any { it.kartenAuswahlSchluessel() == inhalt.werkzeug }
+                else -> true
+            }
+        }
+        arbeitsbereich = validiert
+        if (validiert != geladen) beiArbeitsbereichAenderung(validiert)
+    }
+    fun speichern(neu: SpielEventArbeitsbereich) {
+        arbeitsbereich = neu
+        beiArbeitsbereichAenderung(neu)
+    }
+    fun kartenEntwurfOeffnen(schluessel: String) {
+        speichern(
+            SpielEventReducer.entwurfOeffnen(
+                arbeitsbereich,
+                SpielEventInhalt.Kartenentwurf(
+                    werkzeug = schluessel,
+                    ortsauswahlAktiv = true,
+                ),
+                basisRevision = arbeitsbereichAntwort?.revision,
+            ),
+        )
+    }
+    fun aktionsEntwurfOeffnen(interaktion: SpielInteraktion) {
+        speichern(
+            SpielEventReducer.entwurfOeffnen(
+                arbeitsbereich,
+                SpielEventInhalt.Aktionsentwurf(
+                    aktionsart = interaktion.beschriftung,
+                    felder = mapOf("aktion" to interaktion.aktion.toString()),
+                ),
+                basisRevision = ui.revision,
+            ),
+        )
+    }
+    val aktivesEvent = arbeitsbereich.events.firstOrNull { it.id == arbeitsbereich.aktivesEventId }
+    val kartenAuswahl = (aktivesEvent?.inhalt as? SpielEventInhalt.Kartenentwurf)?.werkzeug
     val eigeneWirtschaft = beobachtung.eigeneWirtschaft
     val istAmZug = beobachtung.zug?.aktiverSpieler == beobachtung.betrachtenderSpieler
     val auswahlAktiv = remember(ui.erlaubteAktionen, kartenAuswahl) {
@@ -102,104 +170,135 @@ fun WlanPartieHud(
         } ?: true
     }
     LaunchedEffect(auswahlAktiv) {
-        if (!auswahlAktiv) kartenAuswahl = null
+        if (!auswahlAktiv && aktivesEvent?.inhalt is SpielEventInhalt.Kartenentwurf) {
+            speichern(SpielEventReducer.schliessen(arbeitsbereich, aktivesEvent.id))
+        }
     }
 
-    Box(modifier.fillMaxSize()) {
-        SpielUiBildschirm(
-            ui = ui,
-            beiAktion = beiAktion,
-            modifier = Modifier.fillMaxSize(),
-            interaktionSichtbar = { interaktion ->
-                kartenAuswahl == null || interaktion.aktion.kartenAuswahlSchluessel() == kartenAuswahl
-            },
-            globaleAktionenSichtbar = false,
-        )
-        if (geraeteSpieler.size > 1) {
-            Row(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                geraeteSpieler.forEach { spieler ->
-                    if (spieler == betrachteterSpieler) {
-                        Button(onClick = {}) { Text(spieler) }
-                    } else {
-                        TextButton(onClick = { beiSpielerwechsel(spieler) }) { Text(spieler) }
+    SpielEventHost(
+        arbeitsbereich = arbeitsbereich,
+        beiAenderung = ::speichern,
+        modifier = modifier.fillMaxSize(),
+        spielbrett = {
+            SpielUiBildschirm(
+                ui = ui,
+                beiAktion = beiAktion,
+                modifier = Modifier.fillMaxSize(),
+                interaktionSichtbar = { interaktion ->
+                    kartenAuswahl == null || interaktion.aktion.kartenAuswahlSchluessel() == kartenAuswahl
+                },
+                globaleAktionenSichtbar = false,
+            )
+            if (geraeteSpieler.size > 1) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp, end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    geraeteSpieler.forEach { spieler ->
+                        if (spieler == betrachteterSpieler) Button(onClick = {}) { Text(spieler) }
+                        else TextButton(onClick = { beiSpielerwechsel(spieler) }) { Text(spieler) }
                     }
                 }
             }
-        }
-
-        WlanKopfLeiste(
-            beobachtung = beobachtung,
-            spieler = eigeneWirtschaft,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-        WlanSeitenLeiste(
-            istAmZug = istAmZug,
-            beiBereich = { bereich = it },
-            beiAuswahlAufheben = { kartenAuswahl = null },
-            beiVerlassen = beiVerlassen,
-            modifier = Modifier.align(Alignment.CenterStart),
-        )
-        kartenAuswahl?.let { auswahl ->
-            Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                shape = MaterialTheme.shapes.large,
-                tonalElevation = 6.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("${auswahl.anzeigename()} wählen und auf der Karte antippen")
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { kartenAuswahl = null }) { Text("Abbrechen") }
+            WlanKopfLeiste(beobachtung, eigeneWirtschaft, Modifier.align(Alignment.TopCenter))
+            WlanSeitenLeiste(
+                istAmZug = istAmZug,
+                beiBereich = { bereich ->
+                    if (bereich == WlanHudBereich.AKTIONEN) {
+                        arbeitsbereich.events.firstOrNull { it.istPhase }?.let {
+                            speichern(SpielEventReducer.umschalten(arbeitsbereich, it.id))
+                        }
+                    } else {
+                        val seite = when (bereich) {
+                            WlanHudBereich.SALDO -> EventDatenseite.SALDO
+                            WlanHudBereich.SCHULDEN -> EventDatenseite.SCHULDEN
+                            WlanHudBereich.MARKTPLATZ -> EventDatenseite.MARKTPLATZ
+                            WlanHudBereich.AUSSENHANDEL -> EventDatenseite.AUSSENHANDEL
+                            WlanHudBereich.AKTIONEN -> error("bereits behandelt")
+                        }
+                        speichern(SpielEventReducer.datenseiteOeffnen(arbeitsbereich, seite))
+                    }
+                },
+                beiAuswahlAufheben = {
+                    aktivesEvent?.takeIf { it.inhalt is SpielEventInhalt.Kartenentwurf }?.let {
+                        speichern(SpielEventReducer.schliessen(arbeitsbereich, it.id))
+                    }
+                },
+                beiVerlassen = beiVerlassen,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        },
+    ) { event, _ ->
+        when (val inhalt = event.inhalt) {
+            is SpielEventInhalt.Phase -> WlanAktionen(
+                aktionen = ui.erlaubteAktionen,
+                istAmZug = istAmZug,
+                beiAktion = ::aktionsEntwurfOeffnen,
+                beiKartenAuswahl = ::kartenEntwurfOeffnen,
+            )
+            is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
+                EventDatenseite.SALDO -> WlanSaldo(beobachtung)
+                EventDatenseite.SCHULDEN -> WlanSchulden(beobachtung, ui.erlaubteAktionen, ::aktionsEntwurfOeffnen)
+                EventDatenseite.MARKTPLATZ -> WlanMarktplatz(
+                    beobachtung = beobachtung,
+                    aktionen = ui.erlaubteAktionen,
+                    beiAktion = ::aktionsEntwurfOeffnen,
+                    beiKartenAuswahl = ::kartenEntwurfOeffnen,
+                )
+                EventDatenseite.AUSSENHANDEL -> WlanAussenhandel(
+                    beobachtung = beobachtung,
+                    aktionen = ui.erlaubteAktionen,
+                    beiAktion = ::aktionsEntwurfOeffnen,
+                )
+            }
+            is SpielEventInhalt.Aktionsentwurf -> {
+                val aktion = ui.erlaubteAktionen.firstOrNull { it.toString() == inhalt.felder["aktion"] }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(inhalt.aktionsart, style = MaterialTheme.typography.titleMedium)
+                    Text(if (aktion == null) "Diese Aktion ist im aktuellen Spielstand nicht mehr erlaubt." else "Aktion prüfen und ausführen.")
+                    Button(
+                        enabled = aktion != null,
+                        onClick = {
+                            aktion?.let {
+                                val interaktion = SpielInteraktionsKatalog.zuordnen(it)
+                                val ausfuehren = beiEntwurfAusfuehren
+                                if (ausfuehren == null) beiAktion(interaktion)
+                                else ausfuehren(interaktion) { erfolgreich ->
+                                    if (erfolgreich) {
+                                        speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                    } else {
+                                        speichern(SpielEventReducer.aktualisieren(
+                                            arbeitsbereich,
+                                            event.copy(
+                                                ungueltig = true,
+                                                meldung = "Die Aktion wurde vom Host abgelehnt.",
+                                            ),
+                                        ))
+                                    }
+                                }
+                            }
+                        },
+                    ) { Text("Ausführen") }
                 }
             }
+            is SpielEventInhalt.Kartenentwurf -> Text("${inhalt.werkzeug.anzeigename()} auf dem Spielbrett auswählen.")
+            is SpielEventInhalt.Handelsentwurf -> Text("Handelsentwurf")
+            is SpielEventInhalt.Anleiheentwurf -> Text("Anleiheentwurf")
         }
     }
 
-    bereich?.let { geoeffneterBereich ->
-        SpielmenueDialog(
-            titel = geoeffneterBereich.titel,
-            regelwerkAbschnitt = when (geoeffneterBereich) {
-                WlanHudBereich.SALDO -> RegelwerkAbschnitt.GELDORDNUNG
-                WlanHudBereich.SCHULDEN -> RegelwerkAbschnitt.ANLEIHEN
-                WlanHudBereich.MARKTPLATZ -> RegelwerkAbschnitt.HANDEL
-                WlanHudBereich.AUSSENHANDEL -> RegelwerkAbschnitt.AUSSENHANDEL
-                WlanHudBereich.AKTIONEN -> RegelwerkAbschnitt.SPIELZUG
+    arbeitsbereichFehler?.let {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Arbeitsbereich beschädigt") },
+            text = { Text(it) },
+            confirmButton = {
+                Button(onClick = {
+                    arbeitsbereichFehler = null
+                    speichern(SpielEventArbeitsbereich())
+                }) { Text("Diesen Arbeitsbereich zurücksetzen") }
             },
-            beiSchliessen = { bereich = null },
-        ) {
-            when (geoeffneterBereich) {
-                WlanHudBereich.SALDO -> WlanSaldo(beobachtung)
-                WlanHudBereich.SCHULDEN -> WlanSchulden(beobachtung, ui.erlaubteAktionen, beiAktion)
-                WlanHudBereich.MARKTPLATZ -> WlanMarktplatz(
-                    beobachtung = beobachtung,
-                    aktionen = ui.erlaubteAktionen,
-                    beiAktion = beiAktion,
-                    beiKartenAuswahl = {
-                        kartenAuswahl = it
-                        bereich = null
-                    },
-                )
-                WlanHudBereich.AUSSENHANDEL -> WlanAussenhandel(
-                    beobachtung = beobachtung,
-                    aktionen = ui.erlaubteAktionen,
-                    beiAktion = beiAktion,
-                )
-                WlanHudBereich.AKTIONEN -> WlanAktionen(
-                    aktionen = ui.erlaubteAktionen,
-                    istAmZug = istAmZug,
-                    beiAktion = beiAktion,
-                    beiKartenAuswahl = {
-                        kartenAuswahl = it
-                        bereich = null
-                    },
-                )
-            }
-        }
+        )
     }
 }
 
@@ -480,6 +579,7 @@ private fun WlanBauKarte(
                 Text(schluessel.anzeigename(), style = MaterialTheme.typography.titleMedium)
                 bauteil?.kosten?.takeIf { it.isNotEmpty() }?.let { kosten ->
                     Text(kosten.entries.joinToString { "${it.value} ${it.key.anzeigename()}" })
+                    RohstoffKostenGrafik(kosten)
                 }
             }
         }

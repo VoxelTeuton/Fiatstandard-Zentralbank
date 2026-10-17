@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
+
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.animation.core.LinearEasing
@@ -30,8 +32,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +56,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,16 +79,19 @@ import io.github.sceneview.math.Direction
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Position2
 import io.github.sceneview.math.Rotation
+import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size
 import io.github.sceneview.math.colorOf
 import io.github.sceneview.node.GeometryNode
 import io.github.sceneview.node.TextNode as SceneTextNode
+import io.github.sceneview.rememberView
 import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberEnvironment
 import io.github.sceneview.rememberEnvironmentLoader
 import io.github.sceneview.rememberFillLightNode
 import io.github.sceneview.rememberMainLightNode
+import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.utils.screenToRay
 import io.github.sceneview.utils.worldToScreen
@@ -213,7 +222,18 @@ fun Spielbrett3D(
         if (aktualisiert != angehefteteBauwerke) angehefteteBauwerke = aktualisiert
     }
     val engine = rememberEngine()
+    val view = rememberView(engine)
     val materialLoader = rememberMaterialLoader(engine)
+    val modelLoader = rememberModelLoader(engine)
+    val modelle = remember(modelLoader, materialLoader) { SpielbrettModelle(modelLoader, materialLoader) }
+    val context = LocalContext.current
+    val benoetigteModelle = remember(modell) {
+        (listOf(SpielbrettModellAsset.GELAENDE_EBENE) + modell.auflagen.mapNotNull { it.typ.modellAsset } +
+            modell.eckObjekte.mapNotNull { it.typ.modellAsset } +
+            modell.kantenObjekte.mapNotNull { it.typ.modellAsset } +
+            modell.feldObjekte.mapNotNull { it.typ.modellAsset }).toSet()
+    }
+    LaunchedEffect(modelle, benoetigteModelle) { modelle.laden(context, benoetigteModelle) }
     val environmentLoader = rememberEnvironmentLoader(engine)
     val environment = rememberEnvironment(environmentLoader)
     val cameraNode = rememberCameraNode(engine)
@@ -315,7 +335,9 @@ fun Spielbrett3D(
             materialLoader.doppelseitigesMaterial(WasserRasterDunkel, rauheit = 0.38f),
         )
     }
-    val verwendeteTypen = modell.auflagen.map(DreieckAuflage::typ).distinct()
+    val verwendeteTypen = remember(modell.auflagen) {
+        modell.auflagen.map(DreieckAuflage::typ).distinct()
+    }
     val auflagenMaterialien = remember(materialLoader, verwendeteTypen) {
         verwendeteTypen.associateWith { typ ->
             materialLoader.createColorInstance(
@@ -325,8 +347,20 @@ fun Spielbrett3D(
             )
         }
     }
-    val gelaendeMeshes = remember(geometrie, modell.auflagen) {
-        erstelleAbgeschraegteGelaendeMeshes(geometrie, modell.auflagen)
+    // Verfügbarkeit ist Snapshot-State: neue Assets invalidieren die Aufteilung, Kameragesten nicht.
+    val auflagenAufteilung by remember(modelle, modell.auflagen) {
+        derivedStateOf { modell.auflagen.partition { modelle.verfuegbar(it.typ.modellAsset) } }
+    }
+    val (glbAuflagen, ersatzAuflagen) = auflagenAufteilung
+    val gelaendeMeshes = remember(geometrie, ersatzAuflagen) {
+        erstelleAbgeschraegteGelaendeMeshes(geometrie, ersatzAuflagen)
+    }
+    // Die GLB-Böden sind dünner als die bestehende Landstufe. Ein unsichtbar abgedeckter
+    // Sockel schließt ihre Seiten bis zum Wasser, ohne eine zweite Geländeoberfläche zu zeichnen.
+    val gelaendeSockel = remember(geometrie, glbAuflagen) {
+        erstelleAbgeschraegteGelaendeMeshes(geometrie, glbAuflagen,
+            oberkante = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE - MODELL_BODEN_DICKE * gelaendeModellSkalierung + 0.001f,
+            bevelHoehe = 0f)
     }
     val wasserMesh = remember(geometrie, modell.auflagen, modell.zeigeWasserFlaeche) {
         if (modell.zeigeWasserFlaeche) {
@@ -345,8 +379,8 @@ fun Spielbrett3D(
             null
         }
     }
-    val gebirgsPyramidenMesh = remember(geometrie, modell.auflagen) {
-        erstelleGebirgsPyramidenMesh(geometrie, modell.auflagen)
+    val gebirgsPyramidenMesh = remember(geometrie, ersatzAuflagen) {
+        erstelleGebirgsPyramidenMesh(geometrie, ersatzAuflagen)
     }
     val gebirgsTyp = remember(modell.auflagen) {
         modell.auflagen.firstOrNull { auflage ->
@@ -354,11 +388,30 @@ fun Spielbrett3D(
                 auflage.typ.relief == DreieckRelief.GEBIRGE
         }?.typ
     }
-    val verwendeteObjektTypen = (
-        modell.eckObjekte.map(EckObjektAuflage::typ) +
+    val verwendeteObjektTypen = remember(modell.eckObjekte, modell.kantenObjekte, modell.feldObjekte) {
+        (modell.eckObjekte.map(EckObjektAuflage::typ) +
             modell.kantenObjekte.map(KantenObjektAuflage::typ) +
-            modell.feldObjekte.map(FeldObjektAuflage::typ)
-        ).distinct()
+            modell.feldObjekte.map(FeldObjektAuflage::typ)).distinct()
+    }
+    val landNachPosition = remember(modell.auflagen) {
+        modell.auflagen.filter { it.ebene == AuflagenEbene.LAND }.associateBy { it.position }
+    }
+    val spezialAuflagen = remember(modell.auflagen) {
+        modell.auflagen.filter { it.ebene == AuflagenEbene.SPEZIAL }
+    }
+    val bebauteFelder = remember(modell.feldObjekte) {
+        modell.feldObjekte.filter { it.typ.form != SpielObjektForm.MARKIERUNG }
+            .map { it.position }.toSet()
+    }
+    val belegteFelder = remember(modell.feldObjekte) {
+        modell.feldObjekte.filter {
+            it.typ.form != SpielObjektForm.MARKIERUNG || it.typ.modellAsset?.istVorkommen == true
+        }.map { it.position }.toSet()
+    }
+    val rasterMeshes = remember(rasterGeometrie, modell.zeigeBearbeitungsRaster) {
+        if (modell.zeigeBearbeitungsRaster) erstelleBearbeitungsRasterMeshes(rasterGeometrie)
+        else emptyList()
+    }
     val objektMaterialien = remember(materialLoader, verwendeteObjektTypen) {
         verwendeteObjektTypen.associateWith { typ ->
             materialLoader.createColorInstance(
@@ -406,17 +459,13 @@ fun Spielbrett3D(
     )
     val richtungsGroesse = (szenengroesse * 0.08f).coerceIn(0.75f, 1.25f)
     val richtungsAbstand = richtungsGroesse * 0.65f + WASSER_BEVEL_BREITE
-    val brettMinX = geometrie.dreiecke.minOf { dreieck ->
-        dreieck.ecken.minOf(BrettPunkt::x)
-    }
-    val brettMaxX = geometrie.dreiecke.maxOf { dreieck ->
-        dreieck.ecken.maxOf(BrettPunkt::x)
-    }
-    val brettMinZ = geometrie.dreiecke.minOf { dreieck ->
-        dreieck.ecken.minOf(BrettPunkt::z)
-    }
-    val brettMaxZ = geometrie.dreiecke.maxOf { dreieck ->
-        dreieck.ecken.maxOf(BrettPunkt::z)
+    val (brettMinX, brettMaxX, brettMinZ, brettMaxZ) = remember(geometrie) {
+        listOf(
+            geometrie.dreiecke.minOf { it.ecken.minOf(BrettPunkt::x) },
+            geometrie.dreiecke.maxOf { it.ecken.maxOf(BrettPunkt::x) },
+            geometrie.dreiecke.minOf { it.ecken.minOf(BrettPunkt::z) },
+            geometrie.dreiecke.maxOf { it.ecken.maxOf(BrettPunkt::z) },
+        )
     }
     val brettMitteX = (brettMinX + brettMaxX) / 2f
     val brettMitteZ = (brettMinZ + brettMaxZ) / 2f
@@ -492,7 +541,8 @@ fun Spielbrett3D(
     val sichtbareBauwerkInfos = angehefteteBauwerke.ifEmpty {
         listOfNotNull(bauwerkUnterZeiger)
     }
-    var bauwerkInfoPositionen by remember {
+    // Erst die Info-Ebene liest diesen State. Ihre Frame-Updates bauen die Szene nicht neu auf.
+    val bauwerkInfoPositionen = remember {
         mutableStateOf<Map<String, Offset>>(emptyMap())
     }
 
@@ -552,7 +602,9 @@ fun Spielbrett3D(
                             "Dreiecken und ${modell.auflagen.size} Auflagen"
                 },
             engine = engine,
+            view = view,
             materialLoader = materialLoader,
+            modelLoader = modelLoader,
             environmentLoader = environmentLoader,
             environment = environment,
             mainLightNode = mainLightNode,
@@ -579,8 +631,8 @@ fun Spielbrett3D(
                         }
                     }.toMap()
                 }.orEmpty()
-                if (bauwerkInfoPositionen != neuePositionen) {
-                    bauwerkInfoPositionen = neuePositionen
+                if (bauwerkInfoPositionen.value != neuePositionen) {
+                    bauwerkInfoPositionen.value = neuePositionen
                 }
             },
             autoCenterContent = false,
@@ -649,23 +701,39 @@ fun Spielbrett3D(
                 }
             }
 
-            if (modell.zeigeBearbeitungsRaster) {
-                rasterGeometrie.dreiecke.forEachIndexed { index, dreieck ->
-                    key(dreieck.position) {
-                        ShapeNode(
-                            polygonPath = dreieck.ecken.map { punkt ->
-                                // ShapeNode liegt lokal in XY. -90 Grad um X bildet -Y auf Welt-Z ab.
-                                Position2(x = punkt.x, y = -punkt.z)
-                            },
-                            normal = Direction(z = 1f),
-                            materialInstance = grundMaterialien[index % grundMaterialien.size],
-                            position = Position(y = OBERFLAECHEN_ABSTAND),
-                            rotation = Rotation(x = -90f),
-                        )
-                    }
+            rasterMeshes.forEachIndexed { index, mesh ->
+                key("bearbeitungsraster", index) {
+                    AbgeschraegtesGelaendeNode(mesh, grundMaterialien[index])
                 }
             }
 
+            // Wasser ist bereits ein gemeinsames Mesh; nur Land benötigt GLB-Instanzen.
+            geometrie.dreiecke.forEach { dreieck ->
+                val auflage = landNachPosition[dreieck.position] ?: return@forEach
+                val asset = auflage.typ.modellAsset
+                // Die vorhandenen Motive haben Dekoration in der Feldmitte. Bebautes Gelände
+                // erhält den ebenen GLB-Boden, damit Anlagen und Vorkommen frei sichtbar bleiben.
+                val freiAsset = if (asset != null && dreieck.position in belegteFelder &&
+                    modelle.verfuegbar(SpielbrettModellAsset.GELAENDE_EBENE)) SpielbrettModellAsset.GELAENDE_EBENE else asset
+                key("gelaende-glb", dreieck.position, freiAsset) {
+                    SpielbrettModellNode(
+                        modelle = modelle,
+                        asset = freiAsset,
+                        position = Position(dreieck.mittelpunkt.x,
+                            OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE - MODELL_BODEN_DICKE * gelaendeModellSkalierung,
+                            dreieck.mittelpunkt.z),
+                        rotation = Rotation(y = gelaendeModellDrehung(dreieck.position.ausrichtung)),
+                        scale = Scale(gelaendeModellSkalierung),
+                        bodenFarbe = if (freiAsset != asset) auflage.typ.farbe else null,
+                    )
+                }
+            }
+
+            gelaendeSockel.forEach { (typ, meshDaten) ->
+                key("gelaende-sockel", typ) {
+                    AbgeschraegtesGelaendeNode(meshDaten, auflagenMaterialien.getValue(typ))
+                }
+            }
             gelaendeMeshes.forEach { (typ, meshDaten) ->
                 key("abgeschraegtes-gelaende", typ) {
                     AbgeschraegtesGelaendeNode(
@@ -684,7 +752,7 @@ fun Spielbrett3D(
                 }
             }
 
-            modell.auflagen.filter { it.ebene == AuflagenEbene.SPEZIAL }.forEach { auflage ->
+            spezialAuflagen.forEach { auflage ->
                 key(auflage.position, auflage.ebene) {
                     val grundDreieck = geometrie.dreieck(auflage.position)
                     CylinderNode(
@@ -723,29 +791,58 @@ fun Spielbrett3D(
                                 objekt = objekt,
                                 geometrie = geometrie,
                                 materialInstance = objektMaterialien.getValue(objekt.typ),
+                                modelle = modelle,
                             )
                         } else {
                             val basisHoehe = if (objekt.typ.form == SpielObjektForm.SCHIENE) {
                                 HANDELSLINIEN_BASIS_HOEHE
+                            } else if (objekt.typ.form == SpielObjektForm.FRACHTSCHIFF || objekt.typ.form == SpielObjektForm.KRIEGSSCHIFF) {
+                                WASSER_DREIECK_HOEHE
                             } else {
                                 OBJEKT_BASIS_HOEHE
                             }
-                            CubeNode(
-                                size = Size(
-                                    x = laenge,
-                                    y = if (markierung) 0.10f else 0.16f,
-                                    z = if (markierung) 0.16f else 0.12f,
-                                ),
-                                materialInstance = objektMaterialien.getValue(objekt.typ),
-                                position = Position(
-                                    x = (anfang.x + ende.x) / 2f,
-                                    y = basisHoehe + if (markierung) 0.08f else 0.12f,
-                                    z = (anfang.z + ende.z) / 2f,
-                                ),
-                                rotation = Rotation(
-                                    y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat(),
-                                ),
+                            val asset = objekt.typ.modellAsset
+                            val strecke = objekt.typ.form == SpielObjektForm.SCHIENE
+                            val faktor = if (asset != null) (if (markierung) 0.3f else 0.65f) / max(asset.breite, asset.tiefe) else 1f
+                            // Auch GLBs ohne Spielerfarbe-Material behalten eine sichtbare
+                            // Besitzer-/Zustandsmarkierung, ohne ihre festen Farben zu verändern.
+                            if (!markierung && (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT)) {
+                                if (strecke) {
+                                    CubeNode(size = Size(laenge, 0.018f, 0.28f),
+                                        materialInstance = objektMaterialien.getValue(objekt.typ),
+                                        position = Position((anfang.x + ende.x) / 2f, OBJEKT_BASIS_HOEHE, (anfang.z + ende.z) / 2f),
+                                        rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat()))
+                                } else {
+                                    CylinderNode(radius = 0.38f, height = 0.018f, sideCount = 24,
+                                        materialInstance = objektMaterialien.getValue(objekt.typ),
+                                        position = Position((anfang.x + ende.x) / 2f, basisHoehe, (anfang.z + ende.z) / 2f))
+                                }
+                            }
+                            val modellSichtbar = SpielbrettModellNode(
+                                modelle, asset,
+                                position = Position((anfang.x + ende.x) / 2f, basisHoehe, (anfang.z + ende.z) / 2f),
+                                rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat()),
+                                scale = if (strecke && asset != null) Scale(laenge / asset.breite, 1f, 0.5f) else Scale(faktor),
+                                farbe = objekt.typ.farbe,
                             )
+                            if (markierung || !modellSichtbar) {
+                                CubeNode(
+                                    size = Size(
+                                        x = laenge,
+                                        y = if (markierung) 0.10f else 0.16f,
+                                        z = if (markierung) 0.16f else 0.12f,
+                                    ),
+                                    materialInstance = objektMaterialien.getValue(objekt.typ),
+                                    position = Position(
+                                        x = (anfang.x + ende.x) / 2f,
+                                        y = basisHoehe + if (markierung) 0.08f else 0.12f,
+                                        z = (anfang.z + ende.z) / 2f,
+                                    ),
+                                    rotation = Rotation(
+                                        y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat(),
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -755,17 +852,33 @@ fun Spielbrett3D(
                 key(objekt.position, objekt.typ.name, objekt.typ.zustand) {
                     val mitte = geometrie.dreieck(objekt.position).mittelpunkt
                     val (radius, hoehe, seiten) = objekt.typ.feldAbmessungen()
-                    CylinderNode(
-                        radius = radius,
-                        height = hoehe,
-                        sideCount = seiten,
-                        materialInstance = objektMaterialien.getValue(objekt.typ),
-                        position = Position(
-                            x = mitte.x,
-                            y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
-                            z = mitte.z,
-                        ),
-                    )
+                    val asset = objekt.typ.modellAsset
+                    val vorkommen = asset?.istVorkommen == true
+                    val hatAnlage = objekt.position in bebauteFelder
+                    val versatz = if (vorkommen && hatAnlage) 0.62f else 0f
+                    val faktor = if (asset != null) (if (vorkommen) 0.45f else radius * 2f) / max(asset.breite, asset.tiefe) else 1f
+                    if (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT) {
+                        CylinderNode(radius = radius * 1.2f, height = 0.025f, sideCount = 24,
+                            materialInstance = objektMaterialien.getValue(objekt.typ),
+                            position = Position(mitte.x, OBJEKT_BASIS_HOEHE, mitte.z))
+                    }
+                    if (!SpielbrettModellNode(
+                        modelle, asset,
+                        position = Position(mitte.x + versatz, OBJEKT_BASIS_HOEHE, mitte.z),
+                        scale = Scale(faktor), farbe = objekt.typ.farbe,
+                    )) {
+                        CylinderNode(
+                            radius = radius,
+                            height = hoehe,
+                            sideCount = seiten,
+                            materialInstance = objektMaterialien.getValue(objekt.typ),
+                            position = Position(
+                                x = mitte.x,
+                                y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
+                                z = mitte.z,
+                            ),
+                        )
+                    }
                 }
             }
 
@@ -776,21 +889,33 @@ fun Spielbrett3D(
                         val (radius, hoehe, seiten) = objekt.typ.eckAbmessungen()
                         val leuchtet =
                             objekt.typ.istVerwaltungsstandort && himmel.nachtAnteil > 0.04f
-                        CylinderNode(
-                            radius = radius,
-                            height = hoehe,
-                            sideCount = seiten,
-                            materialInstance = if (leuchtet) {
-                                verwaltungsKernMaterialien.getValue(objekt.typ)
-                            } else {
-                                objektMaterialien.getValue(objekt.typ)
-                            },
-                            position = Position(
-                                x = punkt.x,
-                                y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
-                                z = punkt.z,
-                            ),
-                        )
+                        val asset = objekt.typ.modellAsset
+                        val faktor = if (asset != null) radius * 2f / max(asset.breite, asset.tiefe) else 1f
+                        if (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT) {
+                            CylinderNode(radius = radius * 1.2f, height = 0.025f, sideCount = 24,
+                                materialInstance = objektMaterialien.getValue(objekt.typ),
+                                position = Position(punkt.x, OBJEKT_BASIS_HOEHE, punkt.z))
+                        }
+                        if (!SpielbrettModellNode(
+                            modelle, asset, position = Position(punkt.x, OBJEKT_BASIS_HOEHE, punkt.z),
+                            scale = Scale(faktor), farbe = objekt.typ.farbe,
+                        )) {
+                            CylinderNode(
+                                radius = radius,
+                                height = hoehe,
+                                sideCount = seiten,
+                                materialInstance = if (leuchtet) {
+                                    verwaltungsKernMaterialien.getValue(objekt.typ)
+                                } else {
+                                    objektMaterialien.getValue(objekt.typ)
+                                },
+                                position = Position(
+                                    x = punkt.x,
+                                    y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
+                                    z = punkt.z,
+                                ),
+                            )
+                        }
                         if (objekt.typ.istVerwaltungsstandort) {
                             CylinderNode(
                                 radius = radius * 1.34f,
@@ -807,6 +932,12 @@ fun Spielbrett3D(
                     }
                 }
             }
+        }
+        // Nach SceneView anwenden: dessen initiales Qualitätsprofil überschreibt View-Optionen.
+        // Das Brett braucht keine bildschirmweiten SSAO-/Bloom-Pässe; Schatten bleiben erhalten.
+        LaunchedEffect(view) {
+            view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
+            view.bloomOptions = view.bloomOptions.apply { enabled = false }
         }
         BauwerkInfoEbene(
             ziele = sichtbareBauwerkInfos,
@@ -833,7 +964,7 @@ fun Spielbrett3D(
 @Composable
 private fun BauwerkInfoEbene(
     ziele: List<BauwerkHoverZiel>,
-    positionen: Map<String, Offset>,
+    positionen: State<Map<String, Offset>>,
     ansichtsGroesse: IntSize,
     freiraum: PaddingValues,
     aufwertbareEcken: Set<KartenEcke>,
@@ -897,7 +1028,7 @@ private fun BauwerkInfoEbene(
 
     Box(modifier = modifier) {
         ziele.forEach { ziel ->
-            val position = positionen[ziel.schluessel] ?: return@forEach
+            val position = positionen.value[ziel.schluessel] ?: return@forEach
             key("bauwerk-info-karte", ziel.schluessel) {
                 val kartenGroesse = kartenGroessen[ziel.schluessel] ?: IntSize.Zero
                 val scrollStatus = rememberScrollState()
@@ -953,11 +1084,10 @@ private fun BauwerkInfoEbene(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Text(
-                                    text = info.wert,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = info.wert, style = MaterialTheme.typography.bodyMedium)
+                                    info.rohstoffMengen?.let { RohstoffKostenGrafik(it) }
+                                }
                             }
                         }
                         ziel.ecke?.takeIf { ecke -> ecke in aufwertbareEcken }?.let { ecke ->
@@ -1226,24 +1356,26 @@ private fun SceneScope.BewegtesFrachtschiffNode(
     objekt: KantenObjektAuflage,
     geometrie: SpielbrettGeometrie,
     materialInstance: MaterialInstance,
+    modelle: SpielbrettModelle,
 ) {
     val routenPunkte = remember(objekt.bewegungsRoute, objekt.routenStart, geometrie) {
         objekt.ermittleRoutenPunkte(geometrie)
     }
     if (routenPunkte.size < 2) return
     val uebergang = rememberInfiniteTransition(label = "Frachtschiff ${objekt.objektId}")
-    val fortschritt by uebergang.animateFloat(
+    val phase by uebergang.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = 2f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = (objekt.bewegungsRoute.size * 1_200).coerceIn(1_200, 12_000),
+                durationMillis = (objekt.bewegungsRoute.size * 2_400).coerceIn(2_400, 24_000),
                 easing = LinearEasing,
             ),
-            repeatMode = RepeatMode.Reverse,
+            repeatMode = RepeatMode.Restart,
         ),
         label = "Pendelweg",
     )
+    val fortschritt = if (phase <= 1f) phase else 2f - phase
     val skalierterFortschritt = fortschritt * (routenPunkte.size - 1)
     val segmentIndex = min(skalierterFortschritt.toInt(), routenPunkte.size - 2)
     val segmentFortschritt = skalierterFortschritt - segmentIndex
@@ -1251,18 +1383,27 @@ private fun SceneScope.BewegtesFrachtschiffNode(
     val ende = routenPunkte[segmentIndex + 1]
     val deltaX = ende.x - anfang.x
     val deltaZ = ende.z - anfang.z
-    CubeNode(
-        size = Size(x = 0.34f, y = 0.12f, z = 0.16f),
-        materialInstance = materialInstance,
-        position = Position(
-            x = anfang.x + deltaX * segmentFortschritt,
-            y = OBJEKT_BASIS_HOEHE + 0.16f,
-            z = anfang.z + deltaZ * segmentFortschritt,
-        ),
-        rotation = Rotation(
-            y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat(),
-        ),
-    )
+    val asset = objekt.typ.modellAsset
+    val faktor = if (asset != null) 0.65f / asset.breite else 1f
+    if (!SpielbrettModellNode(
+        modelle, asset,
+        position = Position(anfang.x + deltaX * segmentFortschritt, WASSER_DREIECK_HOEHE, anfang.z + deltaZ * segmentFortschritt),
+        rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat() + if (phase > 1f) 180f else 0f),
+        scale = Scale(faktor), farbe = objekt.typ.farbe,
+    )) {
+        CubeNode(
+            size = Size(x = 0.34f, y = 0.12f, z = 0.16f),
+            materialInstance = materialInstance,
+            position = Position(
+                x = anfang.x + deltaX * segmentFortschritt,
+                y = OBJEKT_BASIS_HOEHE + 0.16f,
+                z = anfang.z + deltaZ * segmentFortschritt,
+            ),
+            rotation = Rotation(
+                y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat(),
+            ),
+        )
+    }
 }
 
 private fun KantenObjektAuflage.ermittleRoutenPunkte(
@@ -1521,6 +1662,12 @@ private fun SpielObjektTyp.eckAbmessungen(): ObjektAbmessungen = when (form) {
     SpielObjektForm.GROSSHAFEN -> ObjektAbmessungen(0.39f, 0.72f, 8)
     SpielObjektForm.MARKIERUNG -> ObjektAbmessungen(0.46f, 0.12f, 12)
     else -> ObjektAbmessungen(0.28f, 0.55f, 6)
+}.let { abmessungen ->
+    val asset = modellAsset
+    if (asset == null) abmessungen else abmessungen.copy(
+        hoehe = max(abmessungen.hoehe,
+            asset.hoehe * abmessungen.radius * 2f / max(asset.breite, asset.tiefe)),
+    )
 }
 
 private fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
@@ -1530,6 +1677,12 @@ private fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
     SpielObjektForm.KRIEGSSCHIFF -> ObjektAbmessungen(0.38f, 0.30f, 3)
     SpielObjektForm.MARKIERUNG -> ObjektAbmessungen(0.50f, 0.08f, 12)
     else -> ObjektAbmessungen(0.30f, 0.44f, 6)
+}.let { abmessungen ->
+    val asset = modellAsset
+    if (asset == null) abmessungen else abmessungen.copy(
+        hoehe = max(abmessungen.hoehe,
+            asset.hoehe * abmessungen.radius * 2f / max(asset.breite, asset.tiefe)),
+    )
 }
 
 private class BetrachtungsGesten(

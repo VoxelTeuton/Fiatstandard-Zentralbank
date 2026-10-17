@@ -17,7 +17,7 @@ class TrainingsWorkerTest {
         }).first
         assertTrue(reset.getValue("ok").jsonPrimitive.boolean)
         assertEquals(3, reset.getValue("observationSchemaVersion").jsonPrimitive.int)
-        assertEquals(2, reset.getValue("actionSchemaVersion").jsonPrimitive.int)
+        assertEquals(3, reset.getValue("actionSchemaVersion").jsonPrimitive.int)
         assertEquals(2, reset.getValue("episodeSchemaVersion").jsonPrimitive.int)
 
         val legal = worker.verarbeite(buildJsonObject {

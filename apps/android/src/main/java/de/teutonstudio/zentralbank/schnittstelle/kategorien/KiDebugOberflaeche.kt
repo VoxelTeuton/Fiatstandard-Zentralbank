@@ -57,7 +57,7 @@ fun KiDebugOberflaeche(
             Text("SpielerKIModel v1", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Beobachtung v${beobachtung?.beobachtungsVersion ?: 2} · " +
-                    "Aktionsschema v${aktionsRaum?.aktionsSchemaVersion ?: 2}",
+                    "Aktionsschema v${aktionsRaum?.aktionsSchemaVersion ?: 3}",
             )
             OutlinedButton(
                 onClick = {

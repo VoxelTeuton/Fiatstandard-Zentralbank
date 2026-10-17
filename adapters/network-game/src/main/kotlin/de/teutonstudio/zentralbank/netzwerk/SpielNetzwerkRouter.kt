@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.netzwerk
 
 import de.teutonstudio.zentralbank.protokoll.API_VERSION
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.FehlerAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.SpielErstellenAnfrageDto
@@ -75,6 +76,28 @@ class SpielNetzwerkRouter(
                 val id = freigegebeneSpielId(teile[3])
                 jsonAntwort(200, json.encodeToString(
                     dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                ))
+            }
+
+            methode == "GET" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "workspace" -> runBlocking {
+                val id = freigegebeneSpielId(teile[3])
+                jsonAntwort(200, json.encodeToString(
+                    dienst.arbeitsbereichLaden(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                ))
+            }
+
+            methode == "PUT" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "workspace" -> runBlocking {
+                val id = freigegebeneSpielId(teile[3])
+                val dto = json.decodeFromString<ArbeitsbereichSpeichernAnfrageDto>(anfrage.inhalt)
+                jsonAntwort(200, json.encodeToString(
+                    dienst.arbeitsbereichSpeichern(
+                        id,
+                        bearer(anfrage),
+                        queryParameter(anfrage.pfad, "spieler"),
+                        dto,
+                    ),
                 ))
             }
 

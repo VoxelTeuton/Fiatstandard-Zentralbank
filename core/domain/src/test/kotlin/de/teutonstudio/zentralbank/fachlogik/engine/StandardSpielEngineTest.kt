@@ -51,6 +51,39 @@ class StandardSpielEngineTest {
     }
 
     @Test
+    fun prozugVarianteWirdAtomarGebuchtUndEineVeralteteAuswahlAbgelehnt() {
+        val ecke = KartenEcke(1, 2)
+        val verpflichtung = VerwaltungsVerpflichtung(
+            VerwaltungsVerpflichtungId(7L, ecke),
+            EckGebaeudeTyp.HAUPTBAHNHOF,
+            bedarf = mapOf(Rohstoff.NAHRUNG to 1),
+            auszahlbarerErtrag = mapOf(Rohstoff.HOLZ to 2),
+        )
+        val prozug = SpielZustand(
+            spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.NAHRUNG to 1))),
+            aktiverSpieler = anna,
+            zugStatus = ZugStatus(7L, anna, ZugPhase.Prozug, ProzugStatus(
+                begonnen = true,
+                verwaltungsVerpflichtungen = listOf(verpflichtung),
+            )),
+        )
+        val schritte = listOf<SpielAktion.ProzugVariantenSchritt>(
+            SpielAktion.ProzugVariantenSchritt.Versorgen(ecke),
+        )
+        val aktion = SpielAktion.ProzugVarianteAnwenden(7L, schritte)
+
+        val ergebnis = engine.anwenden(prozug, aktion).getOrThrow()
+
+        assertEquals(ZugPhase.Epizug, ergebnis.zustand.zugStatus?.phase)
+        assertEquals(2, ergebnis.zustand.spieler.single().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(2, ergebnis.ereignisse.size)
+
+        val veraendert = prozug.copy(spieler = listOf(Spieler(anna, "Anna")))
+        assertTrue(engine.anwenden(veraendert, aktion).isFailure)
+        assertEquals(prozug.zugStatus, veraendert.zugStatus)
+    }
+
+    @Test
     fun erlaubteAktionenFuehrenMitDerselbenEngineDurchEinenZug() {
         val begonnen = engine.anwenden(start, SpielAktion.ProzugBeginnen(1L)).getOrThrow()
         val abschliessen = engine.erlaubteAktionen(begonnen.zustand, anna)

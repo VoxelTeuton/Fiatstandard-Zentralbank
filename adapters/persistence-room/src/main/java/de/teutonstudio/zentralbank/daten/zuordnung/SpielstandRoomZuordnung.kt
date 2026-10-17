@@ -1,14 +1,17 @@
 package de.teutonstudio.zentralbank.daten.zuordnung
 
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.daten.raumdatenbank.entitaet.SpielstandEntitaet
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private const val AKTUELLE_ROOM_FORMAT_VERSION = 3
+private const val AKTUELLE_ROOM_FORMAT_VERSION = 4
 
 private val spielstandJson = Json {
     classDiscriminator = "art"
@@ -16,12 +19,17 @@ private val spielstandJson = Json {
     ignoreUnknownKeys = true
 }
 private val ereignisListe = ListSerializer(SpielEreignis.serializer())
+private val arbeitsbereichKarte = MapSerializer(
+    String.serializer(),
+    SpielerArbeitsbereichDatensatz.serializer(),
+)
 
 fun GespeichertesSpiel.zuEntitaet(): SpielstandEntitaet = SpielstandEntitaet(
     spielId = id,
     formatVersion = AKTUELLE_ROOM_FORMAT_VERSION,
     startzustandJson = spielstandJson.encodeToString(SpielZustand.serializer(), startzustand),
     ereignisseJson = spielstandJson.encodeToString(ereignisListe, ereignisse),
+    arbeitsbereicheJson = spielstandJson.encodeToString(arbeitsbereichKarte, arbeitsbereiche),
 )
 
 fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
@@ -40,5 +48,8 @@ fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
             startzustandJson,
         ),
         ereignisse = spielstandJson.decodeFromString(ereignisListe, ereignisseJson),
+        arbeitsbereiche = runCatching {
+            spielstandJson.decodeFromString(arbeitsbereichKarte, arbeitsbereicheJson)
+        }.getOrDefault(emptyMap()),
     )
 }

@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,22 @@ private enum class AnleiheVorgang {
     VERKAUF,
     RUECKKAUF,
 }
+
+data class HandelsFormularZustand(
+    val besitzer: String?,
+    val erwerber: String?,
+    val gegenstandArt: String,
+    val gegenstand: String?,
+    val menge: Int?,
+    val gesamtpreis: Int?,
+)
+
+data class AnleiheFormularZustand(
+    val emittent: String?,
+    val nennwert: Int?,
+    val zins: Int?,
+    val laufzeit: Int?,
+)
 
 private data class AnleiheAuswahl(
     val vorgang: AnleiheVorgang,
@@ -127,6 +144,9 @@ fun HandelDialog(
     initialerBesitzer: JuristischePerson? = null,
     initialerErwerber: JuristischePerson? = null,
     initialerGesamtpreis: Zahlungsmittel? = null,
+    initialeMenge: Int = 1,
+    alsDialog: Boolean = true,
+    beiZustandAenderung: (HandelsFormularZustand) -> Unit = {},
 ) {
     val rohstoffPersonen = remember(spiel.spielerListe) {
         spiel.spielerListe.map { it as JuristischePerson } + Ausland
@@ -152,7 +172,7 @@ fun HandelDialog(
             HandelsgutAuswahl.Rohstoff(initialerRohstoff ?: Rohstoffe.entries.first())
         )
     }
-    var menge by remember { mutableStateOf("1") }
+    var menge by remember(initialeMenge) { mutableStateOf(initialeMenge.coerceAtLeast(1).toString()) }
     var gesamtpreis by remember(initialerGesamtpreis) {
         mutableStateOf(
             initialerGesamtpreis?.toIntOderNull()?.takeIf { preis -> preis > 0 }?.toString().orEmpty()
@@ -207,17 +227,30 @@ fun HandelDialog(
         preisWert == null || preisWert <= 0 -> "Der Gesamtpreis muss größer als 0 sein."
         else -> null
     }
+    LaunchedEffect(besitzer, erwerber, handelsgut, menge, gesamtpreis) {
+        beiZustandAenderung(
+            HandelsFormularZustand(
+                besitzer = besitzer?.name,
+                erwerber = erwerber?.name,
+                gegenstandArt = if (handelsgut is HandelsgutAuswahl.Rohstoff) "ROHSTOFF" else "ANLEIHE",
+                gegenstand = when (val auswahl = handelsgut) {
+                    is HandelsgutAuswahl.Rohstoff -> auswahl.rohstoff.name
+                    is HandelsgutAuswahl.AnleiheWert ->
+                        "${auswahl.anleihe.emittiert}:${auswahl.anleihe.schuldiger.name}"
+                },
+                menge = mengeWert,
+                gesamtpreis = preisWert,
+            ),
+        )
+    }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { RegelwerkDialogTitel("Handel erfassen", when { handelsgut is HandelsgutAuswahl.AnleiheWert -> RegelwerkAbschnitt.ANLEIHEN; besitzer == Ausland || erwerber == Ausland -> RegelwerkAbschnitt.AUSSENHANDEL; else -> RegelwerkAbschnitt.HANDEL }) },
-        text = {
+    val formular: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text("Laufende Runde: $aktuelleRunde")
+                Text("Laufende Runde: ${aktuelleRunde + 1}")
                 PersonenAuswahl("Verkäufer", personen, besitzer) { neuerBesitzer ->
                     besitzer = neuerBesitzer
                     val ausgewaehlteAnleihe = handelsgut as? HandelsgutAuswahl.AnleiheWert
@@ -285,8 +318,8 @@ fun HandelDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
+    }
+    val speichern: @Composable () -> Unit = {
             Button(
                 enabled = fehler == null,
                 onClick = {
@@ -311,11 +344,21 @@ fun HandelDialog(
                     }
                 },
             ) { Text("Speichern") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Abbrechen") }
-        },
-    )
+    }
+    if (alsDialog) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { RegelwerkDialogTitel("Handel erfassen", when { handelsgut is HandelsgutAuswahl.AnleiheWert -> RegelwerkAbschnitt.ANLEIHEN; besitzer == Ausland || erwerber == Ausland -> RegelwerkAbschnitt.AUSSENHANDEL; else -> RegelwerkAbschnitt.HANDEL }) },
+            text = formular,
+            confirmButton = speichern,
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        )
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            formular()
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { speichern() }
+        }
+    }
 }
 
 @Composable
@@ -324,6 +367,11 @@ fun AnleiheDialog(
     aktuellerSpielerName: String,
     onDismiss: () -> Unit,
     onCreate: (Anleihenhandel) -> Unit,
+    alsDialog: Boolean = true,
+    initialerNennwert: Int? = null,
+    initialerZins: Int? = null,
+    initialeLaufzeit: Int? = null,
+    beiZustandAenderung: (AnleiheFormularZustand) -> Unit = {},
 ) {
     val aktuellerSpieler = remember(spiel.spielerListe, aktuellerSpielerName) {
         spiel.spielerListe.firstOrNull { spieler -> spieler.name == aktuellerSpielerName }
@@ -363,10 +411,10 @@ fun AnleiheDialog(
                 ?: moeglicheKaeufer.firstOrNull()
         )
     }
-    var nennwert by remember { mutableStateOf("") }
-    var zins by remember { mutableStateOf("0") }
+    var nennwert by remember(initialerNennwert) { mutableStateOf(initialerNennwert?.toString().orEmpty()) }
+    var zins by remember(initialerZins) { mutableStateOf(initialerZins?.toString() ?: "0") }
     var preis by remember { mutableStateOf("") }
-    var laufzeit by remember { mutableStateOf("1") }
+    var laufzeit by remember(initialeLaufzeit) { mutableStateOf(initialeLaufzeit?.toString() ?: "1") }
 
     val vorgang = auswahl?.vorgang ?: AnleiheVorgang.EMISSION
     val ausgewaehlteAnleihe = auswahl?.anleihe
@@ -420,17 +468,24 @@ fun AnleiheDialog(
             "Die Laufzeit muss größer als 0 sein."
         else -> null
     }
+    LaunchedEffect(aktuellerSpieler, nennwert, zins, laufzeit) {
+        beiZustandAenderung(
+            AnleiheFormularZustand(
+                emittent = aktuellerSpieler?.name,
+                nennwert = nennwertWert,
+                zins = zinsWert,
+                laufzeit = laufzeitWert,
+            ),
+        )
+    }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { RegelwerkDialogTitel("Anleihe erfassen", RegelwerkAbschnitt.ANLEIHEN) },
-        text = {
+    val formular: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text("Runde: $aktuelleRunde")
+                Text("Runde: ${aktuelleRunde + 1}")
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -521,8 +576,8 @@ fun AnleiheDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
+    }
+    val speichern: @Composable () -> Unit = {
             Button(
                 enabled = fehler == null,
                 onClick = {
@@ -547,11 +602,21 @@ fun AnleiheDialog(
                     )
                 },
             ) { Text("Speichern") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Abbrechen") }
-        },
-    )
+    }
+    if (alsDialog) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { RegelwerkDialogTitel("Anleihe erfassen", RegelwerkAbschnitt.ANLEIHEN) },
+            text = formular,
+            confirmButton = speichern,
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        )
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            formular()
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { speichern() }
+        }
+    }
 }
 
 @Composable

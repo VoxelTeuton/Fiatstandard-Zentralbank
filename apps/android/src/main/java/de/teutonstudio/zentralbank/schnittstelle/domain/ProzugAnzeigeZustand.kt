@@ -3,6 +3,8 @@ package de.teutonstudio.zentralbank.schnittstelle.domain
 import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugVariantenArt
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
@@ -25,6 +27,21 @@ data class ProzugAnzeigeZustand(
     val defizite: List<String>,
     val sperrgruende: List<String>,
     val kannAbschliessen: Boolean,
+    val varianten: List<ProzugVariantenAnzeige>,
+)
+
+data class ProzugVariantenAnzeige(
+    val titel: String,
+    val schritte: List<SpielAktion.ProzugVariantenSchritt>,
+    val ausgaben: String,
+    val einnahmen: String,
+    val entgangeneErtraege: String,
+    val restbestand: String,
+    val versorgteStandorte: Int,
+    val gesamtStandorte: Int,
+    val fehlendeRohstoffe: Map<Rohstoff, Int>,
+    val zahlungen: String,
+    val ausfuehrbar: Boolean,
 )
 
 data class ProduktionsAnzeige(
@@ -125,6 +142,31 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
         },
         sperrgruende = plan.sperrgruende,
         kannAbschliessen = plan.kannErfolgreichAbschliessen,
+        varianten = plan.varianten.map { variante ->
+            ProzugVariantenAnzeige(
+                titel = when (variante.art) {
+                    ProzugVariantenArt.VOLLVERSORGUNG -> "Alles versorgen"
+                    ProzugVariantenArt.BREITE_VERSORGUNG -> "Möglichst viele versorgen"
+                    ProzugVariantenArt.ROHSTOFFSCHWERPUNKT ->
+                        "${requireNotNull(variante.schwerpunkt).name.lowercase()} behalten"
+                },
+                schritte = variante.schritte,
+                ausgaben = variante.ausgaben.mengenText().ifBlank { "keine" },
+                einnahmen = variante.einnahmen.mengenText().ifBlank { "keine" },
+                entgangeneErtraege = variante.entgangeneErtraege.mengenText().ifBlank { "keine" },
+                restbestand = variante.restbestand.mengenText().ifBlank { "keine Rohstoffe" },
+                versorgteStandorte = variante.versorgteStandorte.size,
+                gesamtStandorte = plan.verwaltungsVerpflichtungen.size,
+                fehlendeRohstoffe = variante.fehlendeRohstoffe,
+                zahlungen = buildString {
+                    append(variante.pflichtzahlungen.zuMarkString())
+                    if (!variante.fehlendesGeld.istNull()) {
+                        append(" · fehlen "); append(variante.fehlendesGeld.zuMarkString())
+                    }
+                },
+                ausfuehrbar = variante.ausfuehrbar,
+            )
+        },
     )
 }
 

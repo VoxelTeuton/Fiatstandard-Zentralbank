@@ -131,11 +131,16 @@ class SpielSitzung(
         spieler: SpielerId,
     ): List<SpielAktion> = engine.erlaubteAktionen(zustand, spieler)
 
-    fun alsGespeichertesSpiel(id: Long, seed: Long? = null): GespeichertesSpiel =
+    fun alsGespeichertesSpiel(
+        id: Long,
+        seed: Long? = null,
+        arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
+    ): GespeichertesSpiel =
         GespeichertesSpiel(
             id = id,
             startzustand = ablauf.startzustand,
             ereignisse = ablauf.ereignisVerlauf.angewandteEreignisse,
+            arbeitsbereiche = arbeitsbereiche,
             seed = seed,
         )
 }

@@ -33,7 +33,7 @@ data class AktionsRaum(
     val aktionsSchemaVersion: Int = AKTUELLE_AKTIONS_SCHEMA_VERSION,
 )
 
-const val AKTUELLE_AKTIONS_SCHEMA_VERSION = 2
+const val AKTUELLE_AKTIONS_SCHEMA_VERSION = 3
 
 object AktionsAuswertung {
     private val sortierJson = Json {
@@ -94,7 +94,7 @@ object AktionsAuswertung {
             ressourcenTransferAktionen(zustand, spieler)
         return when (zug.phase) {
             ZugPhase.Prozug -> {
-                val plan = ProzugAuswertung.plan(zustand)
+                val plan = ProzugAuswertung.plan(zustand, mitVarianten = false)
                 val zahlungsplan = ZahlungsfaehigkeitsAuswertung.plan(zustand, spieler)
                 buildList {
                     plan?.produktionsStandorte

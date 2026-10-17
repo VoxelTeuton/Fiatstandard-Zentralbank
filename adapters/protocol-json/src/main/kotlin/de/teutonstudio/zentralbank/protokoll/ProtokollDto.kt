@@ -5,6 +5,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 const val API_VERSION = 2
 
@@ -149,6 +150,23 @@ data class SpielBeobachtungAntwortDto(
 )
 
 @Serializable
+data class ArbeitsbereichAntwortDto(
+    val version: Int = API_VERSION,
+    val spielId: String,
+    val spieler: String,
+    val revision: Long = 0,
+    val eventSchemaVersion: Int = 1,
+    val inhalt: JsonElement = JsonObject(emptyMap()),
+)
+
+@Serializable
+data class ArbeitsbereichSpeichernAnfrageDto(
+    val version: Int = API_VERSION,
+    val eventSchemaVersion: Int = 1,
+    val inhalt: JsonElement = JsonObject(emptyMap()),
+)
+
+@Serializable
 data class SpielLadenAntwortDto(
     val version: Int = API_VERSION,
     val spielId: String,
@@ -205,6 +223,8 @@ data class AktionAusfuehrenAnfrageDto(
     val expectedRevision: Long? = null,
     /** Nur für die erneute Freigabe auf einem von mehreren Spielern geteilten Gerät. */
     val spielerPasswort: String = "",
+    /** Spieler-ID zu Passwort; beim Zugwechsel werden abgebender und übernehmender Spieler geprüft. */
+    val spielerPasswoerter: Map<String, String> = emptyMap(),
 )
 
 @Serializable

@@ -1,12 +1,14 @@
 package de.teutonstudio.zentralbank.adapter.json
 
 import de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION
+import de.teutonstudio.zentralbank.anwendung.AKTUELLE_SPIELSTAND_SCHEMA_VERSION
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.Serializable
 
-const val AKTUELLE_JSON_SCHEMA_VERSION = 3
+const val AKTUELLE_JSON_SCHEMA_VERSION = 4
 
 @Serializable
 data class GespeichertesSpielFormat(
@@ -15,6 +17,7 @@ data class GespeichertesSpielFormat(
     val spielId: String,
     val startzustand: SpielZustand,
     val ereignisse: List<SpielEreignis>,
+    val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val seed: Long? = null,
 )
 
@@ -24,6 +27,7 @@ internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
         spielId = id.toString(),
         startzustand = startzustand,
         ereignisse = ereignisse,
+        arbeitsbereiche = arbeitsbereiche,
         seed = seed,
     )
 
@@ -37,7 +41,12 @@ internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel
         id = id,
         startzustand = startzustand,
         ereignisse = ereignisse,
-        schemaVersion = schemaVersion,
+        arbeitsbereiche = arbeitsbereiche,
+        schemaVersion = if (schemaVersion == 3) {
+            AKTUELLE_SPIELSTAND_SCHEMA_VERSION
+        } else {
+            schemaVersion
+        },
         engineVersion = engineVersion,
         seed = seed,
     )

@@ -779,9 +779,10 @@ open class Spiel(
     public fun neueRundenDatenDefinieren(
         spielerDaten: Map<Spieler,Pair<Map<Bauteil,Int>,Map<Wirtschaftsregionen,Int>>>,
         handelDaten: Set<Handel>,
-        konfliktDaten: Set<Vertrag>
+        konfliktDaten: Set<Vertrag>,
+        leitzinssatz: Float = nächsterZinssatz,
     ) {
-        runden.add(Runde(runden.size,nächsterZinssatz))
+        runden.add(Runde(runden.size, leitzinssatz))
         spieler.forEach {
             val daten = spielerDaten[it]?: (emptyMap<Bauteil,Int>() to emptyMap<Wirtschaftsregionen,Int>())
             it.neueRundenDatenDefinieren(daten.first,daten.second)
@@ -791,11 +792,12 @@ open class Spiel(
         cache.add(baueCache(cache.size))
     }
 
-    fun beginneNaechsteRunde() {
+    fun beginneNaechsteRunde(leitzinssatz: Float = nächsterZinssatz) {
         neueRundenDatenDefinieren(
             spielerDaten = emptyMap(),
             handelDaten = emptySet(),
             konfliktDaten = emptySet(),
+            leitzinssatz = leitzinssatz,
         )
     }
 

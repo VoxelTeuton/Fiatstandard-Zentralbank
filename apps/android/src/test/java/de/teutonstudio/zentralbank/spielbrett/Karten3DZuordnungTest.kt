@@ -174,6 +174,10 @@ class Karten3DZuordnungTest {
             .single { objekt -> objekt.typ.form == SpielObjektForm.BAHNHOF }
             .typ.infos.associate { info -> info.bezeichnung to info.wert }
         assertEquals("2 × Ziegel, 2 × Holz, 1 × Stahl", bahnhofInfos["Kosten"])
+        val bahnhofKosten = vonAnnaKontrolliert.eckObjekte
+            .single { it.typ.form == SpielObjektForm.BAHNHOF }
+            .typ.infos.single { it.bezeichnung == "Kosten" }.rohstoffMengen
+        assertEquals(de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp.BAHNHOF.kosten, bahnhofKosten)
         assertEquals("1 × Nahrung, 1 × Kohle", bahnhofInfos["Verbrauch"])
 
         val produktion = grundkarte.copy(

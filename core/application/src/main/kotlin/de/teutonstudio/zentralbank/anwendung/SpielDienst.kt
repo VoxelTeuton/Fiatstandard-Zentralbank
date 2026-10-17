@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -54,10 +55,49 @@ class SpielDienst(
             )
             val ergebnis = sitzung.aktionAnwenden(aktion).getOrThrow()
             spielAblage.spielSpeichern(
-                sitzung.alsGespeichertesSpiel(id = id, seed = gespeichert.seed),
+                sitzung.alsGespeichertesSpiel(
+                    id = id,
+                    seed = gespeichert.seed,
+                    arbeitsbereiche = gespeichert.arbeitsbereiche,
+                ),
             )
             ergebnis
         }
+    }
+
+    suspend fun arbeitsbereichLaden(
+        id: Long,
+        spieler: SpielerId,
+    ): SpielerArbeitsbereichDatensatz? = spielLaden(id)?.let { gespeichert ->
+        require(gespeichert.startzustand.spieler.any { it.id == spieler }) {
+            "Spieler ${spieler.wert} gehoert nicht zu Spiel $id."
+        }
+        gespeichert.arbeitsbereiche[spieler.wert]
+    }
+
+    suspend fun arbeitsbereichSpeichern(
+        id: Long,
+        spieler: SpielerId,
+        eventSchemaVersion: Int,
+        inhalt: JsonElement,
+    ): SpielerArbeitsbereichDatensatz = mitSpielsperre(id) {
+        require(eventSchemaVersion > 0) { "Die Event-Schemaversion muss positiv sein." }
+        val gespeichert = requireNotNull(spielAblage.spielLaden(id)) {
+            "Spielstand $id wurde nicht gefunden."
+        }.also(::pruefeMk2Kompatibilitaet)
+        require(gespeichert.startzustand.spieler.any { it.id == spieler }) {
+            "Spieler ${spieler.wert} gehoert nicht zu Spiel $id."
+        }
+        val vorher = gespeichert.arbeitsbereiche[spieler.wert]
+        val neu = SpielerArbeitsbereichDatensatz(
+            revision = (vorher?.revision ?: 0L) + 1L,
+            eventSchemaVersion = eventSchemaVersion,
+            inhalt = inhalt,
+        )
+        spielAblage.spielSpeichern(
+            gespeichert.copy(arbeitsbereiche = gespeichert.arbeitsbereiche + (spieler.wert to neu)),
+        )
+        neu
     }
 
     private suspend fun <T> mitSpielsperre(id: Long, block: suspend () -> T): T =

@@ -36,6 +36,33 @@ internal data class WasserRandMeshDaten(
     val mesh: GelaendeMeshDaten,
 )
 
+/** Zwei gemeinsame Rasterflächen statt eines Scene-Nodes je Dreieck. */
+internal fun erstelleBearbeitungsRasterMeshes(
+    geometrie: SpielbrettGeometrie,
+): List<GelaendeMeshDaten> = (0..1).mapNotNull { farbIndex ->
+    val ecken = mutableListOf<GelaendeMeshEcke>()
+    val indizes = mutableListOf<Int>()
+    geometrie.dreiecke.forEachIndexed { index, dreieck ->
+        if (index % 2 == farbIndex) {
+            val basis = ecken.size
+            dreieck.ecken.forEach { punkt ->
+                ecken += GelaendeMeshEcke(
+                    GelaendeMeshVektor(punkt.x, OBERFLAECHEN_ABSTAND, punkt.z),
+                    GelaendeMeshVektor(0f, 1f, 0f),
+                )
+            }
+            // Beide Dreieckausrichtungen erhalten dieselbe nach oben gerichtete Wicklung.
+            val a = dreieck.ecken[0]
+            val b = dreieck.ecken[1]
+            val c = dreieck.ecken[2]
+            val nachOben = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0f
+            indizes += if (nachOben) listOf(basis, basis + 1, basis + 2)
+                else listOf(basis, basis + 2, basis + 1)
+        }
+    }
+    if (indizes.isEmpty()) null else GelaendeMeshDaten(ecken, indizes)
+}
+
 /**
  * Erzeugt je Gelaendetyp ein gemeinsames Mesh. Nur Landauflagen werden aufgenommen;
  * Spezialauflagen behalten ihre bisherige, nicht abgeschraegte Darstellung.
@@ -43,6 +70,8 @@ internal data class WasserRandMeshDaten(
 internal fun erstelleAbgeschraegteGelaendeMeshes(
     geometrie: SpielbrettGeometrie,
     auflagen: List<DreieckAuflage>,
+    oberkante: Float = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE,
+    bevelHoehe: Float = GELAENDE_BEVEL_HOEHE,
 ): Map<DreieckTyp, GelaendeMeshDaten> = auflagen
     .asSequence()
     .filter { it.ebene == AuflagenEbene.LAND }
@@ -50,9 +79,9 @@ internal fun erstelleAbgeschraegteGelaendeMeshes(
     .mapValues { (_, landauflagen) ->
         GelaendeMeshErsteller(
             basisY = OBERFLAECHEN_ABSTAND,
-            obenY = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE,
+            obenY = oberkante,
             bevelBreite = GELAENDE_BEVEL_BREITE,
-            bevelHoehe = GELAENDE_BEVEL_HOEHE,
+            bevelHoehe = bevelHoehe,
         ).apply {
             landauflagen.forEach { auflage ->
                 fuegeDreieckHinzu(geometrie.dreieck(auflage.position))

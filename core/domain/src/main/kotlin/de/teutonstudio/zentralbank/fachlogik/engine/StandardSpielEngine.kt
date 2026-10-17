@@ -54,6 +54,30 @@ class StandardSpielEngine : SpielEngine {
         aktion: SpielAktion,
     ): List<SpielEreignis> {
         if (aktion == SpielAktion.ZugBeenden) return zugBeendenEreignisse(zustand)
+        if (aktion is SpielAktion.ProzugVarianteAnwenden) {
+            val plan = requireNotNull(ProzugAuswertung.plan(zustand)) {
+                "Es ist kein Prozug aktiv."
+            }
+            require(plan.zugId == aktion.zugId) { "Die Prozug-Auswahl ist veraltet." }
+            val variante = plan.varianten.singleOrNull {
+                it.ausfuehrbar && it.schritte == aktion.schritte
+            } ?: error("Die Prozug-Auswahl ist nicht mehr ausführbar.")
+            val zug = requireNotNull(zustand.zugStatus)
+            return buildList {
+                variante.schritte.forEach { schritt ->
+                    add(when (schritt) {
+                        is SpielAktion.ProzugVariantenSchritt.Versorgen ->
+                            SpielEreignis.VerwaltungsstandortVersorgt(aktion.zugId, schritt.ecke)
+                        is SpielAktion.ProzugVariantenSchritt.Verarbeiten ->
+                            SpielEreignis.VerarbeitungAusgefuehrt(aktion.zugId, schritt.feld, 1)
+                    })
+                }
+                zug.prozug.verbindlichkeiten
+                    .filter { it.id !in zug.prozug.beglicheneVerbindlichkeiten }
+                    .forEach { add(SpielEreignis.VerbindlichkeitBeglichen(aktion.zugId, it.id)) }
+                add(SpielEreignis.ProzugErfolgreichAbgeschlossen(aktion.zugId))
+            }
+        }
         if (aktion is SpielAktion.SchuldenstrichDurchfuehren) {
             val plan = de.teutonstudio.zentralbank.fachlogik.auswertung
                 .ZahlungsfaehigkeitsAuswertung.plan(zustand, aktion.spieler)
@@ -268,6 +292,9 @@ class StandardSpielEngine : SpielEngine {
                 SpielEreignis.VerwaltungsstandortVersorgt(aktion.zugId, aktion.ecke)
             is SpielAktion.VerbindlichkeitBegleichen ->
                 SpielEreignis.VerbindlichkeitBeglichen(aktion.zugId, aktion.verbindlichkeit)
+            is SpielAktion.ProzugVarianteAnwenden -> error(
+                "Wird als mehrstufige Regelfolge aufgelöst.",
+            )
             is SpielAktion.ProzugAbschliessen ->
                 SpielEreignis.ProzugErfolgreichAbgeschlossen(aktion.zugId)
             is SpielAktion.ZahlungsunfaehigkeitFeststellen -> error(

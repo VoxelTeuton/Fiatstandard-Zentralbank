@@ -4,10 +4,13 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -69,6 +72,26 @@ class SpielAblageVertragTest {
 
         assertEquals(alt, ablage.spielLaden(alt.id))
         assertEquals(true, fehler.message.orEmpty().contains("bleibt unverändert erhalten"))
+    }
+
+    @Test
+    fun arbeitsbereichHatEigeneRevisionUndBleibtBeiFachaktionErhalten() = runBlocking {
+        val ablage = ArbeitsspeicherSpielAblage()
+        ablage.spielSpeichern(spiel)
+        val dienst = SpielDienst(ablage)
+        val fachRevisionVorher = requireNotNull(dienst.spielLaden(spiel.id)).ereignisse.size
+
+        val erster = dienst.arbeitsbereichSpeichern(spiel.id, anna, 1, JsonPrimitive("eins"))
+        val zweiter = dienst.arbeitsbereichSpeichern(spiel.id, anna, 1, JsonPrimitive("zwei"))
+
+        assertEquals(1L, erster.revision)
+        assertEquals(2L, zweiter.revision)
+        assertEquals(fachRevisionVorher, requireNotNull(dienst.spielLaden(spiel.id)).ereignisse.size)
+        dienst.aktionAusfuehren(
+            spiel.id,
+            SpielAktion.SpielerStilSetzen(anna, SpielerStil.AGGRESSIV),
+        ).getOrThrow()
+        assertEquals(zweiter, dienst.arbeitsbereichLaden(spiel.id, anna))
     }
 
     private class ArbeitsspeicherSpielAblage : SpielAblage {

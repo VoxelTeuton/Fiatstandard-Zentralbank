@@ -18,6 +18,7 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueZustand
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsBereich
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktionsMenueNavigationZiel
 import de.teutonstudio.zentralbank.spielui.SpielUiSitzung
+import de.teutonstudio.zentralbank.spielui.SpielEventArbeitsbereich
 import kotlinx.coroutines.CoroutineScope
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +40,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val aktionsMenueZustand: StateFlow<AktionsMenueZustand?> = koordinator.aktionsMenueZustand
     val aktionsMenueNavigation: StateFlow<AktionsMenueNavigationZiel?> = koordinator.aktionsMenueNavigation
+    val eventArbeitsbereich: StateFlow<SpielEventArbeitsbereich> = koordinator.eventArbeitsbereich
+    val eventArbeitsbereichFehler: StateFlow<String?> = koordinator.eventArbeitsbereichFehler
 
     val aktuellesSpielOderNull: Spiel?
         get() = koordinator.aktuellesSpielOderNull
@@ -59,11 +62,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun aktionsMenueSchliessen() = koordinator.aktionsMenueSchliessen()
     fun aktionsBereichAuswaehlen(bereich: AktionsBereich) = koordinator.aktionsBereichAuswaehlen(bereich)
     fun aktionsEintragAuswaehlen(id: String) = koordinator.aktionsEintragAuswaehlen(id)
-    fun aktionsMenueBestaetigen() = koordinator.aktionsMenueBestaetigen()
+    fun aktionsMenueBestaetigen(): Boolean = koordinator.aktionsMenueBestaetigen()
     fun aktionsMenueAbbrechen() = koordinator.aktionsMenueAbbrechen()
     fun aktionsMenueErneutVersuchen() = koordinator.aktionsMenueErneutVersuchen()
     fun aktionsMenueKiStilSetzen(stil: SpielerStil) = koordinator.aktionsMenueKiStilSetzen(stil)
     fun aktionsMenueNavigationVerbrauchen() = koordinator.aktionsMenueNavigationVerbrauchen()
+    fun eventArbeitsbereichSpeichern(arbeitsbereich: SpielEventArbeitsbereich) =
+        koordinator.eventArbeitsbereichSpeichern(arbeitsbereich)
+    fun eventArbeitsbereichZuruecksetzen() = koordinator.eventArbeitsbereichZuruecksetzen()
 
     fun baueMitAuslandseinkauf(
         bauEreignis: SpielEreignis,
@@ -81,6 +87,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun ereignisRueckgaengig() = koordinator.ereignisRueckgaengig()
     fun ereignisWiederholen() = koordinator.ereignisWiederholen()
     fun prozugAbschliessen() = koordinator.prozugAbschliessen()
+    fun prozugVarianteAnwenden(
+        schritte: List<de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ProzugVariantenSchritt>,
+    ) = koordinator.prozugVarianteAnwenden(schritte)
     fun verarbeitungAusfuehren(feld: KartenFeld, laeufe: Int) =
         koordinator.verarbeitungAusfuehren(feld, laeufe)
     fun verwaltungsstandortVersorgen(ecke: KartenEcke) =

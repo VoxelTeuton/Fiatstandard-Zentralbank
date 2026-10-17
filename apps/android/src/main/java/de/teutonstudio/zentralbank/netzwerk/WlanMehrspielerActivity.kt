@@ -91,7 +91,9 @@ private fun WlanMehrspielerBildschirm(
     var berechtigungsFehler by remember { mutableStateOf<String?>(null) }
     var nachBerechtigung by remember { mutableStateOf<(() -> Unit)?>(null) }
     var passwortAktion by remember { mutableStateOf<SpielAktion?>(null) }
-    var aktionsPasswort by remember { mutableStateOf("") }
+    var passwortSpieler by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var aktionsPasswoerter by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var passwortErgebnis by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
         if (zustand.sitzung == null) return@LaunchedEffect
@@ -125,33 +127,95 @@ private fun WlanMehrspielerBildschirm(
         }
     }
 
+    fun passwortFreigabeStarten(
+        aktion: SpielAktion,
+        ergebnis: ((Boolean) -> Unit)? = null,
+    ) {
+        val beobachtung = zustand.beobachtung?.beobachtung
+        val beteiligte = if (aktion == SpielAktion.ZugBeenden && beobachtung != null) {
+            val aktuellerIndex = beobachtung.spieler.indexOfFirst {
+                it.id == beobachtung.zug?.aktiverSpieler
+            }
+            val naechster = if (aktuellerIndex >= 0) {
+                (1..beobachtung.spieler.size)
+                    .asSequence()
+                    .map { versatz ->
+                        beobachtung.spieler[(aktuellerIndex + versatz) % beobachtung.spieler.size]
+                    }
+                    .firstOrNull { !it.ausgeschieden }
+            } else null
+            listOfNotNull(beobachtung.spieler.getOrNull(aktuellerIndex), naechster)
+                .distinctBy { it.id }
+                .map { it.id.wert to it.name }
+        } else {
+            val id = zustand.sitzung?.spielerId.orEmpty()
+            listOf(id to (beobachtung?.spieler?.firstOrNull { it.id.wert == id }?.name ?: id))
+        }
+        passwortSpieler = beteiligte
+        aktionsPasswoerter = beteiligte.associate { (id, _) -> id to "" }
+        passwortAktion = aktion
+        passwortErgebnis = ergebnis
+    }
+
+    fun passwortFreigabeSchliessen(erfolgreich: Boolean = false) {
+        passwortErgebnis?.invoke(erfolgreich)
+        passwortErgebnis = null
+        passwortAktion = null
+        passwortSpieler = emptyList()
+        aktionsPasswoerter = emptyMap()
+    }
+
     // Die Partieansicht verwendet ausschließlich Beobachtung und die vom
     // Host konkret erlaubten Aktionen. Handel bleibt unabhängig vom Zug.
     if (zustand.sitzung != null) {
         if (passwortAktion != null) {
             AlertDialog(
-                onDismissRequest = { passwortAktion = null; aktionsPasswort = "" },
+                onDismissRequest = {
+                    passwortFreigabeSchliessen()
+                },
                 title = { RegelwerkDialogTitel("Aktion bestätigen", RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) },
                 text = {
-                    OutlinedTextField(
-                        value = aktionsPasswort,
-                        onValueChange = { aktionsPasswort = it },
-                        label = { Text("Passwort von ${zustand.sitzung.spielerId}") },
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (passwortAktion == SpielAktion.ZugBeenden) {
+                                "Beim Spielerübergang bestätigen der bisherige und der nächste Spieler."
+                            } else {
+                                "Der beteiligte Spieler bestätigt die Aktion mit seinem Passwort."
+                            },
+                        )
+                        passwortSpieler.forEach { (id, name) ->
+                            OutlinedTextField(
+                                value = aktionsPasswoerter[id].orEmpty(),
+                                onValueChange = { eingabe ->
+                                    aktionsPasswoerter = aktionsPasswoerter + (id to eingabe)
+                                },
+                                label = { Text("Passwort von $name") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                            )
+                        }
+                    }
                 },
                 confirmButton = {
-                    Button(onClick = {
+                    Button(
+                        enabled = aktionsPasswoerter.isNotEmpty() &&
+                            aktionsPasswoerter.values.all(String::isNotBlank),
+                        onClick = {
                         val aktion = requireNotNull(passwortAktion)
+                        val eingaben = aktionsPasswoerter
                         scope.launch {
-                            WlanMehrspielerLaufzeit.aktionAusfuehren(aktion.zuDto(), aktionsPasswort)
+                            val erfolgreich = WlanMehrspielerLaufzeit.aktionAusfuehren(
+                                aktion = aktion.zuDto(),
+                                spielerPasswoerter = eingaben,
+                            )
+                            passwortFreigabeSchliessen(erfolgreich)
                         }
-                        passwortAktion = null
-                        aktionsPasswort = ""
                     }) { Text("Bestätigen") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { passwortAktion = null; aktionsPasswort = "" }) {
+                    TextButton(onClick = {
+                        passwortFreigabeSchliessen()
+                    }) {
                         Text("Abbrechen")
                     }
                 },
@@ -161,7 +225,7 @@ private fun WlanMehrspielerBildschirm(
             ui = spielUiZustand,
             beiAktion = { interaktion ->
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
-                    passwortAktion = interaktion.aktion
+                    passwortFreigabeStarten(interaktion.aktion)
                 } else {
                     scope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
                 }
@@ -171,6 +235,24 @@ private fun WlanMehrspielerBildschirm(
             geraeteSpieler = zustand.sitzung.spielerIds,
             betrachteterSpieler = zustand.sitzung.spielerId,
             beiSpielerwechsel = { scope.launch { WlanMehrspielerLaufzeit.spielerWechseln(it) } },
+            arbeitsbereichAntwort = zustand.arbeitsbereich,
+            beiArbeitsbereichAenderung = { arbeitsbereich ->
+                scope.launch {
+                    WlanMehrspielerLaufzeit.arbeitsbereichSpeichern(
+                        de.teutonstudio.zentralbank.spielui.SPIEL_EVENT_SCHEMA_VERSION,
+                        de.teutonstudio.zentralbank.spielui.SpielEventArbeitsbereichCodec.kodieren(arbeitsbereich),
+                    )
+                }
+            },
+            beiEntwurfAusfuehren = { interaktion, ergebnis ->
+                if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
+                    passwortFreigabeStarten(interaktion.aktion, ergebnis)
+                } else {
+                    scope.launch {
+                        ergebnis(WlanMehrspielerLaufzeit.aktionAusfuehren(interaktion.aktion.zuDto()))
+                    }
+                }
+            },
         )
         return
     }

@@ -84,3 +84,22 @@ dependencies {
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     inputs.files("src/main/res/raw/handbuch.pdf", "src/main/res/raw/handbuch_abschnitte.json")
 }
+
+// Nur Laufzeitmodelle ausliefern; Blender, Vorschauen und Rohstoff-Icons bleiben im Quellarchiv.
+abstract class SpielbrettAssetsTask : Sync() {
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val ausgabe: DirectoryProperty
+}
+val spielbrettAssets = tasks.register<SpielbrettAssetsTask>("spielbrettAssets") {
+    from(rootProject.file("assets/3d/spielbrett/glb")) {
+        include("*.glb")
+        exclude("rohstoff_*.glb")
+        into("spielbrett")
+    }
+    ausgabe.set(layout.buildDirectory.dir("generated/spielbrettAssets"))
+    into(ausgabe)
+}
+androidComponents.onVariants { variant ->
+    checkNotNull(variant.sources.assets) { "Android-Assets fehlen für ${variant.name}" }
+        .addGeneratedSourceDirectory(spielbrettAssets) { it.ausgabe }
+}

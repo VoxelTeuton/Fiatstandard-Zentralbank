@@ -1,0 +1,685 @@
+{
+  "format": 4,
+  "revision": "Rohstoff-Icon-Motive als prozedurale Modelle",
+  "procedural": "Geometry Nodes",
+  "blender_up": "Z",
+  "gltf_up": "Y",
+  "forward_blender": "+X",
+  "origin": "Bodenmitte",
+  "units": "meter",
+  "aliases": {
+    "SCHIENE": "EISENBAHNLINIE"
+  },
+  "assets": [
+    {
+      "id": "HAUPTBAHNHOF",
+      "name": "Hauptbahnhof",
+      "category": "BauteilTyp",
+      "file": "glb/hauptbahnhof.glb",
+      "node_group": "GN_HAUPTBAHNHOF",
+      "nodes": 85,
+      "vertices": 211,
+      "triangles": 314,
+      "dimensions_blender": [
+        1.5,
+        1.2350000143051147,
+        1.2200000286102295
+      ]
+    },
+    {
+      "id": "BAHNHOF",
+      "name": "Bahnhof",
+      "category": "BauteilTyp",
+      "file": "glb/bahnhof.glb",
+      "node_group": "GN_BAHNHOF",
+      "nodes": 52,
+      "vertices": 150,
+      "triangles": 224,
+      "dimensions_blender": [
+        1.5,
+        1.2350000143051147,
+        0.7000000476837158
+      ]
+    },
+    {
+      "id": "GROSSBAHNHOF",
+      "name": "Großbahnhof",
+      "category": "BauteilTyp",
+      "file": "glb/grossbahnhof.glb",
+      "node_group": "GN_GROSSBAHNHOF",
+      "nodes": 77,
+      "vertices": 195,
+      "triangles": 290,
+      "dimensions_blender": [
+        1.5,
+        1.2350000143051147,
+        1.2000000476837158
+      ]
+    },
+    {
+      "id": "HAFEN",
+      "name": "Hafen",
+      "category": "BauteilTyp",
+      "file": "glb/hafen.glb",
+      "node_group": "GN_HAFEN",
+      "nodes": 68,
+      "vertices": 190,
+      "triangles": 292,
+      "dimensions_blender": [
+        1.3849999904632568,
+        1.2300000190734863,
+        0.8849999904632568
+      ]
+    },
+    {
+      "id": "GROSSHAFEN",
+      "name": "Großhafen",
+      "category": "BauteilTyp",
+      "file": "glb/grosshafen.glb",
+      "node_group": "GN_GROSSHAFEN",
+      "nodes": 92,
+      "vertices": 238,
+      "triangles": 364,
+      "dimensions_blender": [
+        1.3849999904632568,
+        1.2300000190734863,
+        0.8849999904632568
+      ]
+    },
+    {
+      "id": "EISENBAHNLINIE",
+      "name": "Eisenbahnlinie",
+      "category": "BauteilTyp",
+      "file": "glb/eisenbahnlinie.glb",
+      "node_group": "GN_EISENBAHNLINIE",
+      "nodes": 44,
+      "vertices": 64,
+      "triangles": 96,
+      "dimensions_blender": [
+        1.399999976158142,
+        0.41999998688697815,
+        0.11750000715255737
+      ]
+    },
+    {
+      "id": "FRACHTSCHIFF",
+      "name": "Frachtschiff",
+      "category": "BauteilTyp",
+      "file": "glb/frachtschiff.glb",
+      "node_group": "GN_FRACHTSCHIFF",
+      "nodes": 47,
+      "vertices": 76,
+      "triangles": 120,
+      "dimensions_blender": [
+        1.6639999151229858,
+        0.5764265060424805,
+        0.6599999666213989
+      ]
+    },
+    {
+      "id": "GESCHAEFTSBANK",
+      "name": "Geschäftsbank",
+      "category": "BauteilTyp",
+      "file": "glb/geschaeftsbank.glb",
+      "node_group": "GN_GESCHAEFTSBANK",
+      "nodes": 49,
+      "vertices": 142,
+      "triangles": 220,
+      "dimensions_blender": [
+        1.100000023841858,
+        0.8500000238418579,
+        0.9200000166893005
+      ]
+    },
+    {
+      "id": "VIEHHOF",
+      "name": "Viehhof",
+      "category": "BauteilTyp",
+      "file": "glb/viehhof.glb",
+      "node_group": "GN_VIEHHOF",
+      "nodes": 64,
+      "vertices": 174,
+      "triangles": 260,
+      "dimensions_blender": [
+        1.2074999809265137,
+        0.8474999666213989,
+        0.531000018119812
+      ]
+    },
+    {
+      "id": "ANGLER",
+      "name": "Angler",
+      "category": "BauteilTyp",
+      "file": "glb/angler.glb",
+      "node_group": "GN_ANGLER",
+      "nodes": 36,
+      "vertices": 118,
+      "triangles": 176,
+      "dimensions_blender": [
+        1.1609519720077515,
+        0.7649999856948853,
+        0.6365072727203369
+      ]
+    },
+    {
+      "id": "ZIEGELBRENNER",
+      "name": "Ziegelbrenner",
+      "category": "BauteilTyp",
+      "file": "glb/ziegelbrenner.glb",
+      "node_group": "GN_ZIEGELBRENNER",
+      "nodes": 33,
+      "vertices": 114,
+      "triangles": 172,
+      "dimensions_blender": [
+        1.1949999332427979,
+        0.7699999809265137,
+        0.9200000166893005
+      ]
+    },
+    {
+      "id": "LEHMINE",
+      "name": "Lehmine",
+      "category": "BauteilTyp",
+      "file": "glb/lehmine.glb",
+      "node_group": "GN_LEHMINE",
+      "nodes": 54,
+      "vertices": 84,
+      "triangles": 128,
+      "dimensions_blender": [
+        1.226418375968933,
+        0.9320354461669922,
+        0.5
+      ]
+    },
+    {
+      "id": "FOERSTER",
+      "name": "Förster",
+      "category": "BauteilTyp",
+      "file": "glb/foerster.glb",
+      "node_group": "GN_FOERSTER",
+      "nodes": 36,
+      "vertices": 118,
+      "triangles": 180,
+      "dimensions_blender": [
+        1.0999999046325684,
+        0.90398770570755,
+        0.7020000219345093
+      ]
+    },
+    {
+      "id": "BOHRTURM",
+      "name": "Bohrturm",
+      "category": "BauteilTyp",
+      "file": "glb/bohrturm.glb",
+      "node_group": "GN_BOHRTURM",
+      "nodes": 56,
+      "vertices": 88,
+      "triangles": 132,
+      "dimensions_blender": [
+        0.7300000190734863,
+        0.6499999761581421,
+        1.1150000095367432
+      ]
+    },
+    {
+      "id": "RAFFINERIE",
+      "name": "Raffinerie",
+      "category": "BauteilTyp",
+      "file": "glb/raffinerie.glb",
+      "node_group": "GN_RAFFINERIE",
+      "nodes": 51,
+      "vertices": 96,
+      "triangles": 156,
+      "dimensions_blender": [
+        1.1799999475479126,
+        0.7799999713897705,
+        1.0299999713897705
+      ]
+    },
+    {
+      "id": "SYNTHETIK_RAFFINERIE",
+      "name": "Synthetik-Raffinerie",
+      "category": "BauteilTyp",
+      "file": "glb/synthetik_raffinerie.glb",
+      "node_group": "GN_SYNTHETIK_RAFFINERIE",
+      "nodes": 55,
+      "vertices": 104,
+      "triangles": 168,
+      "dimensions_blender": [
+        1.1799999475479126,
+        0.7899999618530273,
+        1.0299999713897705
+      ]
+    },
+    {
+      "id": "KOHLEMINE",
+      "name": "Kohlemine",
+      "category": "BauteilTyp",
+      "file": "glb/kohlemine.glb",
+      "node_group": "GN_KOHLEMINE",
+      "nodes": 54,
+      "vertices": 84,
+      "triangles": 128,
+      "dimensions_blender": [
+        1.226418375968933,
+        0.9320354461669922,
+        0.5
+      ]
+    },
+    {
+      "id": "STAHLFABRIK",
+      "name": "Stahlfabrik",
+      "category": "BauteilTyp",
+      "file": "glb/stahlfabrik.glb",
+      "node_group": "GN_STAHLFABRIK",
+      "nodes": 30,
+      "vertices": 110,
+      "triangles": 168,
+      "dimensions_blender": [
+        1.1649999618530273,
+        0.7749999761581421,
+        0.9200000166893005
+      ]
+    },
+    {
+      "id": "EISENMINE",
+      "name": "Eisenmine",
+      "category": "BauteilTyp",
+      "file": "glb/eisenmine.glb",
+      "node_group": "GN_EISENMINE",
+      "nodes": 54,
+      "vertices": 84,
+      "triangles": 128,
+      "dimensions_blender": [
+        1.226418375968933,
+        0.9320354461669922,
+        0.5
+      ]
+    },
+    {
+      "id": "PANZER",
+      "name": "Panzer",
+      "category": "KriegsEinheitTyp",
+      "file": "glb/panzer.glb",
+      "node_group": "GN_PANZER",
+      "nodes": 37,
+      "vertices": 52,
+      "triangles": 80,
+      "dimensions_blender": [
+        1.184999942779541,
+        0.6700000166893005,
+        0.5649999976158142
+      ]
+    },
+    {
+      "id": "KRIEGSSCHIFF",
+      "name": "Kriegsschiff",
+      "category": "KriegsEinheitTyp",
+      "file": "glb/kriegsschiff.glb",
+      "node_group": "GN_KRIEGSSCHIFF",
+      "nodes": 52,
+      "vertices": 88,
+      "triangles": 140,
+      "dimensions_blender": [
+        1.6639999151229858,
+        0.5764265060424805,
+        0.7599999904632568
+      ]
+    },
+    {
+      "id": "ABBAUEINHEIT",
+      "name": "Abbaueinheit",
+      "category": "SpielObjektForm",
+      "file": "glb/abbaueinheit.glb",
+      "node_group": "GN_ABBAUEINHEIT",
+      "nodes": 40,
+      "vertices": 56,
+      "triangles": 84,
+      "dimensions_blender": [
+        0.9049999713897705,
+        0.5,
+        0.7228678464889526
+      ]
+    },
+    {
+      "id": "MARKIERUNG",
+      "name": "Markierung",
+      "category": "SpielObjektForm",
+      "file": "glb/markierung.glb",
+      "node_group": "GN_MARKIERUNG",
+      "nodes": 25,
+      "vertices": 40,
+      "triangles": 68,
+      "dimensions_blender": [
+        0.7200000286102295,
+        0.7200000286102295,
+        0.6899999976158142
+      ]
+    },
+    {
+      "id": "TEICH",
+      "name": "Teich · Sonderfeld",
+      "category": "SpezialfeldTyp",
+      "file": "glb/teich.glb",
+      "node_group": "GN_TEICH",
+      "nodes": 22,
+      "vertices": 36,
+      "triangles": 64,
+      "dimensions_blender": [
+        1.7400000095367432,
+        1.5068843364715576,
+        0.09099999815225601
+      ]
+    },
+    {
+      "id": "GELAENDE_EBENE",
+      "name": "Ebene",
+      "category": "GelaendeTyp",
+      "file": "glb/gelaende_ebene.glb",
+      "node_group": "GN_GELAENDE_EBENE",
+      "nodes": 17,
+      "vertices": 6,
+      "triangles": 8,
+      "dimensions_blender": [
+        1.2899999618530273,
+        1.4895637035369873,
+        0.07999999821186066
+      ]
+    },
+    {
+      "id": "GELAENDE_WALD",
+      "name": "Wald",
+      "category": "GelaendeTyp",
+      "file": "glb/gelaende_wald.glb",
+      "node_group": "GN_GELAENDE_WALD",
+      "nodes": 47,
+      "vertices": 54,
+      "triangles": 80,
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.6239999532699585
+      ]
+    },
+    {
+      "id": "GELAENDE_GEBIRGE",
+      "name": "Gebirge",
+      "category": "GelaendeTyp",
+      "file": "glb/gelaende_gebirge.glb",
+      "node_group": "GN_GELAENDE_GEBIRGE",
+      "nodes": 27,
+      "vertices": 17,
+      "triangles": 22,
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.5800000429153442
+      ]
+    },
+    {
+      "id": "GELAENDE_WUESTE",
+      "name": "Wüste",
+      "category": "GelaendeTyp",
+      "file": "glb/gelaende_wueste.glb",
+      "node_group": "GN_GELAENDE_WUESTE",
+      "nodes": 22,
+      "vertices": 11,
+      "triangles": 14,
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.23999999463558197
+      ]
+    },
+    {
+      "id": "GELAENDE_SUMPF",
+      "name": "Sumpf",
+      "category": "GelaendeTyp",
+      "file": "glb/gelaende_sumpf.glb",
+      "node_group": "GN_GELAENDE_SUMPF",
+      "nodes": 34,
+      "vertices": 46,
+      "triangles": 72,
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.30000001192092896
+      ]
+    },
+    {
+      "id": "GELAENDE_WASSER",
+      "name": "Wasser",
+      "category": "Wasser",
+      "file": "glb/gelaende_wasser.glb",
+      "node_group": "GN_GELAENDE_WASSER",
+      "nodes": 17,
+      "vertices": 6,
+      "triangles": 8,
+      "dimensions_blender": [
+        1.2899999618530273,
+        1.4895637035369873,
+        0.07999999821186066
+      ]
+    },
+    {
+      "id": "VORKOMMEN_ROHOEL",
+      "name": "Rohöl · Vorkommen",
+      "category": "VorkommensArt",
+      "file": "glb/vorkommen_rohoel.glb",
+      "node_group": "GN_VORKOMMEN_ROHOEL",
+      "nodes": 22,
+      "vertices": 28,
+      "triangles": 48,
+      "dimensions_blender": [
+        0.6800000071525574,
+        0.6800000071525574,
+        0.22999998927116394
+      ]
+    },
+    {
+      "id": "VORKOMMEN_EISENERZ",
+      "name": "Eisenerz · Vorkommen",
+      "category": "VorkommensArt",
+      "file": "glb/vorkommen_eisenerz.glb",
+      "node_group": "GN_VORKOMMEN_EISENERZ",
+      "nodes": 27,
+      "vertices": 30,
+      "triangles": 48,
+      "dimensions_blender": [
+        0.7079837918281555,
+        0.6414015293121338,
+        0.3199999928474426
+      ]
+    },
+    {
+      "id": "VORKOMMEN_KOHLE",
+      "name": "Kohle · Vorkommen",
+      "category": "VorkommensArt",
+      "file": "glb/vorkommen_kohle.glb",
+      "node_group": "GN_VORKOMMEN_KOHLE",
+      "nodes": 27,
+      "vertices": 30,
+      "triangles": 48,
+      "dimensions_blender": [
+        0.7079837918281555,
+        0.6414015293121338,
+        0.3199999928474426
+      ]
+    },
+    {
+      "id": "VORKOMMEN_LEHM",
+      "name": "Lehm · Vorkommen",
+      "category": "VorkommensArt",
+      "file": "glb/vorkommen_lehm.glb",
+      "node_group": "GN_VORKOMMEN_LEHM",
+      "nodes": 27,
+      "vertices": 30,
+      "triangles": 48,
+      "dimensions_blender": [
+        0.7079837918281555,
+        0.6414015293121338,
+        0.3199999928474426
+      ]
+    },
+    {
+      "id": "ROHSTOFF_NAHRUNG",
+      "name": "Nahrung · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_nahrung.glb",
+      "node_group": "GN_ROHSTOFF_NAHRUNG",
+      "nodes": 65,
+      "vertices": 164,
+      "triangles": 284,
+      "dimensions_blender": [
+        1.0099999904632568,
+        1.0099999904632568,
+        0.5
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_nahrung.webp"
+    },
+    {
+      "id": "ROHSTOFF_LEHM",
+      "name": "Lehm · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_lehm.glb",
+      "node_group": "GN_ROHSTOFF_LEHM",
+      "nodes": 81,
+      "vertices": 204,
+      "triangles": 348,
+      "dimensions_blender": [
+        0.800000011920929,
+        0.800000011920929,
+        0.7739999890327454
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_lehm.webp"
+    },
+    {
+      "id": "ROHSTOFF_ZIEGEL",
+      "name": "Ziegel · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_ziegel.glb",
+      "node_group": "GN_ROHSTOFF_ZIEGEL",
+      "nodes": 140,
+      "vertices": 256,
+      "triangles": 384,
+      "dimensions_blender": [
+        0.940000057220459,
+        0.7799999713897705,
+        0.609000027179718
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_ziegel.webp"
+    },
+    {
+      "id": "ROHSTOFF_HOLZ",
+      "name": "Holz · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_holz.glb",
+      "node_group": "GN_ROHSTOFF_HOLZ",
+      "nodes": 107,
+      "vertices": 172,
+      "triangles": 276,
+      "dimensions_blender": [
+        0.8999999165534973,
+        0.6039999723434448,
+        0.574999988079071
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_holz.webp"
+    },
+    {
+      "id": "ROHSTOFF_ROHOEL",
+      "name": "Rohöl · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_rohoel.glb",
+      "node_group": "GN_ROHSTOFF_ROHOEL",
+      "nodes": 146,
+      "vertices": 292,
+      "triangles": 472,
+      "dimensions_blender": [
+        0.9040000438690186,
+        0.7745152711868286,
+        0.859000027179718
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_rohoel.webp"
+    },
+    {
+      "id": "ROHSTOFF_SCHWEROEL",
+      "name": "Schweröl · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_schweroel.glb",
+      "node_group": "GN_ROHSTOFF_SCHWEROEL",
+      "nodes": 162,
+      "vertices": 324,
+      "triangles": 520,
+      "dimensions_blender": [
+        0.9040000438690186,
+        0.7745152711868286,
+        0.859000027179718
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_schweroel.webp"
+    },
+    {
+      "id": "ROHSTOFF_DIESEL",
+      "name": "Diesel · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_diesel.glb",
+      "node_group": "GN_ROHSTOFF_DIESEL",
+      "nodes": 146,
+      "vertices": 292,
+      "triangles": 472,
+      "dimensions_blender": [
+        0.9040000438690186,
+        0.7745152711868286,
+        0.859000027179718
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_diesel.webp"
+    },
+    {
+      "id": "ROHSTOFF_KOHLE",
+      "name": "Kohle · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_kohle.glb",
+      "node_group": "GN_ROHSTOFF_KOHLE",
+      "nodes": 104,
+      "vertices": 220,
+      "triangles": 348,
+      "dimensions_blender": [
+        0.8949999809265137,
+        0.7849999666213989,
+        0.699999988079071
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_kohle.webp"
+    },
+    {
+      "id": "ROHSTOFF_STAHL",
+      "name": "Stahl · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_stahl.glb",
+      "node_group": "GN_ROHSTOFF_STAHL",
+      "nodes": 132,
+      "vertices": 240,
+      "triangles": 360,
+      "dimensions_blender": [
+        0.940000057220459,
+        0.7799999713897705,
+        0.609000027179718
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_stahl.webp"
+    },
+    {
+      "id": "ROHSTOFF_EISEN",
+      "name": "Eisen · Rohstoff",
+      "category": "Rohstoff",
+      "file": "glb/rohstoff_eisen.glb",
+      "node_group": "GN_ROHSTOFF_EISEN",
+      "nodes": 104,
+      "vertices": 220,
+      "triangles": 348,
+      "dimensions_blender": [
+        0.8949999809265137,
+        0.7849999666213989,
+        0.699999988079071
+      ],
+      "source_icon": "apps/android/src/main/res/drawable/rohstoff_eisen.webp"
+    }
+  ]
+}

@@ -199,6 +199,7 @@ data class KartenBeobachtung(
     val kriegseinheiten: List<KriegsEinheitBeobachtung>,
     val erreichbarkeit: List<ErreichbarkeitBeobachtung>,
     val blockaden: List<BlockadeBeobachtung>,
+    val vorkommen: List<RohstoffVorkommen> = emptyList(),
 )
 
 @Serializable

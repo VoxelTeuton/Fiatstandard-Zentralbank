@@ -65,6 +65,17 @@ fun SpielAktion.zuDto(): SpielAktionDto = when (this) {
         SpielAktionDto.VerwaltungsstandortVersorgen(zugId, ecke.zuDto())
     is SpielAktion.VerbindlichkeitBegleichen ->
         SpielAktionDto.VerbindlichkeitBegleichen(zugId, verbindlichkeit.zuDto())
+    is SpielAktion.ProzugVarianteAnwenden -> SpielAktionDto.ProzugVarianteAnwenden(
+        zugId,
+        schritte.map { schritt ->
+            when (schritt) {
+                is SpielAktion.ProzugVariantenSchritt.Versorgen ->
+                    ProzugVariantenSchrittDto.Versorgen(schritt.ecke.zuDto())
+                is SpielAktion.ProzugVariantenSchritt.Verarbeiten ->
+                    ProzugVariantenSchrittDto.Verarbeiten(schritt.feld.zuDto())
+            }
+        },
+    )
     is SpielAktion.ProzugAbschliessen -> SpielAktionDto.ProzugAbschliessen(zugId)
     SpielAktion.ZugBeenden -> SpielAktionDto.ZugBeenden
     else -> SpielAktionDto.ErweiterteAktion(
@@ -83,6 +94,17 @@ fun SpielAktionDto.zuDomain(): SpielAktion = when (this) {
         SpielAktion.VerwaltungsstandortVersorgen(zugId, ecke.zuDomain())
     is SpielAktionDto.VerbindlichkeitBegleichen ->
         SpielAktion.VerbindlichkeitBegleichen(zugId, verbindlichkeit.zuDomain())
+    is SpielAktionDto.ProzugVarianteAnwenden -> SpielAktion.ProzugVarianteAnwenden(
+        zugId,
+        schritte.map { schritt ->
+            when (schritt) {
+                is ProzugVariantenSchrittDto.Versorgen ->
+                    SpielAktion.ProzugVariantenSchritt.Versorgen(schritt.ecke.zuDomain())
+                is ProzugVariantenSchrittDto.Verarbeiten ->
+                    SpielAktion.ProzugVariantenSchritt.Verarbeiten(schritt.feld.zuDomain())
+            }
+        },
+    )
     is SpielAktionDto.ProzugAbschliessen -> SpielAktion.ProzugAbschliessen(zugId)
     SpielAktionDto.ZugBeenden -> SpielAktion.ZugBeenden
     is SpielAktionDto.ErweiterteAktion -> protokollJson.decodeFromString(

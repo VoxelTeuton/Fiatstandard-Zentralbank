@@ -5,6 +5,8 @@ import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.daten.RoomSpielPersistenz
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
@@ -19,6 +21,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class WlanHostStatus(
     val spielId: Long,
@@ -35,6 +40,7 @@ data class WlanMehrspielerZustand(
     val sitzung: SpielSitzungDto? = null,
     val beobachtung: SpielBeobachtungAntwortDto? = null,
     val erlaubteAktionen: ErlaubteAktionenDto? = null,
+    val arbeitsbereich: ArbeitsbereichAntwortDto? = null,
     val meldung: String? = null,
     val fehler: String? = null,
 )
@@ -50,6 +56,7 @@ object WlanMehrspielerLaufzeit {
     private var hostEntdeckung: WlanSpielEntdeckung? = null
     private var suchEntdeckung: WlanSpielEntdeckung? = null
     private var client: WlanSpielClient? = null
+    private val arbeitsbereichSperre = Mutex()
 
     @Synchronized
     fun initialisieren(context: Context) {
@@ -157,6 +164,7 @@ object WlanMehrspielerLaufzeit {
             sitzung = null,
             beobachtung = null,
             erlaubteAktionen = null,
+            arbeitsbereich = null,
             meldung = null,
             fehler = null,
         )
@@ -186,6 +194,7 @@ object WlanMehrspielerLaufzeit {
             sitzung = sitzung.copy(spielerId = spielerId),
             beobachtung = null,
             erlaubteAktionen = null,
+            arbeitsbereich = null,
         )
         aktualisieren()
     }
@@ -206,18 +215,24 @@ object WlanMehrspielerLaufzeit {
         val aktuellerClient = client ?: return
         val sitzung = _zustand.value.sitzung ?: return
         runCatching {
-            val (beobachtung, aktionen) = coroutineScope {
+            val (beobachtung, aktionen, arbeitsbereich) = coroutineScope {
                 val beobachtung = async {
                     aktuellerClient.beobachten(sitzung.sessionToken, sitzung.spielerId)
                 }
                 val aktionen = async {
                     aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId)
                 }
-                beobachtung.await() to aktionen.await()
+                val arbeitsbereich = async {
+                    arbeitsbereichSperre.withLock {
+                        aktuellerClient.arbeitsbereichLaden(sitzung.sessionToken, sitzung.spielerId)
+                    }
+                }
+                Triple(beobachtung.await(), aktionen.await(), arbeitsbereich.await())
             }
             _zustand.value = _zustand.value.copy(
                 beobachtung = beobachtung,
                 erlaubteAktionen = aktionen,
+                arbeitsbereich = arbeitsbereich,
                 fehler = null,
             )
         }.onFailure { meldeFehler(it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.") }
@@ -231,18 +246,23 @@ object WlanMehrspielerLaufzeit {
             sitzung = null,
             beobachtung = null,
             erlaubteAktionen = null,
+            arbeitsbereich = null,
             meldung = "WLAN-Verbindung verlassen.",
             fehler = null,
         )
     }
 
-    suspend fun aktionAusfuehren(aktion: SpielAktionDto, spielerPasswort: String = "") {
-        val aktuellerClient = client ?: return
-        val sitzung = _zustand.value.sitzung ?: return
+    suspend fun aktionAusfuehren(
+        aktion: SpielAktionDto,
+        spielerPasswort: String = "",
+        spielerPasswoerter: Map<String, String> = emptyMap(),
+    ): Boolean {
+        val aktuellerClient = client ?: return false
+        val sitzung = _zustand.value.sitzung ?: return false
         val revision = _zustand.value.erlaubteAktionen?.revision
             ?: _zustand.value.beobachtung?.revision
             ?: sitzung.revision
-        runCatching {
+        return runCatching {
             aktuellerClient.aktionAusfuehren(
                 sitzung.sessionToken,
                 AktionAusfuehrenAnfrageDto(
@@ -250,13 +270,34 @@ object WlanMehrspielerLaufzeit {
                     commandId = UUID.randomUUID().toString(),
                     expectedRevision = revision,
                     spielerPasswort = spielerPasswort,
+                    spielerPasswoerter = spielerPasswoerter,
                 ),
             )
             aktualisieren()
-        }.onFailure { ursache ->
+            true
+        }.getOrElse { ursache ->
             meldeFehler(ursache.message ?: "WLAN-Aktion wurde abgelehnt.")
             aktualisieren()
+            false
         }
+    }
+
+    suspend fun arbeitsbereichSpeichern(eventSchemaVersion: Int, inhalt: JsonElement) {
+        val aktuellerClient = client ?: return
+        val sitzung = _zustand.value.sitzung ?: return
+        runCatching {
+            val gespeichert = arbeitsbereichSperre.withLock {
+                aktuellerClient.arbeitsbereichSpeichern(
+                    token = sitzung.sessionToken,
+                    spieler = sitzung.spielerId,
+                    anfrage = ArbeitsbereichSpeichernAnfrageDto(
+                        eventSchemaVersion = eventSchemaVersion,
+                        inhalt = inhalt,
+                    ),
+                )
+            }
+            _zustand.value = _zustand.value.copy(arbeitsbereich = gespeichert, fehler = null)
+        }.onFailure { meldeFehler(it.message ?: "Arbeitsbereich konnte nicht gespeichert werden.") }
     }
 
     fun fehlerVerwerfen() {

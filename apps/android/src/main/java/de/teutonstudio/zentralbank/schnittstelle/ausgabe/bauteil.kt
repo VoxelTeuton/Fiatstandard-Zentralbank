@@ -105,6 +105,7 @@ fun zeigeBauteilPreis(
             contentColor = bauteil.farbe.lesbareSchriftfarbe(),
         ),
     ) {
+        RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten(), Modifier.padding(5.dp))
         val inhalt = bauteil.kosten.filter { if (nicht_null_zeilen) true else it.value != 0 }.map { it.key to (it.value to marktpreise[it.key]!!.zuMark()) }.toMap()
         Grid({
             repeat(hAnzahl) { column(marktpreisRasterSpaltenbreite) }

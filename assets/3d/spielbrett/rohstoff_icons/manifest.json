@@ -1,0 +1,88 @@
+{
+  "config": {
+    "size": 512,
+    "samples": 32,
+    "camera": [
+      3,
+      -5,
+      4
+    ],
+    "margin": 1.18,
+    "engine": "CYCLES",
+    "transparent": true,
+    "view_transform": "Standard"
+  },
+  "config_sha256": "9a7cdc098fb9ef30df8e0a1a434d8f2ec05ebdbb70f8d619f29810460ea195f2",
+  "icons": {
+    "rohstoff_nahrung": {
+      "key": "e9c651e0567850fd31351d0e12c898138175453ae4d53d522084e7457cbcea95",
+      "model_sha256": "50e868231bc87c55c8bfdb38502d07ef3e9b04608404ba7b800f1b214f99304a",
+      "image_sha256": "74e5c578fe1fa319e0190f875fb80ccfbd7f9aad0f6fe6ffa65ac1730df6b643",
+      "drawable_sha256": "d14ebebf5e4354b932d526ac60b049f13a66565818aabbe71864d0ad031c50c4",
+      "file": "rohstoff_nahrung.png"
+    },
+    "rohstoff_lehm": {
+      "key": "1cfc78a454554bbab2890171ab274e3fb8c78f6bb608065c8bcb4318d92ece1d",
+      "model_sha256": "5e559c2baf4ca7251f480958deaa307b3e2bfccb054450895c14ca11d9b44baf",
+      "image_sha256": "215d4ca1f6473030bd926cca6837b9f306206ddf559e507460e054a411d49307",
+      "drawable_sha256": "8e3c329ee6cdcfec8bb3743c3c02567a8aee549d59e129a71ff31b72f548d819",
+      "file": "rohstoff_lehm.png"
+    },
+    "rohstoff_ziegel": {
+      "key": "344dc47dcc1ec194a36a5ad236220da4ed32059f036669426561a6daed10512a",
+      "model_sha256": "14fc1a4660747601de20626cef2aecd43d4ef52abd3a35136aefd54d057bbb02",
+      "image_sha256": "dff7e3fa81aac5e3fc49858feb59f609b23e9523e426a9e917eaa50e14a22299",
+      "drawable_sha256": "83d9638d635e9bbae180a1f81a293b7692dbe333aff6b54cbd26fd0c7b5e7412",
+      "file": "rohstoff_ziegel.png"
+    },
+    "rohstoff_holz": {
+      "key": "0f8b4d361c7a14b3259ebaa775df9d4492430b18265236680128bcee2432f3fa",
+      "model_sha256": "3dec070203f094fb6411cc590d15ceb923eb647960c0ff28031008fe34421c00",
+      "image_sha256": "f20cdf3d9f9e9d8142bf22de3b84b762c30c7cecfd8035aebde5e199d4c3ee49",
+      "drawable_sha256": "1a35b227477a06874277ab3bd1f67ffdab7598e216a22061a0fe2c02efe1a33b",
+      "file": "rohstoff_holz.png"
+    },
+    "rohstoff_rohoel": {
+      "key": "399b6d7205be02b124787d0a964e51e6140695b93b9741e358c26c9a507732b3",
+      "model_sha256": "5d7d607512c9b8404981a868310a24b03561f6e6149697e5ef47c0d1822be017",
+      "image_sha256": "02210f37646494a8c0ba3971f9e946109696dc8b59434212b410dbfbb5ba2485",
+      "drawable_sha256": "3e9357d209a2eae7e704f104028ca6313f0be2bf5cd4d50b052fdd944ad5af35",
+      "file": "rohstoff_rohoel.png"
+    },
+    "rohstoff_schweroel": {
+      "key": "dbbf60de5b261e8e4d8e8db92d5a38fabdb4f42468ce4846c09074cc80eed0d3",
+      "model_sha256": "4f6de81a388ab380223e3b0af9b19ecc7a3e6e3473cb500488cc3b134df4ed9a",
+      "image_sha256": "3ea517557f5bac16030dbd3293c0e5c01795616cdcabb96f821a10f576cc2521",
+      "drawable_sha256": "1193b60880e91e50539eb7ecb0e9a238c4a7158438318f1a35d1bb2bcff3d418",
+      "file": "rohstoff_schweroel.png"
+    },
+    "rohstoff_diesel": {
+      "key": "874551bba57178056bba21335ac8da130cfcb927a162331c4c76576185b5a619",
+      "model_sha256": "cd04d8c98ac4b9d94fc89537d60f14d0f963f05914e47cd8e9a6ab65b9899747",
+      "image_sha256": "81b1755dd01b109593541b7b97308cf516fe8ca93eb553d18d88c06e9f5912cc",
+      "drawable_sha256": "e96014d957024f8a4dac0f6a2d905a9f2cdf424247f7af9589ac4119f5a1d2b8",
+      "file": "rohstoff_diesel.png"
+    },
+    "rohstoff_kohle": {
+      "key": "1225f81454d6f33e9929ea0221fbb80e5c23bdf5a33bb2304986cd2adc5220cd",
+      "model_sha256": "57b455bc5f06a4554e38e9d53a3cc253e31dec8a847651e60e07b601706d1b5a",
+      "image_sha256": "3e2bb490051a4a84a084948093a2a79f2b79a828a8ce2be1b36f307a7783ab34",
+      "drawable_sha256": "63d527743d54ebff4a9ff89045125580988dec499fcb0abf3a44bf04fc8a30cb",
+      "file": "rohstoff_kohle.png"
+    },
+    "rohstoff_stahl": {
+      "key": "dde4a640fd29b01f55b201ceec3d572cb9c49094e555f1ac2e6fb816cd85c6a6",
+      "model_sha256": "9544361ac11736ae45e257142b5e6b952470241e705fc769b8d958abfb4c076d",
+      "image_sha256": "83ddf4693a626cdc5508bbbe64a27074a99bfe709eff292ec5950925e1c15cb7",
+      "drawable_sha256": "b95284fa08e455416aa3f0ad7c8198268e7f01cd7eddb015f523b5f73440ccf4",
+      "file": "rohstoff_stahl.png"
+    },
+    "rohstoff_eisen": {
+      "key": "15173b0b381f4deddef06c3543ccd31fbfb5d9d7246c71f2012ec613fd9eae7c",
+      "model_sha256": "0bf2934940e1fd23205c62488045d595bcc19c8dc7e6fb279c1b222a133c3267",
+      "image_sha256": "d6e3e7e1cb37e6b2d6236ca80b8681d47a8ac835a47f066597d1e4a51219a839",
+      "drawable_sha256": "4c0045c757c200c558d5bbf71af2ab3932e8d444e02c9a51a1e7925e2f5a8fa9",
+      "file": "rohstoff_eisen.png"
+    }
+  }
+}

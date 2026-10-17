@@ -30,7 +30,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
 
-internal const val ROHSTOFF_ICON_SKALIERUNG = 2.5f
+internal const val ROHSTOFF_ICON_SKALIERUNG = 1f
 
 
 fun Rohstoffe.zuPfad(): Int = rohstoffIconPfad()

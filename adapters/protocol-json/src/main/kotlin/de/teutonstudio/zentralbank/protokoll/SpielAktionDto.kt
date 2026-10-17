@@ -27,6 +27,12 @@ sealed interface SpielAktionDto {
     ) : SpielAktionDto
 
     @Serializable
+    data class ProzugVarianteAnwenden(
+        val zugId: Long,
+        val schritte: List<ProzugVariantenSchrittDto>,
+    ) : SpielAktionDto
+
+    @Serializable
     data class ProzugAbschliessen(val zugId: Long) : SpielAktionDto
 
     @Serializable
@@ -39,6 +45,15 @@ sealed interface SpielAktionDto {
      */
     @Serializable
     data class ErweiterteAktion(val kodierung: String) : SpielAktionDto
+}
+
+@Serializable
+sealed interface ProzugVariantenSchrittDto {
+    @Serializable
+    data class Versorgen(val ecke: KartenEckeDto) : ProzugVariantenSchrittDto
+
+    @Serializable
+    data class Verarbeiten(val feld: KartenFeldDto) : ProzugVariantenSchrittDto
 }
 
 @Serializable

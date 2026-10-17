@@ -156,6 +156,7 @@ object BeobachtungsKodierung {
         is SpielAktion.VerarbeitungAusfuehren -> 27
         is SpielAktion.VerwaltungsstandortVersorgen -> 28
         is SpielAktion.VerbindlichkeitBegleichen -> 29
+        is SpielAktion.ProzugVarianteAnwenden -> 46
         is SpielAktion.ProzugAbschliessen -> 30
         is SpielAktion.ZahlungsunfaehigkeitFeststellen -> 31
         SpielAktion.ZugBeenden -> 32

@@ -13,6 +13,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefePasswort
 import de.teutonstudio.zentralbank.protokoll.API_VERSION
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionErgebnisDto
 import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
@@ -30,6 +32,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Transportneutrale, serverautoritative Mehrspieler-Fassade.
@@ -42,6 +48,7 @@ class SpielNetzwerkDienst(
     engine: SpielEngine = StandardSpielEngine(),
     ersteSpielId: Long = 1,
 ) {
+    private val json = Json { encodeDefaults = true }
     private data class Sitzung(
         val spielId: Long,
         val spieler: Set<SpielerId>,
@@ -120,16 +127,6 @@ class SpielNetzwerkDienst(
             spieler.singleOrNull { it.id.wert == auswahl || it.name == auswahl }?.id
                 ?: throw IllegalArgumentException("Der betrachtete Spieler gehört nicht zur Gerätesitzung.")
         } ?: spieler.first().id
-        sitzungen.entries.toList().forEach { (altesToken, alt) ->
-            if (alt.spielId != id || alt.spieler.intersect(ids).isEmpty()) return@forEach
-            val verbleibend = alt.spieler - ids
-            if (verbleibend.isEmpty()) sitzungen.remove(altesToken)
-            else sitzungen[altesToken] = alt.copy(
-                spieler = verbleibend,
-                betrachteterSpieler = alt.betrachteterSpieler.takeIf { it in verbleibend }
-                    ?: verbleibend.first(),
-            )
-        }
         val token = neuesToken()
         sitzungen[token] = Sitzung(id, ids, betrachtet)
         return SpielSitzungDto(
@@ -177,6 +174,53 @@ class SpielNetzwerkDienst(
         )
     }
 
+    suspend fun arbeitsbereichLaden(
+        id: Long,
+        sessionToken: String,
+        betrachteterSpieler: String? = null,
+    ): ArbeitsbereichAntwortDto {
+        val spieler = pruefeSitzung(id, sessionToken).spielerAuswaehlen(betrachteterSpieler)
+        val datensatz = spielDienst.arbeitsbereichLaden(id, spieler)
+        return ArbeitsbereichAntwortDto(
+            spielId = id.toString(),
+            spieler = spieler.wert,
+            revision = datensatz?.revision ?: 0L,
+            eventSchemaVersion = datensatz?.eventSchemaVersion ?: 1,
+            inhalt = datensatz?.inhalt ?: JsonObject(emptyMap()),
+        )
+    }
+
+    suspend fun arbeitsbereichSpeichern(
+        id: Long,
+        sessionToken: String,
+        betrachteterSpieler: String? = null,
+        anfrage: ArbeitsbereichSpeichernAnfrageDto,
+    ): ArbeitsbereichAntwortDto {
+        pruefeVersion(anfrage.version)
+        val spieler = pruefeSitzung(id, sessionToken).spielerAuswaehlen(betrachteterSpieler)
+        val groesse = json.encodeToString(anfrage.inhalt).toByteArray(Charsets.UTF_8).size
+        require(groesse <= MAX_ARBEITSBEREICH_BYTES) {
+            "Der Arbeitsbereich darf höchstens $MAX_ARBEITSBEREICH_BYTES Byte groß sein."
+        }
+        val events = (anfrage.inhalt as? JsonObject)?.get("events") as? JsonArray
+        require(events == null || events.size <= MAX_EVENTS_PRO_ARBEITSBEREICH) {
+            "Ein Arbeitsbereich darf höchstens $MAX_EVENTS_PRO_ARBEITSBEREICH Events enthalten."
+        }
+        val datensatz = spielDienst.arbeitsbereichSpeichern(
+            id = id,
+            spieler = spieler,
+            eventSchemaVersion = anfrage.eventSchemaVersion,
+            inhalt = anfrage.inhalt,
+        )
+        return ArbeitsbereichAntwortDto(
+            spielId = id.toString(),
+            spieler = spieler.wert,
+            revision = datensatz.revision,
+            eventSchemaVersion = datensatz.eventSchemaVersion,
+            inhalt = datensatz.inhalt,
+        )
+    }
+
     suspend fun aktionAusfuehren(
         id: Long,
         sessionToken: String,
@@ -202,9 +246,22 @@ class SpielNetzwerkDienst(
             val aktion = anfrage.aktion.zuDomain()
             val akteur = pruefeAkteur(zustand, aktion, sitzung.spieler)
             if (sitzung.spieler.size > 1 && aktion.brauchtGeteiltesGeraetPasswort()) {
-                val bestand = zustand.spieler.single { it.id == akteur }
-                require(bestand.pruefePasswort(anfrage.spielerPasswort)) {
-                    "Für diese verbindliche Aktion ist das Passwort von ${bestand.name} erforderlich."
+                val passwoerter = anfrage.spielerPasswoerter.toMutableMap().apply {
+                    if (akteur.wert !in this && anfrage.spielerPasswort.isNotBlank()) {
+                        put(akteur.wert, anfrage.spielerPasswort)
+                    }
+                }
+                val freizugebendeSpieler = if (aktion == SpielAktion.ZugBeenden) {
+                    zugwechselSpieler(zustand)
+                } else {
+                    listOf(zustand.spieler.single { it.id == akteur })
+                }
+                freizugebendeSpieler
+                    .filter { it.passwortHash.isNotBlank() }
+                    .forEach { bestand ->
+                        require(bestand.pruefePasswort(passwoerter[bestand.id.wert].orEmpty())) {
+                            "Für diese verbindliche Aktion ist das Passwort von ${bestand.name} erforderlich."
+                        }
                 }
             }
             val schritt = spielDienst.aktionAusfuehren(id, aktion).getOrThrow()
@@ -277,6 +334,7 @@ class SpielNetzwerkDienst(
             is SpielAktion.VerarbeitungAusfuehren,
             is SpielAktion.VerwaltungsstandortVersorgen,
             is SpielAktion.VerbindlichkeitBegleichen,
+            is SpielAktion.ProzugVarianteAnwenden,
             is SpielAktion.ProzugAbschliessen,
             SpielAktion.ZugBeenden,
             is SpielAktion.WarenkorbAendern -> zustand.aktiverSpieler
@@ -298,6 +356,16 @@ class SpielNetzwerkDienst(
         is SpielAktion.HandelsangebotAnnehmen,
         is SpielAktion.AnleihenangebotAnnehmen -> true
         else -> false
+    }
+
+    private fun zugwechselSpieler(zustand: SpielZustand): List<de.teutonstudio.zentralbank.fachlogik.modell.Spieler> {
+        val aktuellerIndex = zustand.spieler.indexOfFirst { it.id == zustand.aktiverSpieler }
+        if (aktuellerIndex < 0) return emptyList()
+        val naechster = (1..zustand.spieler.size)
+            .asSequence()
+            .map { versatz -> zustand.spieler[(aktuellerIndex + versatz) % zustand.spieler.size] }
+            .firstOrNull { it.id !in zustand.ausgeschiedeneSpieler }
+        return listOfNotNull(zustand.spieler[aktuellerIndex], naechster).distinctBy { it.id }
     }
 
     private fun pruefeSitzung(id: Long, token: String): Sitzung {
@@ -327,6 +395,9 @@ class SpielNetzwerkDienst(
         }
     }
 }
+
+private const val MAX_EVENTS_PRO_ARBEITSBEREICH = 64
+private const val MAX_ARBEITSBEREICH_BYTES = 256 * 1024
 
 class NetzwerkSpielNichtGefunden(val spielId: Long) : NoSuchElementException(
     "Spielstand $spielId wurde nicht gefunden.",

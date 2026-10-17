@@ -109,7 +109,7 @@ import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.schnittstelle.domain.SpielerFinanzstand
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
-import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlauf
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlaufMitLegacyFallback
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -1092,8 +1092,8 @@ fun AnleihenRegister(
     onNew: (Anleihe) -> Unit = {},
     beiEmission: () -> Unit = {},
 ) {
-    val finanzverlauf = remember(rundenZustaende) {
-        rundenZustaende.zuSpielerFinanzverlauf()
+    val finanzverlauf = remember(spiel.aktuelleRunde, spiel.anleihen, rundenZustaende) {
+        rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
     }
     var eingabeSpieler by remember(spiel.spielerStringListe) { mutableStateOf(GLOBAL_PLAYER) }
     var eingabeRunde by remember(spiel.aktuelleRunde) {
@@ -1179,13 +1179,13 @@ fun AnleihenRegister(
                         eingabeSpieler == GLOBAL_PLAYER || anleihe.schuldiger.name == eingabeSpieler
                     }
 
-                VerticalGrid(columns = SimpleGridCells.Adaptive(270.dp)) {
+                VerticalGrid(columns = SimpleGridCells.Adaptive(220.dp)) {
                     AnleiheEmissionKarte(
-                        modifier = ModiPad5.height(270.dp),
+                        modifier = ModiPad5.height(220.dp),
                         beiKlick = beiEmission,
                     )
                     filteredDebt.forEach { eintrag -> AnleiheCard(
-                        modifier = ModiPad5.height(270.dp),
+                        modifier = ModiPad5.height(220.dp),
                         eintrag = eintrag,
                         status = spiel.erhalteAnleiheStatus(eintrag, currentRound),
                         onShowAblauf = { geoeffneteAnleihe = eintrag },

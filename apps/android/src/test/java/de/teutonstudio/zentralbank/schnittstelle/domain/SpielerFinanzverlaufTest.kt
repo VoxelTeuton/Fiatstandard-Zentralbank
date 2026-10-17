@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.domain
 
+import de.teutonstudio.zentralbank.daten.zuordnung.zuSpielZustand
+import de.teutonstudio.zentralbank.datenbank.TestSpiel
 import de.teutonstudio.zentralbank.fachlogik.modell.Anleihe
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
@@ -35,5 +37,18 @@ class SpielerFinanzverlaufTest {
         assertEquals(275.0, stand.geld.getValue(anna).zuDiagrammMark(), 0.0)
         assertEquals(110.0, stand.schulden.getValue(anna).zuDiagrammMark(), 0.0)
         assertEquals(110.0, stand.bankschulden.getValue(anna).zuDiagrammMark(), 0.0)
+    }
+
+    @Test
+    fun verwendetBeimTestspielDieVollstaendigenLegacyRunden() {
+        val verlauf = listOf(TestSpiel.zuSpielZustand())
+            .zuSpielerFinanzverlaufMitLegacyFallback(TestSpiel)
+
+        assertEquals(
+            maxOf(TestSpiel.aktuelleRunde, TestSpiel.letzteSchuldenProjektionsrunde + 1),
+            verlauf.size,
+        )
+        assertEquals(TestSpiel.spielerStringListe.toSet(), verlauf.first().geld.keys.map { it.wert }.toSet())
+        assertEquals(TestSpiel.letzteSchuldenProjektionsrunde, verlauf.last().runde)
     }
 }

@@ -8,6 +8,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -26,6 +29,12 @@ class SpielstandZuordnungTest {
         ),
         ereignisse = listOf(
             SpielEreignis.ProzugBegonnen(1L),
+        ),
+        arbeitsbereiche = mapOf(
+            "Anna" to SpielerArbeitsbereichDatensatz(
+                revision = 2,
+                inhalt = buildJsonObject { put("aktivesEventId", "saldo") },
+            ),
         ),
     )
 

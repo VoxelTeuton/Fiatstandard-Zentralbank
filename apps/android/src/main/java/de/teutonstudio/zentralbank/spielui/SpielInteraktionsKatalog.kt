@@ -60,6 +60,7 @@ object SpielInteraktionsKatalog {
         is SpielAktion.VerarbeitungAusfuehren -> ort(aktion, KartenOrt.Feld(aktion.feld), "Verarbeitung ausführen")
         is SpielAktion.VerwaltungsstandortVersorgen -> ort(aktion, KartenOrt.Ecke(aktion.ecke), "Verwaltungsstandort versorgen")
         is SpielAktion.VerbindlichkeitBegleichen -> global(aktion, "Verbindlichkeit begleichen")
+        is SpielAktion.ProzugVarianteAnwenden -> global(aktion, "Prozug-Variante anwenden")
         is SpielAktion.ProzugAbschliessen -> global(aktion, "Prozug abschließen")
         is SpielAktion.ZahlungsunfaehigkeitFeststellen -> global(aktion, "Zahlungsunfähigkeit feststellen")
         SpielAktion.ZugBeenden -> global(aktion, "Zug beenden")

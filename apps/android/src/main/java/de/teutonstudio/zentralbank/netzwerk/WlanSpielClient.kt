@@ -2,6 +2,8 @@ package de.teutonstudio.zentralbank.netzwerk
 
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionErgebnisDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
+import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
 import de.teutonstudio.zentralbank.protokoll.FehlerAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
@@ -66,6 +68,23 @@ class WlanSpielClient(
         get("/api/v1/games/${endpunkt.spielId}/actions${spielerQuery(spieler)}", token)
     }
 
+    suspend fun arbeitsbereichLaden(token: String, spieler: String? = null): ArbeitsbereichAntwortDto =
+        withContext(Dispatchers.IO) {
+            get("/api/v1/games/${endpunkt.spielId}/workspace${spielerQuery(spieler)}", token)
+        }
+
+    suspend fun arbeitsbereichSpeichern(
+        token: String,
+        spieler: String? = null,
+        anfrage: ArbeitsbereichSpeichernAnfrageDto,
+    ): ArbeitsbereichAntwortDto = withContext(Dispatchers.IO) {
+        put(
+            pfad = "/api/v1/games/${endpunkt.spielId}/workspace${spielerQuery(spieler)}",
+            inhalt = json.encodeToString(anfrage),
+            token = token,
+        )
+    }
+
     private fun spielerQuery(spieler: String?): String = spieler
         ?.takeIf(String::isNotBlank)
         ?.let { "?spieler=${URLEncoder.encode(it, Charsets.UTF_8.name())}" }
@@ -87,6 +106,9 @@ class WlanSpielClient(
 
     private inline fun <reified T> post(pfad: String, inhalt: String, token: String? = null): T =
         sende("POST", pfad, inhalt, token)
+
+    private inline fun <reified T> put(pfad: String, inhalt: String, token: String? = null): T =
+        sende("PUT", pfad, inhalt, token)
 
     private inline fun <reified T> sende(
         methode: String,

@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +61,17 @@ import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.SpielRegelwerk
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.bauteilIconPfadOderNull
+import kotlinx.serialization.json.Json
+
+private val kartenEntwurfJson = Json { classDiscriminator = "art"; ignoreUnknownKeys = true }
+
+private fun KartenOrt?.alsEntwurfText(): String? = this?.let {
+    kartenEntwurfJson.encodeToString(KartenOrt.serializer(), it)
+}
+
+private fun entwurfOrt(text: String?): KartenOrt? = text?.let {
+    runCatching { kartenEntwurfJson.decodeFromString(KartenOrt.serializer(), it) }.getOrNull()
+}
 
 private enum class SpielKartenWerkzeug(
     val beschriftung: String,
@@ -170,6 +183,12 @@ fun KartenSpielBildschirm(
     beiBauAusFinanzmitteln: ((SpielEreignis, Map<Rohstoff, Int>) -> Boolean)? = null,
     beiBauplanAusLager: ((List<SpielEreignis>) -> Boolean)? = null,
     beiBauplanAusFinanzmitteln: ((List<SpielEreignis>, Map<Rohstoff, Int>) -> Boolean)? = null,
+    vorgewaehltesWerkzeug: String? = null,
+    entwurfErsterOrt: String? = null,
+    entwurfZielOrt: String? = null,
+    entwurfTruppen: List<String> = emptyList(),
+    beiKartenWerkzeugAusgewaehlt: (String, BauteilTyp?) -> Unit = { _, _ -> },
+    beiKartenTeilzustandAenderung: (String?, String?, List<String>) -> Unit = { _, _, _ -> },
 ) {
     val karte = zustand.karte
     if (karte == null) {
@@ -324,20 +343,45 @@ fun KartenSpielBildschirm(
         ausgewaehlteTruppenIds = emptyList()
     }
 
-    LaunchedEffect(vorgewaehltesBauteil) {
-        vorgewaehltesBauteil?.let { bauteil ->
+    LaunchedEffect(
+        vorgewaehltesBauteil,
+        vorgewaehltesWerkzeug,
+        entwurfErsterOrt,
+        entwurfZielOrt,
+        entwurfTruppen,
+    ) {
+        val externesWerkzeug = vorgewaehltesWerkzeug
+            ?.let { name -> SpielKartenWerkzeug.entries.firstOrNull { it.name == name } }
+            ?: vorgewaehltesBauteil?.let { bauteil ->
+                SpielKartenWerkzeug.entries.firstOrNull { eintrag -> eintrag.startBauteil == bauteil }
+            }
+        externesWerkzeug?.let {
             setzePlanungsmodus(false)
-            SpielKartenWerkzeug.entries.firstOrNull { eintrag ->
-                eintrag.startBauteil == bauteil
-            }?.let { externesWerkzeug ->
-                werkzeug = externesWerkzeug
-                werkzeugVorHoverAufwertung = null
+            werkzeug = it
+            werkzeugVorHoverAufwertung = null
+            ausgewaehltesZiel = entwurfOrt(entwurfZielOrt)
+            seewegStart = entwurfOrt(entwurfErsterOrt) as? KartenOrt.Ecke
+            truppenStart = entwurfOrt(entwurfErsterOrt) as? KartenOrt.Kante
+            ausgewaehlteTruppenIds = entwurfTruppen
+            seewegBearbeitungId = null
+        } ?: run {
+            if (zustand.spielabschnitt == Spielabschnitt.REGULAER) {
+                werkzeug = SpielKartenWerkzeug.BAHNHOF
                 ausgewaehltesZiel = null
                 seewegStart = null
-                seewegBearbeitungId = null
                 truppenStart = null
+                ausgewaehlteTruppenIds = emptyList()
+                seewegBearbeitungId = null
             }
         }
+    }
+
+    LaunchedEffect(ausgewaehltesZiel, seewegStart, truppenStart, ausgewaehlteTruppenIds) {
+        beiKartenTeilzustandAenderung(
+            (seewegStart ?: truppenStart).alsEntwurfText(),
+            ausgewaehltesZiel.alsEntwurfText(),
+            ausgewaehlteTruppenIds,
+        )
     }
 
     val aufwertungAusHover: (KartenEcke) -> Unit = aufwerten@ { ecke ->
@@ -431,6 +475,7 @@ fun KartenSpielBildschirm(
                     beiWerkzeug = { neu ->
                         beendeTruppenbewegung()
                         werkzeug = neu
+                        beiKartenWerkzeugAusgewaehlt(neu.name, neu.startBauteil)
                         ausgewaehltesZiel = null
                         seewegStart = null
                         seewegBearbeitungId = null
@@ -452,6 +497,7 @@ fun KartenSpielBildschirm(
                     beiWerkzeug = { neu ->
                         beendeTruppenbewegung()
                         werkzeug = neu
+                        beiKartenWerkzeugAusgewaehlt(neu.name, neu.startBauteil)
                         ausgewaehltesZiel = null
                         seewegStart = null
                         seewegBearbeitungId = null
@@ -907,6 +953,7 @@ fun KartenSpielBildschirm(
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        RohstoffKostenGrafik(bauteil.kosten)
                         if (fehlendeRohstoffe.isNotEmpty()) {
                             Text(
                                 text = "Fehlt im Lager: " + fehlendeRohstoffe.entries.joinToString { (rohstoff, menge) ->
@@ -1168,6 +1215,7 @@ private fun BauwerkWarenkorb(
                                 auftrag.ziel.anzeigeText(),
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            RohstoffKostenGrafik(auftrag.kosten)
                             Text(
                                 "Rohstoffbedarf: ${auftrag.kosten.alsKostenText()}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1193,6 +1241,7 @@ private fun BauwerkWarenkorb(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         HorizontalDivider()
                         Text("Rohstoffbedarf gesamt", style = MaterialTheme.typography.titleSmall)
+                        RohstoffKostenGrafik(rohstoffkosten)
                         if (rohstoffkosten.isEmpty()) {
                             Text("Keine", style = MaterialTheme.typography.bodySmall)
                         } else {

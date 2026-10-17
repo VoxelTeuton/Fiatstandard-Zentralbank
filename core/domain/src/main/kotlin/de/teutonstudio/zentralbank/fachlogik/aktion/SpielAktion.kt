@@ -250,6 +250,22 @@ sealed interface SpielAktion {
         val verbindlichkeit: VerbindlichkeitId,
     ) : SpielAktion
 
+    /** Wendet eine vom Fachkern berechnete, geordnete Prozug-Variante atomar an. */
+    @Serializable
+    data class ProzugVarianteAnwenden(
+        val zugId: Long,
+        val schritte: List<ProzugVariantenSchritt>,
+    ) : SpielAktion
+
+    @Serializable
+    sealed interface ProzugVariantenSchritt {
+        @Serializable
+        data class Versorgen(val ecke: KartenEcke) : ProzugVariantenSchritt
+
+        @Serializable
+        data class Verarbeiten(val feld: KartenFeld) : ProzugVariantenSchritt
+    }
+
     @Serializable
     data class ProzugAbschliessen(val zugId: Long) : SpielAktion
 

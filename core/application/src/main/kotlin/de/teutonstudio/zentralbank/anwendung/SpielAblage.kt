@@ -6,9 +6,24 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 const val AKTUELLE_ENGINE_VERSION = AKTUELLE_REGEL_VERSION
-const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 3
+const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 4
+
+/**
+ * Nicht-fachlicher, spielerbezogener Arbeitsbereich einer Bedienoberflaeche.
+ *
+ * Der Application-Layer behandelt [inhalt] absichtlich opak. Dadurch koennen Android-Clients
+ * ihre Event-Fenster persistieren, ohne UI-Typen in Domain, Replay oder Engine einzufuehren.
+ */
+@Serializable
+data class SpielerArbeitsbereichDatensatz(
+    val revision: Long = 0L,
+    val eventSchemaVersion: Int = 1,
+    val inhalt: JsonElement = JsonObject(emptyMap()),
+)
 
 @Serializable
 data class SpielstandUebersicht(
@@ -33,6 +48,7 @@ data class GespeichertesSpiel(
     val id: Long,
     val startzustand: SpielZustand,
     val ereignisse: List<SpielEreignis> = emptyList(),
+    val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val schemaVersion: Int = AKTUELLE_SPIELSTAND_SCHEMA_VERSION,
     val engineVersion: String = AKTUELLE_ENGINE_VERSION,
     val seed: Long? = null,

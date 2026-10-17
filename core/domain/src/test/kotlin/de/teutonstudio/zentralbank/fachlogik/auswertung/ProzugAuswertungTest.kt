@@ -57,6 +57,45 @@ class ProzugAuswertungTest {
         assertTrue(plan.sperrgruende.isEmpty())
     }
 
+    @Test
+    fun vollversorgungWirdAlsAusfuehrbareVarianteVorausberechnet() {
+        val zweiter = verpflichtung.copy(
+            id = VerwaltungsVerpflichtungId(7L, KartenEcke(3, 5)),
+            bedarf = mapOf(Rohstoff.NAHRUNG to 1),
+            auszahlbarerErtrag = mapOf(Rohstoff.HOLZ to 2),
+        )
+        val plan = requireNotNull(ProzugAuswertung.plan(zustand(
+            rohstoffe = mapOf(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 1),
+            prozug = ProzugStatus(
+                begonnen = true,
+                verwaltungsVerpflichtungen = listOf(verpflichtung, zweiter),
+            ),
+        )))
+
+        val voll = plan.varianten.first { it.art == ProzugVariantenArt.VOLLVERSORGUNG }
+        assertTrue(voll.ausfuehrbar)
+        assertEquals(setOf(verpflichtung.id, zweiter.id), voll.versorgteStandorte)
+        assertEquals(3, voll.ausgaben[Rohstoff.NAHRUNG])
+        assertEquals(2, voll.restbestand[Rohstoff.HOLZ])
+    }
+
+    @Test
+    fun nichtDeckbareVollversorgungBleibtMitFehlmengeSichtbar() {
+        val hauptbahnhof = verpflichtung.copy(typ = EckGebaeudeTyp.HAUPTBAHNHOF)
+        val plan = requireNotNull(ProzugAuswertung.plan(zustand(
+            rohstoffe = mapOf(Rohstoff.NAHRUNG to 1),
+            prozug = ProzugStatus(
+                begonnen = true,
+                verwaltungsVerpflichtungen = listOf(hauptbahnhof),
+            ),
+        )))
+
+        val voll = plan.varianten.first { it.art == ProzugVariantenArt.VOLLVERSORGUNG }
+        assertFalse(voll.ausfuehrbar)
+        assertEquals(1, voll.fehlendeRohstoffe[Rohstoff.NAHRUNG])
+        assertEquals(1, voll.fehlendeRohstoffe[Rohstoff.KOHLE])
+    }
+
     private fun zustand(
         rohstoffe: Map<Rohstoff, Int> = emptyMap(),
         prozug: ProzugStatus,
