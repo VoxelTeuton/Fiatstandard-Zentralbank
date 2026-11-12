@@ -25,7 +25,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerPaar
 
-class StandardSpielEngine : SpielEngine {
+class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = true) : SpielEngine {
     override fun pruefe(zustand: SpielZustand, aktion: SpielAktion): Result<Unit> =
         anwenden(zustand, aktion).map { }
 
@@ -508,7 +508,7 @@ class StandardSpielEngine : SpielEngine {
             zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, runde).getOrThrow()
         }
         val zug = requireNotNull(zwischenzustand.zugStatus)
-        ereignisse += SpielEreignis.ProzugBegonnen(zug.zugId)
+        if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(zug.zugId)
         return ereignisse
     }
 
@@ -657,7 +657,7 @@ class StandardSpielEngine : SpielEngine {
             zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, rundenereignis).getOrThrow()
         }
         val naechsterZug = requireNotNull(zwischenzustand.zugStatus)
-        ereignisse += SpielEreignis.ProzugBegonnen(naechsterZug.zugId)
+        if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(naechsterZug.zugId)
         return ereignisse
     }
 

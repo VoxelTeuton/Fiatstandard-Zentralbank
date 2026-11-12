@@ -157,6 +157,7 @@ object BeobachtungsAuswertung {
             ausgeschieden = spieler.id in zustand.ausgeschiedeneSpieler,
             amZug = zustand.aktiverSpieler == spieler.id,
             marktwert = MarktAuswertung.spielerMarktwert(zustand, spieler.id),
+            marktwertFehlendePreise = MarktAuswertung.spielerBewertung(zustand, spieler.id).fehlendePreise,
             rohstoffe = Rohstoff.entries.map {
                 RohstoffBestandBeobachtung(it, spieler.rohstoffe.getOrDefault(it, 0))
             },

@@ -278,7 +278,8 @@ object KartenAuswertung {
         ) != null
     }
 
-    private fun felderImEinzugsgebiet(
+    /** Reines Einzugsgebiet; ein Ertrag setzt zusätzlich den tatsächlichen Transportweg voraus. */
+    fun felderImEinzugsgebiet(
         karte: Spielkarte,
         ecke: KartenEcke,
         radius: Int,

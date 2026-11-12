@@ -92,6 +92,10 @@ fun WlanPartieHud(
     arbeitsbereichAntwort: ArbeitsbereichAntwortDto? = null,
     beiArbeitsbereichAenderung: (SpielEventArbeitsbereich) -> Unit = {},
     beiEntwurfAusfuehren: ((SpielInteraktion, (Boolean) -> Unit) -> Unit)? = null,
+    planAntwort: de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto? = null,
+    beiPlanAendern: (String?, SpielAktion?) -> Unit = { _, _ -> },
+    beiLegacyPreisAendern: (String, Geld) -> Unit = { _, _ -> },
+    beiPlanAlternativen: (String, (List<SpielAktion>) -> Unit) -> Unit = { _, ergebnis -> ergebnis(emptyList()) },
 ) {
     val beobachtung = ui.beobachtung ?: run {
         SpielUiBildschirm(ui, beiAktion, modifier)
@@ -230,12 +234,33 @@ fun WlanPartieHud(
         },
     ) { event, _ ->
         when (val inhalt = event.inhalt) {
-            is SpielEventInhalt.Phase -> WlanAktionen(
+            is SpielEventInhalt.Phase -> Column {
+                planAntwort?.plan?.let { plan ->
+                    PhasenPlanUebersicht(
+                        plan, planAntwort.planKonflikte,
+                        beiAendern = { id, ersatz -> beiPlanAendern(id, ersatz) },
+                        beiZuruecksetzen = { beiPlanAendern(null, null) },
+                        beiAbschluss = { beiAktion(SpielInteraktionsKatalog.zuordnen(
+                            if (plan.phase == ZugPhase.Prozug) SpielAktion.ProzugAbschliessen(plan.zugId) else SpielAktion.ZugBeenden,
+                        )) },
+                        beiAlternativen = beiPlanAlternativen,
+                        beiLegacyPreisAendern = beiLegacyPreisAendern,
+                    )
+                }
+                planAntwort?.einigungen.orEmpty().forEach { einigung ->
+                    Text(planAktionsText(einigung.aktion) + ": " + when (einigung.status) {
+                        de.teutonstudio.zentralbank.fachlogik.planung.EinigungsStatus.AUSSTEHEND -> "wartet auf Phasenabschluss"
+                        de.teutonstudio.zentralbank.fachlogik.planung.EinigungsStatus.AUFGEHOBEN -> "aufgehoben"
+                        de.teutonstudio.zentralbank.fachlogik.planung.EinigungsStatus.AUSGEFUEHRT -> "ausgeführt"
+                    })
+                }
+                WlanAktionen(
                 aktionen = ui.erlaubteAktionen,
                 istAmZug = istAmZug,
                 beiAktion = ::aktionsEntwurfOeffnen,
                 beiKartenAuswahl = ::kartenEntwurfOeffnen,
             )
+            }
             is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
                 EventDatenseite.SALDO -> WlanSaldo(beobachtung)
                 EventDatenseite.SCHULDEN -> WlanSchulden(beobachtung, ui.erlaubteAktionen, ::aktionsEntwurfOeffnen)
@@ -255,7 +280,7 @@ fun WlanPartieHud(
                 val aktion = ui.erlaubteAktionen.firstOrNull { it.toString() == inhalt.felder["aktion"] }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(inhalt.aktionsart, style = MaterialTheme.typography.titleMedium)
-                    Text(if (aktion == null) "Diese Aktion ist im aktuellen Spielstand nicht mehr erlaubt." else "Aktion prüfen und ausführen.")
+                    Text(if (aktion == null) "Diese Aktion ist im aktuellen Spielstand nicht mehr erlaubt." else "Aktion zur Planung hinzufügen.")
                     Button(
                         enabled = aktion != null,
                         onClick = {
@@ -278,7 +303,7 @@ fun WlanPartieHud(
                                 }
                             }
                         },
-                    ) { Text("Ausführen") }
+                    ) { Text("Übernehmen") }
                 }
             }
             is SpielEventInhalt.Kartenentwurf -> Text("${inhalt.werkzeug.anzeigename()} auf dem Spielbrett auswählen.")

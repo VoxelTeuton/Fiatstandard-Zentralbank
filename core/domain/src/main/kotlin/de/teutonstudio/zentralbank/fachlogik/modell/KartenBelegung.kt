@@ -206,12 +206,9 @@ data class KartenBelegung(
     val seewege: List<SeewegBelegung> = emptyList(),
     val kriegseinheiten: List<KriegsEinheitBelegung> = emptyList(),
 ) {
-    val eckenNachPosition: Map<KartenEcke, EckBelegung>
-        get() = ecken.associateBy(EckBelegung::position)
-    val kantenNachPosition: Map<KartenKante, KantenBelegung>
-        get() = kanten.associateBy(KantenBelegung::position)
-    val felderNachPosition: Map<KartenFeld, FeldBelegung>
-        get() = felder.associateBy(FeldBelegung::position)
+    val eckenNachPosition: Map<KartenEcke, EckBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { ecken.associateBy(EckBelegung::position) }
+    val kantenNachPosition: Map<KartenKante, KantenBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { kanten.associateBy(KantenBelegung::position) }
+    val felderNachPosition: Map<KartenFeld, FeldBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { felder.associateBy(FeldBelegung::position) }
 
     internal fun pruefeFuer(karte: Spielkarte) {
         require(ecken.size == ecken.map(EckBelegung::position).toSet().size) {

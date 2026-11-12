@@ -29,7 +29,7 @@ class MarktAuswertungTest {
     @Test
     fun ermitteltAktuellenPreisUndVerwendetNullFuerFehlendenPreis() {
         assertEquals(Geld.mark(1), MarktAuswertung.aktuellerPreis(zustand, Rohstoff.HOLZ))
-        assertEquals(Geld.NULL, MarktAuswertung.aktuellerPreis(zustand, Rohstoff.KOHLE))
+        assertEquals(null, MarktAuswertung.aktuellerPreis(zustand, Rohstoff.KOHLE))
     }
 
     @Test

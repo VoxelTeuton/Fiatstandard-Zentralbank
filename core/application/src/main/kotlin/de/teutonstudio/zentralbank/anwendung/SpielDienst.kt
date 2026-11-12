@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 /** Orchestriert Laden, serverseitige Validierung und Speichern ohne Transportwissen. */
 class SpielDienst(
     private val spielAblage: SpielAblage,
-    private val engine: SpielEngine = StandardSpielEngine(),
+    private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
 ) {
     private val spielSperren = ConcurrentHashMap<Long, Mutex>()
 
@@ -37,7 +37,7 @@ class SpielDienst(
 
     suspend fun erlaubteAktionen(id: Long, spieler: SpielerId): List<SpielAktion> =
         spielLaden(id)?.let { gespeichert ->
-            engine.erlaubteAktionen(gespeichert.aktuellerZustand(), spieler)
+            gespeichert.sitzung(engine).erlaubteAktionen(spieler)
         }.orEmpty()
 
     suspend fun aktionAusfuehren(
@@ -48,12 +48,8 @@ class SpielDienst(
             val gespeichert = requireNotNull(spielAblage.spielLaden(id)) {
                 "Spielstand $id wurde nicht gefunden."
             }.also(::pruefeMk2Kompatibilitaet)
-            val sitzung = SpielSitzung(
-                startzustand = gespeichert.startzustand,
-                ereignisse = gespeichert.ereignisse,
-                engine = engine,
-            )
-            val ergebnis = sitzung.aktionAnwenden(aktion).getOrThrow()
+            val sitzung = gespeichert.sitzung(engine)
+            val ergebnis = sitzung.planungsAktionAnwenden(aktion).getOrThrow()
             spielAblage.spielSpeichern(
                 sitzung.alsGespeichertesSpiel(
                     id = id,
@@ -62,6 +58,25 @@ class SpielDienst(
                 ),
             )
             ergebnis
+        }
+    }
+
+    suspend fun planAendern(
+        id: Long,
+        spieler: SpielerId,
+        eintragId: String?,
+        ersatz: SpielAktion? = null,
+        legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null,
+    ): Result<Unit> = mitSpielsperre(id) {
+        runCatching {
+            val gespeichert = requireNotNull(spielLaden(id)) { "Spielstand nicht gefunden." }
+            val sitzung = gespeichert.sitzung(engine)
+            if (legacyPreis != null) {
+                require(ersatz == null && eintragId != null)
+                sitzung.planLegacyPreisAendern(spieler, eintragId, legacyPreis).getOrThrow()
+            } else if (eintragId == null) sitzung.planZuruecksetzen(spieler).getOrThrow()
+            else sitzung.planEintragAendern(spieler, eintragId, ersatz).getOrThrow()
+            spielAblage.spielSpeichern(sitzung.alsGespeichertesSpiel(id, gespeichert.seed, gespeichert.arbeitsbereiche))
         }
     }
 

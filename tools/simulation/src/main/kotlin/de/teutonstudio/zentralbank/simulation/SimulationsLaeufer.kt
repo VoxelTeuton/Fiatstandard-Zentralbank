@@ -191,6 +191,9 @@ private data class EpisodenLauf(
 )
 
 fun agentErzeugen(name: String): SpielAgent = when (name.lowercase()) {
+    "bot-vorsichtig" -> StrategieBotAgent(de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG)
+    "bot-wirtschaft" -> StrategieBotAgent(de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.WIRTSCHAFTSORIENTIERT)
+    "bot-aggressiv" -> StrategieBotAgent(de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.AGGRESSIV)
     "zufall" -> ZufallsAgent()
     "sicherheit" -> SicherheitsAgent()
     "wirtschaft" -> WirtschaftsAgent()

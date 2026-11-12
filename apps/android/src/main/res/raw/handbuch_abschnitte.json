@@ -1,5 +1,5 @@
 {
-  "pruefsumme": "9831a48fba625ea8d1aead162cda03a4c06374bea624f73d6b752cc331e69802",
+  "pruefsumme": "d2648d57874a402eec82b2ec27d1aff17b2efba7602dbe87117ae5bcbbbc9a39",
   "abschnitte": [
     {
       "kennung": "inhalt",
@@ -29,294 +29,294 @@
       "kennung": "art:ziel",
       "titel": "Artikel 3: Fortbestand, Ausscheiden und Sieg",
       "seite": 4,
-      "hoehe": 0.618913
+      "hoehe": 0.774058
     },
     {
       "kennung": "art:geld",
       "titel": "Artikel 4: Währung, Geld und Geldmenge",
-      "seite": 5,
+      "seite": 6,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:sachen",
       "titel": "Artikel 5: Sachwerte, Eigentum und Nutzung",
-      "seite": 5,
+      "seite": 6,
       "hoehe": 0.453748
     },
     {
       "kennung": "art:schuldbegriffe",
       "titel": "Artikel 6: Anleihe, Sondervermögen und Unvermögen",
-      "seite": 5,
+      "seite": 6,
       "hoehe": 0.674025
     },
     {
       "kennung": "art:ueberschuldung",
       "titel": "Artikel 7: Überschuldung und Verzettelung",
-      "seite": 6,
+      "seite": 7,
       "hoehe": 0.14286
     },
     {
       "kennung": "art:gruendung",
       "titel": "Artikel 8: Gründungsbestand und vereinbarte Ausgangslage",
-      "seite": 7,
+      "seite": 8,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:rundenull",
       "titel": "Artikel 9: Platzierung in Runde null",
-      "seite": 7,
+      "seite": 8,
       "hoehe": 0.424065
     },
     {
       "kennung": "art:spielfeld",
       "titel": "Artikel 10: Dreiecksfelder, Ecken und Kanten",
-      "seite": 7,
+      "seite": 8,
       "hoehe": 0.626961
     },
     {
       "kennung": "art:bauabstand",
       "titel": "Artikel 11: Bauplätze und Mindestabstand",
-      "seite": 8,
+      "seite": 9,
       "hoehe": 0.26357
     },
     {
       "kennung": "art:schienen",
       "titel": "Artikel 12: Schienenrichtungen und Anschluss",
-      "seite": 9,
+      "seite": 10,
       "hoehe": 0.059294
     },
     {
       "kennung": "art:baukosten",
       "titel": "Artikel 13: Baukosten und Aufwertung",
-      "seite": 9,
+      "seite": 10,
       "hoehe": 0.476242
     },
     {
       "kennung": "art:haefen",
       "titel": "Artikel 14: Frachtschiffe und Seewege",
-      "seite": 10,
+      "seite": 11,
       "hoehe": 0.29394
     },
     {
       "kennung": "art:einzug",
       "titel": "Artikel 15: Einzugsgebiet und örtliche Zuständigkeit",
-      "seite": 11,
+      "seite": 12,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:transport",
       "titel": "Artikel 16: Durchgehender Transportweg",
-      "seite": 11,
+      "seite": 12,
       "hoehe": 0.743409
     },
     {
       "kennung": "art:neutraleanlagen",
       "titel": "Artikel 17: Gemeinsame Nutzung neutraler Anlagen",
-      "seite": 12,
+      "seite": 13,
       "hoehe": 0.425627
     },
     {
       "kennung": "art:produktion",
       "titel": "Artikel 18: Abbau und freiwillige Verarbeitung",
-      "seite": 12,
+      "seite": 13,
       "hoehe": 0.645904
     },
     {
       "kennung": "art:versorgung",
       "titel": "Artikel 19: Versorgung und Eigenversorgung",
-      "seite": 13,
+      "seite": 14,
       "hoehe": 0.593871
     },
     {
       "kennung": "art:zug",
       "titel": "Artikel 20: Spielrunde, Prozug und Epizug",
-      "seite": 15,
+      "seite": 16,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:prozug",
       "titel": "Artikel 21: Feststellung und Erfüllung der Pflichten",
-      "seite": 15,
+      "seite": 16,
       "hoehe": 0.346493
     },
     {
       "kennung": "art:epizug",
       "titel": "Artikel 22: Freie Handlungen und Rundenabschluss",
-      "seite": 16,
+      "seite": 17,
       "hoehe": 0.477619
     },
     {
       "kennung": "art:handel",
       "titel": "Artikel 23: Vertragsfreiheit im Rohstoffhandel",
-      "seite": 17,
+      "seite": 18,
       "hoehe": 0.158167
     },
     {
       "kennung": "art:preise",
       "titel": "Artikel 24: Entstehung und Fortschreibung der Marktpreise",
-      "seite": 17,
+      "seite": 18,
       "hoehe": 0.438635
     },
     {
       "kennung": "art:aussenhandel",
       "titel": "Artikel 25: Berechtigung und Gegenstand des Außenhandels",
-      "seite": 17,
-      "hoehe": 0.766167
+      "seite": 18,
+      "hoehe": 0.783548
     },
     {
       "kennung": "art:aussenpreis",
       "titel": "Artikel 26: Außenhandelspreis und Rundung",
-      "seite": 18,
-      "hoehe": 0.14286
+      "seite": 19,
+      "hoehe": 0.20305
     },
     {
       "kennung": "art:marktwert",
       "titel": "Artikel 27: Umfang und Zurechnung des Marktwerts",
-      "seite": 18,
-      "hoehe": 0.466426
+      "seite": 19,
+      "hoehe": 0.526616
     },
     {
       "kennung": "art:inflation",
       "titel": "Artikel 28: Warenkorb und Preisinflation",
-      "seite": 18,
-      "hoehe": 0.76096
+      "seite": 20,
+      "hoehe": 0.055981
     },
     {
       "kennung": "art:leitzins",
       "titel": "Artikel 29: Zielbandsteuerung des Leitzinses",
-      "seite": 19,
-      "hoehe": 0.235741
+      "seite": 20,
+      "hoehe": 0.329643
     },
     {
       "kennung": "art:bankanleihe",
       "titel": "Artikel 30: Zugang zur Geschäftsbankfinanzierung",
-      "seite": 20,
+      "seite": 22,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:spieleranleihe",
       "titel": "Artikel 31: Finanzierung durch einen anderen Spieler",
-      "seite": 20,
+      "seite": 22,
       "hoehe": 0.424065
     },
     {
       "kennung": "art:faelligkeit",
       "titel": "Artikel 32: Laufzeit, Unvermögen und Tilgung",
-      "seite": 20,
+      "seite": 22,
       "hoehe": 0.644342
     },
     {
       "kennung": "art:aufstockung",
       "titel": "Artikel 33: Aufstockung, Erwerb und eigener Rückkauf",
-      "seite": 21,
+      "seite": 23,
       "hoehe": 0.347095
     },
     {
       "kennung": "art:geldschoepfung",
       "titel": "Artikel 34: Geldschöpfung und Entzug aus dem Spielerumlauf",
-      "seite": 21,
+      "seite": 23,
       "hoehe": 0.627563
     },
     {
       "kennung": "art:zahlungsunfaehigkeit",
       "titel": "Artikel 35: Fällige Pflicht und tatsächlich ausführbare Rettung",
-      "seite": 23,
+      "seite": 25,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:sanierungsfolge",
       "titel": "Artikel 36: Vorrang der Kriegsabwicklung und Sanierungsfähigkeit",
-      "seite": 23,
+      "seite": 25,
       "hoehe": 0.406684
     },
     {
       "kennung": "art:schuldenstrich",
       "titel": "Artikel 37: Einheitliche Rechtsfolgen des Schuldenstrichs",
-      "seite": 23,
+      "seite": 25,
       "hoehe": 0.626961
     },
     {
       "kennung": "art:krieg",
       "titel": "Artikel 38: Begründung des Kriegszustands",
-      "seite": 25,
+      "seite": 27,
       "hoehe": 0.158167
     },
     {
       "kennung": "art:allianz",
       "titel": "Artikel 39: Kriegsallianz und Unterstützung",
-      "seite": 25,
+      "seite": 27,
       "hoehe": 0.378444
     },
     {
       "kennung": "art:streitkraefte",
       "titel": "Artikel 40: Errichtung und Bewegung der Streitkräfte",
-      "seite": 25,
+      "seite": 27,
       "hoehe": 0.58134
     },
     {
       "kennung": "art:kampf",
       "titel": "Artikel 41: Kampfentscheidung",
-      "seite": 26,
+      "seite": 28,
       "hoehe": 0.059294
     },
     {
       "kennung": "art:blockade",
       "titel": "Artikel 42: Blockade und Ausweichverbindungen",
-      "seite": 26,
+      "seite": 28,
       "hoehe": 0.321597
     },
     {
       "kennung": "art:belagerung",
       "titel": "Artikel 43: Vollständige Einschließung und Belagerungsbestand",
-      "seite": 26,
+      "seite": 28,
       "hoehe": 0.524491
     },
     {
       "kennung": "art:ruinen",
       "titel": "Artikel 44: Reparatur und Abriss von Ruinen",
-      "seite": 27,
+      "seite": 29,
       "hoehe": 0.059294
     },
     {
       "kennung": "art:waffenstillstand",
       "titel": "Artikel 45: Paarweiser Waffenstillstand",
-      "seite": 28,
+      "seite": 30,
       "hoehe": 0.122903
     },
     {
       "kennung": "art:frieden",
       "titel": "Artikel 46: Friedensvertrag und Kapitulation",
-      "seite": 28,
+      "seite": 30,
       "hoehe": 0.286302
     },
     {
       "kennung": "art:kriegsschuld",
       "titel": "Artikel 47: Verteilung der Kriegsschuld",
-      "seite": 28,
+      "seite": 30,
       "hoehe": 0.56677
     },
     {
       "kennung": "art:nachweis",
       "titel": "Artikel 48: Eindeutigkeit der Vorgänge",
-      "seite": 30,
+      "seite": 32,
       "hoehe": 0.126216
     },
     {
       "kennung": "art:fortsetzung",
       "titel": "Artikel 49: Gerätezuordnung und Wiederaufnahme",
-      "seite": 30,
+      "seite": 32,
       "hoehe": 0.286302
     },
     {
       "kennung": "anhang:bedienung",
       "titel": "Bedienung und Auslegungshilfen",
-      "seite": 31,
+      "seite": 33,
       "hoehe": 0.03468
     },
     {
       "kennung": "anhang:begriffe",
       "titel": "Begriffsverzeichnis",
-      "seite": 33,
+      "seite": 36,
       "hoehe": 0.03468
     }
   ],
@@ -375,7 +375,7 @@
           "hoehe": 0.013812968440057513,
           "ziel": {
             "seite": 4,
-            "hoehe": 0.618913
+            "hoehe": 0.774058
           }
         },
         {
@@ -384,7 +384,7 @@
           "breite": 0.34336341461775716,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.03468
           }
         },
@@ -394,7 +394,7 @@
           "breite": 0.33510002083067353,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.126216
           }
         },
@@ -404,7 +404,7 @@
           "breite": 0.360043072457146,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.453748
           }
         },
@@ -414,7 +414,7 @@
           "breite": 0.42606958788864324,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.674025
           }
         },
@@ -424,7 +424,7 @@
           "breite": 0.3431433486315592,
           "hoehe": 0.01564218603380487,
           "ziel": {
-            "seite": 6,
+            "seite": 7,
             "hoehe": 0.14286
           }
         },
@@ -434,7 +434,7 @@
           "breite": 0.36187919553282855,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.03468
           }
         },
@@ -444,7 +444,7 @@
           "breite": 0.47700058460277256,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.126216
           }
         },
@@ -454,7 +454,7 @@
           "breite": 0.2875036117700025,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.424065
           }
         },
@@ -464,7 +464,7 @@
           "breite": 0.3609636538345239,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.626961
           }
         },
@@ -474,7 +474,7 @@
           "breite": 0.34034464685288845,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 8,
+            "seite": 9,
             "hoehe": 0.26357
           }
         },
@@ -484,7 +484,7 @@
           "breite": 0.3651852250048717,
           "hoehe": 0.01381178063642517,
           "ziel": {
-            "seite": 9,
+            "seite": 10,
             "hoehe": 0.059294
           }
         },
@@ -494,7 +494,7 @@
           "breite": 0.30923974761287204,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 9,
+            "seite": 10,
             "hoehe": 0.476242
           }
         },
@@ -504,7 +504,7 @@
           "breite": 0.2970235655393465,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 10,
+            "seite": 11,
             "hoehe": 0.29394
           }
         },
@@ -514,7 +514,7 @@
           "breite": 0.4292294666675627,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 11,
+            "seite": 12,
             "hoehe": 0.03468
           }
         },
@@ -524,7 +524,7 @@
           "breite": 0.41726358865467456,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 11,
+            "seite": 12,
             "hoehe": 0.126216
           }
         },
@@ -534,7 +534,7 @@
           "breite": 0.3251735329494218,
           "hoehe": 0.01381178063642517,
           "ziel": {
-            "seite": 11,
+            "seite": 12,
             "hoehe": 0.743409
           }
         },
@@ -544,7 +544,7 @@
           "breite": 0.4155568173418717,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 12,
+            "seite": 13,
             "hoehe": 0.425627
           }
         },
@@ -554,7 +554,7 @@
           "breite": 0.37312607933126823,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 12,
+            "seite": 13,
             "hoehe": 0.645904
           }
         },
@@ -564,7 +564,7 @@
           "breite": 0.3532747834617892,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 13,
+            "seite": 14,
             "hoehe": 0.593871
           }
         },
@@ -574,7 +574,7 @@
           "breite": 0.4304490690032859,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 15,
+            "seite": 16,
             "hoehe": 0.03468
           }
         },
@@ -584,7 +584,7 @@
           "breite": 0.3394778220522917,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 15,
+            "seite": 16,
             "hoehe": 0.126216
           }
         },
@@ -594,7 +594,7 @@
           "breite": 0.41069688682224714,
           "hoehe": 0.01381178063642517,
           "ziel": {
-            "seite": 15,
+            "seite": 16,
             "hoehe": 0.346493
           }
         },
@@ -604,7 +604,7 @@
           "breite": 0.40947392470047517,
           "hoehe": 0.01381178063642517,
           "ziel": {
-            "seite": 16,
+            "seite": 17,
             "hoehe": 0.477619
           }
         },
@@ -614,7 +614,7 @@
           "breite": 0.45065986197998925,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 17,
+            "seite": 18,
             "hoehe": 0.03468
           }
         },
@@ -624,7 +624,7 @@
           "breite": 0.36594957633097924,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 17,
+            "seite": 18,
             "hoehe": 0.158167
           }
         },
@@ -634,7 +634,7 @@
           "breite": 0.47585657745314774,
           "hoehe": 0.013812968440057478,
           "ziel": {
-            "seite": 17,
+            "seite": 18,
             "hoehe": 0.438635
           }
         },
@@ -644,8 +644,8 @@
           "breite": 0.47959601932548934,
           "hoehe": 0.013812968440057478,
           "ziel": {
-            "seite": 17,
-            "hoehe": 0.766167
+            "seite": 18,
+            "hoehe": 0.783548
           }
         },
         {
@@ -654,8 +654,8 @@
           "breite": 0.3541382484763371,
           "hoehe": 0.013811780636425203,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.14286
+            "seite": 19,
+            "hoehe": 0.20305
           }
         },
         {
@@ -664,8 +664,8 @@
           "breite": 0.4186377411486437,
           "hoehe": 0.01381178063642517,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.466426
+            "seite": 19,
+            "hoehe": 0.526616
           }
         },
         {
@@ -674,8 +674,8 @@
           "breite": 0.32614283122450766,
           "hoehe": 0.011292449132309453,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.76096
+            "seite": 20,
+            "hoehe": 0.055981
           }
         },
         {
@@ -684,8 +684,8 @@
           "breite": 0.3517981574933309,
           "hoehe": 0.013812968440057478,
           "ziel": {
-            "seite": 19,
-            "hoehe": 0.235741
+            "seite": 20,
+            "hoehe": 0.329643
           }
         },
         {
@@ -694,7 +694,7 @@
           "breite": 0.43546690946720507,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.03468
           }
         },
@@ -704,7 +704,7 @@
           "breite": 0.39987837574503254,
           "hoehe": 0.013812968440057496,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.126216
           }
         },
@@ -714,7 +714,7 @@
           "breite": 0.42281227531430804,
           "hoehe": 0.013812968440057478,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.424065
           }
         },
@@ -724,7 +724,7 @@
           "breite": 0.3702249040781083,
           "hoehe": 0.013811780636425177,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.644342
           }
         }
@@ -739,7 +739,7 @@
           "breite": 0.43838824343665794,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 21,
+            "seite": 23,
             "hoehe": 0.347095
           }
         },
@@ -749,7 +749,7 @@
           "breite": 0.49425476585651024,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 21,
+            "seite": 23,
             "hoehe": 0.627563
           }
         },
@@ -759,7 +759,7 @@
           "breite": 0.4083601556252898,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.03468
           }
         },
@@ -769,7 +769,7 @@
           "breite": 0.5014363085358725,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.126216
           }
         },
@@ -779,7 +779,7 @@
           "breite": 0.5297139478158032,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.406684
           }
         },
@@ -789,7 +789,7 @@
           "breite": 0.45131838004555874,
           "hoehe": 0.013811780636425103,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.626961
           }
         },
@@ -799,7 +799,7 @@
           "breite": 0.47293692337671944,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.03468
           }
         },
@@ -809,7 +809,7 @@
           "breite": 0.3452314556609036,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.158167
           }
         },
@@ -819,7 +819,7 @@
           "breite": 0.3503736082086293,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.378444
           }
         },
@@ -829,7 +829,7 @@
           "breite": 0.42820809170872004,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.58134
           }
         },
@@ -839,7 +839,7 @@
           "breite": 0.24683004186293422,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 26,
+            "seite": 28,
             "hoehe": 0.059294
           }
         },
@@ -849,7 +849,7 @@
           "breite": 0.3866173002103227,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 26,
+            "seite": 28,
             "hoehe": 0.321597
           }
         },
@@ -859,7 +859,7 @@
           "breite": 0.5052782238827032,
           "hoehe": 0.013811780636425103,
           "ziel": {
-            "seite": 26,
+            "seite": 28,
             "hoehe": 0.524491
           }
         },
@@ -869,7 +869,7 @@
           "breite": 0.3621311794864904,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 27,
+            "seite": 29,
             "hoehe": 0.059294
           }
         },
@@ -879,7 +879,7 @@
           "breite": 0.4063728421774102,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.03468
           }
         },
@@ -889,7 +889,7 @@
           "breite": 0.31051310652537645,
           "hoehe": 0.01129363693594166,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.122903
           }
         },
@@ -899,7 +899,7 @@
           "breite": 0.3577046613671642,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.286302
           }
         },
@@ -909,7 +909,7 @@
           "breite": 0.31071805347435477,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.56677
           }
         },
@@ -919,7 +919,7 @@
           "breite": 0.2826839986829639,
           "hoehe": 0.013943626839610847,
           "ziel": {
-            "seite": 30,
+            "seite": 32,
             "hoehe": 0.03468
           }
         },
@@ -929,7 +929,7 @@
           "breite": 0.3086820231287672,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 30,
+            "seite": 32,
             "hoehe": 0.126216
           }
         },
@@ -939,7 +939,7 @@
           "breite": 0.40583359651657386,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 30,
+            "seite": 32,
             "hoehe": 0.286302
           }
         },
@@ -949,7 +949,7 @@
           "breite": 0.3410384426719707,
           "hoehe": 0.01394481464324319,
           "ziel": {
-            "seite": 31,
+            "seite": 33,
             "hoehe": 0.03468
           }
         },
@@ -959,11 +959,15 @@
           "breite": 0.21044859863323906,
           "hoehe": 0.013943626839610847,
           "ziel": {
-            "seite": 33,
+            "seite": 36,
             "hoehe": 0.03468
           }
         }
       ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
     },
     {
       "verhaeltnis": 1.4142851383223918,
@@ -982,7 +986,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.013811780636425236,
           "ziel": {
-            "seite": 21,
+            "seite": 23,
             "hoehe": 0.627563
           }
         }
@@ -997,7 +1001,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.013812968440057513,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.126216
           }
         },
@@ -1007,7 +1011,7 @@
           "breite": 0.021324562051888565,
           "hoehe": 0.013812968440057445,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.644342
           }
         }
@@ -1034,7 +1038,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.019747235387045814,
           "ziel": {
-            "seite": 9,
+            "seite": 10,
             "hoehe": 0.476242
           }
         },
@@ -1044,7 +1048,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.019747235387045814,
           "ziel": {
-            "seite": 13,
+            "seite": 14,
             "hoehe": 0.593871
           }
         }
@@ -1083,11 +1087,15 @@
           "breite": 0.021764694024284565,
           "hoehe": 0.015640998230172527,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.378444
           }
         }
       ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
     },
     {
       "verhaeltnis": 1.4142851383223918,
@@ -1110,7 +1118,7 @@
           "breite": 0.022040196480288144,
           "hoehe": 0.01532385466034753,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.626961
           }
         }
@@ -1129,7 +1137,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.01381296844005758,
           "ziel": {
-            "seite": 6,
+            "seite": 7,
             "hoehe": 0.14286
           }
         },
@@ -1140,7 +1148,7 @@
           "hoehe": 0.013812968440057513,
           "ziel": {
             "seite": 4,
-            "hoehe": 0.618913
+            "hoehe": 0.774058
           }
         }
       ]
@@ -1154,11 +1162,15 @@
           "breite": 0.02041741981870594,
           "hoehe": 0.010519188967679857,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.626961
           }
         }
       ]
+    },
+    {
+      "verhaeltnis": 1.4142851383223918,
+      "verweise": []
     },
     {
       "verhaeltnis": 1.4142851383223918,
@@ -1197,7 +1209,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.126216
           }
         },
@@ -1207,7 +1219,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 7,
+            "seite": 8,
             "hoehe": 0.424065
           }
         },
@@ -1217,7 +1229,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 8,
+            "seite": 9,
             "hoehe": 0.26357
           }
         },
@@ -1227,7 +1239,7 @@
           "breite": 0.02167397980096635,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 10,
+            "seite": 11,
             "hoehe": 0.29394
           }
         },
@@ -1237,7 +1249,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 11,
+            "seite": 12,
             "hoehe": 0.126216
           }
         },
@@ -1247,7 +1259,7 @@
           "breite": 0.02167397980096635,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 13,
+            "seite": 14,
             "hoehe": 0.593871
           }
         },
@@ -1257,7 +1269,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 15,
+            "seite": 16,
             "hoehe": 0.346493
           }
         },
@@ -1267,7 +1279,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 17,
+            "seite": 18,
             "hoehe": 0.158167
           }
         },
@@ -1277,7 +1289,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 17,
+            "seite": 18,
             "hoehe": 0.438635
           }
         },
@@ -1287,8 +1299,8 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 17,
-            "hoehe": 0.766167
+            "seite": 18,
+            "hoehe": 0.783548
           }
         },
         {
@@ -1297,8 +1309,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.14286
+            "seite": 19,
+            "hoehe": 0.20305
           }
         },
         {
@@ -1307,8 +1319,8 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.466426
+            "seite": 19,
+            "hoehe": 0.526616
           }
         },
         {
@@ -1317,7 +1329,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.126216
           }
         },
@@ -1327,7 +1339,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.644342
           }
         },
@@ -1337,7 +1349,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.126216
           }
         },
@@ -1347,7 +1359,7 @@
           "breite": 0.02167397980096635,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.626961
           }
         },
@@ -1357,7 +1369,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 25,
+            "seite": 27,
             "hoehe": 0.58134
           }
         },
@@ -1367,7 +1379,7 @@
           "breite": 0.02167397980096635,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 27,
+            "seite": 29,
             "hoehe": 0.059294
           }
         },
@@ -1377,7 +1389,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.122903
           }
         },
@@ -1387,7 +1399,7 @@
           "breite": 0.02167397980096635,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.56677
           }
         },
@@ -1397,7 +1409,7 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 30,
+            "seite": 32,
             "hoehe": 0.286302
           }
         }
@@ -1412,7 +1424,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.674025
           }
         },
@@ -1422,7 +1434,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 21,
+            "seite": 23,
             "hoehe": 0.347095
           }
         },
@@ -1432,8 +1444,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 17,
-            "hoehe": 0.766167
+            "seite": 18,
+            "hoehe": 0.783548
           }
         },
         {
@@ -1442,7 +1454,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 26,
+            "seite": 28,
             "hoehe": 0.524491
           }
         },
@@ -1452,7 +1464,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 26,
+            "seite": 28,
             "hoehe": 0.321597
           }
         },
@@ -1462,7 +1474,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 13,
+            "seite": 14,
             "hoehe": 0.593871
           }
         },
@@ -1472,7 +1484,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 11,
+            "seite": 12,
             "hoehe": 0.126216
           }
         },
@@ -1482,7 +1494,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.674025
           }
         },
@@ -1492,7 +1504,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 16,
+            "seite": 17,
             "hoehe": 0.477619
           }
         },
@@ -1502,7 +1514,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.644342
           }
         },
@@ -1512,7 +1524,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.126216
           }
         },
@@ -1522,7 +1534,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 21,
+            "seite": 23,
             "hoehe": 0.627563
           }
         },
@@ -1532,7 +1544,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 20,
+            "seite": 22,
             "hoehe": 0.126216
           }
         },
@@ -1542,7 +1554,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.286302
           }
         },
@@ -1552,8 +1564,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 19,
-            "hoehe": 0.235741
+            "seite": 20,
+            "hoehe": 0.329643
           }
         },
         {
@@ -1562,8 +1574,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.466426
+            "seite": 19,
+            "hoehe": 0.526616
           }
         },
         {
@@ -1572,8 +1584,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.76096
+            "seite": 20,
+            "hoehe": 0.055981
           }
         },
         {
@@ -1582,7 +1594,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 15,
+            "seite": 16,
             "hoehe": 0.346493
           }
         },
@@ -1592,7 +1604,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.626961
           }
         },
@@ -1602,7 +1614,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.56677
           }
         },
@@ -1612,7 +1624,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.674025
           }
         },
@@ -1622,7 +1634,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306307,
           "ziel": {
-            "seite": 6,
+            "seite": 7,
             "hoehe": 0.14286
           }
         },
@@ -1632,7 +1644,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 5,
+            "seite": 6,
             "hoehe": 0.674025
           }
         },
@@ -1642,7 +1654,7 @@
           "breite": 0.0125101633527977,
           "hoehe": 0.023571963083063106,
           "ziel": {
-            "seite": 6,
+            "seite": 7,
             "hoehe": 0.14286
           }
         },
@@ -1652,7 +1664,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.023571963083063106,
           "ziel": {
-            "seite": 28,
+            "seite": 30,
             "hoehe": 0.122903
           }
         },
@@ -1662,8 +1674,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.023571963083063106,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.76096
+            "seite": 20,
+            "hoehe": 0.055981
           }
         },
         {
@@ -1672,7 +1684,7 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.023571963083063106,
           "ziel": {
-            "seite": 23,
+            "seite": 25,
             "hoehe": 0.126216
           }
         }

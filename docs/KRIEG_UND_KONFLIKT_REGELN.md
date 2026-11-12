@@ -84,9 +84,10 @@ Unmittelbar vor nicht unentschiedenem Frieden werden mit derselben
 Sieger ermittelt. Anteile sind proportional; Cent-Reste werden nach Spieler-ID
 verteilt und im Vertrag markiert. Siegeranleihen werden vollständig ausgelöst und
 beim selben Gläubiger durch gleich hohe, mindestens zum Leitzins verzinste
-Verliereranleihen ersetzt. Reicht die reguläre Bankkapazität eines Verlierers
-nicht, folgt nach seinem letzten Krieg automatisch Schuldenstrich, andernfalls
-Ausscheiden als Kriegsfolge.
+Verliereranleihen ersetzt. Übernommene Kriegsschulden dürfen die regulären Emissionsgrenzen überschreiten.
+Ein Verlust regulärer Bankkapazität allein löst weder Schuldenstrich noch
+Ausscheiden aus. Dafür ist eine fällige unerfüllbare Pflicht nach Artikel 35
+maßgeblich; im Krieg hat dessen Abwicklung Vorrang.
 
 ## Zustandsautomat
 

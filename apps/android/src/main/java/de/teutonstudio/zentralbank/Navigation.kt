@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -386,11 +387,48 @@ fun Navigation(viewModel: GameViewModel) {
                                         }
                                     },
                                 )
+                                de.teutonstudio.zentralbank.spielui.BotSpielLeiste(
+                                    stand = zustand,
+                                    status = viewModel.botStatus.collectAsState().value,
+                                    beiPause = viewModel::botPause,
+                                    beiAntwort = { mensch, aktion -> nachPasswort(listOf(mensch.name)) { viewModel.aktionAnwenden(aktion) } },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                                )
                             }
                         },
                     ) { event, eventAktualisieren ->
                         when (val inhalt = event.inhalt) {
                             is SpielEventInhalt.Phase -> {
+                                androidx.compose.foundation.layout.Column {
+                                    spielZustand?.let { stand ->
+                                        val id = stand.aktiverSpieler
+                                        if (id != null && !de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung.spielerBewertung(stand, id).vollstaendig) {
+                                            androidx.compose.material3.Text("Marktwert teilweise unbekannt: Für einzelne Baurohstoffe fehlen Marktpreise.")
+                                        }
+                                    }
+                                    val plan = viewModel.phasenPlan.collectAsState().value
+                                    val konflikte = viewModel.planKonflikte.collectAsState().value
+                                    plan?.let {
+                                        de.teutonstudio.zentralbank.spielui.PhasenPlanUebersicht(
+                                            plan = it,
+                                            konflikte = konflikte,
+                                            beiAendern = viewModel::planEintragAendern,
+                                            beiLegacyPreisAendern = viewModel::planLegacyPreisAendern,
+                                            beiZuruecksetzen = viewModel::planZuruecksetzen,
+                                            beiAbschluss = {
+                                                val index = zustand.spieler.indexOfFirst { spieler -> spieler.id == it.spieler }
+                                                val naechster = if (it.phase == ZugPhase.Epizug && index >= 0) (1..zustand.spieler.size)
+                                                    .asSequence().map { versatz -> zustand.spieler[(index + versatz) % zustand.spieler.size] }
+                                                    .firstOrNull { spieler -> spieler.id !in zustand.ausgeschiedeneSpieler } else null
+                                                nachPasswort(listOfNotNull(zustand.spieler.getOrNull(index)?.name, naechster?.name)) {
+                                                    viewModel.aktionAnwenden(if (it.phase == ZugPhase.Prozug)
+                                                        de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ProzugAbschliessen(it.zugId)
+                                                    else de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ZugBeenden)
+                                                }
+                                            },
+                                            beiAlternativen = { id, ergebnis -> ergebnis(viewModel.planAlternativen(id)) },
+                                        )
+                                    }
                                 if (inhalt.phase.contains("Prozug", ignoreCase = true)) {
                                     val prozug = zustand.takeIf { rundenwechselZustand == null }
                                         ?.zuProzugAnzeigeZustand()
@@ -485,6 +523,7 @@ fun Navigation(viewModel: GameViewModel) {
                                         )
                                     } ?: Text("Aktionen werden geladen.")
                                 }
+                            }
                             }
                             is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
                                 EventDatenseite.SALDO -> zeigeSpieler(

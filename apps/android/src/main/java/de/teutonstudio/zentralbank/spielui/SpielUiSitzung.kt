@@ -42,6 +42,7 @@ class LokaleSpielUiSitzung(
     private val sitzung: SpielSitzung,
     private val spieler: SpielerId,
     scope: CoroutineScope,
+    private val beiAktion: ((SpielAktion) -> Boolean)? = null,
 ) : SpielUiSitzung {
     private val _zustand = MutableStateFlow(SpielUiZustand(verbindung = VerbindungsZustand.LOKAL))
     override val zustand: StateFlow<SpielUiZustand> = _zustand.asStateFlow()
@@ -69,7 +70,11 @@ class LokaleSpielUiSitzung(
     override suspend fun aktionAusfuehren(aktion: SpielAktion) {
         val id = UUID.randomUUID().toString()
         _zustand.update { it.copy(ausstehendeAktionen = it.ausstehendeAktionen + id, meldung = null) }
-        val ergebnis = withContext(Dispatchers.Default) { sitzung.aktionAnwenden(aktion) }
+        val ergebnis = withContext(Dispatchers.Default) {
+            beiAktion?.let { ausfuehren -> runCatching {
+                check(ausfuehren(aktion)) { "Aktion wurde abgelehnt." }
+            } } ?: sitzung.planungsAktionAnwenden(aktion).map { }
+        }
         _zustand.update { vorher ->
             vorher.copy(
                 ausstehendeAktionen = vorher.ausstehendeAktionen - id,

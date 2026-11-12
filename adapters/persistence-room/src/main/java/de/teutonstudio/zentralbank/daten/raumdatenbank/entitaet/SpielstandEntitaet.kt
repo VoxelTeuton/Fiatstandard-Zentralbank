@@ -11,4 +11,6 @@ data class SpielstandEntitaet(
     val startzustandJson: String,
     val ereignisseJson: String,
     val arbeitsbereicheJson: String = "{}",
+    @androidx.room.ColumnInfo(defaultValue = "'{}'")
+    val planungJson: String = "{}",
 )

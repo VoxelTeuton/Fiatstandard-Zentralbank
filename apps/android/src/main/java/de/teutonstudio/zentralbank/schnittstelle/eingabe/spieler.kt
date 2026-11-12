@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
@@ -22,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -87,6 +90,7 @@ fun definiereSpieler(
     gültig: MutableState<Boolean>,
     spieler: MutableMap<String, Zahlungsmittel>,
     passwoerter: MutableMap<String, String>? = null,
+    botProfile: MutableMap<Int, de.teutonstudio.zentralbank.fachlogik.modell.BotProfil>? = null,
 ) {
     val maxSpieler = MAXIMALE_SPIELER_ANZAHL
     val spielerAnzahl = remember { mutableIntStateOf(spieler.size) }
@@ -108,7 +112,7 @@ fun definiereSpieler(
                 namen.size == namen.filter { it != Geschäftsbank.name && it != Ausland.name }.toSet().size &&
                 (passwoerter == null || spielerPasswoerter
                     .take(spielerAnzahl.intValue)
-                    .all { eingabe -> eingabe.value.isNotBlank() })
+                    .withIndex().all { (index, eingabe) -> botProfile?.containsKey(index) == true || eingabe.value.isNotBlank() })
         }
     }
     LaunchedEffect(istGültig) {
@@ -130,11 +134,49 @@ fun definiereSpieler(
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         SpielerAnzahlAuswahl(maxSpieler,spielerAnzahl)
+        if (botProfile != null) {
+            val nurBots = (0 until spielerAnzahl.intValue).all { it in botProfile }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Nur Bots (Zuschauen)")
+                Switch(modifier = Modifier.testTag("nur_bots"), checked = nurBots, onCheckedChange = { eingeschaltet ->
+                    if (eingeschaltet) {
+                        (0 until maxSpieler).forEach { index ->
+                            if (index !in botProfile) botProfile[index] = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG
+                        }
+                    } else {
+                        // Beim Wechsel zurück bleibt die bisherige Auswahl der anderen Plätze erhalten.
+                        botProfile.remove(0)
+                    }
+                })
+            }
+            if (nurBots) Text("Drei bis sieben Bots spielen selbstständig. Du kannst zuschauen und pausieren.")
+        }
         LazyColumn(horizontalAlignment = Alignment.CenterHorizontally) {
             items(spielerAnzahl.intValue) {
+                if (botProfile != null) {
+                    val index = it
+                    Row {
+                        androidx.compose.material3.Checkbox(checked = index in botProfile, onCheckedChange = { bot ->
+                            if (bot) botProfile[index] = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG
+                            else botProfile.remove(index)
+                        })
+                        Text("Bot")
+                        if (index in botProfile) {
+                            val profil = botProfile.getValue(index)
+                            androidx.compose.material3.TextButton(onClick = {
+                                val profile = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.entries
+                                botProfile[index] = profile[(profil.ordinal + 1) % profile.size]
+                            }) { Text(when (profil) {
+                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG -> "Vorsichtig"
+                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.WIRTSCHAFTSORIENTIERT -> "Wirtschaftsorientiert"
+                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.AGGRESSIV -> "Aggressiv"
+                            }) }
+                        }
+                    }
+                }
                 SpielerDaten(
                     spielerWerte[it],
-                    if (passwoerter != null) spielerPasswoerter[it] else null,
+                    if (passwoerter != null && botProfile?.containsKey(it) != true) spielerPasswoerter[it] else null,
                 )
             }
         }

@@ -41,6 +41,20 @@ class SpielErstellenTest {
     }
 
     @Test
+    fun reineBotPartieErfordertKeinePasswoerterUndLaesstSichKonfigurieren() {
+        val seite = mutableIntStateOf(1)
+        composeTestRule.setContent {
+            SpielErstellen(nachAbbruch = {}, erstelleSpiel = { _, _ -> }, nachAbschluß = {}, seite = seite)
+        }
+        composeTestRule.onNodeWithText("Nur Bots (Zuschauen)").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nur_bots").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText("Passwort des Spielers").assertCountEquals(0)
+        composeTestRule.onNodeWithText("Weiter").performClick()
+        composeTestRule.runOnIdle { assertEquals(2, seite.intValue) }
+    }
+
+    @Test
     fun zurueckAufErsterSeiteBrichtDirektAbOhneLeereSeite() {
         val seite = mutableIntStateOf(1)
         var abbruchAufrufe = 0

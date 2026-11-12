@@ -130,12 +130,35 @@ fun Spielkarte.wasserKanten(): Set<KartenKante> = hexagon.felder()
     }
     .toSet()
 
+private data class WasserwegSchluessel(
+    val hexagon: KartenHexagon,
+    val land: List<GelaendeFeld>,
+    val start: KartenEcke,
+    val ziel: KartenEcke,
+)
+
+// Geometrie und Endpunkte genügen; Besitzer, Einheiten und Blockaden gehören nicht
+// zu dieser rein geometrischen Funktion. Enthält auch nachgewiesene fehlende Wege.
+private val wasserwegCache = object : LinkedHashMap<WasserwegSchluessel, List<KartenKante>?>(128, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WasserwegSchluessel, List<KartenKante>?>?): Boolean = size > 128
+}
+
 /** Kürzester stabiler Kantenweg zwischen zwei Häfen ausschließlich über Wasser-Wasser-Kanten. */
 fun Spielkarte.kuerzesterWasserweg(
     start: KartenEcke,
     ziel: KartenEcke,
 ): List<KartenKante>? {
     if (start == ziel) return emptyList()
+    val schluessel = WasserwegSchluessel(hexagon, gelaendefelder, start, ziel)
+    synchronized(wasserwegCache) {
+        if (wasserwegCache.containsKey(schluessel)) return wasserwegCache[schluessel]
+    }
+    val weg = berechneWasserweg(start, ziel)
+    synchronized(wasserwegCache) { wasserwegCache[schluessel] = weg }
+    return weg
+}
+
+private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke): List<KartenKante>? {
     val erlaubteKanten = wasserKanten()
     val kantenNachEcke = erlaubteKanten
         .flatMap { kante -> listOf(kante.anfang to kante, kante.ende to kante) }

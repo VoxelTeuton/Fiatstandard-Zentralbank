@@ -32,6 +32,14 @@ internal object ZugRegelwerk {
         // Die Eigentümerschaft der Aktion wird am Netzwerk-Rand geprüft; die
         // jeweiligen Handelsregelwerke validieren anschließend Bestand und Preis.
         if (zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL && ereignis.istHandelsaktion()) return
+        if (zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL &&
+            (ereignis is SpielEreignis.WaffenstillstandAngeboten ||
+             ereignis is SpielEreignis.WaffenstillstandGeschlossen ||
+             ereignis is SpielEreignis.FriedensvertragVorgeschlagen ||
+             ereignis is SpielEreignis.FriedensvertragAngenommen)) {
+            pruefeEpizug(requireNotNull(zustand.zugStatus))
+            return
+        }
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             require(ereignis.istRundeNullPlatzierung()) {
                 "Prozug und Epizug beginnen erst nach Abschluss von Runde 0."

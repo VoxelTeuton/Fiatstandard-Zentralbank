@@ -17,6 +17,30 @@ import org.junit.Test
 
 class JsonDateiSpielAblageTest {
     @Test
+    fun dateiErhaeltPrivatenEntwurfUndEinigungenNachNeustart() = runBlocking {
+        val anna = SpielerId("Anna")
+        val bert = SpielerId("Bert")
+        val sitzung = de.teutonstudio.zentralbank.anwendung.SpielSitzung(SpielZustand(
+            spieler = listOf(Spieler(anna, "Anna", geldkonto = de.teutonstudio.zentralbank.fachlogik.modell.Geld.mark(10)),
+                Spieler(bert, "Bert", rohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.HOLZ to 1))),
+        ))
+        sitzung.planungsAktionAnwenden(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.HandelsangebotErstellen(
+            bert, anna, angeboteneRohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.HOLZ to 1),
+            geforderterGeldbetrag = de.teutonstudio.zentralbank.fachlogik.modell.Geld.mark(1),
+        )).getOrThrow()
+        sitzung.planungsAktionAnwenden(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.HandelsangebotAnnehmen(
+            anna, sitzung.zustand.handelsAngebote.single().id,
+        )).getOrThrow()
+        val original = sitzung.alsGespeichertesSpiel(7)
+        val ordner = Files.createTempDirectory("phasenplan-roundtrip")
+        JsonDateiSpielAblage(ordner).spielSpeichern(original)
+        val geladen = JsonDateiSpielAblage(ordner).spielLaden(7)!!
+        assertEquals(original, geladen)
+        assertEquals(sitzung.vorschauZustand, geladen.sitzung().vorschauZustand)
+        assertEquals(sitzung.zustand, geladen.aktuellerZustand())
+    }
+
+    @Test
     fun erfuelltDenApplicationAblagevertrag() {
         pruefeAblageVertrag(JsonDateiSpielAblage(Files.createTempDirectory("spielablage-test")))
     }

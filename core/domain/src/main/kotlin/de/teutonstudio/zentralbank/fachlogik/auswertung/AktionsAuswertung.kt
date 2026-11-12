@@ -44,6 +44,7 @@ object AktionsAuswertung {
     fun erlaubteAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
+        vorauswahl: (SpielAktion) -> Boolean = { true },
     ): AktionsRaum {
         if (
             zustand.ergebnis != null ||
@@ -55,7 +56,11 @@ object AktionsAuswertung {
         if (zustand.aktiverSpieler != spieler) {
             return AktionsRaum(
                 spieler = spieler,
-                aktionen = zulassigeAktionen(zustand, handelsAktionen(zustand, spieler)),
+                aktionen = zulassigeAktionen(zustand, (handelsAktionen(zustand, spieler) +
+                    konfliktAktionen(zustand, spieler).filter {
+                        it is SpielAktion.FriedensvertragAnnehmen || it is SpielAktion.WaffenstillstandAnnehmen ||
+                            it is SpielAktion.WaffenstillstandAnbieten || it is SpielAktion.FriedensvertragVorschlagen
+                    }).filter(vorauswahl)),
             )
         }
 
@@ -64,7 +69,7 @@ object AktionsAuswertung {
         } else {
             regulaereAktionen(zustand, spieler)
         }
-        return AktionsRaum(spieler = spieler, aktionen = zulassigeAktionen(zustand, kandidaten))
+        return AktionsRaum(spieler = spieler, aktionen = zulassigeAktionen(zustand, kandidaten.filter(vorauswahl)))
     }
 
     private fun zulassigeAktionen(
@@ -171,32 +176,32 @@ object AktionsAuswertung {
         val bestand = zustand.spieler.first { it.id == spieler }
         val empfaenger = zustand.spieler.map { it.id }
             .filter { it != spieler && it !in zustand.ausgeschiedeneSpieler }
-        bestand.rohstoffe.entries
-            .sortedBy { it.key.name }
-            .filter { it.value > 0 }
-            .forEach { (rohstoff, _) ->
-                val preis = zustand.marktpreise[rohstoff]
-                    ?.takeIf { it > Geld.NULL }
-                    ?: Geld.mark(1)
+        val bedarf = zustand.karte?.let { KartenAuswertung.verwaltungsStandorte(it, spieler) }.orEmpty()
+            .flatMap { it.bedarf.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() * 2 }
+        Rohstoff.entries.forEach { r ->
+            val vorrat = bestand.rohstoffe.getOrDefault(r, 0)
+            val fehlend = (bedarf.getOrDefault(r, 0) - vorrat).coerceAtLeast(0)
+            val ueberschuss = (vorrat - bedarf.getOrDefault(r, 0)).coerceAtLeast(0)
+            setOf(1, fehlend, ueberschuss).filter { it > 0 }.sorted().forEach { q ->
+                val preis = BotPreisAuswertung.fairerGesamtpreis(zustand, spieler, r, q) ?: return@forEach
                 empfaenger.forEach { ziel ->
-                    val bereitsOffen = zustand.handelsAngebote.any { angebot ->
-                        angebot.status == HandelsAngebotStatus.OFFEN &&
-                            angebot.anbieter == spieler && angebot.empfaenger == ziel &&
-                            angebot.angeboteneRohstoffe == mapOf(rohstoff to 1) &&
-                            angebot.geforderterGeldbetrag == preis
+                    fun anbieten(kauf: Boolean) {
+                        val ware = mapOf(r to q)
+                        val angeboten = if (kauf) emptyMap() else ware
+                        val gefordert = if (kauf) ware else emptyMap()
+                        val geldAn = if (kauf) preis else Geld.NULL
+                        val geldGe = if (kauf) Geld.NULL else preis
+                        if (zustand.handelsAngebote.none { it.status == HandelsAngebotStatus.OFFEN &&
+                            it.anbieter == spieler && it.empfaenger == ziel && it.angeboteneRohstoffe == angeboten &&
+                            it.geforderteRohstoffe == gefordert && it.angebotenerGeldbetrag == geldAn && it.geforderterGeldbetrag == geldGe }) {
+                            add(SpielAktion.HandelsangebotErstellen(spieler, ziel, angeboten, gefordert, geldAn, geldGe))
+                        }
                     }
-                    if (!bereitsOffen) {
-                        add(
-                            SpielAktion.HandelsangebotErstellen(
-                                spieler = spieler,
-                                empfaenger = ziel,
-                                angeboteneRohstoffe = mapOf(rohstoff to 1),
-                                geforderterGeldbetrag = preis,
-                            ),
-                        )
-                    }
+                    if (q <= vorrat) anbieten(false)
+                    if (q <= fehlend && preis <= bestand.geldkonto) anbieten(true)
                 }
             }
+        }
     }
 
     private fun anleihenAktionen(
@@ -209,6 +214,8 @@ object AktionsAuswertung {
             ?: java.math.BigInteger.ZERO
         val kandidatenCent = buildSet {
             add(Geld.mark(10).centWert)
+            val grenze = MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10)
+            if (grenze > Geld.NULL) add(grenze.centWert)
             if (planFehlbetrag > java.math.BigInteger.ZERO) {
                 val hundert = 100L.toBigInteger()
                 add(((planFehlbetrag + 99L.toBigInteger()) / hundert) * hundert)
@@ -241,7 +248,7 @@ object AktionsAuswertung {
                     add(SpielAktion.AnleiheAufstocken(
                         spieler = spieler,
                         alteAnleihe = anleihe.id,
-                        neuerNennwert = anleihe.nennwert + Geld.mark(10),
+                        neuerNennwert = MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10),
                         zinsBasispunkte = maxOf(zustand.leitzins.wert, anleihe.zinsBasispunkte),
                         laufzeitRunden = maxOf(1, anleihe.laufzeitRunden),
                     ))

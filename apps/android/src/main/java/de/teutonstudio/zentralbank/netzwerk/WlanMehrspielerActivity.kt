@@ -236,6 +236,10 @@ private fun WlanMehrspielerBildschirm(
             betrachteterSpieler = zustand.sitzung.spielerId,
             beiSpielerwechsel = { scope.launch { WlanMehrspielerLaufzeit.spielerWechseln(it) } },
             arbeitsbereichAntwort = zustand.arbeitsbereich,
+            planAntwort = zustand.beobachtung,
+            beiPlanAendern = { id, ersatz -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, ersatz) } },
+            beiLegacyPreisAendern = { id, preis -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, legacyPreis = preis) } },
+            beiPlanAlternativen = { id, ergebnis -> scope.launch { ergebnis(WlanMehrspielerLaufzeit.planAlternativen(id)) } },
             beiArbeitsbereichAenderung = { arbeitsbereich ->
                 scope.launch {
                     WlanMehrspielerLaufzeit.arbeitsbereichSpeichern(
@@ -470,6 +474,7 @@ private fun WlanMehrspielerBildschirm(
 
 private fun SpielAktion.brauchtPasswort(): Boolean = when (this) {
     SpielAktion.ZugBeenden,
+    is SpielAktion.ProzugAbschliessen,
     is SpielAktion.HandelsangebotAnnehmen,
     is SpielAktion.AnleihenangebotAnnehmen -> true
     else -> false

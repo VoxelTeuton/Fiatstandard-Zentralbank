@@ -27,7 +27,7 @@ class ProzugAuswertungTest {
     )
 
     @Test
-    fun offenerNebenstandortErzeugtKeinPflichtdefizitUndSperrtAbschlussNicht() {
+    fun offenerNebenstandortErzeugtPflichtdefizitUndSperrtAbschluss() {
         val zustand = zustand(
             rohstoffe = mapOf(Rohstoff.NAHRUNG to 1),
             prozug = ProzugStatus(
@@ -38,9 +38,9 @@ class ProzugAuswertungTest {
 
         val plan = requireNotNull(ProzugAuswertung.plan(zustand))
 
-        assertEquals(emptyMap<Rohstoff, Int>(), plan.fehlendeRohstoffe)
-        assertTrue(plan.kannErfolgreichAbschliessen)
-        assertTrue(plan.sperrgruende.isEmpty())
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1), plan.fehlendeRohstoffe)
+        assertFalse(plan.kannErfolgreichAbschliessen)
+        assertFalse(plan.sperrgruende.isEmpty())
     }
 
     @Test

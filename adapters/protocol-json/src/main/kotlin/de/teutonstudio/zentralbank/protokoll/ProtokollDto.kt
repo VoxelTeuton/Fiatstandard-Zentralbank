@@ -1,13 +1,14 @@
 package de.teutonstudio.zentralbank.protokoll
 
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
+import de.teutonstudio.zentralbank.fachlogik.planung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val API_VERSION = 2
+const val API_VERSION = 3
 
 @Serializable
 data class LobbyKonfigurationDto(
@@ -147,6 +148,22 @@ data class SpielBeobachtungAntwortDto(
     val spieler: String,
     val revision: Long,
     val beobachtung: SpielBeobachtung,
+    val plan: PhasenPlan? = null,
+    val planKonflikte: List<PlanKonflikt> = emptyList(),
+    val einigungen: List<PhasenEinigung> = emptyList(),
+)
+
+@Serializable
+data class PlanAlternativenDto(val aktionen: List<SpielAktionDto>)
+
+/** null als Eintrags-ID setzt den gesamten Phasenplan zurück. */
+@Serializable
+data class PlanAendernAnfrageDto(
+    val version: Int = API_VERSION,
+    val expectedRevision: Long,
+    val eintragId: String? = null,
+    val ersatz: SpielAktionDto? = null,
+    val legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null,
 )
 
 @Serializable

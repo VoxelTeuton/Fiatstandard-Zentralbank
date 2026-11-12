@@ -70,6 +70,7 @@ class GeraeteZuordnungTest {
                     sitzung.sessionToken,
                     AktionAusfuehrenAnfrageDto(
                         aktion = SpielAktion.ZugBeenden.zuDto(),
+                expectedRevision = sitzung.revision,
                         spielerPasswoerter = mapOf(anna.wert to "anna-pw"),
                     ),
                 )
@@ -81,6 +82,7 @@ class GeraeteZuordnungTest {
             sitzung.sessionToken,
             AktionAusfuehrenAnfrageDto(
                 aktion = SpielAktion.ZugBeenden.zuDto(),
+                expectedRevision = sitzung.revision,
                 spielerPasswoerter = mapOf(
                     anna.wert to "anna-pw",
                     bert.wert to "bert-pw",

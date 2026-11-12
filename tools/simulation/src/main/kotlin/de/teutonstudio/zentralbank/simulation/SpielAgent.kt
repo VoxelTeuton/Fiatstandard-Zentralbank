@@ -176,3 +176,29 @@ class DefensiverHeuristikAgent : SpielAgent {
         return defensiv ?: sicherheit.waehleAktion(entscheidungspunkt, zufall)
     }
 }
+
+/** Derselbe Strategiekern wie im lokalen Android-Spiel. */
+class StrategieBotAgent(private val profil: de.teutonstudio.zentralbank.fachlogik.modell.BotProfil) : SpielAgent {
+    override val name = "bot-${profil.name.lowercase()}"
+    private val strategie = de.teutonstudio.zentralbank.anwendung.BotStrategie()
+    private var phase = ""
+    private val ausgefuehrt = mutableSetOf<String>()
+    private var bauPlan: List<SpielAktion> = emptyList()
+    override fun waehleAktion(entscheidungspunkt: Entscheidungspunkt, zufall: Zufallsquelle): SpielAktion {
+        val basis = requireNotNull(entscheidungspunkt.zustand) { "Der gemeinsame Bot benötigt einen aktuellen Zustand." }
+        val s = basis.copy(spieler = basis.spieler.map {
+            if (it.id == entscheidungspunkt.spieler) it.copy(botProfil = profil) else it
+        })
+        val key = "${s.rundenzähler}:${s.aktiverSpieler}:${s.zugStatus?.zugId}:${s.zugStatus?.phase}"
+        if (phase != key) { phase = key; ausgefuehrt.clear(); bauPlan = emptyList() }
+        val aktionen = entscheidungspunkt.aktionsRaum.aktionen
+        val entscheidung = if (s.spielabschnitt == de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.RUNDE_NULL && bauPlan.firstOrNull() in aktionen)
+            de.teutonstudio.zentralbank.anwendung.BotEntscheidung(bauPlan.first(), "Gesamtaufbau fortsetzen.", bauPlan.drop(1))
+            else strategie.entscheiden(s, entscheidungspunkt.spieler, aktionen, ausgefuehrt)
+            ?: error("Bot benötigt eine technische Pause: keine sichere Aktion.")
+        bauPlan = entscheidung.folgePlan
+        if (entscheidung.aktion !is SpielAktion.VerarbeitungAusfuehren && entscheidung.aktion !is SpielAktion.MitAuslandHandeln) ausgefuehrt +=
+            de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung.aktionsSchluessel(entscheidung.aktion)
+        return entscheidung.aktion
+    }
+}

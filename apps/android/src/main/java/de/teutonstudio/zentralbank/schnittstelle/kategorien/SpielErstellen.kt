@@ -71,6 +71,7 @@ fun SpielErstellen(
         "Spieler 2" to 100.toZahlungsmittel(),
         "Spieler 3" to 100.toZahlungsmittel(),
     ) }
+    val botProfile = remember { mutableStateMapOf<Int, de.teutonstudio.zentralbank.fachlogik.modell.BotProfil>() }
     val spielerGültig = remember { mutableStateOf(false) }
     val spielerPasswoerter = remember(vorbelegtePasswoerter) {
         mutableStateMapOf<String, String>().apply {
@@ -119,7 +120,7 @@ fun SpielErstellen(
         anleitung = remember { mutableStateOf(false) }
     ) {
         when (seite.intValue) {
-            1 -> { definiereSpieler(spielerGültig, spieler, spielerPasswoerter) }
+            1 -> { definiereSpieler(spielerGültig, spieler, spielerPasswoerter, botProfile) }
             2 -> {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f)) {
@@ -198,7 +199,8 @@ fun SpielErstellen(
                     Spieler(
                         name = name,
                         runde0gebaut = bauteile,
-                        passwortHash = hasheSpielerPasswort(spielerPasswoerter.getValue(name)),
+                        passwortHash = if (idx in botProfile) "" else hasheSpielerPasswort(spielerPasswoerter.getValue(name)),
+                        botProfil = botProfile[idx],
                     ) to (spieler[name] ?: Zahlungsmittel())
                 }.toMap()
                 val startRohstoffe = startRohstoffeZuordnen(

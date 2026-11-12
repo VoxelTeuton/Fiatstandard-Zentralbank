@@ -4,6 +4,8 @@ import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
 import de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.planung.PhasenPlan
+import de.teutonstudio.zentralbank.fachlogik.planung.PhasenEinigung
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -43,6 +45,14 @@ data class SpielstandUebersicht(
         get() = ladeFehler == null
 }
 
+/** Persistierbarer, vom UI-Arbeitsbereich unabhängiger Planungsstand. */
+@Serializable
+data class SpielPlanungsDatensatz(
+    val planungen: Map<String, PhasenPlan> = emptyMap(),
+    val einigungen: List<PhasenEinigung> = emptyList(),
+    val revision: Long = 0L,
+)
+
 @Serializable
 data class GespeichertesSpiel(
     val id: Long,
@@ -52,7 +62,19 @@ data class GespeichertesSpiel(
     val schemaVersion: Int = AKTUELLE_SPIELSTAND_SCHEMA_VERSION,
     val engineVersion: String = AKTUELLE_ENGINE_VERSION,
     val seed: Long? = null,
+    val planungen: Map<String, PhasenPlan> = emptyMap(),
+    val einigungen: List<PhasenEinigung> = emptyList(),
+    val planungsRevision: Long = 0L,
 ) {
+    val revision: Long get() = ereignisse.size.toLong() + planungsRevision
+
+    fun sitzung(engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(automatischenProzugBeginnen = false)): SpielSitzung =
+        SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision).also { sitzung ->
+            arbeitsbereiche["__bot_laufzeit_v1"]?.let {
+                sitzung.botFortschritt = kotlinx.serialization.json.Json.decodeFromJsonElement(BotFortschritt.serializer(), it.inhalt)
+            }
+        }
+
     fun aktuellerZustand(): SpielZustand = SpielAblauf(startzustand, ereignisse).zustand
 
     fun zuUebersicht(): SpielstandUebersicht {

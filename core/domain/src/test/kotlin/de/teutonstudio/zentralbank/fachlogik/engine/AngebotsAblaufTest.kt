@@ -56,6 +56,8 @@ class AngebotsAblaufTest {
         assertEquals(Geld.mark(15), angenommen.spieler.first().geldkonto)
         assertEquals(Geld.mark(15), angenommen.spieler.last().geldkonto)
         assertEquals(HandelsAngebotStatus.ANGENOMMEN, angenommen.handelsAngebote.single().status)
+        assertEquals(Geld.cent(250), angenommen.marktpreise[Rohstoff.HOLZ])
+        assertEquals(listOf(Geld.cent(250)), angenommen.marktpreisBeobachtungen[Rohstoff.HOLZ])
     }
 
     @Test

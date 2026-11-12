@@ -84,8 +84,8 @@ internal object ProzugRegelwerk {
         ereignis: SpielEreignis.VerarbeitungAusgefuehrt,
     ): SpielZustand {
         val zug = pruefeProzug(zustand, ereignis.zugId)
-        require(ereignis.laeufe == 1) {
-            "Jeder Verarbeitungsstandort kann im Prozug genau einmal verwendet werden."
+        require(ereignis.laeufe > 0) {
+            "Die Zahl der Verarbeitungsläufe muss positiv sein."
         }
         val karte = requireNotNull(zustand.karte) { "Der Spielstand besitzt keine Spielkarte." }
         val standort = KartenAuswertung.verarbeitungsStandorte(
@@ -106,8 +106,8 @@ internal object ProzugRegelwerk {
         val bisher = zug.prozug.produktionsBuchungen
             .filter { it.standort == id }
             .sumOf { it.laeufe }
-        require(bisher == 0) {
-            "Der Verarbeitungsstandort wurde in diesem Prozug bereits verwendet."
+        require(bisher in 0..standort.maximaleLaeufe && ereignis.laeufe <= standort.maximaleLaeufe - bisher) {
+            "Das Verarbeitungskontingent dieses Standorts ist ausgeschöpft."
         }
         val einsatz = standort.einsatzJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
         val ertrag = standort.ertragJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }

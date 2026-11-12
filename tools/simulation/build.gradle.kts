@@ -14,6 +14,7 @@ application {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.onnxruntime)
     testImplementation(libs.junit)

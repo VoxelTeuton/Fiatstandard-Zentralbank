@@ -56,6 +56,12 @@ data class RohstoffMenge(
 }
 
 @Serializable
+enum class SpielerSteuerung { MENSCH, BOT }
+
+@Serializable
+enum class BotProfil { VORSICHTIG, WIRTSCHAFTSORIENTIERT, AGGRESSIV }
+
+@Serializable
 data class Spieler(
     val id: SpielerId,
     val name: String,
@@ -67,6 +73,9 @@ data class Spieler(
     val anleihen: List<AnleiheId> = emptyList(),
     val bauteile: Map<BauteilTyp, Int> = emptyMap(),
     val spielstil: SpielerStil = SpielerStil.VORSICHTIG,
+    val steuerung: SpielerSteuerung = SpielerSteuerung.MENSCH,
+    val botProfil: BotProfil = BotProfil.VORSICHTIG,
+    val botStrategieVersion: Int = 1,
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val farbe: SpielerFarbe? = null,

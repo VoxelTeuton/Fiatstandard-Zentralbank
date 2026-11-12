@@ -54,6 +54,15 @@ Eigentum noch Forderungen noch Verbindlichkeiten auf einen anderen Spieler.
 \absatz{3}Niemand darf für einen anderen Teilnehmer dessen verbindliche Zustimmung
 ersetzen. Die Verfügungsbefugnis über eine Einheit verbleibt auch innerhalb einer
 Kriegsallianz bei ihrem Eigentümer.
+\absatz{4}Ein Gemeinwesen darf durch einen menschlichen Spieler oder einen
+lokalen Bot geführt werden. Eine lokale Partie darf nur Menschen, nur Bots oder eine gemischte Besetzung
+umfassen. Die Gesamtzahl bleibt in allen Fällen drei bis sieben. Für Bots gelten
+dieselben Bau-, Wirtschafts-, Vertrags- und Kriegsregeln. Ihre Strategie
+ersetzt ausschließlich ihre eigene Zustimmung, niemals die eines Menschen.
+\absatz{5}Die Profile vorsichtig, wirtschaftsorientiert und aggressiv bestimmen
+Entscheidungsvorlieben, keine zusätzlichen Rechte. Bot-Steuerung darf pausiert
+werden. Ein technischer Abbruch oder eine Aktionsgrenze begründet weder
+Zahlungsunfähigkeit noch Ausscheiden oder Sieg.
 
 \artikel{art:ziel}{Fortbestand, Ausscheiden und Sieg}
 \absatz{1}Ziel ist der Fortbestand des eigenen Gemeinwesens bis zum Ausscheiden aller
@@ -405,8 +414,8 @@ allgemeine Befugnis zum unentgeltlichen Übertragen von Streitkräften.
 
 \artikel{art:preise}{Entstehung und Fortschreibung der Marktpreise}
 \absatz{1}Ein noch nicht gehandelter Rohstoff besitzt keinen festgestellten
-Marktpreis. Der erste abgeschlossene Spielerhandel begründet seine
-Preisbildung. Ein fehlender Preis darf nicht als Angebot kostenloser Ware
+Marktpreis. Der erste abgeschlossene Spielerhandel setzt seinen Marktpreis
+unmittelbar in Höhe des Einzelpreises. Ein fehlender Preis darf nicht als Angebot kostenloser Ware
 oder als festgestellter Wert null behandelt werden.
 \absatz{2}Einzelpreis ist der auf eine Rohstoffeinheit entfallende Anteil des
 Gesamtpreises. Die in einer Runde tatsächlich gezahlten Einzelpreise aus
@@ -810,9 +819,11 @@ gleichzeitig genau einem Gerät zugeordnet.
 \absatz{2}Auf gemeinsam genutzten Geräten bedürfen Zugende und
 verbindliche Handels- oder Anleihenzustimmung der Kennwortbestätigung
 des Handelnden. Die Zustimmung gilt für den konkreten Vorgang
-im bestätigten Stand.
+im bestätigten Stand. Bei einem durch einen Bot geführten Gemeinwesen tritt
+dessen eigene Entscheidung an die Stelle seiner Kennwortbestätigung.
+Sie ersetzt keine erforderliche Zustimmung eines menschlichen Spielers.
 \absatz{3}Nach Wiederaufnahme einer gespeicherten Partie oder
-unterbrochener Verbindung melden sich die Spieler erneut an.
+unterbrochener Verbindung melden sich die menschlichen Spieler erneut an.
 Eine neue Gerätezuordnung wahrt Identität, Eigentum und Verpflichtungen;
 überholte Berechtigungen werden ersetzt.
 \absatz{4}Kennwörter dürfen weder in der Ereignisfolge noch in den
@@ -849,6 +860,39 @@ Das Dreiecksraster vereinfacht Küsten und Gelände. Sehr kleine Inseln können
 entfallen oder als Inselgruppe erscheinen. Größere Karten bewahren mehr
 Küstendetails und verlängern im Allgemeinen die Verkehrswege. Bereits
 gespeicherte Partien behalten ihre zugehörige Karte.
+
+\section*{Lokale Bot-Mitspieler}
+Bei der Spielanlage wird für jeden Platz Mensch oder Bot gewählt. Die Einstellung
+\enquote{Nur Bots (Zuschauen)} besetzt alle drei bis sieben Plätze mit Bots.
+Auch ohne menschlichen Mitspieler bleiben Zuschauen und Pause verfügbar. Menschen
+behalten ihre eigenen Kennwörter. Bots bestätigen ihre Entscheidungen selbst.
+Nach einem verbindlichen Vorgang können sie auf zulässige Handels- und
+Friedensangebote auch außerhalb ihres eigenen Zugs reagieren. Nicht bestätigte
+Planungen anderer Spieler sind keine Entscheidungsgrundlage.
+
+Solange ein Rohstoff noch nie einen Marktpreis hatte, verwendet ein Bot als
+private Preisvorstellung für eine Menge $q$:
+\[
+ P=\frac{G\,q}{F}.
+\]
+Hier bezeichnet $G$ seinen gegenwärtigen Geldbestand und $F$ die Anzahl der
+verschiedenen geeigneten Felder auf der gesamten Karte. Bebauung, Besitz und
+Anschluss ändern diese Feldzahl nicht. Ein geeignetes Nahrungsfeld zählt nur
+einmal. Bei 100 Mark, zwanzig Feldern und zwei Einheiten ergibt sich ein
+Gesamtpreis von zehn Mark. Ohne geeignete Felder oder positiven Geldbestand
+entsteht kein positiver Vorschlag.
+
+Verarbeitete Waren werden aus den Einsatzrezepten abgeleitet. Das günstigste
+bewertbare Rezept ist maßgeblich; gemeinsame Ausgaben einer Raffinerie teilen
+die Einsatzkosten nach ihren Ausgabemengen. Erst der Gesamtbetrag wird auf
+Cent gerundet. Diese privaten Vorstellungen schaffen keinen Marktpreis.
+
+Nach dem ersten Marktpreis vergleichen Bots Angebote, eigenen zugänglichen
+Außenhandel und rechtzeitig verfügbare Produktion. Aktuelle Pflichten und eine
+weitere Runde Versorgung haben Vorrang vor Verkäufen und freiwilligen Ausgaben.
+Die Oberfläche zeigt die letzte Begründung und bietet Pause und Fortsetzen an.
+Gespeicherte Phasenplanungen und Entscheidungen werden bei Fortsetzung nicht
+ein zweites Mal ausgeführt.
 
 \section*{Angaben an Gebäuden und Anlagen}
 Die zugehörige Auskunft nennt Bezeichnung, Baukosten, Versorgungsbedarf oder

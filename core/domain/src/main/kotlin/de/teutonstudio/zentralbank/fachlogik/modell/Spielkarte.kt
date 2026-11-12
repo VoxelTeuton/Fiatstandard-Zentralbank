@@ -57,10 +57,12 @@ data class KartenVorlage(
     }
 
     val landfelder: List<GelaendeFeld> get() = gelaendefelder
-    val landNachPosition: Map<KartenFeld, GelaendeTyp>
-        get() = gelaendefelder.associate { feld -> feld.position to feld.gelaende }
-    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt>
-        get() = vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
+    val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        gelaendefelder.associate { feld -> feld.position to feld.gelaende }
+    }
+    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
+    }
 
     fun vorkommenAn(position: KartenFeld): VorkommensArt? = vorkommenNachPosition[position]
 
@@ -88,6 +90,15 @@ data class Spielkarte(
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
     val belegung: KartenBelegung = KartenBelegung(),
 ) {
+
+    val landfelder: List<GelaendeFeld> get() = gelaendefelder
+    val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        gelaendefelder.associate { feld -> feld.position to feld.gelaende }
+    }
+    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
+    }
+
     init {
         pruefeKartenGrundlage(
             formatVersion,
@@ -102,11 +113,6 @@ data class Spielkarte(
         pruefeVorkommensBelegung()
     }
 
-    val landfelder: List<GelaendeFeld> get() = gelaendefelder
-    val landNachPosition: Map<KartenFeld, GelaendeTyp>
-        get() = gelaendefelder.associate { feld -> feld.position to feld.gelaende }
-    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt>
-        get() = vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
 
     fun vorkommenAn(position: KartenFeld): VorkommensArt? = vorkommenNachPosition[position]
 

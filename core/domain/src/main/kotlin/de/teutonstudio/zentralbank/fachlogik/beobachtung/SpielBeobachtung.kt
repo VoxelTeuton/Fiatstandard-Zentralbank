@@ -95,6 +95,7 @@ data class SpielerBeobachtung(
     val kriege: List<KriegId>,
     val allianzen: List<KriegId>,
     val waffenstillstaende: List<SpielerPaar>,
+    val marktwertFehlendePreise: Set<Rohstoff> = emptySet(),
     val kapitulationen: List<FriedensvertragId>,
     val friedensvertraege: List<FriedensvertragId>,
 )

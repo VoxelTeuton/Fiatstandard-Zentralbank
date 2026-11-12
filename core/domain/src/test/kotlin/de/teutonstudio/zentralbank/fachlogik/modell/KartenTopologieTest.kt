@@ -62,4 +62,15 @@ class KartenTopologieTest {
         assertEquals(listOf(direkteKante), weg)
         assertTrue(weg.all { kante -> kante in karte.wasserKanten() })
     }
+    @Test
+    fun gespeicherteWasserwegeGeltenNurFuerDieselbeLandgeometrie() {
+        val wasser=Spielkarte(id="gleiche-id",name="Wasser",hexagon=KartenHexagon(radius=2))
+        val kante=wasser.wasserKanten().first()
+        val weg=wasser.kuerzesterWasserweg(kante.anfang,kante.ende)
+        assertEquals(listOf(kante),weg)
+        val land=wasser.copy(gelaendefelder=wasser.hexagon.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        assertEquals(null,land.kuerzesterWasserweg(kante.anfang,kante.ende))
+        assertEquals(weg,wasser.copy(name="Andere Belegung").kuerzesterWasserweg(kante.anfang,kante.ende))
+    }
+
 }

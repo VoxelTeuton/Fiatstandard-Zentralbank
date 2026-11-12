@@ -31,6 +31,41 @@ greift deshalb direkt auf `core/domain` zu. `architekturPruefen` verhindert
 Android-/Compose-Importe in Core, Room-Importe außerhalb des Room-Adapters sowie
 rückwärts gerichtete Core-Abhängigkeiten.
 
+## Phasenplanung für Benutzereingaben
+
+Prozug und Epizug werden separat geplant und abgeschlossen. `SpielSitzung.zustand`
+und der Ereignisverlauf enthalten ausschließlich den verbindlichen Stand;
+`vorschauZustand` und der UI-Zustandsfluss enthalten die neu ausgewertete Planung.
+Benutzerpfade verwenden `planungsAktionAnwenden`, nicht die unmittelbare
+Engine-/Replay-Schnittstelle `aktionAnwenden`. `PhasenPlanAuswertung` verwendet
+für jeden Planschritt dieselbe Engine und liefert Vorschau, Konflikte und die
+noch nicht übernommenen Ereignisse. Ungültige Schritte bleiben im Plan und
+werden für die weitere Vorschau übersprungen. Der Abschluss prüft die komplette
+Phase erneut und übernimmt ihre Ereignisse atomar.
+
+Automatische Prozugwirkungen werden ebenfalls zunächst simuliert. Die
+Anwendung verwendet dazu eine Engine ohne automatischen Beginn des nächsten
+Prozugs. Der direkte Simulationspfad behält seine bisherige Engine-Vorgabe.
+Bereits gespeicherte Ereignisse behalten ihre Bedeutung.
+
+Angebote und Antworten werden sofort veröffentlicht. Annahmen liegen als
+`PhasenEinigung` mit Status `AUSSTEHEND` im Plan der gerade aktiven Phase;
+Bestands- und Vertragswirkungen entstehen erst bei deren Abschluss. Entfernen
+oder Zurücksetzen hebt die betroffenen Einigungen sichtbar auf. Entwürfe sind
+privat pro Spieler und werden unabhängig vom UI-Arbeitsbereich gespeichert.
+JSON ergänzt optionale Planungsfelder; Room-Version 6 ergänzt `planungJson`
+über eine Migration mit leerem Standardwert für bestehende Spielstände.
+
+HTTP-Protokollversion 3 unterscheidet verbindliche Aktionsergebnisse von der
+privaten Planungsvorschau in `GET /api/v1/games/{id}/observation`. Diese Antwort
+enthält den eigenen Plan, seine Konflikte und die für den Betrachter sichtbaren
+Einigungen. `PUT /api/v1/games/{id}/plan?spieler=...` entfernt oder ersetzt einen
+Eintrag; eine fehlende Eintrags-ID setzt den Plan zurück. Änderungen benötigen
+die aktuelle Revision. `GET` desselben Endpunkts mit `eintrag=...` liefert
+Alternativen aus dem Zustand unmittelbar vor diesem Planschritt.
+Phasenabschlüsse über den Aktionsendpunkt benötigen ebenfalls eine Revision;
+`commandId` schützt wiederholte Anfragen innerhalb einer Netzwerksitzung.
+
 ## Maßgebliche fachliche Kette
 
 ```text

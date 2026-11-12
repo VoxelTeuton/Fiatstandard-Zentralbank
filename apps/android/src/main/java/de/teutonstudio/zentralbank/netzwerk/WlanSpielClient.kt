@@ -85,6 +85,14 @@ class WlanSpielClient(
         )
     }
 
+    suspend fun planAendern(token: String, spieler: String, anfrage: de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
+        put("/api/v1/games/${endpunkt.spielId}/plan${spielerQuery(spieler)}", json.encodeToString(anfrage), token)
+    }
+
+    suspend fun planAlternativen(token: String, spieler: String, id: String): de.teutonstudio.zentralbank.protokoll.PlanAlternativenDto = withContext(Dispatchers.IO) {
+        get("/api/v1/games/${endpunkt.spielId}/plan${spielerQuery(spieler)}&eintrag=${URLEncoder.encode(id, Charsets.UTF_8.name())}", token)
+    }
+
     private fun spielerQuery(spieler: String?): String = spieler
         ?.takeIf(String::isNotBlank)
         ?.let { "?spieler=${URLEncoder.encode(it, Charsets.UTF_8.name())}" }

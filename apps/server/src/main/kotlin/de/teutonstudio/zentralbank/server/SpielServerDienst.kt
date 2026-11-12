@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** JVM-Kompositionsdienst: Mehrspieler-Kern plus nur hier benötigte Simulationswerkzeuge. */
 class SpielServerDienst(
     ablage: SpielAblage,
-    engine: SpielEngine = StandardSpielEngine(),
+    engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
     ersteSpielId: Long = 1,
 ) {
     val netzwerkDienst = SpielNetzwerkDienst(ablage, engine, ersteSpielId)

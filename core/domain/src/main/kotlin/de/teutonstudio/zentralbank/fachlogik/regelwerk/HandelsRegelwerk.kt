@@ -131,13 +131,14 @@ internal object HandelsRegelwerk {
             .aussenhandelBeobachten(ereignis.rohstoff, ereignis.preis, ereignis.menge, ereignis.art)
     }
 
-    private fun SpielZustand.marktpreisBeobachten(
+    internal fun SpielZustand.marktpreisBeobachten(
         rohstoff: de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff,
         gesamtpreis: Geld,
         menge: Int,
     ): SpielZustand {
         val einzelpreis = Geld.cent(gesamtpreis.centWert / menge.toBigInteger())
         return copy(
+            marktpreise = if (rohstoff !in marktpreise) marktpreise + (rohstoff to einzelpreis) else marktpreise,
             marktpreisBeobachtungen = marktpreisBeobachtungen +
                 (rohstoff to (marktpreisBeobachtungen[rohstoff].orEmpty() + einzelpreis)),
         )

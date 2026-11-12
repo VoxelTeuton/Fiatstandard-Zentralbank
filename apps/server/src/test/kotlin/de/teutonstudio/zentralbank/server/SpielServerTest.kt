@@ -52,7 +52,10 @@ class SpielServerTest {
             ),
         )
 
-        assertEquals(true, ergebnis.zustand.zug?.prozugBegonnen)
+        assertEquals(false, ergebnis.zustand.zug?.prozugBegonnen)
+        assertTrue(ergebnis.ereignisse.isEmpty())
+        assertEquals(true, dienst.beobachten(erstellt.spielId.toLong(), sitzung.sessionToken)
+            .beobachtung.zug?.prozugBegonnen)
         assertTrue(ergebnis.revision > sitzung.revision)
         assertTrue(zaehlend.anwendenAufrufe > 0)
     }
@@ -136,10 +139,10 @@ class SpielServerTest {
             )
             assertEquals(200, aktionenAntwort.statusCode())
             val aktionen = json.decodeFromString<ErlaubteAktionenDto>(aktionenAntwort.body())
-            val prozugBeginnen = aktionen.aktionen.single { it is SpielAktionDto.ProzugBeginnen }
+            val prozugAbschliessen = aktionen.aktionen.single { it is SpielAktionDto.ProzugAbschliessen }
 
             val kommando = AktionAusfuehrenAnfrageDto(
-                aktion = prozugBeginnen,
+                aktion = prozugAbschliessen,
                 commandId = "wlan-test-kommando",
                 expectedRevision = aktionen.revision,
             )

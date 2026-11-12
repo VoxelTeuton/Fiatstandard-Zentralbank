@@ -64,6 +64,19 @@ npm start
 Die API-Basis-URL kann im Browserformular geändert werden und wird lokal im
 Browser gespeichert.
 
+## Lokale Bot-Mitspieler
+
+Bei der Android-Spielanlage können Plätze als Mensch oder Bot eingerichtet werden.
+Drei bis sieben Spieler; auch ausschließlich Bots mit der Einstellung
+„Nur Bots (Zuschauen)“. Bot-Profile: vorsichtig,
+wirtschaftsorientiert und aggressiv. Im Spiel zeigt die Bot-Leiste den Fortschritt
+und bietet Pause/Fortsetzen sowie Antworten auf Bot-Handelsangebote an.
+
+Regeln und technische Details: [Bot-Mitspieler](docs/BOT_SPIELER.md),
+[Artikelabgleich](docs/REGELWERK_ABGLEICH.md). Regelversion `4.0.0-mk2` verändert
+Versorgung, Verarbeitung und Preisbildung; ältere Regelversionen werden beim
+Laden ausdrücklich als inkompatibel behandelt.
+
 ## Simulation und Trainingsdatenexport
 
 ```bash

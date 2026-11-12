@@ -1,5 +1,10 @@
 # SpielerKIModel v1
 
+Historischer Trainingsstand: 22. Juli 2026. Für den aktuellen lokalen
+Bot-Modus und die Regelversion 4 siehe [BOT_SPIELER.md](BOT_SPIELER.md).
+Die nachstehenden historischen Abnahmeergebnisse gelten nicht als Abnahme der
+aktuellen Regelversion.
+
 Stand: 22. Juli 2026. SpielerKIModel v1 ist ein durchgängiger technischer
 Trainingspfad. Seine Spielstärke ist bewusst keine Abnahmebedingung.
 
@@ -25,8 +30,8 @@ Die Implementierung verteilt sich auf:
 
 ## Zahlungsfähigkeit und reguläres Spielende
 
-Im Prozug ist ausschließlich die Versorgung des Hauptbahnhofs zwingend;
-unversorgte Nebenstandorte liefern in dieser Runde keinen Ertrag. Die zentrale
+Seit Regelversion 4 ist die Versorgung sämtlicher eigener intakter
+Verwaltungsstandorte im Prozug zwingend. Die zentrale
 `ZahlungsfaehigkeitsAuswertung` prüft offene Rückkäufe, Zinsen, weitere
 Verbindlichkeiten und den Rohstoffbedarf des Hauptbahnhofs. Reguläre Aktionen
 bleiben in der Reihenfolge Eigenmittel/Rohstoffe, Verkauf, Einkauf, Emission und

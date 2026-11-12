@@ -64,8 +64,7 @@ object ProzugAuswertung {
         val spieler = zustand.spieler.firstOrNull { it.id == zug.spieler } ?: return null
         val prozug = zug.prozug
         val offeneVerwaltung = prozug.verwaltungsVerpflichtungen.filter {
-            it.typ == de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp.HAUPTBAHNHOF &&
-                it.id !in prozug.versorgteStandorte
+            it.id !in prozug.versorgteStandorte
         }
         val offeneVerbindlichkeiten = prozug.verbindlichkeiten.filter {
             it.id !in prozug.beglicheneVerbindlichkeiten
@@ -130,7 +129,7 @@ object ProzugAuswertung {
         val sperrgruende = buildList {
             if (!prozug.begonnen) add("Der Prozug wurde noch nicht begonnen.")
             if (offeneVerwaltung.isNotEmpty()) {
-                add("Der Hauptbahnhof ist noch nicht versorgt.")
+                add("Es sind noch Verwaltungsstandorte unversorgt.")
             }
             if (offeneVerbindlichkeiten.isNotEmpty()) {
                 add("${offeneVerbindlichkeiten.size} Verbindlichkeit(en) sind noch offen.")
@@ -159,7 +158,7 @@ object ProzugAuswertung {
     private data class SuchZustand(
         val bestand: Map<Rohstoff, Int>,
         val versorgt: Set<VerwaltungsVerpflichtungId>,
-        val verarbeitet: Set<ProduktionsStandortId>,
+        val verarbeitet: Map<ProduktionsStandortId, Int>,
         val schritte: List<SpielAktion.ProzugVariantenSchritt>,
         val ausgaben: Map<Rohstoff, Int>,
         val einnahmen: Map<Rohstoff, Int>,
@@ -186,7 +185,7 @@ object ProzugAuswertung {
         val start = SuchZustand(
             bestand = spieler.rohstoffe,
             versorgt = zug.prozug.versorgteStandorte,
-            verarbeitet = emptySet(),
+            verarbeitet = emptyMap(),
             schritte = emptyList(),
             ausgaben = emptyMap(),
             einnahmen = emptyMap(),
@@ -207,10 +206,10 @@ object ProzugAuswertung {
         fun suche(s: SuchZustand) {
             val schluessel = buildString {
                 append(s.versorgt.sortedBy { "${it.ecke.x}:${it.ecke.y}" })
-                append('|'); append(s.verarbeitet.sortedBy { it.feld.toString() })
+                append('|'); append(s.verarbeitet.entries.sortedBy { it.key.feld.toString() })
                 append('|'); append(Rohstoff.entries.joinToString { s.bestand.getOrDefault(it, 0).toString() })
             }
-            if (!gesehen.add(schluessel)) return
+            if (gesehen.size >= 4096 || !gesehen.add(schluessel)) return
             enden += s
             offen.filter { it.id !in s.versorgt && deckbar(s.bestand, it.bedarf) }.forEach { v ->
                 suche(s.copy(
@@ -222,13 +221,13 @@ object ProzugAuswertung {
                 ))
             }
             verfuegbareProduktion.filter {
-                it.standort !in s.verarbeitet &&
+                s.verarbeitet.getOrDefault(it.standort, 0) < it.verbleibendeLaeufe &&
                     VerwaltungsVerpflichtungId(zug.zugId, it.verwaltungsstandort) in s.versorgt &&
                     deckbar(s.bestand, it.einsatzJeLauf)
             }.forEach { p ->
                 suche(s.copy(
                     bestand = buchen(s.bestand, p.einsatzJeLauf, p.ertragJeLauf),
-                    verarbeitet = s.verarbeitet + p.standort,
+                    verarbeitet = s.verarbeitet + (p.standort to (s.verarbeitet.getOrDefault(p.standort, 0) + 1)),
                     schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld),
                     ausgaben = summe(s.ausgaben, p.einsatzJeLauf),
                     einnahmen = summe(s.einnahmen, p.ertragJeLauf),
@@ -239,7 +238,7 @@ object ProzugAuswertung {
 
         val zahlungen = offeneZahlungen.fold(Geld.NULL) { a, v -> a + v.betrag }
         val geldFehlt = if (zahlungen > spieler.geldkonto) zahlungen - spieler.geldkonto else Geld.NULL
-        val hauptbahnhofIds = offen.filter { it.typ == de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp.HAUPTBAHNHOF }.map { it.id }
+        val hauptbahnhofIds = offen.map { it.id }
         fun gueltig(s: SuchZustand) = hauptbahnhofIds.all { it in s.versorgt }
         val kandidaten = enden.filter(::gueltig).ifEmpty { listOf(start) }
         val alleIds = zug.prozug.verwaltungsVerpflichtungen.map { it.id }.toSet()
@@ -251,15 +250,15 @@ object ProzugAuswertung {
                 .mapValues { it.value.sum() }
                 .filterValues { it > 0 }
         val voll = kandidaten.filter { it.versorgt.containsAll(alleIds) }
-            .minWithOrNull(compareBy<SuchZustand>({ it.verarbeitet.size }, { schrittSchluessel(it.schritte) }))
-        val breite = kandidaten.maxWithOrNull(compareBy<SuchZustand>({ it.versorgt.size }, { -it.verarbeitet.size }, { schrittSchluessel(it.schritte) }))
+            .minWithOrNull(compareBy<SuchZustand>({ it.verarbeitet.values.sum() }, { schrittSchluessel(it.schritte) }))
+        val breite = kandidaten.maxWithOrNull(compareBy<SuchZustand>({ it.versorgt.size }, { -it.verarbeitet.values.sum() }, { schrittSchluessel(it.schritte) }))
         val ausgewaehlt = buildList<Pair<ProzugVariantenArt, Pair<Rohstoff?, SuchZustand>>> {
             if (voll != null) add(ProzugVariantenArt.VOLLVERSORGUNG to (null to voll))
             if (breite != null) add(ProzugVariantenArt.BREITE_VERSORGUNG to (null to breite))
             Rohstoff.entries.forEach { rohstoff ->
                 kandidaten.maxWithOrNull(compareBy<SuchZustand>(
                     { it.bestand.getOrDefault(rohstoff, 0) }, { it.versorgt.size },
-                    { -it.verarbeitet.size }, { schrittSchluessel(it.schritte) },
+                    { -it.verarbeitet.values.sum() }, { schrittSchluessel(it.schritte) },
                 ))?.let { add(ProzugVariantenArt.ROHSTOFFSCHWERPUNKT to (rohstoff to it)) }
             }
         }
@@ -291,7 +290,7 @@ object ProzugAuswertung {
             fun sucheVorschau(v: VorschauZustand) {
                 val s = v.such
                 val key = "${s.versorgt}|${s.verarbeitet}|${s.bestand}|${v.fehlend}"
-                if (!vorschauGesehen.add(key)) return
+                if (vorschauGesehen.size >= 4096 || !vorschauGesehen.add(key)) return
                 if (s.versorgt.containsAll(alleIds)) vorschauen += v
                 offen.filter { it.id !in s.versorgt }.forEach { pflicht ->
                     val (bestand, fehlt) = mitZukauf(v, pflicht.bedarf, pflicht.auszahlbarerErtrag)
@@ -304,13 +303,13 @@ object ProzugAuswertung {
                     ), fehlt))
                 }
                 verfuegbareProduktion.filter {
-                    it.standort !in s.verarbeitet &&
+                    s.verarbeitet.getOrDefault(it.standort, 0) < it.verbleibendeLaeufe &&
                         VerwaltungsVerpflichtungId(zug.zugId, it.verwaltungsstandort) in s.versorgt
                 }.forEach { p ->
                     val (bestand, fehlt) = mitZukauf(v, p.einsatzJeLauf, p.ertragJeLauf)
                     sucheVorschau(VorschauZustand(s.copy(
                         bestand = bestand,
-                        verarbeitet = s.verarbeitet + p.standort,
+                        verarbeitet = s.verarbeitet + (p.standort to (s.verarbeitet.getOrDefault(p.standort, 0) + 1)),
                         schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld),
                         ausgaben = summe(s.ausgaben, p.einsatzJeLauf),
                         einnahmen = summe(s.einnahmen, p.ertragJeLauf),
@@ -319,7 +318,7 @@ object ProzugAuswertung {
             }
             sucheVorschau(VorschauZustand(start, emptyMap()))
             val vorschau = vorschauen.minWithOrNull(compareBy<VorschauZustand>(
-                { it.fehlend.values.sum() }, { it.such.verarbeitet.size },
+                { it.fehlend.values.sum() }, { it.such.verarbeitet.values.sum() },
                 { schrittSchluessel(it.such.schritte) },
             )) ?: VorschauZustand(start, emptyMap())
             varianten.add(0, ProzugVariante(ProzugVariantenArt.VOLLVERSORGUNG, null,

@@ -96,6 +96,8 @@ fun Spiel.zuSpielZustand(): SpielZustand {
             id = spielerIds.getValue(spieler),
             name = spieler.name,
             passwortHash = spieler.passwortHash,
+            steuerung = if (spieler.botProfil == null) de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.MENSCH else de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT,
+            botProfil = spieler.botProfil ?: de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG,
             rohstoffe = startRohstoffe[spieler.name]
                 .orEmpty()
                 .mapKeys { (rohstoff, _) -> rohstoff.zuRohstoff() }

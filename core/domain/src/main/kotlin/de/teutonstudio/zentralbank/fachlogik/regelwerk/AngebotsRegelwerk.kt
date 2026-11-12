@@ -75,6 +75,15 @@ internal object AngebotsRegelwerk {
                 angebot.geforderterGeldbetrag,
             )
         }
+        val reinerVerkauf = angebot.angeboteneRohstoffe.size == 1 && angebot.geforderteRohstoffe.isEmpty() &&
+            angebot.angebotenerGeldbetrag == Geld.NULL && angebot.geforderterGeldbetrag > Geld.NULL
+        val reinerKauf = angebot.geforderteRohstoffe.size == 1 && angebot.angeboteneRohstoffe.isEmpty() &&
+            angebot.geforderterGeldbetrag == Geld.NULL && angebot.angebotenerGeldbetrag > Geld.NULL
+        if (reinerVerkauf || reinerKauf) {
+            val (r, q) = (if (reinerVerkauf) angebot.angeboteneRohstoffe else angebot.geforderteRohstoffe).entries.single()
+            val preis = if (reinerVerkauf) angebot.geforderterGeldbetrag else angebot.angebotenerGeldbetrag
+            danach = HandelsRegelwerk.run { danach.marktpreisBeobachten(r, preis, q) }
+        }
         return danach.handelsstatusAendern(angebot, HandelsAngebotStatus.ANGENOMMEN)
     }
 

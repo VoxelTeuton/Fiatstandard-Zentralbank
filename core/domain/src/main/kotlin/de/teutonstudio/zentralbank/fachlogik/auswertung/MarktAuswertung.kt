@@ -1,26 +1,62 @@
 package de.teutonstudio.zentralbank.fachlogik.auswertung
 
-import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
-import de.teutonstudio.zentralbank.fachlogik.modell.Geld
-import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
-import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
-import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
-import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
-import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
-import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
-import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.*
+
+data class SachwertBewertung(val bekannterWert: Geld, val fehlendePreise: Set<Rohstoff>) {
+    val vollstaendig: Boolean get() = fehlendePreise.isEmpty()
+}
 
 object MarktAuswertung {
+    fun bewertungsKosten(bauteil: BauteilTyp): Map<Rohstoff, Int> {
+        val grund = when (bauteil) {
+            BauteilTyp.GROSSBAHNHOF -> BauteilTyp.BAHNHOF.kosten
+            BauteilTyp.GROSSHAFEN -> BauteilTyp.HAFEN.kosten
+            else -> emptyMap()
+        }
+        return (grund.keys + bauteil.kosten.keys).associateWith {
+            grund.getOrDefault(it, 0) + bauteil.kosten.getOrDefault(it, 0)
+        }
+    }
+
+    /** Unbekannte Teilwerte tragen nichts zur beleihbaren, bekannten Summe bei. */
+    fun bauteilBewertbar(zustand: SpielZustand, typ: BauteilTyp): Boolean =
+        bewertungsKosten(typ).keys.all { zustand.marktpreise[it]?.let { p -> p > Geld.NULL } == true }
+
     fun aktuellerPreis(
         zustand: SpielZustand,
         rohstoff: Rohstoff,
-    ): Geld = zustand.marktpreise[rohstoff] ?: Geld.NULL
+    ): Geld? = zustand.marktpreise[rohstoff]?.takeIf { it > Geld.NULL }
 
     fun bauteilMarktwert(
         zustand: SpielZustand,
         bauteil: BauteilTyp,
-    ): Geld = bauteil.kosten.entries.fold(Geld.NULL) { summe, (rohstoff, menge) ->
-        summe + aktuellerPreis(zustand, rohstoff) * menge
+    ): Geld = if (!bauteilBewertbar(zustand, bauteil)) Geld.NULL else
+        bewertungsKosten(bauteil).entries.fold(Geld.NULL) { summe, (rohstoff, menge) ->
+            summe + requireNotNull(aktuellerPreis(zustand, rohstoff)) * menge
+        }
+
+    fun spielerBewertung(zustand: SpielZustand, spieler: SpielerId): SachwertBewertung {
+        val karte = zustand.karte ?: return SachwertBewertung(Geld.NULL, emptySet())
+        val benoetigt = mutableSetOf<Rohstoff>()
+        fun kosten(typ: BauteilTyp) { benoetigt += bewertungsKosten(typ).keys }
+        karte.belegung.ecken.filter { it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT }.forEach {
+            kosten(when (it.typ) {
+                EckGebaeudeTyp.HAUPTBAHNHOF -> BauteilTyp.HAUPTBAHNHOF
+                EckGebaeudeTyp.BAHNHOF -> BauteilTyp.BAHNHOF
+                EckGebaeudeTyp.GROSSBAHNHOF -> BauteilTyp.GROSSBAHNHOF
+                EckGebaeudeTyp.HAFEN -> BauteilTyp.HAFEN
+                EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN
+            })
+        }
+        if (karte.belegung.kanten.any { it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT }) kosten(BauteilTyp.EISENBAHNLINIE)
+        if (karte.belegung.seewege.any { it.besitzer == spieler }) kosten(BauteilTyp.FRACHTSCHIFF)
+        karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }.forEach {
+            benoetigt += Rohstoff.STAHL
+            benoetigt += if (it.typ == KriegsEinheitTyp.PANZER) Rohstoff.DIESEL else Rohstoff.SCHWEROEL
+        }
+        if (karte.belegung.felder.any { it.zustand == AnlagenZustand.AKTIV &&
+            spieler in KartenAuswertung.angeschlosseneSpieler(karte, it.position, zustand.konflikte) }) kosten(BauteilTyp.GESCHAEFTSBANK)
+        return SachwertBewertung(spielerMarktwert(zustand, spieler), benoetigt.filter { aktuellerPreis(zustand, it) == null }.toSet())
     }
 
     fun spielerMarktwert(
@@ -32,7 +68,7 @@ object MarktAuswertung {
         }
         val kartenwert = zustand.karte?.let { karte ->
             val verwaltung = karte.belegung.ecken.filter {
-                it.besitzer == spieler && it.zustand != BauwerkZustand.ZERSTOERT
+                it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT
             }
                 .fold(Geld.NULL) { summe, standort ->
                     val typ = when (standort.typ) {
@@ -45,7 +81,7 @@ object MarktAuswertung {
                     summe + bauteilMarktwert(zustand, typ)
                 }
             val schienen = karte.belegung.kanten.count {
-                it.erbautVon == spieler && it.zustand != BauwerkZustand.ZERSTOERT
+                it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT
             }
             val fracht = karte.belegung.seewege.count { it.besitzer == spieler }
             val einheiten = karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }
@@ -56,12 +92,12 @@ object MarktAuswertung {
                         de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp.KRIEGSSCHIFF ->
                             mapOf(Rohstoff.STAHL to 3, Rohstoff.SCHWEROEL to 2)
                     }
-                    summe + kosten.entries.fold(Geld.NULL) { teil, (rohstoff, menge) ->
-                        teil + aktuellerPreis(zustand, rohstoff) * menge
-                    }
+                    summe + (if (kosten.keys.any { aktuellerPreis(zustand, it) == null }) Geld.NULL else kosten.entries.fold(Geld.NULL) { teil, (rohstoff, menge) ->
+                        teil + requireNotNull(aktuellerPreis(zustand, rohstoff)) * menge
+                    })
                 }
             val wirtschaft = karte.belegung.felder
-                .filter { it.zustand != AnlagenZustand.ZERSTOERT }
+                .filter { it.zustand == AnlagenZustand.AKTIV }
                 .fold(Geld.NULL) { summe, feld ->
                     val nutzer = KartenAuswertung.angeschlosseneSpieler(
                         karte,

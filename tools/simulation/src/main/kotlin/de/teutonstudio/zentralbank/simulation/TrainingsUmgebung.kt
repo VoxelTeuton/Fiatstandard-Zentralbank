@@ -26,6 +26,7 @@ data class Entscheidungspunkt(
     val beobachtung: SpielBeobachtung,
     val aktionsRaum: de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsRaum,
     val zahlungsfaehigkeitsPlan: ZahlungsfaehigkeitsPlan? = null,
+    val zustand: SpielZustand? = null,
 )
 
 data class TrainingsUebergang(
@@ -163,6 +164,7 @@ class StandardTrainingsUmgebung(
         return Entscheidungspunkt(
             spieler = spieler,
             beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler),
+            zustand = zustand,
             aktionsRaum = raum,
             zahlungsfaehigkeitsPlan = zustand.zugStatus
                 ?.takeIf { it.phase == de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase.Prozug }

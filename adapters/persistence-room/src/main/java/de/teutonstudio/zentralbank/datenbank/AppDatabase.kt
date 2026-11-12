@@ -21,7 +21,7 @@ import de.teutonstudio.zentralbank.daten.raumdatenbank.zugriff.SpielstandDao
         VertragsDaten::class,
         SpielstandEntitaet::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                 ZentralbankMigrationen.VON_2_NACH_3,
                 ZentralbankMigrationen.VON_3_NACH_4,
                 ZentralbankMigrationen.VON_4_NACH_5,
+                ZentralbankMigrationen.VON_5_NACH_6,
             )
             .build()
     }

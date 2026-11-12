@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.API_VERSION
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
@@ -99,6 +100,23 @@ class SpielNetzwerkRouter(
                         dto,
                     ),
                 ))
+            }
+
+            methode == "GET" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "plan" -> runBlocking {
+                jsonAntwort(200, json.encodeToString(dienst.planAlternativen(
+                    freigegebeneSpielId(teile[3]), bearer(anfrage), queryParameter(anfrage.pfad, "spieler"),
+                    requireNotNull(queryParameter(anfrage.pfad, "eintrag")),
+                )))
+            }
+
+            methode == "PUT" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "plan" -> runBlocking {
+                val id = freigegebeneSpielId(teile[3])
+                val dto = json.decodeFromString<PlanAendernAnfrageDto>(anfrage.inhalt)
+                jsonAntwort(200, json.encodeToString(dienst.planAendern(
+                    id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto,
+                )))
             }
 
             methode == "POST" && teile.size == 5 &&

@@ -72,4 +72,9 @@ object ZentralbankMigrationen {
             )
         }
     }
+    val VON_5_NACH_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `FachSpielstand` ADD COLUMN `planungJson` TEXT NOT NULL DEFAULT '{}'")
+        }
+    }
 }

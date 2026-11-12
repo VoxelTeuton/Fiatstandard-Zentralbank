@@ -132,7 +132,7 @@ fun ProzugInhalt(
             enabled = variante?.ausfuehrbar == true,
             onClick = { variante?.let { onVarianteAnwenden(it.schritte) } },
             modifier = Modifier.padding(top = 12.dp),
-        ) { Text("Auswahl anwenden") }
+        ) { Text("Auswahl in Planung übernehmen") }
     }
 }
 

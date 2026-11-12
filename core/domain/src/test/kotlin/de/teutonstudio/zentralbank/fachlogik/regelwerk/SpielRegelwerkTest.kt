@@ -167,18 +167,13 @@ class SpielRegelwerkTest {
         assertEquals(2, annaDanach.rohstoffe[Rohstoff.ROHOEL])
         assertEquals(2, annaDanach.rohstoffe[Rohstoff.DIESEL])
         assertEquals(1, annaDanach.rohstoffe[Rohstoff.SCHWEROEL])
-        assertTrue(
-            SpielRegelwerk.wendeAn(
-                verarbeitet,
-                SpielEreignis.VerarbeitungAusgefuehrt(1L, feld, 1),
-            ).isFailure,
-        )
-        assertTrue(
-            SpielRegelwerk.wendeAn(
-                verwaltungVersorgt,
-                SpielEreignis.VerarbeitungAusgefuehrt(1L, feld, 2),
-            ).isFailure,
-        )
+        val zweiterLauf = anwenden(verarbeitet, SpielEreignis.VerarbeitungAusgefuehrt(1L, feld, 1))
+        assertEquals(4, zweiterLauf.spieler.first().rohstoffe[Rohstoff.DIESEL])
+        assertEquals(2, zweiterLauf.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
+        assertTrue(SpielRegelwerk.wendeAn(zweiterLauf,
+            SpielEreignis.VerarbeitungAusgefuehrt(1L, feld, 2)).isFailure)
+        val zweiAtomar = anwenden(verwaltungVersorgt, SpielEreignis.VerarbeitungAusgefuehrt(1L, feld, 2))
+        assertEquals(zweiterLauf.spieler, zweiAtomar.spieler)
     }
 
     @Test

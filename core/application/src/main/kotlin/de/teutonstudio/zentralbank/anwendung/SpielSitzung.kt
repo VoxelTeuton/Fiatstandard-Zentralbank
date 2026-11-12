@@ -9,6 +9,10 @@ import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
+import de.teutonstudio.zentralbank.fachlogik.planung.*
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,10 +24,24 @@ import kotlinx.coroutines.flow.asStateFlow
 class SpielSitzung(
     startzustand: SpielZustand,
     ereignisse: List<SpielEreignis> = emptyList(),
-    private val engine: SpielEngine = StandardSpielEngine(),
+    private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
+    planungen: Map<String, PhasenPlan> = emptyMap(),
+    einigungen: List<PhasenEinigung> = emptyList(),
+    planungsRevision: Long = 0L,
 ) {
+    var botFortschritt: BotFortschritt = BotFortschritt()
+        internal set
+
+    private val plaene = planungen.toMutableMap()
+    private val vereinbarungen = einigungen.toMutableList()
+    var planungsRevision: Long = planungsRevision
+        private set
+    val planungen: Map<String, PhasenPlan> get() = plaene.toMap()
+    val einigungen: List<PhasenEinigung> get() = vereinbarungen.toList()
+    val revision: Long get() = fachEreignisse.size.toLong() + planungsRevision
+
     private val ablauf = SpielAblauf(startzustand, ereignisse)
-    private val _zustand = MutableStateFlow(ablauf.zustand)
+    private val _zustand = MutableStateFlow(vorschauZustand)
     private val _anwendungsEreignisse = MutableSharedFlow<SpielAnwendungsEreignis>(
         extraBufferCapacity = 16,
     )
@@ -43,6 +61,211 @@ class SpielSitzung(
 
     val fachEreignisse: List<SpielEreignis>
         get() = ablauf.ereignisVerlauf.angewandteEreignisse
+
+    fun planFuer(spieler: SpielerId): PhasenPlan? {
+        val zug = zustand.zugStatus ?: return null
+        if (zustand.spielabschnitt != Spielabschnitt.REGULAER || zug.spieler != spieler) return null
+        return plaene[spieler.wert] ?: PhasenPlan(spieler, zug.zugId, zug.phase, revision)
+    }
+
+    fun planAuswertung(spieler: SpielerId): PlanAuswertung? = planFuer(spieler)?.let {
+        PhasenPlanAuswertung.auswerten(zustand, it, engine)
+    }
+
+    val vorschauZustand: SpielZustand
+        get() = zustand.aktiverSpieler?.let { planAuswertung(it)?.vorschau } ?: zustand
+
+    /** Benutzereingaben planen; nur explizite Phasenabschlüsse übernehmen Bestandsänderungen. */
+    @Synchronized
+    fun planungsAktionAnwenden(aktion: SpielAktion): Result<SpielSchrittErgebnis> = runCatching {
+        if (zustand.spielabschnitt != Spielabschnitt.REGULAER || zustand.zugStatus == null) {
+            return@runCatching aktionAnwenden(aktion).getOrThrow()
+        }
+        val spieler = requireNotNull(zustand.aktiverSpieler)
+        val plan = requireNotNull(planFuer(spieler))
+        when {
+            aktion.istSofortigeVerhandlung() -> {
+                val ergebnis = aktionAnwenden(aktion).getOrThrow()
+                return@runCatching ergebnis.copy(zustand = vorschauZustand)
+            }
+            aktion.istAnnahme() -> {
+                require(vereinbarungen.none { it.status == EinigungsStatus.AUSSTEHEND && gleicheEinigung(it.aktion, aktion) }) {
+                    "Für dieses Angebot liegt bereits eine ausstehende Einigung vor."
+                }
+                val beteiligte = beteiligte(aktion)
+                val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion, UUID.randomUUID().toString())
+                val neu = plan.copy(eintraege = plan.eintraege + eintrag)
+                // Die Annahme wird auf der vollständigen Planung geprüft, führt aber noch nichts aus.
+                val pruefung = PhasenPlanAuswertung.auswerten(zustand, neu, engine)
+                require(pruefung.konflikte.none { it.eintragId == eintrag.id }) {
+                    pruefung.konflikte.firstOrNull { it.eintragId == eintrag.id }?.meldung.orEmpty()
+                }
+                vereinbarungen += PhasenEinigung(requireNotNull(eintrag.einigungId), aktion,
+                    spieler, plan.zugId, plan.phase, beteiligte)
+                plaene[spieler.wert] = neu
+            }
+            aktion is SpielAktion.ProzugBeginnen -> {
+                require(plan.phase == ZugPhase.Prozug && aktion.zugId == plan.zugId) { "Die Prozug-Auswahl ist veraltet." }
+                plaene[spieler.wert] = plan
+            }
+            aktion is SpielAktion.ProzugVarianteAnwenden -> {
+                require(plan.phase == ZugPhase.Prozug && aktion.zugId == plan.zugId) { "Die Prozug-Auswahl ist veraltet." }
+                val auswahl = de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung.plan(vorschauZustand)
+                require(auswahl?.varianten?.any { it.ausfuehrbar && it.schritte == aktion.schritte } == true) {
+                    "Die Prozug-Auswahl ist nicht mehr ausführbar."
+                }
+                val schritte = aktion.schritte.map { schritt ->
+                    when (schritt) {
+                        is SpielAktion.ProzugVariantenSchritt.Versorgen -> SpielAktion.VerwaltungsstandortVersorgen(plan.zugId, schritt.ecke)
+                        is SpielAktion.ProzugVariantenSchritt.Verarbeiten -> SpielAktion.VerarbeitungAusfuehren(plan.zugId, schritt.feld, 1)
+                    }
+                }
+                val zahlungen = requireNotNull(vorschauZustand.zugStatus).prozug.let { prozug ->
+                    prozug.verbindlichkeiten.filter { it.id !in prozug.beglicheneVerbindlichkeiten }
+                        .map { SpielAktion.VerbindlichkeitBegleichen(plan.zugId, it.id) }
+                }
+                plaene[spieler.wert] = plan.copy(eintraege = plan.eintraege + (schritte + zahlungen).map {
+                    PlanEintrag(UUID.randomUUID().toString(), it)
+                })
+            }
+            aktion is SpielAktion.ProzugAbschliessen || aktion == SpielAktion.ZugBeenden -> {
+                require((plan.phase == ZugPhase.Prozug && aktion is SpielAktion.ProzugAbschliessen && aktion.zugId == plan.zugId) ||
+                    (plan.phase == ZugPhase.Epizug && aktion == SpielAktion.ZugBeenden)) { "Der Abschluss passt nicht zur aktuellen Phase." }
+                val pruefung = requireNotNull(planAuswertung(spieler))
+                require(pruefung.konflikte.isEmpty()) { pruefung.konflikte.joinToString(" ") { it.meldung } }
+                val vorschauZug = pruefung.vorschau.zugStatus
+                val phaseBereitsBeendet = pruefung.vorschau.ergebnis != null || vorschauZug == null ||
+                    vorschauZug.zugId != plan.zugId || vorschauZug.spieler != spieler || vorschauZug.phase != plan.phase
+                val abschluss = if (phaseBereitsBeendet) emptyList() else engine.anwenden(pruefung.vorschau, aktion).getOrThrow().ereignisse
+                val ergebnis = legacyEreignisseAtomarAnwenden(pruefung.ereignisse + abschluss).getOrThrow()
+                plaene.remove(spieler.wert)
+                vereinbarungen.replaceAll { if (it.zugId == plan.zugId && it.phase == plan.phase && it.status == EinigungsStatus.AUSSTEHEND)
+                    it.copy(status = EinigungsStatus.AUSGEFUEHRT) else it }
+                planungsRevision++
+                return@runCatching ergebnis.copy(zustand = vorschauZustand)
+            }
+            else -> {
+                val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion)
+                val neu = plan.copy(eintraege = plan.eintraege + eintrag)
+                val pruefung = PhasenPlanAuswertung.auswerten(zustand, neu, engine)
+                require(pruefung.konflikte.none { it.eintragId == eintrag.id }) {
+                    pruefung.konflikte.firstOrNull { it.eintragId == eintrag.id }?.meldung.orEmpty()
+                }
+                plaene[spieler.wert] = neu
+            }
+        }
+        planungsRevision++
+        SpielSchrittErgebnis(vorschauZustand, emptyList())
+    }.onSuccess { _zustand.value = it.zustand }
+
+    @Synchronized
+    fun legacyEreignisPlanen(ereignis: SpielEreignis): Result<SpielSchrittErgebnis> = runCatching {
+        // Nur die bisherige lokale Handelsbrücke zulassen, keine beliebigen Systemereignisse.
+        require(ereignis is SpielEreignis.AnleiheGekauft || ereignis is SpielEreignis.AnleiheVerkauft) {
+            "Dieses Ereignis muss über eine Spieleraktion geplant werden."
+        }
+        val spieler = requireNotNull(zustand.aktiverSpieler)
+        val plan = requireNotNull(planFuer(spieler))
+        val eintrag = PlanEintrag(UUID.randomUUID().toString(), legacyEreignis = ereignis)
+        val neu = plan.copy(eintraege = plan.eintraege + eintrag)
+        val auswertung = PhasenPlanAuswertung.auswerten(zustand, neu, engine)
+        require(auswertung.konflikte.none { it.eintragId == eintrag.id }) {
+            auswertung.konflikte.first { it.eintragId == eintrag.id }.meldung
+        }
+        plaene[spieler.wert] = neu
+        planungsRevision++
+        SpielSchrittErgebnis(auswertung.vorschau, emptyList())
+    }.onSuccess { _zustand.value = it.zustand }
+
+    @Synchronized
+    fun planungsAktionenAnwenden(aktionen: List<SpielAktion>): Result<SpielSchrittErgebnis> = runCatching {
+        if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return@runCatching aktionenAtomarAnwenden(aktionen).getOrThrow()
+        require(aktionen.isNotEmpty() && aktionen.none { it.istPhasenSteuerung() || it.istSofortigeVerhandlung() || it.istAnnahme() }) {
+            "Ein Planungsstapel darf nur gewöhnliche Planschritte enthalten."
+        }
+        val vorher = planungen
+        val revisionVorher = planungsRevision
+        try {
+            aktionen.map { planungsAktionAnwenden(it).getOrThrow() }.last()
+        } catch (fehler: Throwable) {
+            plaene.clear()
+            plaene.putAll(vorher)
+            planungsRevision = revisionVorher
+            _zustand.value = vorschauZustand
+            throw fehler
+        }
+    }
+
+    @Synchronized
+    fun planAlternativen(spieler: SpielerId, id: String): List<SpielAktion> {
+        val plan = planFuer(spieler) ?: return emptyList()
+        val index = plan.eintraege.indexOfFirst { it.id == id }
+        if (index < 0 || plan.eintraege[index].einigungId != null) return emptyList()
+        val basis = PhasenPlanAuswertung.auswerten(zustand, plan.copy(eintraege = plan.eintraege.take(index)), engine).vorschau
+        return engine.erlaubteAktionen(basis, spieler).filter {
+            it::class == plan.eintraege[index].aktion?.let { a -> a::class } && !it.istPhasenSteuerung()
+        }
+    }
+
+    @Synchronized
+    fun planLegacyPreisAendern(spieler: SpielerId, id: String, preis: de.teutonstudio.zentralbank.fachlogik.modell.Geld): Result<Unit> = runCatching {
+        require(preis >= de.teutonstudio.zentralbank.fachlogik.modell.Geld.NULL) { "Der Preis darf nicht negativ sein." }
+        val plan = requireNotNull(planFuer(spieler)) { "Keine aktive Planung für diesen Spieler." }
+        val alt = requireNotNull(plan.eintraege.singleOrNull { it.id == id }) { "Der Planschritt existiert nicht mehr." }
+        val ereignis = when (val legacy = alt.legacyEreignis) {
+            is SpielEreignis.AnleiheGekauft -> legacy.copy(preis = preis)
+            is SpielEreignis.AnleiheVerkauft -> legacy.copy(preis = preis)
+            else -> error("Dieser Planschritt besitzt keinen bearbeitbaren Handelspreis.")
+        }
+        plaene[spieler.wert] = plan.copy(eintraege = plan.eintraege.map {
+            if (it.id == id) it.copy(legacyEreignis = ereignis) else it
+        })
+        planungsRevision++
+        _zustand.value = vorschauZustand
+    }
+
+    @Synchronized
+    fun planEintragAendern(spieler: SpielerId, id: String, ersatz: SpielAktion? = null): Result<Unit> = runCatching {
+        val plan = requireNotNull(planFuer(spieler)) { "Keine aktive Planung für diesen Spieler." }
+        val alt = requireNotNull(plan.eintraege.singleOrNull { it.id == id }) { "Der Planschritt existiert nicht mehr." }
+        require(ersatz == null || (!ersatz.istPhasenSteuerung() && !ersatz.istSofortigeVerhandlung() && !ersatz.istAnnahme())) {
+            "Diese Aktion ist kein bearbeitbarer Planschritt."
+        }
+        require(alt.einigungId == null || ersatz == null) { "Einigungen können aufgehoben, aber nicht einseitig geändert werden." }
+        plaene[spieler.wert] = plan.copy(eintraege = plan.eintraege.mapNotNull {
+            if (it.id != id) it else ersatz?.let { aktion -> it.copy(aktion = aktion, legacyEreignis = null) }
+        })
+        alt.einigungId?.let { einigung -> vereinbarungen.replaceAll {
+            if (it.id == einigung) it.copy(status = EinigungsStatus.AUFGEHOBEN) else it
+        } }
+        planungsRevision++
+        _zustand.value = vorschauZustand
+    }
+
+    @Synchronized
+    fun planZuruecksetzen(spieler: SpielerId): Result<Unit> = runCatching {
+        val plan = requireNotNull(planFuer(spieler)) { "Keine aktive Planung für diesen Spieler." }
+        val ids = plan.eintraege.mapNotNull { it.einigungId }.toSet()
+        vereinbarungen.replaceAll { if (it.id in ids) it.copy(status = EinigungsStatus.AUFGEHOBEN) else it }
+        val zug = requireNotNull(zustand.zugStatus)
+        plaene[spieler.wert] = PhasenPlan(spieler, zug.zugId, zug.phase, revision)
+        planungsRevision++
+        _zustand.value = vorschauZustand
+    }
+
+    private fun gleicheEinigung(a: SpielAktion, b: SpielAktion): Boolean = when {
+        a is SpielAktion.HandelsangebotAnnehmen && b is SpielAktion.HandelsangebotAnnehmen -> a.angebot == b.angebot
+        a is SpielAktion.AnleihenangebotAnnehmen && b is SpielAktion.AnleihenangebotAnnehmen -> a.angebot == b.angebot
+        else -> a == b
+    }
+
+    private fun beteiligte(aktion: SpielAktion): Set<SpielerId> = when (aktion) {
+        is SpielAktion.HandelsangebotAnnehmen -> setOf(aktion.spieler, zustand.handelsAngebote.single { it.id == aktion.angebot }.anbieter)
+        is SpielAktion.AnleihenangebotAnnehmen -> setOf(aktion.spieler, zustand.anleihenAngebote.single { it.id == aktion.angebot }.anbieter)
+        is SpielAktion.FriedensvertragAnnehmen -> zustand.friedensvertraege.single { it.id == aktion.vertrag }.beteiligteSpieler
+        is SpielAktion.WaffenstillstandAnnehmen -> setOf(aktion.spieler, aktion.von)
+        else -> error("Keine Vertragsannahme.")
+    }
 
     /**
      * Rekonstruiert den letzten fachlichen Stand jeder begonnenen Runde.
@@ -123,7 +346,7 @@ class SpielSitzung(
 
     @Synchronized
     fun erlaubteAktionen(spieler: SpielerId): List<SpielAktion> =
-        engine.erlaubteAktionen(ablauf.zustand, spieler)
+        engine.erlaubteAktionen(if (zustand.aktiverSpieler == spieler) vorschauZustand else zustand, spieler)
 
     /** Wertet exakt den Zustand aus, der bereits an die Oberfläche geliefert wurde. */
     fun erlaubteAktionen(
@@ -131,6 +354,7 @@ class SpielSitzung(
         spieler: SpielerId,
     ): List<SpielAktion> = engine.erlaubteAktionen(zustand, spieler)
 
+    @Synchronized
     fun alsGespeichertesSpiel(
         id: Long,
         seed: Long? = null,
@@ -140,8 +364,14 @@ class SpielSitzung(
             id = id,
             startzustand = ablauf.startzustand,
             ereignisse = ablauf.ereignisVerlauf.angewandteEreignisse,
-            arbeitsbereiche = arbeitsbereiche,
+            arbeitsbereiche = if (botFortschritt == BotFortschritt() &&
+                zustand.spieler.none { it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT }) arbeitsbereiche else
+                arbeitsbereiche + ("__bot_laufzeit_v1" to SpielerArbeitsbereichDatensatz(
+                    inhalt = kotlinx.serialization.json.Json.encodeToJsonElement(BotFortschritt.serializer(), botFortschritt))),
             seed = seed,
+            planungen = planungen,
+            einigungen = einigungen,
+            planungsRevision = planungsRevision,
         )
 }
 

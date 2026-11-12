@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.Serializable
+import de.teutonstudio.zentralbank.fachlogik.planung.*
 
 const val AKTUELLE_JSON_SCHEMA_VERSION = 4
 
@@ -19,6 +20,9 @@ data class GespeichertesSpielFormat(
     val ereignisse: List<SpielEreignis>,
     val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val seed: Long? = null,
+    val planungen: Map<String, PhasenPlan> = emptyMap(),
+    val einigungen: List<PhasenEinigung> = emptyList(),
+    val planungsRevision: Long = 0L,
 )
 
 internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
@@ -29,6 +33,9 @@ internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
         ereignisse = ereignisse,
         arbeitsbereiche = arbeitsbereiche,
         seed = seed,
+        planungen = planungen,
+        einigungen = einigungen,
+        planungsRevision = planungsRevision,
     )
 
 internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel {
@@ -49,5 +56,8 @@ internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel
         },
         engineVersion = engineVersion,
         seed = seed,
+        planungen = planungen,
+        einigungen = einigungen,
+        planungsRevision = planungsRevision,
     )
 }

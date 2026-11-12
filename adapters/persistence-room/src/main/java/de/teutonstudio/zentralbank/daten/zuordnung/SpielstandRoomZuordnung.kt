@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.daten.zuordnung
 
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielPlanungsDatensatz
 import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.daten.raumdatenbank.entitaet.SpielstandEntitaet
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
@@ -30,6 +31,7 @@ fun GespeichertesSpiel.zuEntitaet(): SpielstandEntitaet = SpielstandEntitaet(
     startzustandJson = spielstandJson.encodeToString(SpielZustand.serializer(), startzustand),
     ereignisseJson = spielstandJson.encodeToString(ereignisListe, ereignisse),
     arbeitsbereicheJson = spielstandJson.encodeToString(arbeitsbereichKarte, arbeitsbereiche),
+    planungJson = spielstandJson.encodeToString(SpielPlanungsDatensatz(planungen, einigungen, planungsRevision)),
 )
 
 fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
@@ -41,8 +43,12 @@ fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
             "Spielstand $spielId verwendet die nicht unterstützte Formatversion $formatVersion."
         }
     }
+    val planung = spielstandJson.decodeFromString<SpielPlanungsDatensatz>(planungJson)
     return GespeichertesSpiel(
         id = spielId,
+        planungen = planung.planungen,
+        einigungen = planung.einigungen,
+        planungsRevision = planung.revision,
         startzustand = spielstandJson.decodeFromString(
             SpielZustand.serializer(),
             startzustandJson,

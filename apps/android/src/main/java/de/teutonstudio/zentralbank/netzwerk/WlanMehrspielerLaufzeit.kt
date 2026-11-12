@@ -9,6 +9,8 @@ import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
+import de.teutonstudio.zentralbank.protokoll.zuDto
+import de.teutonstudio.zentralbank.protokoll.zuDomain
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
@@ -280,6 +282,29 @@ object WlanMehrspielerLaufzeit {
             aktualisieren()
             false
         }
+    }
+
+    suspend fun planAendern(id: String?, ersatz: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion? = null,
+        legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null) {
+        val aktuellerClient = client ?: return
+        val sitzung = _zustand.value.sitzung ?: return
+        val revision = _zustand.value.beobachtung?.revision ?: return
+        runCatching {
+            aktuellerClient.planAendern(sitzung.sessionToken, sitzung.spielerId,
+                de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto(
+                    expectedRevision = revision, eintragId = id,
+                    ersatz = ersatz?.let { it.zuDto() }, legacyPreis = legacyPreis,
+                ))
+            aktualisieren()
+        }.onFailure { meldeFehler(it.message ?: "Planung konnte nicht geändert werden."); aktualisieren() }
+    }
+
+    suspend fun planAlternativen(id: String): List<de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion> {
+        val aktuellerClient = client ?: return emptyList()
+        val sitzung = _zustand.value.sitzung ?: return emptyList()
+        return runCatching {
+            aktuellerClient.planAlternativen(sitzung.sessionToken, sitzung.spielerId, id).aktionen.map { it.zuDomain() }
+        }.getOrElse { meldeFehler(it.message ?: "Alternativen konnten nicht geladen werden."); emptyList() }
     }
 
     suspend fun arbeitsbereichSpeichern(eventSchemaVersion: Int, inhalt: JsonElement) {

@@ -844,12 +844,13 @@ class Spieler(
     public val gebaut: MutableList<Map<out Bauteil,Int>>, // index=runde, zuordnung=was gebaut/was zerstört
     public val kontrolle: MutableList<Map<Wirtschaftsregionen,Int>>, // index=runde, zuordnung kontrollverlust/kontrollgewinn
     val passwortHash: String = "",
+    val botProfil: de.teutonstudio.zentralbank.fachlogik.modell.BotProfil? = null,
 ): JuristischePerson {
     constructor(name: String, runde0gebaut: Map<out Bauteil,Int>, runde0kontrolle: Map<Wirtschaftsregionen,Int>, passwortHash: String = ""): this(
         name,mutableListOf(runde0gebaut),mutableListOf(runde0kontrolle),passwortHash
     )
-    constructor(name: String, runde0gebaut: Map<out Bauteil,Int>, passwortHash: String = ""): this(
-        name,runde0gebaut,emptyMap<Wirtschaftsregionen,Int>(),passwortHash
+    constructor(name: String, runde0gebaut: Map<out Bauteil,Int>, passwortHash: String = "", botProfil: de.teutonstudio.zentralbank.fachlogik.modell.BotProfil? = null): this(
+        name,mutableListOf(runde0gebaut),mutableListOf(emptyMap<Wirtschaftsregionen,Int>()),passwortHash,botProfil
     )
 
     private val cache: MutableList<Map<out Bauteil,Int>> = mutableListOf()
