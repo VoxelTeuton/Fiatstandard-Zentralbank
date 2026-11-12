@@ -4,13 +4,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalGridApi
-import androidx.compose.foundation.layout.Grid
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -34,11 +33,9 @@ import de.teutonstudio.zentralbank.schnittstelle.farbe
 import de.teutonstudio.zentralbank.datenbank.zuMark
 import de.teutonstudio.zentralbank.datenbank.zuPreis
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
-import de.teutonstudio.zentralbank.schnittstelle.RightText
 import de.teutonstudio.zentralbank.schnittstelle.lesbareSchriftfarbe
 import java.util.EnumMap
 
-private val marktpreisRasterSpaltenbreite = 44.dp
 private val marktpreisRohstoffIconGroesse = 36.dp
 private val marktpreisRohstoffZeilenhoehe =
     marktpreisRohstoffIconGroesse * ROHSTOFF_ICON_SKALIERUNG + 6.dp
@@ -76,7 +73,7 @@ fun zeigeBauteil(
                 ) {
                     Image(
                         modifier = Modifier.fillMaxSize(),
-                        painter = bauteilIcon(bauteil),
+                        painter = rememberSpielIcon(bauteil.zuPfad(), iconSize),
                         contentDescription = bauteil.str.uppercase(),
                         contentScale = ContentScale.Fit
                     )
@@ -86,7 +83,6 @@ fun zeigeBauteil(
     }
 }
 
-@OptIn(ExperimentalGridApi::class)
 @Composable
 fun zeigeBauteilPreis(
     bauteil: Bauteil, hAnzahl: Int,
@@ -105,76 +101,40 @@ fun zeigeBauteilPreis(
             contentColor = bauteil.farbe.lesbareSchriftfarbe(),
         ),
     ) {
-        RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten(), Modifier.padding(5.dp))
-        val inhalt = bauteil.kosten.filter { if (nicht_null_zeilen) true else it.value != 0 }.map { it.key to (it.value to marktpreise[it.key]!!.zuMark()) }.toMap()
-        Grid({
-            repeat(hAnzahl) { column(marktpreisRasterSpaltenbreite) }
-            repeat(inhalt.size) { row(marktpreisRohstoffZeilenhoehe) }
-            row(marktpreisTitelZeilenhoehe)
-            gap(5.dp)
-        }, ModiPad5) {
-            inhalt.forEach { (rohstoff,z) ->
-                val (anzahl,preis) = z
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten())
+            bauteil.kosten.forEach { (rohstoff, anzahl) ->
                 if (nicht_null_zeilen || anzahl != 0) {
-                    RightText(
-                        text = anzahl.toString(),
-                        fontSize = 20.sp,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(5.dp)
-                            .wrapContentSize(Alignment.CenterEnd),
-                    )
-                    Box(
-                        modifier = Modifier.fillMaxSize().gridItem(columnSpan = 2),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = marktpreisRohstoffZeilenhoehe),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        zeigeRohstoff(
-                            rohstoff = rohstoff,
-                            iconSize = marktpreisRohstoffIconGroesse,
-                            fontsize = 25.sp,
-                            text = false,
-                        )
-                    }
-                    if ((nicht_null_preise && anzahl != 0) || !nicht_null_preise) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().gridItem(columnSpan = 2),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "zu je", fontSize = 20.sp)
+                        Text(anzahl.toString(), Modifier.width(44.dp), fontSize = 20.sp, textAlign = TextAlign.End)
+                        Box(Modifier.width(88.dp), contentAlignment = Alignment.Center) {
+                            zeigeRohstoff(rohstoff, iconSize = marktpreisRohstoffIconGroesse, fontsize = 25.sp, text = false)
                         }
-                        RightText(
-                            text = preis,
-                            fontSize = 20.sp,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(5.dp)
-                                .wrapContentSize(Alignment.CenterEnd)
-                                .gridItem(columnSpan = hAnzahl - 5),
-                        )
-                    } else { Box(modifier = Modifier) }
+                        if (!nicht_null_preise || anzahl != 0) {
+                            Text("zu je", Modifier.width(72.dp), fontSize = 20.sp, textAlign = TextAlign.Center)
+                            Text(
+                                marktpreise.getValue(rohstoff).zuMark(),
+                                Modifier.weight(1f), fontSize = 20.sp, textAlign = TextAlign.End,
+                            )
+                        }
+                    }
                 }
             }
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 5.dp)
-                    .gridItem(columnSpan = hAnzahl),
+                Modifier.fillMaxWidth().heightIn(min = marktpreisTitelZeilenhoehe),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 bauteil.bauteilIconPfadOderNull()?.let { iconPfad ->
-                    Image(
-                        painter = painterResource(iconPfad),
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        contentScale = ContentScale.Fit,
-                    )
+                    Image(rememberSpielIcon(iconPfad, 44.dp), contentDescription = null,
+                        modifier = Modifier.size(44.dp), contentScale = ContentScale.Fit)
                 }
                 Text(
-                    text = "${bauteil.str.replaceFirstChar { it.uppercase() }}: " +
-                        bauteil.kosten.zuPreis(marktpreise).zuMark(),
-                    textAlign = TextAlign.Center,
-                    fontSize = 25.sp,
+                    "${bauteil.str.replaceFirstChar { it.uppercase() }}: " + bauteil.kosten.zuPreis(marktpreise).zuMark(),
+                    Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 25.sp,
                 )
             }
         }

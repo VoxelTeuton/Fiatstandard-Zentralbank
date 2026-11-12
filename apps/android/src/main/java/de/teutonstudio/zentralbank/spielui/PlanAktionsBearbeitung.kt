@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.spielui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 
@@ -26,7 +27,7 @@ internal fun PlanAktionsBearbeitung(aktion: SpielAktion, beiUebernehmen: (SpielA
         else -> emptyList()
     }
     if (definition.isEmpty()) return
-    var werte by remember(aktion) { mutableStateOf(definition.map { it.wert }) }
+    var werte by rememberSaveable(aktion) { mutableStateOf(definition.map { it.wert }) }
     val ersatz = runCatching {
         fun zahl(index: Int) = werte[index].toInt().also { require(it >= 0) }
         fun menge(index: Int) = zahl(index).also { require(it > 0) }

@@ -10,7 +10,18 @@ class SpielAblauf(
 ) {
     private val angewandteEreignisse = ereignisse.toMutableList()
     private val wiederholbareEreignisse = mutableListOf<SpielEreignis>()
-    private var aktuellerZustand = rekonstruiere(angewandteEreignisse)
+    private val staendeJeRunde = sortedMapOf(startzustand.rundenzähler to startzustand)
+    private var rundenSnapshot: List<SpielZustand>? = null
+    private var aktuellerZustand = rekonstruiere(angewandteEreignisse, staendeJeRunde)
+
+    /** Letzter autoritativer Stand jeder Runde, ohne erneutes Abspielen der Historie. */
+    fun rundenZustaende(): List<SpielZustand> = rundenSnapshot
+        ?: staendeJeRunde.values.toList().also { rundenSnapshot = it }
+
+    private fun merkeRundenstand(zustand: SpielZustand) {
+        staendeJeRunde[zustand.rundenzähler] = zustand
+        rundenSnapshot = null
+    }
 
     val zustand: SpielZustand
         get() = aktuellerZustand
@@ -24,6 +35,7 @@ class SpielAblauf(
     fun ereignisAnwenden(ereignis: SpielEreignis): Result<SpielZustand> =
         SpielRegelwerk.wendeAn(aktuellerZustand, ereignis).onSuccess { folgezustand ->
             aktuellerZustand = folgezustand
+            merkeRundenstand(folgezustand)
             angewandteEreignisse += ereignis
             wiederholbareEreignisse.clear()
         }
@@ -33,7 +45,10 @@ class SpielAblauf(
             "Es gibt kein Ereignis zum Zuruecknehmen."
         }
         wiederholbareEreignisse += angewandteEreignisse.removeLast()
-        aktuellerZustand = rekonstruiere(angewandteEreignisse)
+        staendeJeRunde.clear()
+        staendeJeRunde[startzustand.rundenzähler] = startzustand
+        aktuellerZustand = rekonstruiere(angewandteEreignisse, staendeJeRunde)
+        rundenSnapshot = null
         return aktuellerZustand
     }
 
@@ -45,6 +60,7 @@ class SpielAblauf(
         return SpielRegelwerk.wendeAn(aktuellerZustand, ereignis)
             .onSuccess { folgezustand ->
                 aktuellerZustand = folgezustand
+                merkeRundenstand(folgezustand)
                 angewandteEreignisse += ereignis
             }
             .onFailure {
@@ -59,8 +75,12 @@ class SpielAblauf(
         }
     }
 
-    private fun rekonstruiere(ereignisse: List<SpielEreignis>): SpielZustand =
-        ereignisse.fold(startzustand) { zustand, ereignis ->
-            SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow()
+    private fun rekonstruiere(
+        ereignisse: List<SpielEreignis>,
+        runden: MutableMap<Int, SpielZustand>? = null,
+    ): SpielZustand = ereignisse.fold(startzustand) { zustand, ereignis ->
+        SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow().also { folge ->
+            runden?.set(folge.rundenzähler, folge)
         }
+    }
 }

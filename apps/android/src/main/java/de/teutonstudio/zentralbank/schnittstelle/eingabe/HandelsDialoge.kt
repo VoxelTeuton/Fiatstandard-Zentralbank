@@ -2,6 +2,11 @@ package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -184,7 +189,8 @@ fun HandelDialog(
     }
 
     val aktuelleRunde = (spiel.aktuelleRunde - 1).coerceAtLeast(0)
-    val handelbareAnleihen = spiel.anleihen
+    val anleihen = spiel.anleihen
+    val handelbareAnleihen = remember(anleihen, spiel.aktuellerZeitpunkt) { anleihen
         .filter { eintrag ->
             spiel.erhalteAnleiheStatus(eintrag) == AnleiheStatus.OFFEN &&
                 aktuelleRunde !in eintrag.handelsverlauf
@@ -194,6 +200,7 @@ fun HandelDialog(
                 .thenBy { it.faelligkeit }
                 .thenBy { it.sondervermoegen.toIntOderNull() }
         )
+    }
     val mengeWert = menge.toIntOrNull()
     val preisWert = gesamtpreis.toIntOrNull()
     val letzterMarktpreis = when (val auswahl = handelsgut) {
@@ -383,11 +390,12 @@ fun AnleiheDialog(
         personen.filter { person -> person != aktuellerSpieler }
     }
     val aktuelleRunde = (spiel.aktuelleRunde - 1).coerceAtLeast(0)
-    val auswahlOptionen = remember(spiel.anleihen, aktuellerSpieler, aktuelleRunde) {
+    val anleihen = spiel.anleihen
+    val auswahlOptionen = remember(anleihen, aktuellerSpieler, spiel.aktuellerZeitpunkt) {
         if (aktuellerSpieler == null) {
             emptyList()
         } else {
-            val handelbareAnleihen = spiel.anleihen.filter { eintrag ->
+            val handelbareAnleihen = anleihen.filter { eintrag ->
                 spiel.erhalteAnleiheStatus(eintrag) == AnleiheStatus.OFFEN &&
                     aktuelleRunde !in eintrag.handelsverlauf
             }
@@ -504,21 +512,24 @@ fun AnleiheDialog(
                         expanded = auswahlGeoeffnet,
                         onDismissRequest = { auswahlGeoeffnet = false },
                     ) {
-                        auswahlOptionen.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.bezeichnung()) },
-                                onClick = {
-                                    auswahl = option
-                                    erwerber = when (option.vorgang) {
-                                        AnleiheVorgang.RUECKKAUF -> aktuellerSpieler
-                                        AnleiheVorgang.EMISSION,
-                                        AnleiheVorgang.VERKAUF -> moeglicheKaeufer.firstOrNull { person ->
-                                            person == Geschäftsbank
-                                        } ?: moeglicheKaeufer.firstOrNull()
-                                    }
-                                    auswahlGeoeffnet = false
-                                },
-                            )
+                        // DropdownMenu fragt intrinsische Maße ab; die Lazy-Liste braucht feste Grenzen.
+                        LazyColumn(Modifier.width(360.dp).height(minOf(400.dp, (auswahlOptionen.size * 72f).dp))) {
+                            items(auswahlOptionen, contentType = { "anleihe" }) { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.bezeichnung()) },
+                                    onClick = {
+                                        auswahl = option
+                                        erwerber = when (option.vorgang) {
+                                            AnleiheVorgang.RUECKKAUF -> aktuellerSpieler
+                                            AnleiheVorgang.EMISSION,
+                                            AnleiheVorgang.VERKAUF -> moeglicheKaeufer.firstOrNull { person ->
+                                                person == Geschäftsbank
+                                            } ?: moeglicheKaeufer.firstOrNull()
+                                        }
+                                        auswahlGeoeffnet = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -677,34 +688,40 @@ private fun HandelsgutAuswahlFeld(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text("Rohstoffe", fontWeight = FontWeight.Bold) },
-                enabled = false,
-                onClick = {},
-            )
-            Rohstoffe.entries.forEach { rohstoff ->
-                DropdownMenuItem(
-                    text = { Text(rohstoff.str) },
-                    onClick = {
-                        onSelect(HandelsgutAuswahl.Rohstoff(rohstoff))
-                        expanded = false
-                    },
-                )
-            }
-            if (handelbareAnleihen.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = { Text("Anleihen", fontWeight = FontWeight.Bold) },
-                    enabled = false,
-                    onClick = {},
-                )
-                handelbareAnleihen.forEach { anleihe ->
+            LazyColumn(Modifier.width(360.dp).height(400.dp)) {
+                item(key = "rohstoffe") {
                     DropdownMenuItem(
-                        text = { Text(HandelsgutAuswahl.AnleiheWert(anleihe).bezeichnung()) },
+                        text = { Text("Rohstoffe", fontWeight = FontWeight.Bold) },
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+                items(Rohstoffe.entries.toList(), key = { "rohstoff:${it.name}" }, contentType = { "rohstoff" }) { rohstoff ->
+                    DropdownMenuItem(
+                        text = { Text(rohstoff.str) },
                         onClick = {
-                            onSelect(HandelsgutAuswahl.AnleiheWert(anleihe))
+                            onSelect(HandelsgutAuswahl.Rohstoff(rohstoff))
                             expanded = false
                         },
                     )
+                }
+                if (handelbareAnleihen.isNotEmpty()) {
+                    item(key = "anleihen") {
+                        DropdownMenuItem(
+                            text = { Text("Anleihen", fontWeight = FontWeight.Bold) },
+                            enabled = false,
+                            onClick = {},
+                        )
+                    }
+                    itemsIndexed(handelbareAnleihen, key = { index, _ -> "anleihe:$index" }, contentType = { _, _ -> "anleihe" }) { _, anleihe ->
+                        DropdownMenuItem(
+                            text = { Text(HandelsgutAuswahl.AnleiheWert(anleihe).bezeichnung()) },
+                            onClick = {
+                                onSelect(HandelsgutAuswahl.AnleiheWert(anleihe))
+                                expanded = false
+                            },
+                        )
+                    }
                 }
             }
         }

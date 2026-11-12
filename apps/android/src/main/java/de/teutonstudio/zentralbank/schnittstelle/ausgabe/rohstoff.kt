@@ -178,7 +178,7 @@ fun zeigeRohstoff(
                         modifier = Modifier
                             .fillMaxSize()
                             .scale(ROHSTOFF_ICON_SKALIERUNG),
-                        painter = rohstoff.zuPainter(),
+                        painter = rememberSpielIcon(rohstoff.zuPfad(), iconSize),
                         contentDescription = rohstoff.str.uppercase(),
                         contentScale = ContentScale.Fit
                     )

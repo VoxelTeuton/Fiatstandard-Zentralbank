@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -112,14 +113,13 @@ fun rememberAblaufSpaltenbreite(
 ): Dp {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val textbreite = remember(texte, schriftgroesse, schriftgewicht, textMeasurer, density) {
-        texte.maxOfOrNull { text ->
+    val stil = LocalTextStyle.current.merge(TextStyle(fontSize = schriftgroesse, fontWeight = schriftgewicht))
+    val textbreite = remember(texte, stil, textMeasurer, density) {
+        // Handelsverläufe enthalten dieselben Partner, Preise und Bezeichnungen oft tausendfach.
+        texte.distinct().maxOfOrNull { text ->
             textMeasurer.measure(
                 text = AnnotatedString(text),
-                style = TextStyle(
-                    fontSize = schriftgroesse,
-                    fontWeight = schriftgewicht,
-                ),
+                style = stil,
                 maxLines = 1,
             ).size.width
         } ?: 0

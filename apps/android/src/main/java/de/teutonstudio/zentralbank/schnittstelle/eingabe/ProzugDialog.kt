@@ -5,8 +5,10 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -74,27 +76,33 @@ fun ProzugInhalt(
     onFehlendenRohstoffKaufen: (Rohstoff, Int) -> Unit,
 ) {
     val variante = zustand.varianten.getOrNull(ausgewaehlt)
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-    ) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp)) {
+        item(key = "stand") {
+            Column {
                 Text(zustand.fortschritt, fontWeight = FontWeight.Bold)
                 Text("Geld: ${zustand.geld}")
                 Text("Bestand: ${zustand.rohstoffbestand}")
-                Abschnitt("Automatischer Abbau") {
-                    if (zustand.abbauErtraege.isEmpty()) {
-                        Text("Noch keine Abbauerträge gutgeschrieben.")
-                    }
-                    zustand.abbauErtraege.forEach { Text(it) }
-                }
-                Abschnitt("Versorgungsvarianten") {
-                    if (zustand.varianten.isEmpty()) Text("Keine Variante verfügbar.")
-                    zustand.varianten.forEachIndexed { index, eintrag ->
-                        TextButton(onClick = { beiAuswahl(index) }) {
-                            Text(if (index == ausgewaehlt) "● ${eintrag.titel}" else "○ ${eintrag.titel}")
-                        }
-                    }
-                }
-                variante?.let { auswahl ->
+            }
+        }
+        item(key = "abbau") {
+            Abschnitt("Automatischer Abbau") {
+                if (zustand.abbauErtraege.isEmpty()) Text("Noch keine Abbauerträge gutgeschrieben.")
+            }
+        }
+        items(zustand.abbauErtraege, contentType = { "ertrag" }) { Text(it) }
+        item(key = "varianten") {
+            Abschnitt("Versorgungsvarianten") {
+                if (zustand.varianten.isEmpty()) Text("Keine Variante verfügbar.")
+            }
+        }
+        itemsIndexed(zustand.varianten, key = { index, _ -> "variante:$index" }, contentType = { _, _ -> "variante" }) { index, eintrag ->
+            TextButton(onClick = { beiAuswahl(index) }) {
+                Text(if (index == ausgewaehlt) "● ${eintrag.titel}" else "○ ${eintrag.titel}")
+            }
+        }
+        item(key = "vorschau") {
+            variante?.let { auswahl ->
+                Column {
                     Abschnitt("Vorschau") {
                         Text("${auswahl.versorgteStandorte} von ${auswahl.gesamtStandorte} Standorten")
                         Text("Ausgaben: ${auswahl.ausgaben}")
@@ -112,27 +120,37 @@ fun ProzugInhalt(
                         }
                     }
                 }
-                Abschnitt("Fällige Verbindlichkeiten") {
-                    if (zustand.verbindlichkeiten.isEmpty()) Text("Keine fälligen Zahlungen.")
-                    zustand.verbindlichkeiten.forEach { eintrag ->
-                        Text(eintrag.text)
-                        Text(if (eintrag.bezahlt) "Bezahlt" else "Wird mit der Variante bezahlt")
-                    }
-                }
-                zustand.defizite.forEach { Text(it, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        item(key = "zahlungen") {
+            Abschnitt("Fällige Verbindlichkeiten") {
+                if (zustand.verbindlichkeiten.isEmpty()) Text("Keine fälligen Zahlungen.")
+            }
+        }
+        items(zustand.verbindlichkeiten, key = { "zahlung:${it.id}" }, contentType = { "zahlung" }) { eintrag ->
+            Column {
+                Text(eintrag.text)
+                Text(if (eintrag.bezahlt) "Bezahlt" else "Wird mit der Variante bezahlt")
+            }
+        }
+        items(zustand.defizite, contentType = { "defizit" }) { Text(it, fontWeight = FontWeight.SemiBold) }
+        item(key = "liquiditaet") {
+            Column {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 Text("Liquidität beschaffen", fontWeight = FontWeight.Bold)
                 TextButton(onClick = onHandel) { Text("Rohstoff / Anleihe handeln") }
                 TextButton(onClick = onAussenhandel) { Text("Außenhandel") }
                 TextButton(onClick = onAnleihe) { Text("Anleihe emittieren") }
-                if (!zustand.kannAbschliessen) {
-                    zustand.sperrgruende.forEach { Text(it) }
-                }
-        Button(
-            enabled = variante?.ausfuehrbar == true,
-            onClick = { variante?.let { onVarianteAnwenden(it.schritte) } },
-            modifier = Modifier.padding(top = 12.dp),
-        ) { Text("Auswahl in Planung übernehmen") }
+            }
+        }
+        if (!zustand.kannAbschliessen) items(zustand.sperrgruende) { Text(it) }
+        item(key = "abschluss") {
+            Button(
+                enabled = variante?.ausfuehrbar == true,
+                onClick = { variante?.let { onVarianteAnwenden(it.schritte) } },
+                modifier = Modifier.padding(top = 12.dp),
+            ) { Text("Auswahl in Planung übernehmen") }
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.datenbank
 
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -720,6 +721,22 @@ class SpielFinanzdatenTest {
             spiel.erhalteRohstoffHandelsmarkDifferenz(Ausland)
                 .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
         )
+    }
+
+    @Test
+    fun unveraenderterWarenkorbWirdBeiUiAktualisierungenBeibehalten() {
+        val spiel = neuesSpiel(anna to 100.toZahlungsmittel())
+        spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 4))
+        val vorher = spiel.warenkorb
+        repeat(100) {
+            spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 4, Rohstoffe.HOLZ to 0))
+        }
+        assertSame(vorher, spiel.warenkorb)
+        spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 5))
+        assertEquals(mapOf(Rohstoffe.STAHL to 5), spiel.warenkorb)
+        assertThrows(IllegalArgumentException::class.java) {
+            spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to -1))
+        }
     }
 
     @Test

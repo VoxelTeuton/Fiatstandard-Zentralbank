@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -48,7 +47,7 @@ fun RohstoffKostenGrafik(kosten: Map<Rohstoff, Int>, modifier: Modifier = Modifi
     ) {
         modelle.forEach { rohstoff ->
             Image(
-                painter = painterResource(rohstoff.rohstoffIconPfad()),
+                painter = rememberSpielIcon(rohstoff.rohstoffIconPfad(), 28.dp),
                 contentDescription = null,
                 modifier = Modifier.size(28.dp),
                 contentScale = ContentScale.Fit,

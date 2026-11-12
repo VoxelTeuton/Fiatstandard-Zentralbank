@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisGuidelineComponent
@@ -25,8 +24,6 @@ import com.patrykandpatrick.vico.compose.common.component.LineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import de.teutonstudio.zentralbank.datenbank.SpielZeitpunkt
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal data class DiagrammSubrundenDaten(
@@ -161,43 +158,11 @@ fun rememberRundenachse(
     )
 }
 
-private fun vollrundenImBereich(
-    sichtbarerBereich: ClosedFloatingPointRange<Double>,
-    gesamterBereich: ClosedFloatingPointRange<Double>,
-    rand: Int,
-): List<Double> {
-    val ersteRunde = maxOf(
-        ceil(sichtbarerBereich.start).toInt() - rand,
-        ceil(gesamterBereich.start).toInt(),
-    )
-    val letzteRunde = minOf(
-        floor(sichtbarerBereich.endInclusive).toInt() + rand,
-        floor(gesamterBereich.endInclusive).toInt(),
-    )
-    if (ersteRunde > letzteRunde) return emptyList()
-    return (ersteRunde..letzteRunde).map(Int::toDouble)
-}
-
 @Composable
 fun rememberVollrundenachse(): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
-    val itemPlacer = remember {
-        val basis = HorizontalAxis.ItemPlacer.aligned(spacing = { 1 })
-        object : HorizontalAxis.ItemPlacer by basis {
-            override fun getLabelValues(
-                context: CartesianDrawingContext,
-                visibleXRange: ClosedFloatingPointRange<Double>,
-                fullXRange: ClosedFloatingPointRange<Double>,
-                maxLabelWidth: Float,
-            ): List<Double> = vollrundenImBereich(visibleXRange, fullXRange, rand = 2)
-
-            override fun getLineValues(
-                context: CartesianDrawingContext,
-                visibleXRange: ClosedFloatingPointRange<Double>,
-                fullXRange: ClosedFloatingPointRange<Double>,
-                maxLabelWidth: Float,
-            ): List<Double> = vollrundenImBereich(visibleXRange, fullXRange, rand = 1)
-        }
-    }
+    // Der Vico-Placer berücksichtigt Labelbreite und Zoom. Eine Beschriftung
+    // für jede Runde erzeugt bei langen Verläufen tausende Texte pro Bild.
+    val itemPlacer = remember { HorizontalAxis.ItemPlacer.aligned(spacing = { 1 }) }
     val formatter = remember {
         CartesianValueFormatter { _, value, _ -> value.roundToInt().toString() }
     }

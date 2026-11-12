@@ -17,8 +17,9 @@ import kotlin.math.sign
 
 private fun Spiel.baueCache(idx:Int): Zahlungsmittel {
     if (idx == 0) return Zahlungsmittel()
+    val preise = marktpreise[idx]
     return preisinflationswarenkorb.entries.summeGeld { (key, value) ->
-        marktpreise[idx][key]!! * value
+        preise[key]!! * value
     }
 }
 private fun Spieler.baueCache(idx:Int,cache:List<Map<out Bauteil,Int>>): Map<Bauteil,Int> {
@@ -484,8 +485,16 @@ open class Spiel(
     public val nächsterZinssatz: Float get() =
         aktuellerLeitzinssatz +
             (erhalteNaechstePreisinflation()?.let(::erhalteZinssatzSchritte) ?: 0f)
-    public val emittierteAnleihen: List<Set<Anleihe>> get() = List(aktuelleRunde) { handel.erhalteEmittierteAnleihen()[it].filter { a -> a.sondervermögen != Zahlungsmittel() }.toSet() }
-    public val anleihen: Set<AnleiheAnzeige> get() = emittierteAnleihen.map { anleihen -> anleihen.associateWith { handel.erhalteRelevanteAnleihenhandel(it) } }.zuDarstellung(aktuelleRunde)
+    public val emittierteAnleihen: List<Set<Anleihe>> get() {
+        val emissionen = handel.erhalteEmittierteAnleihen()
+        return List(aktuelleRunde) { emissionen[it].filter { a -> a.sondervermögen != Zahlungsmittel() }.toSet() }
+    }
+    public val anleihen: Set<AnleiheAnzeige> get() {
+        val verlaeufe = handel.erhalteAnleihenHandelsverlaeufe()
+        return emittierteAnleihen.map { emissionen ->
+            emissionen.associateWith { verlaeufe[it].orEmpty() }
+        }.zuDarstellung(aktuelleRunde)
+    }
     public val aktuelleMarktpreise: EnumMap<Rohstoffe, Zahlungsmittel> get() = handel.erhalteMarktpreisZurRunde(aktuelleRunde-1)
     public val marktpreise: List<EnumMap<Rohstoffe, Zahlungsmittel>> get() = List(aktuelleRunde) { handel.erhalteMarktpreisZurRunde(it) }
     public val bauwerkMarktpreise: List<Map<Bauteil, Zahlungsmittel>> get() = List(aktuelleRunde) { runde ->
@@ -510,7 +519,9 @@ open class Spiel(
         require(neuerWarenkorb.values.all { menge -> menge >= 0 }) {
             "Warenkorbmengen dürfen nicht negativ sein."
         }
-        warenkorb = neuerWarenkorb.filterValues { menge -> menge > 0 }.toMap()
+        val normalisiert = neuerWarenkorb.filterValues { menge -> menge > 0 }.toMap()
+        if (warenkorb == normalisiert) return
+        warenkorb = normalisiert
         cache.clear()
         List(aktuelleRunde) { runde -> cache.add(baueCache(runde)) }
     }
@@ -888,6 +899,40 @@ data class Handelsregister(
         mutableListOf(runde0)
     )
 
+    private data class HandelsLesestand(
+        val personen: Set<JuristischePerson>,
+        val rohstoffhandel: List<Set<RohstoffHandel>>,
+        val emissionen: List<Set<Anleihe>>,
+        val anleihenVerlaeufe: Map<Anleihe, Map<Int, Anleihenhandel>>,
+    )
+    private var lesestand: HandelsLesestand? = null
+
+    private fun handelsLesestand(): HandelsLesestand = lesestand ?: run {
+        val personen = linkedSetOf<JuristischePerson>()
+        val rohstoffe = mutableListOf<Set<RohstoffHandel>>()
+        val emissionen = mutableListOf<Set<Anleihe>>()
+        val verlaeufe = linkedMapOf<Anleihe, MutableMap<Int, Anleihenhandel>>()
+        einträge.forEachIndexed { runde, handelsmenge ->
+            val rundenRohstoffe = linkedSetOf<RohstoffHandel>()
+            val rundenEmissionen = linkedSetOf<Anleihe>()
+            handelsmenge.forEach { handel ->
+                personen += handel.besitzer
+                personen += handel.erwerber
+                when (handel) {
+                    is RohstoffHandel -> rundenRohstoffe += handel
+                    is Anleihenhandel -> {
+                        personen += handel.anleihe.schuldiger
+                        if (handel.anleihe !in verlaeufe) rundenEmissionen += handel.anleihe
+                        verlaeufe.getOrPut(handel.anleihe) { linkedMapOf() }[runde] = handel
+                    }
+                }
+            }
+            rohstoffe += rundenRohstoffe
+            emissionen += rundenEmissionen
+        }
+        HandelsLesestand(personen, rohstoffe, emissionen, verlaeufe).also { lesestand = it }
+    }
+
     private val cache: MutableList<EnumMap<Rohstoffe,Zahlungsmittel>> = mutableListOf()
     private val liquidität: MutableList<Map<JuristischePerson, Zahlungsmittel>> = mutableListOf()
     private val schulden: MutableList<Map<JuristischePerson, Zahlungsmittel>> = mutableListOf()
@@ -897,6 +942,7 @@ data class Handelsregister(
     init { berechneCachesNeu() }
 
     private fun berechneCachesNeu() {
+        lesestand = null
         cache.clear()
         liquidität.clear()
         schulden.clear()
@@ -917,32 +963,31 @@ data class Handelsregister(
         }
     }
 
-    public fun bekannteSpieler(): Set<JuristischePerson> {
-        return einträge.flatMap { runde -> runde.flatMap { handel -> when (handel) {
-            is Anleihenhandel -> listOf(handel.besitzer,handel.erwerber,handel.anleihe.schuldiger)
-            else -> listOf(handel.besitzer,handel.erwerber)
-        } } }.toSet()
-    }
+    public fun bekannteSpieler(): Set<JuristischePerson> = handelsLesestand().personen
 
-    public fun erhalteRelevanteAnleihen(runde: Int): Map<Pair<Int, Anleihe>,Map<Int, Anleihenhandel>> = erhalteEmittierteAnleihen().flatMapIndexed { emittiert, anleihen -> anleihen.map {
-        if (runde in emittiert..it.faelligkeitsrunde(emittiert)) {
-            (emittiert to it) to erhalteRelevanteAnleihenhandel(it)
-        } else {
-            null
+    public fun erhalteRelevanteAnleihen(runde: Int): Map<Pair<Int, Anleihe>, Map<Int, Anleihenhandel>> {
+        val verlaeufe = erhalteAnleihenHandelsverlaeufe()
+        return buildMap {
+            erhalteEmittierteAnleihen().forEachIndexed { emittiert, anleihen ->
+                anleihen.forEach { anleihe ->
+                    if (runde in emittiert..anleihe.faelligkeitsrunde(emittiert)) {
+                        put(emittiert to anleihe, verlaeufe[anleihe].orEmpty())
+                    }
+                }
+            }
         }
-    } }.filterNotNull().toMap()
-
-    public fun erhalteMarktpreisRelevante(): List<Set<RohstoffHandel>> = einträge.map { it.filterIsInstance<RohstoffHandel>().toSet() }
-    private fun erhalteSpielerRelevante(): List<Set<Anleihenhandel>> = einträge.map { it.filterIsInstance<Anleihenhandel>().toSet() }
-    public fun erhalteRelevanteAnleihenhandel(anleihe: Anleihe): Map<Int, Anleihenhandel> = erhalteSpielerRelevante().flatMapIndexed { runde, handel -> handel.map { runde to it } }.groupBy { it.second.anleihe }[anleihe]?.toMap() ?: emptyMap()
-    public fun erhalteEmittierteAnleihen(): List<Set<Anleihe>> {
-        val emittierteAnleihen = MutableList(einträge.size) { mutableSetOf<Anleihe>() }
-        val bereitsGesehen = mutableSetOf<Anleihe>()
-        erhalteSpielerRelevante().forEachIndexed { runde, handelsMenge -> handelsMenge.forEach { handel ->
-            if (bereitsGesehen.add(handel.anleihe)) { emittierteAnleihen[runde].add(handel.anleihe) }
-        } }
-        return emittierteAnleihen.map { it.toSet() }
     }
+
+    public fun erhalteMarktpreisRelevante(): List<Set<RohstoffHandel>> = handelsLesestand().rohstoffhandel
+
+    /** Gemeinsamer Lesestand, bis eine Handelsbuchung oder eine neue Runde hinzukommt. */
+    fun erhalteAnleihenHandelsverlaeufe(): Map<Anleihe, Map<Int, Anleihenhandel>> =
+        handelsLesestand().anleihenVerlaeufe
+
+    public fun erhalteRelevanteAnleihenhandel(anleihe: Anleihe): Map<Int, Anleihenhandel> =
+        erhalteAnleihenHandelsverlaeufe()[anleihe].orEmpty()
+
+    public fun erhalteEmittierteAnleihen(): List<Set<Anleihe>> = handelsLesestand().emissionen
 
     public fun erhalteRohstoffMarktpreisZurRunde(runde: Int,rohstoff: Rohstoffe): Zahlungsmittel = cache[runde][rohstoff]!!
     public fun erhalteMarktpreisZurRunde(runde: Int): EnumMap<Rohstoffe, Zahlungsmittel> = cache[runde]
@@ -997,6 +1042,7 @@ data class Handelsregister(
 
     public fun neueRundenDatenDefinieren(neuGehandelt: Set<Handel>) {
         einträge.add(neuGehandelt)
+        lesestand = null
         cache.add(baueCache(cache.size,cache))
         liquidität.add(baueLiquidität(liquidität.size,liquidität))
         val schuldenstand = baueSchuldenstand(schulden.size)

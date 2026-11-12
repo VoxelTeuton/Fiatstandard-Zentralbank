@@ -21,6 +21,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // UI-Lasttests dürfen neben einer anders signierten Installation laufen.
+            if (providers.gradleProperty("uiLasttest").orNull == "true") {
+                applicationIdSuffix = ".uitest"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

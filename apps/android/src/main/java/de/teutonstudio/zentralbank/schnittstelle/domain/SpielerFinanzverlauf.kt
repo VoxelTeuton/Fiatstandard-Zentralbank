@@ -6,7 +6,6 @@ import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
-import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 
@@ -22,11 +21,19 @@ data class SpielerFinanzstand(
 )
 
 fun List<SpielZustand>.zuSpielerFinanzverlauf(): List<SpielerFinanzstand> = map { zustand ->
-    val schuldenJeSpieler = zustand.spieler.associate { spieler ->
-        spieler.id to zustand.offeneGesamtschuld(spieler.id)
-    }
-    val bankschuldenJeSpieler = zustand.spieler.associate { spieler ->
-        spieler.id to zustand.offeneGesamtschuld(spieler.id, nurBank = true)
+    val schuldenJeSpieler = zustand.spieler.associate { it.id to Geld.NULL }.toMutableMap()
+    val bankschuldenJeSpieler = schuldenJeSpieler.toMutableMap()
+    // Ein Durchlauf statt einer Besitzersuche in allen Anleihenlisten je Anleihe.
+    val bankAnleihen = zustand.bankAnleihen.toHashSet()
+    for (anleihe in zustand.anleihen.values) {
+        if (anleihe.emittent !in schuldenJeSpieler) continue
+        val offeneZinszahlungen =
+            (anleihe.laufzeitRunden - anleihe.geleisteteZinszahlungen).coerceAtLeast(0)
+        val schuld = anleihe.nennwert + AnleihenAuswertung.zinszahlung(anleihe) * offeneZinszahlungen
+        schuldenJeSpieler[anleihe.emittent] = schuldenJeSpieler.getValue(anleihe.emittent) + schuld
+        if (anleihe.id in bankAnleihen) {
+            bankschuldenJeSpieler[anleihe.emittent] = bankschuldenJeSpieler.getValue(anleihe.emittent) + schuld
+        }
     }
     SpielerFinanzstand(
         runde = zustand.rundenzähler,
@@ -88,20 +95,19 @@ fun List<SpielZustand>.zuSpielerFinanzverlaufMitLegacyFallback(
     }
 }
 
-private fun SpielZustand.offeneGesamtschuld(
-    spieler: SpielerId,
-    nurBank: Boolean = false,
-): Geld = anleihen.values
-    .asSequence()
-    .filter { it.emittent == spieler }
-    .filter { anleihe ->
-        !nurBank || AnleihenAuswertung.besitzer(this, anleihe.id) == KontoId.Bank
+/** Das Geld-Diagramm benötigt weder Sachwertsuche auf der Karte noch Schuldprojektionen. */
+fun List<SpielZustand>.zuSpielerGeldverlaufMitLegacyFallback(spiel: Spiel): List<Map<SpielerId, Geld>> {
+    if (size > 1 || spiel.aktuelleRunde <= 1) {
+        return map { zustand -> zustand.spieler.associate { it.id to it.geldkonto } }
     }
-    .fold(Geld.NULL) { summe, anleihe ->
-        val offeneZinszahlungen =
-            (anleihe.laufzeitRunden - anleihe.geleisteteZinszahlungen).coerceAtLeast(0)
-        summe + anleihe.nennwert + AnleihenAuswertung.zinszahlung(anleihe) * offeneZinszahlungen
+    val saldo = spiel.spielerSaldo
+    val anzahl = maxOf(spiel.aktuelleRunde, spiel.letzteSchuldenProjektionsrunde + 1)
+    val ids = spiel.spielerListe.associateWith { SpielerId(it.name) }
+    return List(anzahl) { runde ->
+        val werte = saldo.getOrNull(runde) ?: saldo.lastOrNull()
+        ids.entries.associate { (spieler, id) -> id to (werte?.get(spieler)?.zuGeld() ?: Geld.NULL) }
     }
+}
 
 /** Diagramme arbeiten in Mark und verwenden Double nur als Darstellungsformat. */
 fun Geld.zuDiagrammMark(): Double = centWert.toDouble() / Geld.CENT_PRO_MARK.toDouble()

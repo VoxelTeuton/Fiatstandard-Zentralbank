@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -128,33 +129,31 @@ private fun SpielstandListe(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        spielstaende.forEach { daten ->
-            item(key = daten.id) {
-                Card(
-                    modifier = ModiPad5,
-                    onClick = { beiAuswahl(daten) },
-                    colors = if (auswahl == daten) {
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    } else {
-                        CardDefaults.cardColors()
-                    },
-                ) {
-                    Column(modifier = ModiPad5, horizontalAlignment = Alignment.CenterHorizontally) {
+        items(spielstaende, key = { it.id }, contentType = { "spielstand" }) { daten ->
+            Card(
+                modifier = ModiPad5,
+                onClick = { beiAuswahl(daten) },
+                colors = if (auswahl == daten) {
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    CardDefaults.cardColors()
+                },
+            ) {
+                Column(modifier = ModiPad5, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (daten.id == -1L) "Testspiel" else "Spielnummer: ${daten.id}",
+                        fontSize = 25.sp,
+                    )
+                    Text(text = "Die Siedler: ${daten.spielerNamen.joinToString(", ")}")
+                    Text(text = "Siedeln seit: ${daten.runde} Runden")
+                    daten.ladeFehler?.let { fehler ->
                         Text(
-                            text = if (daten.id == -1L) "Testspiel" else "Spielnummer: ${daten.id}",
-                            fontSize = 25.sp,
+                            text = "Nicht ladbar: $fehler",
+                            color = MaterialTheme.colorScheme.error,
                         )
-                        Text(text = "Die Siedler: ${daten.spielerNamen.joinToString(", ")}")
-                        Text(text = "Siedeln seit: ${daten.runde} Runden")
-                        daten.ladeFehler?.let { fehler ->
-                            Text(
-                                text = "Nicht ladbar: $fehler",
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
                     }
                 }
             }

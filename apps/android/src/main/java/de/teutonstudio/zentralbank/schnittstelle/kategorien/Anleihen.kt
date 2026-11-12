@@ -1,5 +1,9 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1092,7 +1096,8 @@ fun AnleihenRegister(
     onNew: (Anleihe) -> Unit = {},
     beiEmission: () -> Unit = {},
 ) {
-    val finanzverlauf = remember(spiel.aktuelleRunde, spiel.anleihen, rundenZustaende) {
+    val anleihen = spiel.anleihen
+    val finanzverlauf = remember(spiel.aktuelleRunde, anleihen, rundenZustaende) {
         rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
     }
     var eingabeSpieler by remember(spiel.spielerStringListe) { mutableStateOf(GLOBAL_PLAYER) }
@@ -1104,94 +1109,79 @@ fun AnleihenRegister(
     var zeigeVerwaltung by remember { mutableStateOf(false) }
     var geoeffneteAnleihe by remember(spiel) { mutableStateOf<AnleiheAnzeige?>(null) }
 
-    val anleihen = spiel.anleihen
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+    val filteredDebt = remember(anleihen, spiel.aktuellerZeitpunkt, eingabeRunde, eingabeRelevanz, eingabeLaufzeit, eingabeSpieler) {
+        anleihen.withIndex().filter { (_, anleihe) ->
+            val status = spiel.erhalteAnleiheStatus(anleihe, eingabeRunde)
+            val relevant = when (eingabeRelevanz) {
+                "gezahlte" -> status == AnleiheStatus.GEZAHLT
+                "fällige" -> status == AnleiheStatus.FAELLIG
+                "offene" -> status == AnleiheStatus.OFFEN
+                "fällige & offene" -> status != AnleiheStatus.GEZAHLT
+                else -> true
+            }
+            val dauer = when (eingabeLaufzeit) {
+                "kurzfristig" -> anleihe.laufzeit <= 2
+                "mittelfristig" -> anleihe.laufzeit in 3..6
+                "langfristig" -> anleihe.laufzeit >= 7
+                else -> true
+            }
+            relevant && dauer && (eingabeSpieler == GLOBAL_PLAYER || anleihe.schuldiger.name == eingabeSpieler)
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(220.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        Header(
-            spiel = spiel,
-            finanzverlauf = finanzverlauf,
-            spielerBauSaldo = spielerBauSaldo,
-            ausgewählterSpieler = eingabeSpieler,
-            selectedRound = eingabeRunde,
-            selectedRelevance = eingabeRelevanz,
-            selectedDuration = eingabeLaufzeit,
-            showManagementView = zeigeVerwaltung,
-            onChosePlayer = {
-                eingabeSpieler = it
-                geoeffneteAnleihe = null
-            },
-            onChoseRound = {
-                eingabeRunde = it
-                geoeffneteAnleihe = null
-            },
-            onChoseRelevance = {
-                eingabeRelevanz = it
-                geoeffneteAnleihe = null
-            },
-            onChoseDuration = {
-                eingabeLaufzeit = it
-                geoeffneteAnleihe = null
-            },
-            onChangeView = {
-                zeigeVerwaltung = !zeigeVerwaltung
-                geoeffneteAnleihe = null
-            },
-        ) {
-            if (zeigeVerwaltung) {
-                Card(
-                    modifier = ModiPad5.clickable {
-                        // Platzhalter: Erstellung gehört wahrscheinlich in einen Dialog.
-                        // Der Callback bleibt drin, damit die UI nicht wieder heimlich Daten erzeugt.
-                    }
-                ) {
-                    Text(
-                        text = "Anleihen erstellen/bearbeiten kommt hier hin.",
-                        modifier = ModiPad5,
-                    )
+        item(key = "kopf", span = { GridItemSpan(maxLineSpan) }, contentType = "kopf") {
+            Header(
+                spiel = spiel,
+                finanzverlauf = finanzverlauf,
+                spielerBauSaldo = spielerBauSaldo,
+                ausgewählterSpieler = eingabeSpieler,
+                selectedRound = eingabeRunde,
+                selectedRelevance = eingabeRelevanz,
+                selectedDuration = eingabeLaufzeit,
+                showManagementView = zeigeVerwaltung,
+                onChosePlayer = {
+                    eingabeSpieler = it
+                    geoeffneteAnleihe = null
+                },
+                onChoseRound = {
+                    eingabeRunde = it
+                    geoeffneteAnleihe = null
+                },
+                onChoseRelevance = {
+                    eingabeRelevanz = it
+                    geoeffneteAnleihe = null
+                },
+                onChoseDuration = {
+                    eingabeLaufzeit = it
+                    geoeffneteAnleihe = null
+                },
+                onChangeView = {
+                    zeigeVerwaltung = !zeigeVerwaltung
+                    geoeffneteAnleihe = null
+                },
+            ) {}
+        }
+        if (zeigeVerwaltung) {
+            item(key = "verwaltung", span = { GridItemSpan(maxLineSpan) }) {
+                Card(modifier = ModiPad5) {
+                    Text("Anleihen erstellen/bearbeiten kommt hier hin.", modifier = ModiPad5)
                 }
-            } else {
-                val currentRound = eingabeRunde
-                val filteredDebt = anleihen
-                    .filter { anleihe ->
-                        val status = spiel.erhalteAnleiheStatus(anleihe, currentRound)
-                        when (eingabeRelevanz) {
-                            "gezahlte" -> status == AnleiheStatus.GEZAHLT
-                            "fällige" -> status == AnleiheStatus.FAELLIG
-                            "offene" -> status == AnleiheStatus.OFFEN
-                            "fällige & offene" -> status != AnleiheStatus.GEZAHLT
-                            "alle" -> true
-                            else -> true
-                        }
-                    }
-                    .filter { anleihe ->
-                        when (eingabeLaufzeit) {
-                            "kurzfristig" -> anleihe.laufzeit <= 2
-                            "mittelfristig" -> anleihe.laufzeit in 3..6
-                            "langfristig" -> anleihe.laufzeit >= 7
-                            "alle" -> true
-                            else -> true
-                        }
-                    }
-                    .filter { anleihe ->
-                        eingabeSpieler == GLOBAL_PLAYER || anleihe.schuldiger.name == eingabeSpieler
-                    }
-
-                VerticalGrid(columns = SimpleGridCells.Adaptive(220.dp)) {
-                    AnleiheEmissionKarte(
-                        modifier = ModiPad5.height(220.dp),
-                        beiKlick = beiEmission,
-                    )
-                    filteredDebt.forEach { eintrag -> AnleiheCard(
-                        modifier = ModiPad5.height(220.dp),
-                        eintrag = eintrag,
-                        status = spiel.erhalteAnleiheStatus(eintrag, currentRound),
-                        onShowAblauf = { geoeffneteAnleihe = eintrag },
-                        onDelete = onDelete,
-                    ) }
-                }
+            }
+        } else {
+            item(key = "emission", contentType = "emission") {
+                AnleiheEmissionKarte(modifier = ModiPad5.height(220.dp), beiKlick = beiEmission)
+            }
+            items(filteredDebt, key = { "anleihe:${it.index}" }, contentType = { "anleihe" }) { (_, eintrag) ->
+                AnleiheCard(
+                    modifier = ModiPad5.height(220.dp),
+                    eintrag = eintrag,
+                    status = spiel.erhalteAnleiheStatus(eintrag, eingabeRunde),
+                    onShowAblauf = { geoeffneteAnleihe = eintrag },
+                    onDelete = onDelete,
+                )
             }
         }
     }

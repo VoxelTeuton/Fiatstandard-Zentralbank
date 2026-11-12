@@ -1,5 +1,8 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,7 +101,7 @@ import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRu
 import de.teutonstudio.zentralbank.schnittstelle.domain.LaufenderKriegAnzeige
 import de.teutonstudio.zentralbank.schnittstelle.domain.laufendeKriegeFuer
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
-import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlaufMitLegacyFallback
+import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerGeldverlaufMitLegacyFallback
 import java.util.Locale
 import kotlin.math.abs
 
@@ -109,8 +112,8 @@ fun SpielerBilanz(
     spiel: Spiel,
     rundenZustaende: List<SpielZustand>,
 ) {
-    val finanzverlauf = remember(spiel.aktuelleRunde, rundenZustaende) {
-        rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
+    val geldverlauf = remember(spiel.aktuelleRunde, rundenZustaende) {
+        rundenZustaende.zuSpielerGeldverlaufMitLegacyFallback(spiel)
     }
     val zeitpunkt = spiel.aktuellerZeitpunkt
     val spielerListe = spiel.spielerListe
@@ -125,10 +128,10 @@ fun SpielerBilanz(
         )
         val bottomAxis = rememberRundenachse(zeitpunkt)
 
-        val serien = remember(spielerListe, finanzverlauf) {
+        val serien = remember(spielerListe, geldverlauf) {
             spielerListe.mapNotNull { spieler ->
-                val yWerte: List<Number> = finanzverlauf.map { stand ->
-                    stand.geld.entries.firstOrNull { it.key.wert == spieler.name }
+                val yWerte: List<Number> = geldverlauf.map { stand ->
+                    stand.entries.firstOrNull { it.key.wert == spieler.name }
                         ?.value?.zuDiagrammMark() ?: 0.0
                 }
 
@@ -148,10 +151,10 @@ fun SpielerBilanz(
             legendenStatus.istSichtbar("spieler:${spieler.name}")
         }
 
-        val chartModel = remember(sichtbareSerien, finanzverlauf.size, zeitpunkt) {
+        val chartModel = remember(sichtbareSerien, geldverlauf.size, zeitpunkt) {
             if (sichtbareSerien.isEmpty()) {
                 leeresLinienDiagrammModell(
-                    rundenDiagrammMaxX(zeitpunkt, finanzverlauf.size),
+                    rundenDiagrammMaxX(zeitpunkt, geldverlauf.size),
                 )
             } else {
                 CartesianChartModel(
@@ -654,8 +657,8 @@ private fun SpielerAblauf(
 
     Column(
         modifier = Modifier
-            .padding(5.dp)
-            .verticalScroll(rememberScrollState()),
+            .fillMaxSize()
+            .padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (ablauf.isEmpty() && laufendeKriege.isEmpty()) {
@@ -677,100 +680,108 @@ private fun SpielerAblauf(
                     .width(minOf(320.dp, tabellenbreite))
                     .padding(bottom = 5.dp),
             )
-            Column(modifier = Modifier.horizontalScroll(tabellenScrollState)) {
-                SpielerAblaufKopfzeile(
-                    geschaeftspartnerFilter = geschaeftspartnerFilter,
-                    geschaeftspartnerOptionen = geschaeftspartnerOptionen,
-                    geschaeftspartnerMenueOffen = geschaeftspartnerMenueOffen,
-                    rohstoffFilter = rohstoffFilter,
-                    rohstoffOptionen = rohstoffOptionen,
-                    rohstoffMenueOffen = rohstoffMenueOffen,
-                    spaltenbreiten = spaltenbreiten,
-                    beiRundenKlick = beiAllenRundenKlick,
-                    onGeschaeftspartnerMenue = { geschaeftspartnerMenueOffen = it },
-                    onGeschaeftspartnerFilter = {
-                        geschaeftspartnerFilter = it
-                        geschaeftspartnerMenueOffen = false
-                    },
-                    onRohstoffMenue = { rohstoffMenueOffen = it },
-                    onRohstoffFilter = {
-                        rohstoffFilter = it
-                        rohstoffMenueOffen = false
-                    },
-                )
-                sichtbareKriege.forEachIndexed { index, krieg ->
-                    SpielerAblaufTabellenzeile(
-                        runde = "seit R${krieg.begonnenInRunde}",
-                        geschaeftspartner = krieg.geschaeftspartnerText,
-                        rohstoffOderVorgang = krieg.vorgangText,
-                        preis = "–",
-                        hintergrund = MaterialTheme.colorScheme.errorContainer,
-                        spaltenbreiten = spaltenbreiten,
-                        vorgangsfarbe = MaterialTheme.colorScheme.onErrorContainer,
-                        obereRundentrennung = index > 0,
-                    )
-                }
-                rundenGruppen.entries.forEachIndexed { rundenIndex, (runde, zeilen) ->
-                    val istEingeklappt = runde in eingeklappteRunden
-                    val hatKumulativeZeile = minRunde > 0 && runde == minRunde
-                    val beiRundenKlick = {
-                        eingeklappteRunden = if (istEingeklappt) {
-                            eingeklappteRunden - runde
-                        } else {
-                            eingeklappteRunden + runde
-                        }
-                    }
-                    if (istEingeklappt) {
-                        val saldo = if (minRunde > 0 && runde == minRunde) {
-                            minRundenSaldo
-                        } else {
-                            zeilen.fold(Zahlungsmittel()) { summe, zeile -> summe + zeile.preis }
-                        }
-                        SpielerAblaufTabellenzeile(
-                            runde = runde.toString(),
-                            geschaeftspartner = "${zeilen.size} Zeilen",
-                            rohstoffOderVorgang = "eingeklappt",
-                            preis = "Saldo: ${saldo.zuMark()}",
-                            hintergrund = MaterialTheme.colorScheme.surfaceVariant,
+            Box(Modifier.weight(1f).horizontalScroll(tabellenScrollState)) {
+                LazyColumn(Modifier.width(tabellenbreite).fillMaxHeight()) {
+                    item(key = "kopf", contentType = "kopf") {
+                        SpielerAblaufKopfzeile(
+                            geschaeftspartnerFilter = geschaeftspartnerFilter,
+                            geschaeftspartnerOptionen = geschaeftspartnerOptionen,
+                            geschaeftspartnerMenueOffen = geschaeftspartnerMenueOffen,
+                            rohstoffFilter = rohstoffFilter,
+                            rohstoffOptionen = rohstoffOptionen,
+                            rohstoffMenueOffen = rohstoffMenueOffen,
                             spaltenbreiten = spaltenbreiten,
-                            beiRundenKlick = beiRundenKlick,
-                            istKompakt = true,
-                            obereRundentrennung = rundenIndex > 0 || sichtbareKriege.isNotEmpty(),
+                            beiRundenKlick = beiAllenRundenKlick,
+                            onGeschaeftspartnerMenue = { geschaeftspartnerMenueOffen = it },
+                            onGeschaeftspartnerFilter = {
+                                geschaeftspartnerFilter = it
+                                geschaeftspartnerMenueOffen = false
+                            },
+                            onRohstoffMenue = { rohstoffMenueOffen = it },
+                            onRohstoffFilter = {
+                                rohstoffFilter = it
+                                rohstoffMenueOffen = false
+                            },
                         )
-                    } else {
-                        if (hatKumulativeZeile) {
-                            SpielerAblaufTabellenzeile(
-                                runde = runde.toString(),
-                                geschaeftspartner = "kumulativ",
-                                rohstoffOderVorgang = "Saldo zum Rundenende",
-                                preis = minRundenSaldo.zuMark(),
-                                hintergrund = MaterialTheme.colorScheme.surfaceVariant,
-                                spaltenbreiten = spaltenbreiten,
-                                beiRundenKlick = beiRundenKlick,
-                                istKompakt = true,
-                                obereRundentrennung = rundenIndex > 0 || sichtbareKriege.isNotEmpty(),
-                            )
+                    }
+                    itemsIndexed(sichtbareKriege, key = { index, _ -> "krieg:$index" }, contentType = { _, _ -> "krieg" }) { index, krieg ->
+                        SpielerAblaufTabellenzeile(
+                            runde = "seit R${krieg.begonnenInRunde}",
+                            geschaeftspartner = krieg.geschaeftspartnerText,
+                            rohstoffOderVorgang = krieg.vorgangText,
+                            preis = "–",
+                            hintergrund = MaterialTheme.colorScheme.errorContainer,
+                            spaltenbreiten = spaltenbreiten,
+                            vorgangsfarbe = MaterialTheme.colorScheme.onErrorContainer,
+                            obereRundentrennung = index > 0,
+                        )
+                    }
+                    rundenGruppen.entries.forEachIndexed { rundenIndex, (runde, zeilen) ->
+                        val istEingeklappt = runde in eingeklappteRunden
+                        val hatKumulativeZeile = minRunde > 0 && runde == minRunde
+                        val beiRundenKlick = {
+                            eingeklappteRunden = if (istEingeklappt) {
+                                eingeklappteRunden - runde
+                            } else {
+                                eingeklappteRunden + runde
+                            }
                         }
-                        zeilen.forEachIndexed { zeilenIndex, eintrag ->
-                            val rendite = eintrag.erwarteteAnleihenRenditeProzent
-                            val rohstoff = eintrag.ablaufRohstoff()
-                            SpielerAblaufTabellenzeile(
-                                runde = eintrag.runde.toString(),
-                                geschaeftspartner = eintrag.geschaeftspartner,
-                                rohstoffOderVorgang = eintrag.ablaufVorgangstext(),
-                                preis = eintrag.preis.zuMark(),
-                                hintergrund = if (eintrag.preis < Zahlungsmittel()) {
-                                    Color(0xFFE8CACA)
+                        if (istEingeklappt) {
+                            item(key = "runde:$runde", contentType = "zusammenfassung") {
+                                val saldo = if (minRunde > 0 && runde == minRunde) {
+                                    minRundenSaldo
                                 } else {
-                                    Color(0xFFD2E2CE)
-                                },
-                                spaltenbreiten = spaltenbreiten,
-                                rohstoff = rohstoff,
-                                vorgangsfarbe = rohstoff?.farbe ?: rendite?.renditeFarbe(),
-                                beiRundenKlick = beiRundenKlick,
-                                obereRundentrennung = (rundenIndex > 0 || sichtbareKriege.isNotEmpty()) &&
-                                    !hatKumulativeZeile && zeilenIndex == 0,
-                            )
+                                    zeilen.fold(Zahlungsmittel()) { summe, zeile -> summe + zeile.preis }
+                                }
+                                SpielerAblaufTabellenzeile(
+                                    runde = runde.toString(),
+                                    geschaeftspartner = "${zeilen.size} Zeilen",
+                                    rohstoffOderVorgang = "eingeklappt",
+                                    preis = "Saldo: ${saldo.zuMark()}",
+                                    hintergrund = MaterialTheme.colorScheme.surfaceVariant,
+                                    spaltenbreiten = spaltenbreiten,
+                                    beiRundenKlick = beiRundenKlick,
+                                    istKompakt = true,
+                                    obereRundentrennung = rundenIndex > 0 || sichtbareKriege.isNotEmpty(),
+                                )
+                            }
+                        } else {
+                            if (hatKumulativeZeile) {
+                                item(key = "kumulativ:$runde", contentType = "zusammenfassung") {
+                                    SpielerAblaufTabellenzeile(
+                                        runde = runde.toString(),
+                                        geschaeftspartner = "kumulativ",
+                                        rohstoffOderVorgang = "Saldo zum Rundenende",
+                                        preis = minRundenSaldo.zuMark(),
+                                        hintergrund = MaterialTheme.colorScheme.surfaceVariant,
+                                        spaltenbreiten = spaltenbreiten,
+                                        beiRundenKlick = beiRundenKlick,
+                                        istKompakt = true,
+                                        obereRundentrennung = rundenIndex > 0 || sichtbareKriege.isNotEmpty(),
+                                    )
+                                }
+                            }
+                            itemsIndexed(zeilen, key = { index, _ -> "buchung:$runde:$index" }, contentType = { _, _ -> "buchung" }) { zeilenIndex, eintrag ->
+                                val rendite = eintrag.erwarteteAnleihenRenditeProzent
+                                val rohstoff = eintrag.ablaufRohstoff()
+                                SpielerAblaufTabellenzeile(
+                                    runde = eintrag.runde.toString(),
+                                    geschaeftspartner = eintrag.geschaeftspartner,
+                                    rohstoffOderVorgang = eintrag.ablaufVorgangstext(),
+                                    preis = eintrag.preis.zuMark(),
+                                    hintergrund = if (eintrag.preis < Zahlungsmittel()) {
+                                        Color(0xFFE8CACA)
+                                    } else {
+                                        Color(0xFFD2E2CE)
+                                    },
+                                    spaltenbreiten = spaltenbreiten,
+                                    rohstoff = rohstoff,
+                                    vorgangsfarbe = rohstoff?.farbe ?: rendite?.renditeFarbe(),
+                                    beiRundenKlick = beiRundenKlick,
+                                    obereRundentrennung = (rundenIndex > 0 || sichtbareKriege.isNotEmpty()) &&
+                                        !hatKumulativeZeile && zeilenIndex == 0,
+                                )
+                            }
                         }
                     }
                 }
@@ -858,7 +869,7 @@ private fun HandelsgutTabellenZelle(
     ) {
         if (rohstoff != null) {
             Image(
-                painter = painterResource(rohstoff.zuPfad()),
+                painter = rememberSpielIcon(rohstoff.zuPfad(), if (istKompakt) 13.dp else 16.dp),
                 contentDescription = rohstoff.str,
                 modifier = Modifier
                     .size(if (istKompakt) 13.dp else 16.dp)

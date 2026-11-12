@@ -3,6 +3,10 @@ package de.teutonstudio.zentralbank.schnittstelle.kategorien
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.alsDomainRohstoffKosten
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,9 +15,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -32,6 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,8 +50,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
-import com.cheonjaeung.compose.grid.SimpleGridCells
-import com.cheonjaeung.compose.grid.VerticalGrid
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
@@ -95,6 +104,10 @@ import de.teutonstudio.zentralbank.schnittstelle.richtungsAchsenFormatter
 import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.rundenXWerteOhneSubrunden
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
+
+internal val MarktDiagrammZoom = SemanticsPropertyKey<Float>("MarktDiagrammZoom")
+internal val MarktDiagrammScroll = SemanticsPropertyKey<Float>("MarktDiagrammScroll")
+internal val MarktDiagrammReihen = SemanticsPropertyKey<List<String>>("MarktDiagrammReihen")
 
 private enum class MarktpreisKategorie(
     val titel: String,
@@ -215,13 +228,19 @@ private fun LeeresMarktpreisDiagramm(zeitpunkt: SpielZeitpunkt) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun zeigeMarktplatz(
     spiel: Spiel,
     onTrade: (HandelsDaten) -> Unit = {},
     onWarenkorbAendern: (Map<Rohstoffe, Int>) -> Unit = {},
     beiBauteilKlick: (Bauteil) -> Unit = {},
+    listenZustand: LazyGridState = rememberLazyGridState(
+        cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) },
+    ),
 ) {
+    val marktpreise = spiel.marktpreise
+    val bauwerkMarktpreise = remember(marktpreise) { spiel.bauwerkMarktpreise }
     var marktpreisKategorie by remember { mutableStateOf(MarktpreisKategorie.HANDELSGUETER) }
     var handelsdifferenzEinheit by remember {
         mutableStateOf(HandelsdifferenzEinheit.STUECK)
@@ -236,167 +255,181 @@ fun zeigeMarktplatz(
     val inputAmountText = remember { mutableStateOf("") }
     val eingabeSpieler = remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.Start,
+    val rohstoffe = Rohstoffe.entries.toList()
+    val bauwerke = remember {
+        listOf(
+            Wirtschaftsregionen.entries.toList(),
+            Verwaltungsstandort.entries.toList(),
+            Handelslinie.entries.toList(),
+        ).flatten()
+    }
+    val warenkorbReihen = WarenkorbReihe.entries.toList()
+    val warenkorbpreise = remember(
+        marktpreise,
+        spiel.warenkorb,
+        spiel.preisinflationswarenkorb,
     ) {
-        if (spiel.marktpreise.isNotEmpty()) {
-            Card(
-                modifier = ModiPad5.clickable {
-                    isBuying.value = false
-                    isSelling.value = false
-                }
-            ) {
-                val rohstoffe = Rohstoffe.entries.toList()
-                val bauwerke = remember {
-                    listOf(
-                        Wirtschaftsregionen.entries.toList(),
-                        Verwaltungsstandort.entries.toList(),
-                        Handelslinie.entries.toList(),
-                    ).flatten()
-                }
-                val warenkorbReihen = WarenkorbReihe.entries.toList()
-                val warenkorbpreise = remember(
-                    spiel.marktpreise,
-                    spiel.warenkorb,
-                    spiel.preisinflationswarenkorb,
-                ) {
-                    spiel.marktpreise.zuWarenkorbpreisen(
-                        warenkorb = spiel.warenkorb,
-                        preisinflationswarenkorb = spiel.preisinflationswarenkorb,
-                    )
-                }
-                val rohstoffLegende = rohstoffe.map { rohstoff ->
-                    DiagrammLegendenEintrag(
-                        id = "rohstoff:${rohstoff.name}",
-                        bezeichnung = rohstoff.str,
-                        farbe = rohstoff.farbe,
-                    )
-                }
-                val bauwerkLegende = bauwerke.map { bauwerk ->
-                    DiagrammLegendenEintrag(
-                        id = "bauwerk:${bauwerk.str}",
-                        bezeichnung = bauwerk.str,
-                        farbe = bauwerk.farbe,
-                    )
-                }
-                val warenkorbLegende = listOf(
-                    DiagrammLegendenEintrag(
-                        id = "preisinflationswarenkorb",
-                        bezeichnung = "Preisinflationswarenkorb",
-                        farbe = preisinflationswarenkorbFarbe,
-                    ),
-                    DiagrammLegendenEintrag(
-                        id = "warenkorb",
-                        bezeichnung = "Warenkorb",
-                        farbe = warenkorbMarktfarbe,
-                    ),
-                )
-                val handelsgueterLegende = rohstoffLegende + bauwerkLegende + warenkorbLegende
-                val handelsgueterWerte = remember(
-                    spiel.marktpreise,
-                    spiel.bauwerkMarktpreise,
-                    warenkorbpreise,
-                ) {
-                    rohstoffe.map { rohstoff -> spiel.marktpreise.werteFuer(rohstoff) } +
-                        bauwerke.map { bauwerk -> spiel.bauwerkMarktpreise.werteFuer(bauwerk) } +
-                        warenkorbReihen.map { reihe -> warenkorbpreise.werteFuer(reihe) }
-                }
-                val spielerFarben = erhalteSpielerFarben(spiel.spielerListe)
-                val handelspersonen: List<JuristischePerson> =
-                    spiel.spielerListe.map { spieler -> spieler as JuristischePerson } + Ausland
-                val spielerLegende = handelspersonen.map { person ->
-                    DiagrammLegendenEintrag(
-                        id = "handelsdifferenz-spieler:${person.name}",
-                        bezeichnung = person.name,
-                        farbe = when (person) {
-                            is Spieler -> spielerFarben.getValue(person)
-                            Ausland -> auslandFarbe
-                            else -> Color.Gray
-                        },
-                    )
-                }
-                val spielerLegendenStatus = rememberExklusivenDiagrammLegendenStatus(spielerLegende)
-                val ausgewaehlteHandelsperson = spielerLegende
-                    .firstOrNull { eintrag -> spielerLegendenStatus.istSichtbar(eintrag.id) }
-                    ?.let { eintrag ->
-                        handelspersonen.firstOrNull { person ->
-                            eintrag.id == "handelsdifferenz-spieler:${person.name}"
+        marktpreise.zuWarenkorbpreisen(
+            warenkorb = spiel.warenkorb,
+            preisinflationswarenkorb = spiel.preisinflationswarenkorb,
+        )
+    }
+    val rohstoffLegende = rohstoffe.map { rohstoff ->
+        DiagrammLegendenEintrag(
+            id = "rohstoff:${rohstoff.name}",
+            bezeichnung = rohstoff.str,
+            farbe = rohstoff.farbe,
+        )
+    }
+    val bauwerkLegende = bauwerke.map { bauwerk ->
+        DiagrammLegendenEintrag(
+            id = "bauwerk:${bauwerk.str}",
+            bezeichnung = bauwerk.str,
+            farbe = bauwerk.farbe,
+        )
+    }
+    val warenkorbLegende = listOf(
+        DiagrammLegendenEintrag(
+            id = "preisinflationswarenkorb",
+            bezeichnung = "Preisinflationswarenkorb",
+            farbe = preisinflationswarenkorbFarbe,
+        ),
+        DiagrammLegendenEintrag(
+            id = "warenkorb",
+            bezeichnung = "Warenkorb",
+            farbe = warenkorbMarktfarbe,
+        ),
+    )
+    val handelsgueterLegende = rohstoffLegende + bauwerkLegende + warenkorbLegende
+    val handelsgueterWerte = remember(
+        marktpreise,
+        bauwerkMarktpreise,
+        warenkorbpreise,
+    ) {
+        rohstoffe.map { rohstoff -> marktpreise.werteFuer(rohstoff) } +
+            bauwerke.map { bauwerk -> bauwerkMarktpreise.werteFuer(bauwerk) } +
+            warenkorbReihen.map { reihe -> warenkorbpreise.werteFuer(reihe) }
+    }
+    val spielerFarben = erhalteSpielerFarben(spiel.spielerListe)
+    val handelspersonen: List<JuristischePerson> =
+        spiel.spielerListe.map { spieler -> spieler as JuristischePerson } + Ausland
+    val spielerLegende = handelspersonen.map { person ->
+        DiagrammLegendenEintrag(
+            id = "handelsdifferenz-spieler:${person.name}",
+            bezeichnung = person.name,
+            farbe = when (person) {
+                is Spieler -> spielerFarben.getValue(person)
+                Ausland -> auslandFarbe
+                else -> Color.Gray
+            },
+        )
+    }
+    val spielerLegendenStatus = rememberExklusivenDiagrammLegendenStatus(spielerLegende)
+    val ausgewaehlteHandelsperson = spielerLegende
+        .firstOrNull { eintrag -> spielerLegendenStatus.istSichtbar(eintrag.id) }
+        ?.let { eintrag ->
+            handelspersonen.firstOrNull { person ->
+                eintrag.id == "handelsdifferenz-spieler:${person.name}"
+            }
+        }
+
+    val legende = when (marktpreisKategorie) {
+        MarktpreisKategorie.HANDELSGUETER -> handelsgueterLegende
+        MarktpreisKategorie.HANDELSDIFFERENZ -> rohstoffLegende
+    }
+
+    val legendenStatus = rememberDiagrammLegendenStatus(legende)
+    val sichtbareIndizes = legende.indices.filter { index ->
+        legendenStatus.istSichtbar(legende[index].id)
+    }
+    val sichtbareLegende = sichtbareIndizes.map(legende::get)
+    val chartModel = if (sichtbareIndizes.isEmpty()) {
+        null
+    } else {
+        when (marktpreisKategorie) {
+            MarktpreisKategorie.HANDELSGUETER -> sichtbareIndizes
+                .map(handelsgueterWerte::get)
+                .zuLinienChart(spiel.aktuellerZeitpunkt)
+
+            MarktpreisKategorie.HANDELSDIFFERENZ -> ausgewaehlteHandelsperson
+                ?.let { person ->
+                    val ausgewaehlteRohstoffe = sichtbareIndizes.map(rohstoffe::get)
+                    when (handelsdifferenzEinheit) {
+                        HandelsdifferenzEinheit.STUECK -> spiel
+                            .erhalteRohstoffHandelsstueckDifferenz(person)
+                            .zuStueckDifferenzChart(
+                                ausgewaehlteRohstoffe,
+                            )
+
+                        HandelsdifferenzEinheit.MARK -> {
+                            val differenz = spiel
+                                .erhalteRohstoffHandelsmarkDifferenz(person)
+                            ausgewaehlteRohstoffe.map { rohstoff ->
+                                differenz.map { runde -> runde[rohstoff] ?: 0 }
+                            }.zuLinienChart(spiel.aktuellerZeitpunkt)
                         }
                     }
-
-                val legende = when (marktpreisKategorie) {
-                    MarktpreisKategorie.HANDELSGUETER -> handelsgueterLegende
-                    MarktpreisKategorie.HANDELSDIFFERENZ -> rohstoffLegende
                 }
+        }
+    }
 
-                val legendenStatus = rememberDiagrammLegendenStatus(legende)
-                val sichtbareIndizes = legende.indices.filter { index ->
-                    legendenStatus.istSichtbar(legende[index].id)
-                }
-                val sichtbareLegende = sichtbareIndizes.map(legende::get)
-                val chartModel = if (sichtbareIndizes.isEmpty()) {
-                    null
-                } else {
-                    when (marktpreisKategorie) {
-                        MarktpreisKategorie.HANDELSGUETER -> sichtbareIndizes
-                            .map(handelsgueterWerte::get)
-                            .zuLinienChart(spiel.aktuellerZeitpunkt)
+    val diagrammEintraege = if (chartModel == null) {
+        listOf(leererDiagrammEintrag)
+    } else {
+        sichtbareLegende
+    }
+    val rundenAnzahl = when (marktpreisKategorie) {
+        MarktpreisKategorie.HANDELSGUETER -> handelsgueterWerte
+            .maxOfOrNull(List<Int>::size)
+            ?: 0
 
-                        MarktpreisKategorie.HANDELSDIFFERENZ -> ausgewaehlteHandelsperson
-                            ?.let { person ->
-                                val ausgewaehlteRohstoffe = sichtbareIndizes.map(rohstoffe::get)
-                                when (handelsdifferenzEinheit) {
-                                    HandelsdifferenzEinheit.STUECK -> spiel
-                                        .erhalteRohstoffHandelsstueckDifferenz(person)
-                                        .zuStueckDifferenzChart(
-                                            ausgewaehlteRohstoffe,
-                                        )
+        MarktpreisKategorie.HANDELSDIFFERENZ -> marktpreise.size
+    }
+    val dargestelltesChartModel = chartModel ?: if (
+        marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
+        handelsdifferenzEinheit == HandelsdifferenzEinheit.STUECK
+    ) {
+        leeresSaeulenDiagrammModell((rundenAnzahl - 1).coerceAtLeast(1))
+    } else {
+        leeresLinienDiagrammModell(
+            rundenDiagrammMaxX(spiel.aktuellerZeitpunkt, rundenAnzahl),
+        )
+    }
+    val istLeereInnenhandelsbilanz =
+        marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
+            chartModel == null
+    val yBereich = remember(istLeereInnenhandelsbilanz) {
+        bilanzDiagrammYBereich(istLeer = istLeereInnenhandelsbilanz)
+    }
+    val linien = rememberLinienMitGepunkteterAktuellerRunde(diagrammEintraege)
 
-                                    HandelsdifferenzEinheit.MARK -> {
-                                        val differenz = spiel
-                                            .erhalteRohstoffHandelsmarkDifferenz(person)
-                                        ausgewaehlteRohstoffe.map { rohstoff ->
-                                            differenz.map { runde -> runde[rohstoff] ?: 0 }
-                                        }.zuLinienChart(spiel.aktuellerZeitpunkt)
-                                    }
-                                }
-                            }
+    val linienScroll = rememberVicoScrollState()
+    val linienZoom = rememberVicoZoomState(initialZoom = Zoom.Content)
+    val stueckScroll = rememberVicoScrollState()
+    val stueckZoom = rememberVicoZoomState(initialZoom = Zoom.Content)
+
+    val bilanzModifier = ModiPad5.graphicsLayer().testTag("markt_diagramm").semantics {
+        val stueck = marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
+            handelsdifferenzEinheit == HandelsdifferenzEinheit.STUECK
+        this[MarktDiagrammZoom] = if (stueck) stueckZoom.value else linienZoom.value
+        this[MarktDiagrammScroll] = if (stueck) stueckScroll.value else linienScroll.value
+        this[MarktDiagrammReihen] = legendenStatus.sichtbareIds.toList()
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(if (marktpreise.isEmpty()) 280.dp else 360.dp),
+        state = listenZustand,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "diagramm", span = { GridItemSpan(maxLineSpan) }, contentType = "diagramm") {
+            if (marktpreise.isNotEmpty()) {
+                Card(
+                    modifier = ModiPad5.clickable {
+                        isBuying.value = false
+                        isSelling.value = false
                     }
-                }
-
-                val bilanzModifier = ModiPad5
-                val diagrammEintraege = if (chartModel == null) {
-                    listOf(leererDiagrammEintrag)
-                } else {
-                    sichtbareLegende
-                }
-                val rundenAnzahl = when (marktpreisKategorie) {
-                    MarktpreisKategorie.HANDELSGUETER -> handelsgueterWerte
-                        .maxOfOrNull(List<Int>::size)
-                        ?: 0
-
-                    MarktpreisKategorie.HANDELSDIFFERENZ -> spiel.marktpreise.size
-                }
-                val dargestelltesChartModel = chartModel ?: if (
-                    marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
-                    handelsdifferenzEinheit == HandelsdifferenzEinheit.STUECK
                 ) {
-                    leeresSaeulenDiagrammModell((rundenAnzahl - 1).coerceAtLeast(1))
-                } else {
-                    leeresLinienDiagrammModell(
-                        rundenDiagrammMaxX(spiel.aktuellerZeitpunkt, rundenAnzahl),
-                    )
-                }
-                val istLeereInnenhandelsbilanz =
-                    marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
-                        chartModel == null
-                val yBereich = remember(istLeereInnenhandelsbilanz) {
-                    bilanzDiagrammYBereich(istLeer = istLeereInnenhandelsbilanz)
-                }
-                val linien = rememberLinienMitGepunkteterAktuellerRunde(diagrammEintraege)
-
-                Column {
+                    Column {
                         Row(
                             modifier = ModiPad5.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -468,10 +501,8 @@ fun zeigeMarktplatz(
                                     bottomAxis = rememberVollrundenachse(),
                                 ),
                                 model = dargestelltesChartModel,
-                                scrollState = rememberVicoScrollState(),
-                                zoomState = rememberVicoZoomState(
-                                    initialZoom = remember { Zoom.Content }
-                                )
+                                scrollState = stueckScroll,
+                                zoomState = stueckZoom
                             )
                         } else {
                             CartesianChartHost(
@@ -498,10 +529,8 @@ fun zeigeMarktplatz(
                                     bottomAxis = rememberRundenachse(spiel.aktuellerZeitpunkt),
                                 ),
                                 model = dargestelltesChartModel,
-                                scrollState = rememberVicoScrollState(),
-                                zoomState = rememberVicoZoomState(
-                                    initialZoom = remember { Zoom.Content }
-                                )
+                                scrollState = linienScroll,
+                                zoomState = linienZoom
                             )
                         }
 
@@ -566,156 +595,143 @@ fun zeigeMarktplatz(
                                 langerKlickBeschreibung = "Spieler oder Ausland auswählen",
                             )
                         }
+                    }
                 }
+            } else {
+                LeeresMarktpreisDiagramm(spiel.aktuellerZeitpunkt)
             }
-        } else {
-            LeeresMarktpreisDiagramm(spiel.aktuellerZeitpunkt)
         }
-
-        if (spiel.marktpreise.isNotEmpty()) {
-            val spaltenBreite = 360.dp
-            VerticalGrid(
-                columns = SimpleGridCells.Adaptive(spaltenBreite),
-                horizontalArrangement = Arrangement.Center,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Bauteil.entries.forEach { bauwerk ->
-                    zeigeBauteilPreis(
-                        bauteil = bauwerk,
-                        hAnzahl = 7,
-                        modifier = ModiPad5,
-                        marktpreise = spiel.aktuelleBauwerkBewertungspreise,
-                        nicht_null_preise = false,
-                        nicht_null_zeilen = false,
-                        beiKlick = beiBauteilKlick,
-                    )
-                }
+        if (marktpreise.isNotEmpty()) {
+            items(Bauteil.entries.toList(), key = { "bauwerk:${it.str}" }, contentType = { "bauwerk" }) { bauwerk ->
+                zeigeBauteilPreis(
+                    bauteil = bauwerk,
+                    hAnzahl = 7,
+                    modifier = ModiPad5,
+                    marktpreise = spiel.aktuelleBauwerkBewertungspreise,
+                    nicht_null_preise = false,
+                    nicht_null_zeilen = false,
+                    beiKlick = beiBauteilKlick,
+                )
             }
         } else {
-            Text(
-                text = "Baukatalog · Geldwerte folgen nach der ersten Preisbildung",
-                fontSize = 20.sp,
-                modifier = ModiPad5,
-            )
-            VerticalGrid(
-                columns = SimpleGridCells.Adaptive(280.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Bauteil.entries.forEach { bauteil ->
-                    Card(
-                        modifier = ModiPad5,
-                        onClick = { beiBauteilKlick(bauteil) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = bauteil.farbe,
-                            contentColor = bauteil.farbe.lesbareSchriftfarbe(),
-                        ),
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(bauteil.str, fontWeight = FontWeight.Bold)
-                            Text(
-                                bauteil.kosten.entries
-                                    .filter { it.value > 0 }
-                                    .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.str}" }
-                                    .ifBlank { "Keine Rohstoffkosten" },
-                            )
-                            RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten())
-                            Text("Marktwert: noch nicht bestimmbar")
-                        }
+            item(key = "hinweis", span = { GridItemSpan(maxLineSpan) }) {
+                Text("Baukatalog · Geldwerte folgen nach der ersten Preisbildung", fontSize = 20.sp, modifier = ModiPad5)
+            }
+            items(Bauteil.entries.toList(), key = { "bauwerk:${it.str}" }, contentType = { "bauwerk" }) { bauteil ->
+                Card(
+                    modifier = ModiPad5,
+                    onClick = { beiBauteilKlick(bauteil) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = bauteil.farbe,
+                        contentColor = bauteil.farbe.lesbareSchriftfarbe(),
+                    ),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(bauteil.str, fontWeight = FontWeight.Bold)
+                        Text(
+                            bauteil.kosten.entries
+                                .filter { it.value > 0 }
+                                .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.str}" }
+                                .ifBlank { "Keine Rohstoffkosten" },
+                        )
+                        RohstoffKostenGrafik(bauteil.kosten.alsDomainRohstoffKosten())
+                        Text("Marktwert: noch nicht bestimmbar")
                     }
                 }
             }
         }
 
         if (isBuying.value || isSelling.value) {
-            Card(modifier = ModiPad5) {
-                Column(
-                    modifier = ModiPad5,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val gewählterRohstoff = inputResource.value
-                    val gewählterSpieler = eingabeSpieler.value
-                    val saldo = spiel.spielerSaldo.lastOrNull()?.map { it.key.name to it.value }?.toMap() ?: emptyMap()
-
-                    val art = if(isBuying.value) "Kauf" else "Verkauf"
-                    Text(
-                        text = "$art von ${gewählterRohstoff?.str ?: "?"} für %.2f ℳ je".format(inputPrice.floatValue),
-                        fontSize = 15.sp
-                    )
-
-                    var expandedPlayer by remember { mutableStateOf(false) }
-
-                    Box(
-                        modifier = ModiPad15.clickable { expandedPlayer = !expandedPlayer }
+            item(key = "handel", span = { GridItemSpan(maxLineSpan) }) {
+                Card(modifier = ModiPad5) {
+                    Column(
+                        modifier = ModiPad5,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        val gewählterRohstoff = inputResource.value
+                        val gewählterSpieler = eingabeSpieler.value
+                        val saldo = spiel.spielerSaldo.lastOrNull()?.map { it.key.name to it.value }?.toMap() ?: emptyMap()
+
+                        val art = if(isBuying.value) "Kauf" else "Verkauf"
                         Text(
-                            text = gewählterSpieler ?: "Spieler wählen",
-                            fontSize = 25.sp
+                            text = "$art von ${gewählterRohstoff?.str ?: "?"} für %.2f ℳ je".format(inputPrice.floatValue),
+                            fontSize = 15.sp
                         )
-                    }
 
-                    DropdownMenu(
-                        expanded = expandedPlayer,
-                        onDismissRequest = { expandedPlayer = false }
-                    ) {
-                        spiel.spielerStringListe.forEach { spieler ->
-                            DropdownMenuItem(
-                                text = { Text(text = spieler) },
-                                onClick = {
-                                    eingabeSpieler.value = spieler
-                                    expandedPlayer = false
-                                }
+                        var expandedPlayer by remember { mutableStateOf(false) }
+
+                        Box(
+                            modifier = ModiPad15.clickable { expandedPlayer = !expandedPlayer }
+                        ) {
+                            Text(
+                                text = gewählterSpieler ?: "Spieler wählen",
+                                fontSize = 25.sp
                             )
                         }
-                    }
 
-                    if (gewählterSpieler != null) {
-                        Text(text = "$gewählterSpieler hat noch ${saldo[gewählterSpieler] ?: 0} Mark")
-                    }
-
-                    TextField(
-                        value = inputAmountText.value,
-                        onValueChange = { newAmount ->
-                            val gefiltert = newAmount.filter { it.isDigit() }
-                            inputAmountText.value = gefiltert
-                            inputAmount.intValue = gefiltert.toIntOrNull() ?: 0
-                        },
-                        label = {
-                            Text("Anzahl an ${gewählterRohstoff?.str ?: "Rohstoff"} eingeben")
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number
-                        )
-                    )
-
-                    if (
-                        gewählterSpieler != null &&
-                        gewählterRohstoff != null &&
-                        inputAmount.intValue > 0
-                    ) {
-                        Box(
-                            modifier = ModiPad5.clickable {
-                                if (isBuying.value) {
-/*                                    onTrade(
-                                        HandelsDaten(0,0,gewählterSpieler to "-ausland-",gewählterRohstoff to inputAmount.intValue,
-                                            Zahlungsmittel(inputPrice.floatValue.toInt()))
-                                    )*/
-                                } else if (isSelling.value) {
-/*                                    onTrade(
-                                        HandelsDaten(0,0,"-ausland-" to gewählterSpieler,gewählterRohstoff to inputAmount.intValue,
-                                            Zahlungsmittel(inputPrice.floatValue.toInt()))
-                                    )*/
-                                }
-
-                                isBuying.value = false
-                                isSelling.value = false
-                                inputResource.value = null
-                                eingabeSpieler.value = null
-                                inputAmount.intValue = 0
-                                inputAmountText.value = ""
-                            }
+                        DropdownMenu(
+                            expanded = expandedPlayer,
+                            onDismissRequest = { expandedPlayer = false }
                         ) {
-                            Text(text = "Speichern", fontSize = 30.sp)
+                            spiel.spielerStringListe.forEach { spieler ->
+                                DropdownMenuItem(
+                                    text = { Text(text = spieler) },
+                                    onClick = {
+                                        eingabeSpieler.value = spieler
+                                        expandedPlayer = false
+                                    }
+                                )
+                            }
+                        }
+
+                        if (gewählterSpieler != null) {
+                            Text(text = "$gewählterSpieler hat noch ${saldo[gewählterSpieler] ?: 0} Mark")
+                        }
+
+                        TextField(
+                            value = inputAmountText.value,
+                            onValueChange = { newAmount ->
+                                val gefiltert = newAmount.filter { it.isDigit() }
+                                inputAmountText.value = gefiltert
+                                inputAmount.intValue = gefiltert.toIntOrNull() ?: 0
+                            },
+                            label = {
+                                Text("Anzahl an ${gewählterRohstoff?.str ?: "Rohstoff"} eingeben")
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            )
+                        )
+
+                        if (
+                            gewählterSpieler != null &&
+                            gewählterRohstoff != null &&
+                            inputAmount.intValue > 0
+                        ) {
+                            Box(
+                                modifier = ModiPad5.clickable {
+                                    if (isBuying.value) {
+    /*                                    onTrade(
+                                            HandelsDaten(0,0,gewählterSpieler to "-ausland-",gewählterRohstoff to inputAmount.intValue,
+                                                Zahlungsmittel(inputPrice.floatValue.toInt()))
+                                        )*/
+                                    } else if (isSelling.value) {
+    /*                                    onTrade(
+                                            HandelsDaten(0,0,"-ausland-" to gewählterSpieler,gewählterRohstoff to inputAmount.intValue,
+                                                Zahlungsmittel(inputPrice.floatValue.toInt()))
+                                        )*/
+                                    }
+
+                                    isBuying.value = false
+                                    isSelling.value = false
+                                    inputResource.value = null
+                                    eingabeSpieler.value = null
+                                    inputAmount.intValue = 0
+                                    inputAmountText.value = ""
+                                }
+                            ) {
+                                Text(text = "Speichern", fontSize = 30.sp)
+                            }
                         }
                     }
                 }
