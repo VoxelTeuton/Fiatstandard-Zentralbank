@@ -2066,3 +2066,620 @@ Cache-Test prüft beide Varianten. Alle acht Ablauf-/Anzeige-Tests sowie die
 vollständige App-Unit-Suite der Messvariante und Architekturprüfung bestehen.
 Die aktualisierten nativen UI-Tests sind weiterhin noch nicht auf einem Gerät
 ausgeführt.
+
+### Leitzinszugriffe in langen Anleihenhistorien indexieren
+
+Beim Aufbau des Anleihenablaufs wurde für jeden Zinstermin die komplette
+Rundenliste mit `find` durchsucht. Dasselbe Muster stand im Emissionszinsdiagramm.
+Viele historische Runden erzeugten dadurch quadratischen Suchaufwand, unabhängig
+von der bereits optimierten Gläubigerermittlung.
+
+Beide Oberflächen verwenden jetzt einen nach Runden-ID aufgebauten Leitzinsindex.
+Der Ablaufdialog nutzt ihn auch für sichtbare Zahlungszeilen. Das Diagramm merkt
+sich zusätzlich die fortgeschriebene Werteliste, solange Historie, aktueller Zins
+und Projektionsende gleich bleiben. Fehlende und zukünftige Runden erhalten wie
+bisher den aktuellen Leitzins; bei doppelten IDs gewinnt weiterhin der erste
+Eintrag. Runden müssen weder lückenlos noch sortiert sein. Das Kopieren und
+Vergleichen der Rundensnapshots durch Compose ist damit nicht beseitigt.
+
+Zwei neue JVM-Tests bestehen. Der große Fall prüft 20.001 historische und
+zukünftige Abfragen bei 10.000 Runden und zählt insgesamt genau 10.000 gelesene
+Historieneinträge. Der zweite vergleicht mit der bisherigen `find`-Referenz bei
+unsortierten, doppelten, negativen, fehlenden und Int-Grenzrunden sowie leerem
+Verlauf. Außerdem bleibt ein alter Index nach Änderung der Quelldaten stabil.
+
+Der zusätzliche Android-Test `AnleiheAblaufLastTest.
+zehntausendBuchungenUndZinsrundenBleibenImDialogErreichbar` verwendet den echten
+Ablaufdialog im dunklen Theme mit 10.000 Buchungen, 10.000 Zinsterminen, einer
+Tilgung und 10.001 historischen Runden. Er prüft die letzte Zahlungszeile, eine
+Runde mit zwei Zahlungen, vollständiges Ein-/Ausklappen, Buchungssatzanzeige,
+Rückwechsel und Schließen. Echtzeit-Scrollgesten zeichnen Dialog-FrameMetrics
+auf. Dies ist ein Komponentenlasttest mit eingespeister Anzeige; der bestehende
+2.000-Runden-Test öffnet den Dialog weiterhin über das Anleihenregister.
+
+Die vollständige App-Unit-Suite der Messvariante, Architekturprüfung sowie App-
+und Android-Testpaket-Build bestehen (`/tmp/zentralbank-anleihe-leitzins-index.log`).
+Der neue Gerätetest ist nur gebaut. `adb devices -l` meldet weiterhin kein
+verbundenes Gerät. Öffnungszeit, native Bildzeiten und Bedienbarkeit mit diesen
+Datenmengen sind deshalb noch nicht nachgewiesen; das Gesamtziel bleibt offen.
+
+### Zukünftige Anleihenzahlungen nicht für die Spielerabrechnung erzeugen
+
+`zeigeSpieler` berechnet für jede Spielerkarte den Spielerablauf. Dieser baute
+bislang für jede Anleihe den vollständigen Verlauf bis zur Tilgung auf, bevor
+er alle noch nicht gezahlten Vorgänge entfernte. Lange Restlaufzeiten belasteten
+somit bereits die Spielerübersicht, obwohl diese Zahlungen dort nicht vorkommen.
+
+Die Ablaufberechnung akzeptiert jetzt eine inklusive Rundengrenze. Nur die
+Spielerabrechnung übergibt die laufende Runde; ihre bisherige zugabhängige
+GEZAHLT-Prüfung bleibt bestehen. Dadurch erscheinen Zahlungen in der laufenden
+Runde weiterhin erst nach dem Zug des Schuldners. Andere Aufrufer erhalten
+standardmäßig wie bisher den vollständigen Verlauf bis zur Tilgung. Es gibt
+keine pauschale Begrenzung der angezeigten Zeilen oder Anleihenlaufzeiten.
+
+Ein JVM-Lasttest verwendet sieben Spieler, 2.000 verschiedene Anleihen mit je
+10.000 Zinsrunden und drei historische Runden. Er vergleicht die vollständigen
+4.000 angezeigten Vorgänge einschließlich Beträgen, Partnern, Beschreibung,
+Reihenfolge und Zugposition mit einer unabhängig aufgebauten Referenz.
+Vor der Änderung benötigte diese Abfrage lokal rund 441 ms, danach rund 9,7 ms.
+Die Zahlen stammen aus verschiedenen JVM-Läufen und belegen keine native
+Bildrate. Zusätzlich prüft der Test alle sechs unbeteiligten Spieler, den
+Spielerwechsel mit 2.000 nun bezahlten Vorgängen der laufenden Runde und die
+Unverändertheit des älteren Ergebnisses.
+
+Zwei weitere Tests prüfen den begrenzten Anleihenablauf. Die Ergebnisse stimmen
+für Grenzen vor Emission, am Handels-/Zinstag, vor und am Fälligkeitstag sowie
+bei Int-Grenzwerten mit der vollständig erzeugten unabhängigen Referenz nach
+Rundenfilter überein. Eine Anleihe mit einer Milliarde zukünftiger Zinsrunden
+liefert bei Grenze 2 genau Emission und zwei Zinsen, ohne den zukünftigen Ablauf
+zu erzeugen. Leere Verläufe bleiben leer. Die bestehenden Finanzdaten-Tests
+prüfen weiterhin Handel, Renditen, Rückkauf und Zugreihenfolge.
+
+Der zusätzliche native Test `SpielerLastTest.
+zweitausendLanglaufendeAnleihenInSpieleruebersichtUndAblauf` öffnet die tatsächliche
+Spielerübersicht und den Ablauf im dunklen Theme. Er verwendet denselben großen
+Anleihenbestand, erreicht die letzte der 4.000 Datenzeilen, klappt die beiden
+historischen Runden ein und wieder aus und öffnet anschließend einen Spieler
+ohne Vorgänge. Echtzeit-Scrollgesten erfassen die Dialog-FrameMetrics.
+
+Die vollständige App-Unit-Suite der Messvariante, Architekturprüfung und beide
+Android-Paket-Builds bestehen (`/tmp/zentralbank-spielerablauf-final.log`). Der
+neue Gerätetest ist nur gebaut. Die aktuelle ADB-Geräteliste ist leer; Öffnen,
+Scrollen und native Bildzeiten dieser Konstellation bleiben unbewiesen.
+
+### Spielerablauf bei Menü- und Klappzustandsänderungen wiederverwenden
+
+Die Spielerabrechnung filterte, summierte und gruppierte ihre vollständigen
+Vorgänge bei jeder Rekomposition erneut. Auch die für Spaltenbreiten benötigten
+Runden-, Partner-, Vorgangs- und Preistexte wurden erneut erzeugt. Das betraf
+beispielsweise Menüöffnen und Ein-/Ausklappen ohne Änderung der Filter.
+
+Sachfilter und Rundenfilter werden jetzt getrennt wiederverwendet. Eine neue
+Rundeneingabe verwendet die bereits nach Partner und Handelsgut gefilterten
+Einträge. Unveränderte Eingaben behalten dieselbe Projektion. Gruppen werden
+zunächst per Map gesammelt und danach nach Rundennummer absteigend sortiert;
+die Reihenfolge der Vorgänge innerhalb einer Runde bleibt unverändert. Die
+Breitentexte sowie die nach Partner gefilterten Kriege werden ebenfalls nur
+bei geänderten Eingaben neu vorbereitet. Neue Historien und Filter erzeugen
+weiterhin neue Ergebnisse; ein alter Snapshot bleibt unverändert.
+
+Zwei JVM-Tests prüfen 20.000 unsortierte Vorgänge mit positiven und negativen
+Beträgen, drei Partnern und unterschiedlichen Vorgangsarten. Eine unabhängige
+Referenz prüft 128 Kombinationen aus Partner-, Handelsgut- und Rundengrenzen:
+sämtliche Einträge, Gruppenreihenfolge und kumulative Salden stimmen überein.
+Die Grenzfälle enthalten negative Runden, Runde null, fehlende Filterwerte,
+leere Daten und Int-Grenzen. Der tatsächliche Compose-Recomposer-Test erzwingt
+60 zusätzliche Kompositionen bei unveränderten Eingaben und prüft dieselbe
+Ergebnisinstanz. Insgesamt werden dafür genau 20.000 Quelleinträge gelesen;
+auch eine neue Rundengrenze liest die ursprüngliche Quelle nicht erneut.
+Filter-, Historien- und Leerwechsel werden korrekt übernommen. Der gezählte
+Listenhash wird nie aufgerufen. Es handelt sich um Compose-Runtime-Evidenz
+mit der bestehenden JVM-Trace-Brücke, nicht um native Layout- oder Bildmessungen.
+
+Die Menüs für Partner und Handelsgüter erzeugten bisher außerdem sämtliche
+Optionen gleichzeitig. Sie verwenden jetzt eine LazyColumn mit festen
+Breiten-/Höhengrenzen für die intrinsische Dropdown-Messung. Alle Optionen
+bleiben scrollbar vorhanden; die Option Alle setzt den Filter weiterhin zurück.
+Ein neuer nativer Komponentenlasttest `SpielerAblaufFilterLastTest` verwendet den
+tatsächlichen Dialog mit 20.000 Vorgängen und 20.000 unterschiedlichen Optionen.
+Er prüft begrenzte komponierte Menüknoten, die Auswahl der letzten Option,
+Zurücksetzen, die letzte Datenzeile, kumulativen Saldo, Ein-/Ausklappen sowie
+eine Rundengrenze hinter dem Verlauf. Echtzeitgesten zeichnen Dialog-FrameMetrics
+auf. Der bestehende Spielerlasttest öffnet den Ablauf weiterhin über die volle
+Spielerübersicht.
+
+Die vollständige App-Unit-Suite, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-spielerfilter-final.log`). Der neue
+native Test ist nur gebaut. Die ADB-Geräteliste ist weiterhin leer. Besonders
+kalte Textmessung, Popup-Größen auf kleinen Geräten, tatsächliche Menüauswahl
+und Bildzeiten müssen auf dem Gerät noch geprüft werden; sie werden nicht
+durch die JVM-Zählungen als flüssig eingestuft.
+
+### Lange Schuldenprojektionen und Bankzinsverläufe ohne wiederholte Vollsuche
+
+Die Finanzdiagramme projizierten Kapital und Restzinsen, indem sie für jede
+zukünftige Runde sämtliche Anleihen erneut filterten und aufsummierten. Die
+kombinierte Reihe berechnete die Projektion zudem getrennt für Kapital und
+Zinsen. Bei 2.000 Anleihen und 2.000 Projektionsrunden benötigte diese kombinierte
+Abfrage im lokalen JVM-Referenzlauf rund 1.505 ms.
+
+Die Projektion sammelt jetzt Änderungen je Anleihe an ihrem Projektionsbeginn
+und ihrer Fälligkeit. Dazwischen wird je Schuldner mit der exakten Beziehung
+`Restzins(r) = Kupon * (Fälligkeit - 1) - Kupon * r` gerechnet. Kapital und
+Zinsfaktoren werden an den beiden Terminen hinzugefügt bzw. entfernt. Jede Runde
+und jeder Spieler bleiben im Ergebnis enthalten. Die kombinierte Reihe nutzt
+eine gemeinsame Projektion. Die historische Berechnung bleibt separat erhalten.
+Gläubigergefilterte Zukunftswerte verwenden wie bisher den aktuellen Halter;
+historische Werte richten sich weiterhin nach den damaligen Buchungen.
+
+Ein zweiter Engpass lag beim Bankkonto: Alle Anleihenabläufe wurden vollständig
+erzeugt und anschließend für jede Runde erneut nach bereits angefallenen Zinsen
+durchsucht. Jetzt bestimmen die sortierten Handelsbuchungen die Intervalle, in
+denen die Geschäftsbank den Kupon erhält. Änderungen der jährlichen Kuponsumme
+werden am Anfang und Ende jedes Intervalls gesammelt und der Kontoverlauf in
+einem Durchlauf aufsummiert. Ein Halterwechsel am Zinstag verwendet weiterhin
+den neuen Halter; die Fälligkeit selbst erzeugt keinen weiteren Kupon.
+
+Drei neue JVM-Tests bestehen. Der große Fall mit sieben Spielern, 2.000 Anleihen
+und 2.000 Projektionsrunden vergleicht jede Kapital-, Zins-, kombinierte und
+Bank-Schuldensumme mit einer unabhängig pro Anleihe und Runde berechneten
+Referenz. Auch globale Summen, historische Werte und der kumulierte Bankzins
+werden vollständig verglichen. Weitere Fälle prüfen spätere Emissionen,
+verschiedene Fälligkeiten, Bank-/Spielerwechsel einschließlich nachträglichem
+Handel, unveränderte alte Ergebnisse, aktive Spielerwechsel, Nullkupons,
+negative Kupons, große mehrstellige Zahlungsmittel und einen Verlauf ohne
+Anleihen. Alle Beträge werden weiterhin mit Zahlungsmittel exakt gerechnet.
+
+In den Vergleichsläufen lag die kombinierte Projektion nach der Änderung bei
+rund 22 bis 46 ms. Aufwärmung und Testreihenfolge unterscheiden sich; daraus
+wird keine Android-Beschleunigungsquote abgeleitet. Zusätzlich prüft der Test
+den tatsächlichen Finanzverlauf-Fallback des Registers: Alle 2.002 Datenpunkte,
+sämtliche Schulden-/Bankschuldenwerte und das Bankkonto stimmen auch nach der
+Umwandlung in die Diagrammdaten überein. Dieser vollständige Datenaufbau benötigte
+im letzten JVM-Lauf rund 55 ms. Das ist keine native Öffnungs- oder Bildzeit.
+
+Ein zusätzlicher Android-Test in `AnleihenLastTest` öffnet das tatsächliche
+Register im dunklen Theme mit diesem Bestand und zwei Legacy-Runden, sodass der
+Finanzverlauf-Fallback tatsächlich verwendet wird. Er wechselt mehrfach zwischen
+Bilanz und Leitzins/Emissionen, zeichnet FrameMetrics bei Wechseln und echten
+Scrollgesten auf, erreicht die letzte Anleihe und öffnet ihren Ablaufdialog.
+Der Test ist erfolgreich gebaut, aber noch nicht auf dem Gerät ausgeführt.
+
+Die vollständige App-Unit-Suite und Architekturprüfung bestehen
+(`/tmp/zentralbank-schulden-projektion-daten.log`); App- und Android-Testpaket-
+Build bestehen (`/tmp/zentralbank-schulden-projektion-final.log`). ADB meldet
+weiterhin keine verbundenen Geräte. Die Berechnung ist weiterhin synchron im
+Legacy-Diagrammaufruf, und Text-/Diagrammlayout sowie reale Eingabe- und
+Bildzeiten sind damit noch nicht als flüssig nachgewiesen. Das Gesamtziel bleibt
+offen.
+
+### Fach-Finanzverlauf außerhalb der Komposition vorbereiten
+
+Das Anleihenregister bereitete den vollständigen Finanzverlauf bisher in einem
+synchronen `remember` auf. Bei regulären Partien mit umfangreichen Fachhistorien
+liefen damit Schulden-, Bank- und Marktwertberechnungen auf dem UI-Thread.
+
+Unveränderliche Fachhistorien werden jetzt über einen Compose-Producer auf
+`Dispatchers.Default` aufbereitet. Ein neuer Historieninhalt erhält einen neuen,
+zunächst leeren Ergebniszustand. Die Bilanz zeigt währenddessen ausdrücklich
+„Finanzverlauf wird aufbereitet …“, statt alte Zahlen oder ein Nulldiagramm zu
+zeigen. Filter, andere Registerbereiche und der Leitzins-/Emissions-Tab bleiben
+bedienbar. Ein kompakter Gruppenschlüssel vermeidet den Hash-Durchlauf durch die
+Historie. Unveränderte Historien verwenden das vorhandene Ergebnis weiter.
+
+Die Standardberechnung prüft zwischen den historischen Runden auf Abbruch.
+Eine einzelne laufende Rundenauswertung wird damit nicht mitten in ihren
+Anleihen-/Marktwertschleifen unterbrochen. Ein abgebrochener Producer darf nach
+Historienwechsel kein altes Ergebnis veröffentlichen. Der veränderliche
+Legacy-Spielzustand wird nicht auf einen fremden Thread verschoben: Der bisherige
+Fallback bleibt separat synchron. Auch die anschließenden Vico-Modell- und
+Layoutarbeiten sind durch diese Änderung nicht vollständig ausgelagert.
+
+Zwei neue JVM-Tests bestehen. Ein tatsächlicher Compose-Recomposer verarbeitet
+100 synthetische Fach-Snapshots mit je 10.000 Anleihen und sieben Spielern. Er
+prüft den Hintergrundthread, weitere Kompositionen bei blockierter Berechnung,
+sofort leeren Zustand bei Historienwechsel, verspätetes nicht kooperatives altes
+Ergebnis, 60 Wiederholungen ohne Neuberechnung, Wechsel zu leerer Historie und
+erneutes Öffnen des großen Verlaufs. Alle Runden, Geld-/Marktwertkarten,
+Schulden, Bankschulden sowie Ausland und Bankkonto werden mit unabhängigen
+Referenzsummen verglichen; kein Historienhash wird aufgerufen. Ein zweiter Test
+bricht die Standardberechnung während der 20. Runde ab und weist genau 20
+Quellzugriffe statt der möglichen 20.000 nach. Wie bei den anderen Runtime-Tests
+wird die bestehende JVM-Trace-Brücke verwendet; Android-Rendering wird nicht
+simuliert.
+
+Ein zusätzlicher nativer Komponentenlasttest in `AnleihenLastTest` verwendet das
+tatsächliche Register mit 100 synthetischen Fach-Snapshots zu je 2.000 Anleihen.
+Er wartet auf die fertige Bilanz, wechselt zum Leitzins-Tab und zurück, ersetzt
+die Historie, wartet erneut, zeichnet echte Scroll-Bildzeiten auf und erreicht
+die letzte Anleihe mit ihrem Ablaufdialog. Diese synthetische UI-Last ist keine
+vollständige durchgespielte Engine-Partie. Der Test ist gebaut, nicht ausgeführt.
+
+Die vollständige App-Unit-Suite, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-finanzverlauf-async-final.log`). ADB
+meldet weiterhin kein verbundenes Gerät. Native Ladeanzeige, Eingabereaktion,
+Bildzeiten und der weiterhin synchrone Legacy-Fallback bleiben im Gesamtziel
+noch zu prüfen bzw. weiter zu optimieren.
+
+### Bilanzreihen und Vico-Linienmodelle im Hintergrund aufbauen
+
+Nach der asynchronen Fach-Finanzaufbereitung liefen die nächste Zahlenumwandlung,
+die globale Summierung, Maximalsuche, exponentielle Skalierung und der Vico-
+Modellaufbau noch in den beiden Bilanz-Composables. Global- und Spieleransicht
+verwendeten dafür weitgehend dieselben Schleifen. Auch kleine Zustandsänderungen
+konnten diese Vorbereitung erneut anstoßen.
+
+Beide Ansichten nutzen jetzt einen gemeinsamen Hintergrundauftrag. Er bereitet
+nur die ausgewählten Reihen vor, ermittelt deren gemeinsamen Maximalbetrag,
+skaliert die Werte und erstellt die tatsächlichen Vico-Modelle einschließlich
+Subrunden und gepunkteter Prognose. Die Finanzstände werden einmal durchlaufen.
+Ohne ausgewählte Reihen entsteht wie bisher ein transparentes Nullmodell mit
+zwei Punkten; die Historie muss dafür nicht gelesen werden. Unveränderte Eingaben
+verwenden dasselbe fertige Modell weiter. Kompakte Compose-Gruppenschlüssel
+verhindern einen vollständigen Listenhash.
+
+Bei neuen Daten, Spieler-, Reihen-, Zeitpunkts- oder Skalenwechseln beginnt der
+Producer mit leerem Ergebnis. Solange wird „Diagramm wird aufbereitet …“ gezeigt;
+Legende, Slider und Tab-Auswahl bleiben vorhanden. Damit werden alte Modellwerte
+nicht mit einer neuen Skala angezeigt. Die Scroll- und Zoomzustände liegen
+außerhalb dieses Ladezweigs und werden bei Modellwechseln weiterverwendet.
+Abbruchprüfungen zwischen Finanzständen und Reihen begrenzen überholte Arbeit.
+Eine bereits laufende einzelne Vico-/Skalierungsoperation wird dadurch nicht
+mitten in ihrer Schleife unterbrochen.
+
+Zwei neue JVM-Tests bestehen. Der tatsächliche Recomposer-Test verwendet 10.000
+Finanzstände mit sieben Spielern, wechselnden Vorzeichen und fehlenden
+Spielerwerten. Er vergleicht sämtliche X-/Y-Punkte aller tatsächlichen Vico-
+Serien und den Maximalbetrag mit einer Referenz der bisherigen Darstellung.
+Geprüft werden globale und individuelle Ansichten, unbekannter Spieler,
+Reihenauswahl, lineare/exponentielle Skala, Subrundenzeitpunkt, kurze und leere
+Verläufe sowie zehn schnelle Auswahlwechsel. 20 weitere Kompositionen behalten
+dasselbe Modell und insgesamt genau 10.000 Quellzugriffe. Quellzugriffe erfolgen
+außerhalb des Kompositionsthreads, kein Historienhash wird aufgerufen. Ein alter
+Modell-Snapshot bleibt unverändert. Der zweite Test bricht nach 20 von möglichen
+20.000 Finanzständen ab, bevor ein Modell geliefert wird. Die Tests verwenden
+die bestehende JVM-Trace-Brücke und echte Compose-/Vico-Klassen; sie simulieren
+keine Android-Bildzeiten.
+
+Ein neuer nativer `BilanzDiagrammLastTest` verwendet das tatsächliche Register
+mit einer synthetischen Fachhistorie von 10.000 Runden. Er prüft die vollständige
+Punktmenge über Modellsemantik, Pinch-Zoom, horizontales Scrollen, Zustandsbehalt
+nach Legenden-/Skalenwechsel, Ausblenden aller Reihen, Wiederherstellen einer
+Reihe und Wechsel zur individuellen Bilanz. Echte Scrollgesten erfassen
+FrameMetrics. Vorhandene Registertests warten nun auch auf die Modellaufbereitung.
+Der neue Gerätetest ist gebaut, aber noch nicht ausgeführt; insbesondere die
+Zoom-/Scroll-Zusagen müssen mit dem realen Vico-Layout noch bestätigt werden.
+
+Die vollständige App-Unit-Suite und Architekturprüfung bestehen
+(`/tmp/zentralbank-bilanz-modell-unit-final.log`); App- und Android-Testpaket-
+Build bestehen (`/tmp/zentralbank-bilanz-modell-final.log`). ADB meldet weiterhin
+kein verbundenes Gerät. Native Canvas-/Achsenlayouts, kleine Displays und
+Bildzeiten bleiben offen. Der Legacy-Finanzdaten-Fallback selbst sowie die
+separaten Emissions- und Verwaltungsdiagramme sind durch diesen Schritt nicht
+vollständig asynchron geworden. Das Gesamtziel bleibt offen.
+
+### Säulenkomponenten nach Farbe teilen und große Rundenauswahl virtualisieren
+
+Der gemeinsame Säulenprovider für Emissions-, Außenhandels- und Marktplatz-
+diagramme legte normale und gepunktete LineComponents je Serienposition an.
+Bei 20.000 Emissionsserien mit sieben wiederkehrenden Spielerfarben durchliefen
+beide Komponentenlisten jeweils 20.000 Positionen. Die Komponenten enthalten
+echte Android-Paints und Pfade; die sieben Farb-/Stilkombinationen genügen für
+die Darstellung.
+
+Der Provider erstellt jetzt einen Farbindex mit einer kompakten Zuordnung für
+jede Serie. Normale und gepunktete Komponenten werden nur für die unterschiedlichen
+Farben angelegt. Jede einzelne Serie bleibt vorhanden und erhält über ihre
+ursprüngliche Position die richtige Farbe. Prognoseentscheidung und gestrichelter
+Stil bleiben vom X-Wert abhängig; die breiteste Säule verwendet weiterhin den
+normalen Stil. Die Optimierung betrifft den gemeinsamen Provider aller drei
+Diagrammbereiche, nicht nur die Anleihenansicht.
+
+Zwei JVM-Tests prüfen den Farbindex mit 20.000 Serien, sieben Farben, umgekehrter
+Reihenfolge, einer zusätzlichen Farbe, leeren Daten, Transparenz und wiederholten
+Farben. Die vollständige Farbfolge nach Rückabbildung ist identisch. Ein neu
+vorbereiteter Index verändert den alten nicht. Die eigentliche Android-
+Komponentenzählung ließ sich nicht als JVM-Test ausführen: Vico konstruiert native
+Paints. Der Versuch wurde durch einen nativen Test ersetzt; zusätzliche Paint-
+oder Log-Mocks wurden nicht eingeführt. Der gebaute Gerätetest
+`SaeulenKomponentenLastTest` prüft 20.000 Serien, sieben normale und sieben
+gepunktete Objektidentitäten, alle Farben und den Stil vor/nach der Prognosegrenze.
+Diese native Objektzählung ist noch nicht ausgeführt und kein gemessener
+Speicher- oder Bildzeitgewinn wird behauptet.
+
+Der Emissions-Tab merkt sich außerdem seine sortierten Balken und deren
+Legendenzuordnung. Unveränderte Eingaben sortieren und formatieren diese nicht
+erneut. Die Spielerpositionen werden über einen Namenindex bestimmt, die
+bisherige Sortierreihenfolge und alle Emissionsbalken bleiben erhalten. Der kalte
+Emissions-Modellaufbau ist dadurch noch nicht vollständig asynchron.
+
+Die Header-Dropdowns verwenden jetzt begrenzte LazyColumns. Das ist besonders
+für die Rundenauswahl der Verwaltungsansicht relevant, die zuvor sämtliche
+Rundeneinträge gleichzeitig komponierte. Auch die Liste der Rundenbezeichnungen
+wird bei unveränderter Rundenzahl wiederverwendet. Ein neuer nativer
+`AnleihenRundenAuswahlLastTest` prüft den tatsächlichen Header-Auswahlbaustein mit
+10.000 Runden: begrenzte komponierte Menüknoten, Erreichen von Runde 0, Auswahl,
+Schließen sowie erneutes Öffnen und Rückkehr zu Runde 9.999 mit den exakten
+Callbackwerten. Es handelt sich um einen Komponentenlasttest; die vollständige
+Verwaltungsansicht mit 10.000 Engine-Runden wird damit nicht als geprüft erklärt.
+
+Die vollständige App-Unit-Suite, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-emissionen-stile-runden-final.log`).
+ADB meldet weiterhin keine verbundenen Geräte. Beide neuen nativen Tests sind
+nur gebaut. Komponentenidentitäten auf Android, vollständige Popup-Messung auf
+kleinen Displays und Bildzeiten aller drei betroffenen Diagramme bleiben offen;
+das Gesamtziel bleibt aktiv.
+
+### Emissionsmodell aus unveränderlichen Werten im Hintergrund aufbauen
+
+Der Leitzins-/Emissions-Tab sortierte und berechnete beim ersten Öffnen noch auf
+dem UI-Thread. Auch Fortschreibung und Vico-Aufbau liefen dort, obwohl die
+wiederholten Aufrufe inzwischen gepuffert waren.
+
+Die Ansicht erfasst jetzt einen kleinen Wert-Snapshot je Anleihe: Emissionsrunde,
+Schuldnername, Nennwert und Kupon. Hintergrundaufträge erhalten diese Werte,
+immutable Rundenobjekte, die Namenreihenfolge und den Zeitpunkt. Sie greifen
+nicht auf veränderliche Spieler-/Handelsregister-Caches zu. Sortierschlüssel
+werden pro Anleihe einmal bestimmt; anschließend werden alle Balken, Leitzinsen
+und die tatsächlichen Column-/Line-Modelle auf Dispatchers.Default aufgebaut.
+Ein neuer Datensatz oder Zeitpunkt beginnt mit leerem Modell und zeigt explizit
+„Emissionsdiagramm wird aufbereitet …“. Scroll- und Zoomzustand liegen außerhalb
+dieses Ladezweigs. Tab-Auswahl bleibt bedienbar.
+
+Sortierung nach Runde, Spielerposition und Nennwert, ganzzahliger Emissionszins,
+Subrunden-X-Positionen und gepunktete Prognose entsprechen der bisherigen
+Darstellung. Unbekannte Emittenten werden wie bisher ausgelassen. Fehlende
+historische Zinsrunden verwenden den aktuellen Leitzins; bei doppelter Runden-ID
+gewinnt der erste Eintrag. Jeder gültige Emissionsbalken bleibt als eigene Serie
+vorhanden. Kompakte Gruppenschlüssel vermeiden vollständige Eingabehashes.
+Abbruchprüfungen erfolgen während der Anleihenvorbereitung, Balkenberechnung,
+Fortschreibung und zwischen den Vico-Serien; Sortierung und einzelne Builder-
+Operationen werden nicht mitten im Aufruf unterbrochen.
+
+Zwei neue JVM-Tests bestehen. Der tatsächliche Recomposer verarbeitet 20.000
+Emissionen und 10.000 historische Zinsrunden. Gegen eine Referenz der bisherigen
+Pipeline werden alle Balken, Reihenfolgen, X-/Y-Koordinaten, Emittentennamen und
+sämtliche Leitzins-/Prognosepunkte des echten Vico-Modells verglichen. Weitere
+Fälle prüfen kurze/leere Historien, unbekannte Emittenten, doppelte Runden-IDs,
+andere Spielerreihenfolge, andere Spieleranzahl, zukünftige Zinsen, 20 unveränderte
+Kompositionen und zehn schnelle Zeitpunkt-/Zinswechsel. Die erste Berechnung
+liest genau 20.000 Anleihesnapshots außerhalb des Kompositionsthreads; die 20
+Wiederholungen verwenden dasselbe Ergebnis. Kein Anleihenlistenhash wird
+aufgerufen, und das alte Ergebnis bleibt unverändert. Ein zweiter Test bricht
+nach 20 von möglichen 20.000 Anleihen ab, bevor Sortierung und Modell geliefert
+werden. Die bestehende JVM-Trace-Brücke wird verwendet; Android-Paints werden
+hier nicht simuliert.
+
+Ein neuer nativer `EmissionsDiagrammLastTest` lädt den tatsächlichen Chart-
+Baustein mit 20.000 Anleihen und mehr als 10.000 fortgeschriebenen Zinsrunden.
+Er prüft die Modellmengen über Semantik, Pinch-Zoom, horizontales Scrollen,
+Zeitpunktwechsel und Zustandsbehalt und zeichnet echte FrameMetrics auf. Dies
+ist ein Komponentenlasttest mit einer großen synthetischen Partie, kein
+vollständiger Engine-Dauerlauf. Die vorhandenen Registertests warten nach einem
+Tabwechsel zusätzlich auf das tatsächliche Emissionsmodell. Der neue Gerätetest
+ist gebaut, aber noch nicht ausgeführt.
+
+Die vollständige App-Unit-Suite, Architekturprüfung und beide Android-Paket-
+Builds bestehen (`/tmp/zentralbank-emissionen-async-final.log`). ADB meldet weiterhin
+keine verbundenen Geräte. Snapshot-Erfassung und einzelne Register-Getter bleiben
+auf dem UI-Thread. Native Darstellung vieler überlappender Säulen, Zoom-/Scroll-
+Beibehalt, Speicherverbrauch und Bildzeiten sind noch nicht nachgewiesen; das
+Gesamtziel bleibt offen.
+
+### Verwaltungsbestände über einen Fälligkeitsindex abfragen
+
+Das Verwaltungsdiagramm filterte bei jeder Komposition alle Anleihen nach
+Spieler und Rundengrenze und zählte die aktiven Einträge anschließend dreimal
+nach Laufzeit. Bei langen Historien und wiederholter Rundenauswahl entstand so
+immer wieder derselbe Aufwand.
+
+Die Ansicht erfasst jetzt einen unveränderlichen Snapshot aus Schuldnername,
+Laufzeit und Fälligkeit. Ein Hintergrundauftrag gruppiert und sortiert die
+Fälligkeiten pro Spieler und Laufzeitklasse. Jede Rundenauswahl bestimmt die
+Anzahl mit drei binären Suchen. Die Grenze bleibt inklusiv: Fälligkeit gleich
+gewählter Runde zählt weiterhin mit. Laufzeitklassen sind unverändert 1–2, 3–6
+und mindestens 7. Andere Laufzeiten werden wie zuvor in keiner Klasse gezählt.
+Es wird keine zusätzliche Emissionsgrenze eingeführt.
+
+Unveränderte Anleihendaten behalten denselben Index bei Spieler- und
+Rundenwechseln. Neue Daten beginnen mit leerem Index und einer ausdrücklichen
+Ladeanzeige. Der globale Leerzustand benötigt keine fertigen Bestände. Die bis
+zu sechs Werte des Säulendiagramms werden danach synchron als kleines direktes
+Vico-Modell übernommen, sodass ein Rundenwechsel nicht erst später eine alte
+Producer-Transaktion ersetzen muss. Standort-/Banklimits sowie Legendenverhalten
+bleiben erhalten. Scroll- und Zoomzustand liegen außerhalb des Ladezweigs.
+
+Drei neue JVM-Tests bestehen. Bei 20.000 Anleihen werden alle 10.000 Abfragen
+gegen die bisherige Filter-/Zählreferenz verglichen, einschließlich Spieler- und
+Rundenwechseln. Grenzfälle prüfen gleiche Fälligkeiten, negative und Int-
+Grenzrunden, unbekannte Spieler und ungültige Laufzeitklassen. Die Referenz
+benötigte lokal etwa 0,94–1,05 s, der Indexaufbau etwa 9–11 ms und die 10.000
+Indexabfragen zusammen etwa 4 ms. Das sind kontrollierte JVM-Vergleiche, keine
+Messung der gesamten Android-Ansicht und keine Bildratenzusage.
+
+Der tatsächliche Recomposer-Test prüft Hintergrundaufbau, anfänglich leeren
+Zustand, 60 Spieler-/Rundenwechsel mit derselben Indexinstanz, neue und leere
+Anleihendaten sowie unveränderte ältere Ergebnisse. Die ursprünglichen 20.000
+Snapshot-Einträge werden insgesamt nur einmal gelesen und nie als Listenhash
+verwendet. Ein Abbruchtest beendet den Aufbau nach 20 von möglichen 20.000
+Einträgen. Sortierung einzelner Klassen wird nicht mitten im Aufruf unterbrochen.
+Die bestehende JVM-Trace-Brücke wird verwendet.
+
+Der neue native `VerwaltungsDiagrammLastTest` enthält zwei Fälle. Ein
+Komponentenlasttest prüft die tatsächlichen gerenderten Modellwerte bei 20.000
+Anleihen, 20 Rundengrenzen, Spieler-, Legenden-, Daten- und Leerwechseln sowie
+Standortlimits und Globalansicht; FrameMetrics werden aufgezeichnet. Der zweite
+öffnet das vollständige Register einer großen synthetischen Partie, wählt einen
+Spieler, wechselt in die Verwaltung, prüft die Bestände, wechselt den Spieler
+und kehrt zur letzten gefilterten Anleihenkarte mit Ablaufdialog zurück. Diese
+Fälle ersetzen keinen vollständigen Engine-Dauerlauf.
+
+Die vollständige App-Unit-Suite, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-verwaltung-index-final.log`). Der
+zusätzliche vollständige Registertest ist ebenfalls gebaut
+(`/tmp/zentralbank-verwaltung-register-testpaket.log`). ADB meldet weiterhin kein
+verbundenes Gerät; beide neuen nativen Fälle sind unausgeführt. Eingabereaktion,
+kleine Displays und tatsächliche Bildzeiten bleiben damit im Gesamtziel offen.
+
+### Große Truppenauswahlen ohne quadratische ID-Suche prüfen
+
+Der Callback der Detailkarten filterte alle Kriegseinheiten mit `id in ids`,
+wobei `ids` eine Liste ist. Erst danach wurden Startposition, Vollständigkeit
+und Besitzer geprüft. Bei 20.000 Einheiten und 10.000 gewählten IDs zählte der
+JVM-Referenzlauf exakt 150.005.000 String-Listenvergleiche und etwa 230 ms für
+diese Auswahlprüfung.
+
+Die Prüfung erstellt jetzt einmal eine ID-Menge und durchläuft die Einheiten
+in einem Zug. Sie bestimmt die gemeinsame Startkante und prüft dabei Besitzer
+und Trefferanzahl. Fehlende IDs, gemischte Positionen/Besitzer und Duplikat-
+konstellationen liefern dieselben Ergebnisse wie die bisherige Prüfung. Die
+ursprüngliche Auswahl-ID-Liste wird nicht sortiert oder geändert und weiterhin
+unverändert als Bewegungsentwurf übernommen. Im Vergleichslauf wurden keine
+linearen Listenmitgliedschaften mehr aufgerufen; die Prüfung benötigte etwa
+3,5 ms. Das ist ein lokaler JVM-Einzelvergleich, keine native Eingabe- oder
+Bildzeitmessung.
+
+Zusätzlich filtern Detailkarten die beweglichen IDs jetzt gemeinsam einmal je
+Ziel-/Berechtigungsstand. Dieselben Listen werden zur Mengenanzeige und zur
+Validierung gespeicherter Auswahlen verwendet. Unveränderte Mengen- oder andere
+Kompositionsänderungen erzeugen keine neuen Filterlisten. Bei geänderten
+Ziel-IDs oder Bewegungsberechtigungen bleibt die bisherige Regel zur Übernahme
+bzw. Rücksetzung der Auswahl erhalten. Wenn keine Einheit beweglich ist, müssen
+die Ziel-ID-Listen überhaupt nicht gelesen werden. Die Zuordnung bleibt nach
+Zielschlüssel und ursprünglicher ID-Reihenfolge erhalten.
+
+Drei neue JVM-Tests bestehen. Die große Auswahlprüfung verwendet 20.000 Einheiten
+und 10.000 IDs in umgekehrter Reihenfolge; die gezählte Listenvergleichszahl ist
+null und die Startkante korrekt. Weitere Fälle vergleichen die vollständige
+bisherige Prüfung bei leeren, unbekannten, fehlenden und doppelten IDs,
+Duplikaten in den Einheiten, anderen Besitzern, fehlendem aktivem Spieler und
+verschiedenen Positionen. Ein tatsächlicher Recomposer-Test prüft 1.000 Ziele
+mit zusammen 20.000 IDs: 60 weitere Kompositionen verwenden dieselbe Map und
+lesen die Quelle nicht erneut. Neue Berechtigungen, entfernte Ziele, leere
+Bewegungsmenge und andere IDs werden korrekt übernommen; alte Ergebnisse bleiben
+stabil. Reihenfolge und doppelte Ziel-IDs bleiben wie zuvor erhalten, kein
+ID-Listenhash wird aufgerufen. Die bestehende JVM-Trace-Brücke wird verwendet.
+
+Ein zusätzlicher nativer Fall in `BauwerkInfoSammlungLastTest` verwendet den
+tatsächlichen Detailkarten-Layer mit 1.000 Karten, 20.000 eigenen und 10.000
+fremden Einheiten. Er verändert die Menge 20-mal, prüft die vollständige Auswahl
+und Startkante des gemeinsamen Callbacks, scrollt bis zur letzten Karte und
+zurück, wechselt zwischen verankerter Einzelkarte und Liste, verändert die
+Berechtigungen und prüft die Abweisung einer inzwischen fremden Einheit.
+FrameMetrics werden während der Bedienung aufgezeichnet. Dies ist ein
+Komponenten-/Callback-Lasttest ohne native 3D-Welt und ohne Ausführung der
+Bewegungsaktion durch die Engine. Diese Gesamtabläufe bleiben separat offen.
+
+Die vollständige App-Unit-Suite, Architekturprüfung und beide Android-Paket-
+Builds bestehen (`/tmp/zentralbank-truppen-auswahl-final.log`). ADB meldet weiterhin
+kein verbundenes Gerät. Der neue native Test ist nur gebaut; reale Bildzeiten,
+Bedienung im vollständigen Spiel und die übrigen Konfliktdialoge sind dadurch
+noch nicht als flüssig nachgewiesen. Das Gesamtziel bleibt aktiv.
+
+### Kartenberechtigungen und markierte Wasserwege bei unveränderten Eingaben behalten
+
+Die Kartenansicht ermittelte aufwertbare Ecken, eigene Seewege und bewegliche
+Truppen in jeder Brettkomposition neu. Bei vielen Bestandsobjekten entstanden
+ständig neue Mengen; nachgelagerte Detailkarten mussten zusätzlich deren
+Inhaltsgleichheit prüfen. Die ausgewählte Schiffsroute wurde ebenfalls erneut
+gesucht und ihr Wasserweg nachgefragt. Selbst ein Treffer im fachlichen
+Wasserwegcache benötigt den Hash der gesamten Geländeliste.
+
+Die drei Berechtigungsmengen werden jetzt getrennt nach ihrer tatsächlichen
+Bestandsliste, Spieler und Freigabezustand wiederverwendet. Eine Truppenauswahl
+ändert beispielsweise weder Aufwertungs- noch Seewegmenge. Planung und Epizug
+behalten ihre bisherigen unterschiedlichen Regeln. Ohne aktiven Spieler bzw.
+bei gesperrter Aktion wird die entsprechende Liste nicht durchlaufen. Die Sets
+enthalten weiterhin sämtliche passenden Positionen bzw. IDs und dienen derselben
+Detailkarten- und Aktionsanbindung wie zuvor.
+
+Die Routenmarkierung merkt sich zuerst den ausgewählten Seeweg und anschließend
+den geometrischen Weg nach Hexagon, Geländedaten und Endpunkten. Namen,
+Besitzer, Fahrtrichtung und andere Metadaten benötigen keinen neuen rein
+geometrischen Weg; neue Endpunkte oder Geometrie werden berücksichtigt. Die
+vorhandene fachliche Wasserwegfunktion bleibt die Referenz. Neue/fehlende oder
+abgewählte Seewege liefern weiterhin die passende Route bzw. eine leere Menge.
+
+Zwei neue tatsächliche Recomposer-Tests bestehen. Der Berechtigungstest verwendet
+10.000 Ecken, 10.000 Seewege und 20.000 Kriegseinheiten. Alle Spieler-/Planungs-/
+Epizug-/Auswahlkombinationen stimmen mit den bisherigen Filtern überein,
+einschließlich Bauwerktypen, intaktem/belagertem/zerstörtem Zustand und fehlendem
+Spieler. Die erste Abfrage liest insgesamt 40.000 Bestandsdatensätze; 60 weitere
+Kompositionen lesen sie nicht erneut und behalten dieselbe Ergebnisinstanz.
+Einheitenänderungen und leere Bestände werden korrekt übernommen, alte Ergebnisse
+bleiben stabil, und kein Bestandslistenhash wird aufgerufen.
+
+Der Routentest verwendet über 6.000 Geländefelder und 1.000 Seewege. Nach Aufbau
+der Testkarte liest die erste Auswahl 1.000 Routeinträge; 60 weitere Kompositionen
+verursachen weder weitere Eintragssuchen noch Geometriehashes und behalten
+dieselbe Routenmenge. Metadaten-, Besitzer- und Richtungsänderungen benötigen
+keine neue geometrische Abfrage. Andere Endpunkte, unbekannte/abgewählte Route
+und geänderte Geländedaten werden korrekt übernommen. Kosten der jeweiligen
+Testkarten-Konstruktion sind von diesen UI-Zählungen getrennt; sie werden damit
+nicht als beseitigt erklärt. Die bestehende JVM-Trace-Brücke wird verwendet,
+kein Android-Renderer simuliert.
+
+Ein neuer nativer `KartenDetailBerechtigungenLastTest` verbindet die abgeleiteten
+Mengen mit dem tatsächlichen Detailkarten-Layer. Bei 40.000 synthetischen
+Bestandsobjekten prüft er sichtbare Aufwertungs-, Routen- und Truppenaktionen,
+exakte Callbackdaten sowie Auswahl-, Planungs-, Epizug-, Spieler-, Besitzer- und
+Leerwechsel. FrameMetrics werden während der Bedienung erfasst. Dies ist ein
+Komponenten-Integrationstest ohne komplette 3D-Szene und ohne Engine-Ausführung
+der angeforderten Aktionen. Der Test ist gebaut, noch nicht ausgeführt.
+
+Die vollständige App-Unit-Suite, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-karten-vorbereitung-final.log`). ADB
+meldet weiterhin kein verbundenes Gerät. Einmaliger Berechtigungsaufbau und
+kalte Wasserwegsuche bleiben synchron; native Kameraflüssigkeit, tatsächliche
+Aktionsausführung und Bildzeiten des vollständigen Spiels sind weiterhin offen.
+
+### Gemeinsame Wasserwegabfragen ohne wiederholte Geländelistenhashes
+
+Beim Prüfen der kalten Routenmarkierung zeigte sich ein vorgelagerter Aufwand:
+Auch die 3D-Modellprojektion fragt den Wasserweg für jedes Frachtschiff ab. Der
+fachliche Routencache verwendete Hexagon und komplette Geländeliste direkt im
+Schlüssel. Jeder Cachetreffer berechnete den Listenhash erneut, bei containsKey
+und get sogar zweimal. Eine Hintergrundverlagerung nur der ausgewählten
+Markierung würde diese Arbeit beim gesamten Modellaufbau nicht beseitigen.
+
+Spielkarten halten jetzt einen lazy aufgebauten Geometrieschlüssel mit einmal
+berechnetem Listenhash. Der Routencache kombiniert ihn mit den beiden Endpunkten.
+Ein synchronisierter, auf acht Einträge begrenzter Pool teilt die zuletzt
+verwendeten inhaltlich gleichen Geometrien auch zwischen Kartenkopien bzw.
+JSON-Neuladungen. Die Gleichheitsprüfung verwendet weiterhin vollständige Werte,
+so dass Hashkollisionen keine unterschiedlichen Geometrien vermischen. Der
+bestehende Routencache bleibt auf 128 Wege einschließlich nachgewiesener
+Nicht-Erreichbarkeit begrenzt. Neue bzw. verdrängte Geometrien können weiterhin
+Wertvergleiche benötigen. Wie bei den bestehenden Modellindizes wird eine
+unveränderliche Geländeliste vorausgesetzt; Änderungen erfolgen als Kartensnapshot.
+
+Im JVM-Referenzlauf mit 6.142 Geländefeldern und 2.000 gleichen Wasserwegabfragen
+wurden 4.000 vollständige Listenhashes und etwa 149 ms beobachtet. Nach der
+Änderung waren es nach dem Kartenaufbau null weitere Listenhashes und rund 2 ms.
+Aufwärmung und Testreihenfolge unterscheiden sich; das ist keine native
+Bildzeit- oder Beschleunigungsquote für das gesamte Spiel.
+
+Vier neue Domain-Tests bestehen. Neben dem großen Zählfall prüfen sie
+Kartenkopien, inhaltlich gleiche neue Listen, JSON-Rundlauf ohne Speicherung des
+internen Caches, tatsächlich gleiche Listenhashes bei verschiedenen Geometrien,
+Cache-Verdrängung durch 16 andere Geometrien sowie parallele Anfragen von vier
+Threads an 32 Kartenkopien. Ergebnisse werden gegen eine unabhängige, stabil
+sortierte Breitensuche verglichen, einschließlich nicht erreichbarer Ziele und
+gleicher Start-/Zielpunkte. Die fachliche Wegberechnung selbst bleibt unverändert.
+
+Ein zusätzlicher App-Integrationstest baut fünfmal das tatsächliche
+`Spielbrett3DModell` einer großen Karte mit 1.000 Schiffsobjekten auf und wechselt
+dabei die Routenmarkierung. Alle Geländefelder, Schiffs-IDs, Reihenfolgen und
+Bewegungsrouten bleiben vollständig enthalten; es entstehen keine erneuten
+Geländelistenhashes. Die zusätzliche Markierungsauflage wird dabei von den
+Schiffsobjekten unterschieden. Der bestehende Recomposer-Routentest wurde an
+diesen stärkeren Domain-Cache angepasst und besteht weiterhin. Dies sind
+Daten-/Modelltests ohne native SceneView-/Filament-Darstellung.
+
+Domain (194), Anwendung (43), Netzwerkadapter (12) und Android-App (256) sind mit
+insgesamt 505 Unit-Tests grün. Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen (`/tmp/zentralbank-wasser-geometrie-final.log`). ADB meldet
+weiterhin kein verbundenes Gerät. Es wird kein nativer Frame- oder Speichergewinn
+behauptet. Eine tatsächlich noch nicht berechnete Wasserwegsuche und Teile der
+3D-Modellprojektion laufen weiterhin synchron; ihre erste Öffnung sowie die
+Bildzeiten des vollständigen Spiels bleiben im Gesamtziel offen.

@@ -2,6 +2,9 @@ package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -541,7 +544,7 @@ private fun BauteilMengenZeile(
 }
 
 @Composable
-private fun SpielerAblauf(
+internal fun SpielerAblauf(
     ablauf: List<SpielerAblaufEintrag>,
     laufendeKriege: List<LaufenderKriegAnzeige>,
 ) {
@@ -563,37 +566,43 @@ private fun SpielerAblauf(
         ablauf.map { eintrag -> eintrag.rohstoffOderVorgang }.distinct().sorted()
     }
     val minRunde = minRundeEingabe.toIntOrNull() ?: 0
-    val sichtbareKriege = laufendeKriege.filter { krieg ->
-        geschaeftspartnerFilter == null ||
-            krieg.betrifftGeschaeftspartner(requireNotNull(geschaeftspartnerFilter))
-    }
-    val nachSachfilter = ablauf.filter { eintrag ->
-        (geschaeftspartnerFilter == null ||
-            eintrag.geschaeftspartner == geschaeftspartnerFilter) &&
-            (rohstoffFilter == null || eintrag.rohstoffOderVorgang == rohstoffFilter)
-    }
-    val gefilterterAblauf = nachSachfilter.filter { eintrag ->
-        if (minRunde == 0) eintrag.runde >= 0 else eintrag.runde > minRunde
-    }
-    val maximaleRunde = nachSachfilter.maxOfOrNull { eintrag -> eintrag.runde }
-    val minRundenSaldo = nachSachfilter
-        .filter { eintrag -> eintrag.runde <= minRunde }
-        .fold(Zahlungsmittel()) { summe, eintrag -> summe + eintrag.preis }
-    val rundenGruppen = gefilterterAblauf
-        .groupBy { eintrag -> eintrag.runde }
-        .toMutableMap()
-        .apply {
-            if (minRunde > 0 && maximaleRunde != null && minRunde <= maximaleRunde) {
-                putIfAbsent(minRunde, emptyList())
-            }
+    val sichtbareKriege = remember(laufendeKriege, geschaeftspartnerFilter) {
+        laufendeKriege.filter { krieg ->
+            geschaeftspartnerFilter == null ||
+                krieg.betrifftGeschaeftspartner(requireNotNull(geschaeftspartnerFilter))
         }
-        .toSortedMap(reverseOrder())
+    }
+    val filterung = rememberSpielerAblaufFilterung(ablauf, geschaeftspartnerFilter, rohstoffFilter, minRunde)
+    val gefilterterAblauf = filterung.eintraege
+    val rundenGruppen = filterung.rundenGruppen
+    val minRundenSaldo = filterung.minRundenSaldo
+    val breitentexte = remember(filterung, sichtbareKriege) {
+        SpielerAblaufBreitentexte(
+            runden = gefilterterAblauf.map { eintrag -> eintrag.runde.toString() } +
+                sichtbareKriege.map { krieg -> "seit R${krieg.begonnenInRunde}" },
+            partner = gefilterterAblauf.map { eintrag -> eintrag.geschaeftspartner } +
+                sichtbareKriege.map { krieg -> krieg.geschaeftspartnerText } +
+                rundenGruppen.values.map { zeilen -> "${zeilen.size} Zeilen" } +
+                "kumulativ",
+            vorgaenge = gefilterterAblauf
+                .filter { eintrag -> eintrag.ablaufRohstoff() == null }
+                .map(SpielerAblaufEintrag::ablaufVorgangstext) +
+                sichtbareKriege.map { krieg -> krieg.vorgangText } +
+                listOf("eingeklappt", "Saldo zum Rundenende"),
+            rohstoffe = gefilterterAblauf
+                .filter { eintrag -> eintrag.ablaufRohstoff() != null }
+                .map(SpielerAblaufEintrag::ablaufVorgangstext),
+            preise = gefilterterAblauf.map { eintrag -> eintrag.preis.zuMark() } +
+                rundenGruppen.values.map { zeilen ->
+                    "Saldo: ${zeilen.fold(Zahlungsmittel()) { summe, zeile -> summe + zeile.preis }.zuMark()}"
+                } + listOf(minRundenSaldo.zuMark(), "Saldo: ${minRundenSaldo.zuMark()}", "–"),
+        )
+    }
     val spaltenbreiten = SpielerAblaufSpaltenbreiten(
         runde = maxOf(
             rememberAblaufSpaltenbreite(listOf("Runde"), 12.sp),
             rememberAblaufSpaltenbreite(
-                gefilterterAblauf.map { eintrag -> eintrag.runde.toString() } +
-                    sichtbareKriege.map { krieg -> "seit R${krieg.begonnenInRunde}" },
+                breitentexte.runden,
                 13.sp,
             ),
         ),
@@ -603,10 +612,7 @@ private fun SpielerAblauf(
                 12.sp,
             ),
             rememberAblaufSpaltenbreite(
-                gefilterterAblauf.map { eintrag -> eintrag.geschaeftspartner } +
-                    sichtbareKriege.map { krieg -> krieg.geschaeftspartnerText } +
-                    rundenGruppen.values.map { zeilen -> "${zeilen.size} Zeilen" } +
-                    "kumulativ",
+                breitentexte.partner,
                 13.sp,
             ),
         ),
@@ -616,17 +622,11 @@ private fun SpielerAblauf(
                 12.sp,
             ),
             rememberAblaufSpaltenbreite(
-                gefilterterAblauf
-                    .filter { eintrag -> eintrag.ablaufRohstoff() == null }
-                    .map(SpielerAblaufEintrag::ablaufVorgangstext) +
-                    sichtbareKriege.map { krieg -> krieg.vorgangText } +
-                    listOf("eingeklappt", "Saldo zum Rundenende"),
+                breitentexte.vorgaenge,
                 13.sp,
             ),
             rememberAblaufSpaltenbreite(
-                gefilterterAblauf
-                    .filter { eintrag -> eintrag.ablaufRohstoff() != null }
-                    .map(SpielerAblaufEintrag::ablaufVorgangstext),
+                breitentexte.rohstoffe,
                 13.sp,
                 34.dp,
             ),
@@ -634,10 +634,7 @@ private fun SpielerAblauf(
         preis = maxOf(
             rememberAblaufSpaltenbreite(listOf("Preis"), 12.sp),
             rememberAblaufSpaltenbreite(
-                gefilterterAblauf.map { eintrag -> eintrag.preis.zuMark() } +
-                    rundenGruppen.values.map { zeilen ->
-                        "Saldo: ${zeilen.fold(Zahlungsmittel()) { summe, zeile -> summe + zeile.preis }.zuMark()}"
-                    } + listOf(minRundenSaldo.zuMark(), "Saldo: ${minRundenSaldo.zuMark()}", "–"),
+                breitentexte.preise,
                 13.sp,
             ),
         ),
@@ -789,6 +786,14 @@ private fun SpielerAblauf(
         }
     }
 }
+
+private data class SpielerAblaufBreitentexte(
+    val runden: List<String>,
+    val partner: List<String>,
+    val vorgaenge: List<String>,
+    val rohstoffe: List<String>,
+    val preise: List<String>,
+)
 
 private data class SpielerAblaufSpaltenbreiten(
     val runde: Dp,
@@ -964,15 +969,16 @@ private fun AblaufFilterZelle(
             expanded = menueOffen,
             onDismissRequest = { onMenueAendern(false) },
         ) {
-            DropdownMenuItem(
-                text = { Text("Alle") },
-                onClick = { onAuswahl(null) },
-            )
-            optionen.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = { onAuswahl(option) },
-                )
+            // Feste Grenzen beantworten die intrinsischen Größenabfragen des Menüs.
+            // Auch sehr viele unterschiedliche Vorgänge bleiben einzeln erreichbar.
+            LazyColumn(Modifier.width(360.dp).height(minOf(400.dp, ((optionen.size.toLong() + 1) * 48f).dp))
+                .semantics { contentDescription = "$label auswählen" }) {
+                item(key = "alle", contentType = "option") {
+                    DropdownMenuItem(text = { Text("Alle") }, onClick = { onAuswahl(null) })
+                }
+                itemsIndexed(optionen, key = { index, _ -> "option:$index" }, contentType = { _, _ -> "option" }) { _, option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { onAuswahl(option) })
+                }
             }
         }
     }

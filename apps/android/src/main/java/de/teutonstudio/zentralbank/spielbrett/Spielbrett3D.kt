@@ -857,12 +857,13 @@ internal fun BauwerkInfoEbene(
 
     val zustand = rememberSaveableStateHolder()
     val zieleNachSchluessel = remember(ziele) { ziele.associateBy { it.schluessel } }
+    val beweglicheIdsNachZiel = rememberBeweglicheTruppenNachZiel(zieleNachSchluessel, beweglicheTruppen)
     val schluessel = zieleNachSchluessel.keys
     val truppenAuswahlen = remember { mutableStateMapOf<String, TruppenInfoAuswahl>() }
     var letzteSchluessel by remember { mutableStateOf(emptySet<String>()) }
     SideEffect {
         truppenAuswahlen.entries.removeAll { (key, auswahl) ->
-            auswahl.ids != zieleNachSchluessel[key]?.objektIds?.filter { it in beweglicheTruppen }
+            auswahl.ids != beweglicheIdsNachZiel[key]
         }
         if (letzteSchluessel != schluessel) {
             (letzteSchluessel - schluessel).forEach(zustand::removeState)
@@ -891,7 +892,7 @@ internal fun BauwerkInfoEbene(
                         items(ziele, key = { it.schluessel }) { ziel ->
                             zustand.SaveableStateProvider(ziel.schluessel) {
                                 BauwerkInfoKarte(
-                                    ziel, aufwertbareEcken, aenderbareSeewege, beweglicheTruppen,
+                                    ziel, aufwertbareEcken, aenderbareSeewege, beweglicheIdsNachZiel.getValue(ziel.schluessel),
                                     beiEckgebaeudeAufwerten, beiSeewegRouteAendern, beiTruppenBewegen,
                                     Modifier.fillMaxWidth().heightIn(max = maximaleKartenHoehe),
                                     truppenAuswahlen[ziel.schluessel],
@@ -912,7 +913,7 @@ internal fun BauwerkInfoEbene(
                 zustand.SaveableStateProvider(ziel.schluessel) {
                     BauwerkInfoKarte(
                         ziel = ziel, aufwertbareEcken = aufwertbareEcken,
-                        aenderbareSeewege = aenderbareSeewege, beweglicheTruppen = beweglicheTruppen,
+                        aenderbareSeewege = aenderbareSeewege, beweglicheIds = beweglicheIdsNachZiel.getValue(ziel.schluessel),
                         beiEckgebaeudeAufwerten = beiEckgebaeudeAufwerten,
                         beiSeewegRouteAendern = beiSeewegRouteAendern, beiTruppenBewegen = beiTruppenBewegen,
                         truppenAuswahl = truppenAuswahlen[ziel.schluessel],
@@ -948,7 +949,7 @@ private fun BauwerkInfoKarte(
     ziel: BauwerkHoverZiel,
     aufwertbareEcken: Set<KartenEcke>,
     aenderbareSeewege: Set<String>,
-    beweglicheTruppen: Set<String>,
+    beweglicheIds: List<String>,
     beiEckgebaeudeAufwerten: ((KartenEcke) -> Unit)?,
     beiSeewegRouteAendern: ((String) -> Unit)?,
     beiTruppenBewegen: ((List<String>) -> Unit)?,
@@ -1016,9 +1017,6 @@ private fun BauwerkInfoKarte(
                 ) {
                     Text("Route ändern")
                 }
-            }
-            val beweglicheIds = ziel.objektIds.filter { id ->
-                id in beweglicheTruppen
             }
             if (beweglicheIds.isNotEmpty() && beiTruppenBewegen != null) {
                 val anzahl = truppenAuswahl?.takeIf { it.ids == beweglicheIds }?.anzahl

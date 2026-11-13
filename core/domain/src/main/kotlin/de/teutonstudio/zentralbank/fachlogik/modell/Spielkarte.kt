@@ -99,6 +99,10 @@ data class Spielkarte(
         vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
     }
 
+    internal val wasserwegGeometrie: WasserwegGeometrie by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        wasserwegGeometrieFuer(hexagon, gelaendefelder)
+    }
+
     init {
         pruefeKartenGrundlage(
             formatVersion,

@@ -105,6 +105,13 @@ private data class Schuldenstand(
     val zinsen: Map<JuristischePerson, Zahlungsmittel>,
 )
 
+private data class SchuldenProjektionsAenderung(
+    val schuldiger: JuristischePerson,
+    val kapital: Zahlungsmittel,
+    val zinsAchsenabschnitt: Zahlungsmittel,
+    val zinsJeRunde: Zahlungsmittel,
+)
+
 private fun Anleihe.istStartguthaben(): Boolean =
     sondervermögen == Zahlungsmittel() && unvermögen < Zahlungsmittel()
 
@@ -370,28 +377,34 @@ open class Spiel(
         )
         if (aktuelleRunde > letzteRunde) return emptyList()
 
+        val aenderungen = mutableMapOf<Int, MutableList<SchuldenProjektionsAenderung>>()
+        for (anleihe in bestehendeAnleihen) {
+            if (gläubigerFilter != null && anleihe.aktuellerBesitzer != gläubigerFilter) continue
+            val ersteRunde = maxOf(aktuelleRunde, anleihe.emittiert)
+            val faelligkeit = anleihe.faelligkeit
+            if (ersteRunde >= faelligkeit) continue
+            // Restzinsen(r) = Kupon * (Fälligkeit - 1) - Kupon * r.
+            // Zwischen Start und Fälligkeit verändern sich daher nur die Summen
+            // der Kupons; jede Anleihe wird genau an diesen beiden Terminen erfasst.
+            val abschnitt = anleihe.unvermoegen * (faelligkeit - 1)
+            aenderungen.getOrPut(ersteRunde) { ArrayList() } += SchuldenProjektionsAenderung(
+                anleihe.schuldiger, anleihe.sondervermoegen, abschnitt, anleihe.unvermoegen)
+            aenderungen.getOrPut(faelligkeit) { ArrayList() } += SchuldenProjektionsAenderung(
+                anleihe.schuldiger, -anleihe.sondervermoegen, -abschnitt, -anleihe.unvermoegen)
+        }
+        val kapital = spielerListe.associate { (it as JuristischePerson) to Zahlungsmittel() }.toMutableMap()
+        val abschnitte = kapital.toMutableMap()
+        val kupons = kapital.toMutableMap()
         return (aktuelleRunde..letzteRunde).map { runde ->
-            val kapital = spielerListe
-                .associate { spieler -> (spieler as JuristischePerson) to Zahlungsmittel() }
-                .toMutableMap()
-            val zinsen = kapital.toMutableMap()
-
-            bestehendeAnleihen
-                .filter { anleihe -> runde in anleihe.emittiert until anleihe.faelligkeit }
-                .filter { anleihe ->
-                    gläubigerFilter == null || anleihe.aktuellerBesitzer == gläubigerFilter
-                }
-                .forEach { anleihe ->
-                    val schuldiger = anleihe.schuldiger
-                    kapital[schuldiger] = kapital.getOrDefault(schuldiger, Zahlungsmittel()) +
-                        anleihe.sondervermoegen
-                    val verbleibendeZinsrunden =
-                        (anleihe.faelligkeit - runde - 1).coerceAtLeast(0)
-                    zinsen[schuldiger] = zinsen.getOrDefault(schuldiger, Zahlungsmittel()) +
-                        anleihe.unvermoegen * verbleibendeZinsrunden
-                }
-
-            Schuldenstand(kapital = kapital, zinsen = zinsen)
+            aenderungen[runde].orEmpty().forEach { aenderung ->
+                val schuldiger = aenderung.schuldiger
+                kapital[schuldiger] = kapital.getOrDefault(schuldiger, Zahlungsmittel()) + aenderung.kapital
+                abschnitte[schuldiger] = abschnitte.getOrDefault(schuldiger, Zahlungsmittel()) + aenderung.zinsAchsenabschnitt
+                kupons[schuldiger] = kupons.getOrDefault(schuldiger, Zahlungsmittel()) + aenderung.zinsJeRunde
+            }
+            Schuldenstand(kapital = kapital.toMap(), zinsen = kapital.keys.associateWith { schuldiger ->
+                abschnitte.getValue(schuldiger) - kupons.getValue(schuldiger) * runde
+            })
         }
     }
 
@@ -418,9 +431,10 @@ open class Spiel(
             }
         }
     public val spielerKombinierteSchuldenMitProjektion: List<Map<Spieler, Zahlungsmittel>> get() =
-        spielerSchuldenMitProjektion.zip(spielerZinsschuldenMitProjektion) { kapital, zinsen ->
+        spielerKombinierteSchulden + projizierteSchuldenstaende().map { schuldenstand ->
             spielerListe.associateWith { spieler ->
-                kapital.getValue(spieler) + zinsen.getValue(spieler)
+                schuldenstand.kapital.getOrDefault(spieler, Zahlungsmittel()) +
+                    schuldenstand.zinsen.getOrDefault(spieler, Zahlungsmittel())
             }
         }
     public val spielerKombinierteBankschuldenMitProjektion: List<Map<Spieler, Zahlungsmittel>>
@@ -451,17 +465,28 @@ open class Spiel(
             runde.values.summeGeld { schulden -> schulden }
         }
     private fun bankZinsgewinneBis(letzteRunde: Int): List<Zahlungsmittel> {
-        val bankZinsen = anleihen
-            .flatMap { anleihe -> anleihe.erhalteAblauf() }
-            .filter { eintrag ->
-                eintrag.art == AnleiheAblaufArt.ZINS && eintrag.an == Geschäftsbank
+        val kuponAenderungen = mutableMapOf<Int, Zahlungsmittel>()
+        for (anleihe in anleihen) {
+            val handel = anleihe.handelsverlauf.entries.sortedBy { it.key }
+            handel.forEachIndexed { index, buchung ->
+                if (buchung.value.erwerber != Geschäftsbank) return@forEachIndexed
+                val ersteZinsrunde = maxOf(anleihe.emittiert + 1, buchung.key)
+                val letzteZinsrunde = minOf(anleihe.faelligkeit - 1, letzteRunde,
+                    handel.getOrNull(index + 1)?.key?.minus(1) ?: letzteRunde)
+                if (ersteZinsrunde > letzteZinsrunde) return@forEachIndexed
+                kuponAenderungen[ersteZinsrunde] = kuponAenderungen.getOrDefault(ersteZinsrunde, Zahlungsmittel()) + anleihe.unvermoegen
+                kuponAenderungen[letzteZinsrunde + 1] = kuponAenderungen.getOrDefault(letzteZinsrunde + 1, Zahlungsmittel()) - anleihe.unvermoegen
             }
+        }
+        var kupon = Zahlungsmittel()
+        var konto = Zahlungsmittel()
         return List(letzteRunde + 1) { runde ->
-            bankZinsen
-                .filter { eintrag -> eintrag.runde <= runde }
-                .summeGeld { eintrag -> eintrag.betrag }
+            kupon += kuponAenderungen.getOrDefault(runde, Zahlungsmittel())
+            konto += kupon
+            konto
         }
     }
+
     public val bankZinsgewinne: List<Zahlungsmittel> get() =
         bankZinsgewinneBis(aktuelleRunde - 1)
     public val bankZinsgewinneMitProjektion: List<Zahlungsmittel> get() =
@@ -681,8 +706,11 @@ open class Spiel(
                 else -> null
             }
         }
+        val letzteZahlungsrunde = aktuellerZeitpunkt.runde
         val anleihenZahlungsZeilen = anleihen.flatMap { anleihe ->
-            anleihe.erhalteAblauf()
+            // Der Spielerablauf enthält nur bezahlte Vorgänge. Die laufende Runde
+            // muss wegen der Spielerzugfolge weiterhin auf GEZAHLT geprüft werden.
+            anleihe.erhalteAblauf(bisRunde = letzteZahlungsrunde)
                 .mapNotNull { eintrag ->
                     if (
                         erhalteZuggebundenenStatus(

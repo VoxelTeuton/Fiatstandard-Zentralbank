@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -63,10 +67,10 @@ import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
-import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
+import com.patrykandpatrick.vico.compose.cartesian.data.ColumnCartesianLayerModel
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
-import com.patrykandpatrick.vico.compose.cartesian.data.columnSeries
-import com.patrykandpatrick.vico.compose.cartesian.data.lineSeries
+import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerModel
 import com.patrykandpatrick.vico.compose.cartesian.layer.ColumnCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
@@ -114,6 +118,8 @@ import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.schnittstelle.domain.rememberBilanzDiagramm
+import de.teutonstudio.zentralbank.schnittstelle.domain.rememberFachFinanzverlauf
 import de.teutonstudio.zentralbank.schnittstelle.domain.SpielerFinanzstand
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuDiagrammMark
 import de.teutonstudio.zentralbank.schnittstelle.domain.zuSpielerFinanzverlaufMitLegacyFallback
@@ -122,6 +128,18 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sign
+
+internal val BilanzDiagrammZoom = SemanticsPropertyKey<Float>("BilanzDiagrammZoom")
+internal val BilanzDiagrammScroll = SemanticsPropertyKey<Float>("BilanzDiagrammScroll")
+internal val BilanzDiagrammPunkte = SemanticsPropertyKey<List<Int>>("BilanzDiagrammPunkte")
+internal val BilanzDiagrammSichtbareReihen = SemanticsPropertyKey<List<Int>>("BilanzDiagrammSichtbareReihen")
+
+internal val EmissionsDiagrammBalken = SemanticsPropertyKey<Int>("EmissionsDiagrammBalken")
+internal val EmissionsDiagrammLinienpunkte = SemanticsPropertyKey<List<Int>>("EmissionsDiagrammLinienpunkte")
+internal val EmissionsDiagrammZoom = SemanticsPropertyKey<Float>("EmissionsDiagrammZoom")
+internal val EmissionsDiagrammScroll = SemanticsPropertyKey<Float>("EmissionsDiagrammScroll")
+
+internal val VerwaltungsDiagrammWerte = SemanticsPropertyKey<List<List<Double>>>("VerwaltungsDiagrammWerte")
 
 private const val GLOBAL_PLAYER = "Global"
 private val anleiheFaelligFarbe = Color(0xFFD8C28F)
@@ -134,20 +152,6 @@ private const val MAX_Y_ACHSE_EXPONENT = 5f
 private enum class SchuldenGraphTab(val titel: String) {
     BILANZ("Bilanz"),
     ZINSEN_UND_EMISSIONEN("Leitzins & Emissionen"),
-}
-
-private data class SchuldenDiagrammReihe(
-    val eintrag: DiagrammLegendenEintrag,
-    val runden: List<Int>,
-    val werte: List<Number>,
-)
-
-private fun List<SpielerFinanzstand>.werteFuer(
-    spielerName: String,
-    auswahl: (SpielerFinanzstand) -> Map<de.teutonstudio.zentralbank.fachlogik.modell.SpielerId, de.teutonstudio.zentralbank.fachlogik.modell.Geld>,
-): List<Number> = map { stand ->
-    auswahl(stand).entries.firstOrNull { (spieler, _) -> spieler.wert == spielerName }
-        ?.value?.zuDiagrammMark() ?: 0.0
 }
 
 internal fun <T> List<T>.bisRundeFortgeschrieben(letzteRunde: Int): List<T> {
@@ -247,16 +251,6 @@ fun fiatWoodoo(
     }
 }
 
-private fun Number.aufExponentielleAchse(
-    exponent: Float,
-    maximalbetrag: Double,
-): Double {
-    val wert = toDouble()
-    if (exponent <= 1f || maximalbetrag <= 0.0 || wert == 0.0) return wert
-    return wert.sign * maximalbetrag *
-        (abs(wert) / maximalbetrag).pow(1.0 / exponent.toDouble())
-}
-
 private fun Double.vonExponentiellerAchse(
     exponent: Float,
     maximalbetrag: Double,
@@ -304,7 +298,7 @@ fun Header(
     modifierChoseLegende: Modifier = Modifier.scale(.75f),
     modifierChoseLabel: Modifier = Modifier.scale(1.1f),
     spiel: Spiel,
-    finanzverlauf: List<SpielerFinanzstand>,
+    finanzverlauf: List<SpielerFinanzstand>?,
     spielerBauSaldo: Map<String, Map<Bauteil, Int>>,
     ausgewählterSpieler: String,
     selectedRound: Int?,
@@ -349,7 +343,9 @@ fun Header(
             }
 
             when (angezeigterGraphTab) {
-                SchuldenGraphTab.BILANZ -> BalanceChart(
+                SchuldenGraphTab.BILANZ -> if (finanzverlauf == null) {
+                    SchuldenGraphHinweisCard("Finanzverlauf wird aufbereitet …", tabAuswahl)
+                } else BalanceChart(
                     spiel = spiel,
                     finanzverlauf = finanzverlauf,
                     ausgewählterSpieler = ausgewählterSpieler,
@@ -425,9 +421,7 @@ private fun BalanceChart(
         return
     }
 
-    val prognoseRunden = finanzverlauf.map { it.runde }
     val zeitpunkt = spiel.aktuellerZeitpunkt
-    val modelProducer = remember { CartesianChartModelProducer() }
     val spieler = spiel.spielerListe.firstOrNull { it.name == ausgewählterSpieler }
     val spielerFarbe = erhalteSpielerFarben(spiel.spielerListe)[spieler] ?: Color.LightGray
     val legende = listOf(
@@ -452,74 +446,29 @@ private fun BalanceChart(
             farbe = spielerFarbe.abgedunkelt(0.65f),
         ),
     )
-    val reihen = listOf(
-        SchuldenDiagrammReihe(
-            legende[0],
-            prognoseRunden,
-            finanzverlauf.werteFuer(ausgewählterSpieler) { it.geld },
-        ),
-        SchuldenDiagrammReihe(
-            legende[1],
-            prognoseRunden,
-            finanzverlauf.werteFuer(ausgewählterSpieler) { it.marktwert },
-        ),
-        SchuldenDiagrammReihe(
-            legende[2],
-            prognoseRunden,
-            finanzverlauf.werteFuer(ausgewählterSpieler) { it.schulden },
-        ),
-        SchuldenDiagrammReihe(
-            legende[3],
-            prognoseRunden,
-            finanzverlauf.werteFuer(ausgewählterSpieler) { it.bankschulden },
-        ),
-    )
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
-    val sichtbareReihen = reihen.filter { reihe ->
-        legendenStatus.istSichtbar(reihe.eintrag.id)
-    }
-    val darstellbareReihen = sichtbareReihen.filter { reihe ->
-        reihe.runden.isNotEmpty() && reihe.werte.isNotEmpty()
-    }
-    val maximalbetrag = darstellbareReihen
-        .flatMap { reihe -> reihe.werte }
-        .maxOfOrNull { wert -> abs(wert.toDouble()) }
-        ?: 0.0
-    val diagrammEintraege = darstellbareReihen
-        .map(SchuldenDiagrammReihe::eintrag)
-        .ifEmpty { listOf(leererDiagrammEintrag) }
+    val sichtbareReihen = legende.indices.filter { legendenStatus.istSichtbar(legende[it].id) }
+    val diagrammEintraege = sichtbareReihen.map { legende[it] }.ifEmpty { listOf(leererDiagrammEintrag) }
+    val aufbereitung = rememberBilanzDiagramm(finanzverlauf, ausgewählterSpieler,
+        sichtbareReihen, zeitpunkt, yAchsenExponent).value
+    val scrollState = rememberVicoScrollState()
+    val zoomState = rememberVicoZoomState(initialZoom = remember { Zoom.Content })
 
-    LaunchedEffect(darstellbareReihen, yAchsenExponent, maximalbetrag, zeitpunkt) {
-        modelProducer.runTransaction {
-            lineSeries {
-                if (darstellbareReihen.isEmpty()) {
-                    series(
-                        x = listOf(
-                            0.0,
-                            rundenDiagrammMaxX(zeitpunkt, prognoseRunden.size),
-                        ),
-                        y = listOf(0, 0),
-                    )
-                } else {
-                    darstellbareReihen.forEach { reihe ->
-                        seriesMitGepunkteterAktuellerRunde(
-                            x = reihe.runden,
-                            y = reihe.werte.map { wert ->
-                                wert.aufExponentielleAchse(yAchsenExponent, maximalbetrag)
-                            },
-                            zeitpunkt = zeitpunkt,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    Card(modifier = ModiPad5) {
+    Card(modifier = ModiPad5.testTag("bilanz-diagramm").semantics {
+        this[BilanzDiagrammZoom] = zoomState.value
+        this[BilanzDiagrammScroll] = scrollState.value
+        this[BilanzDiagrammSichtbareReihen] = sichtbareReihen
+        this[BilanzDiagrammPunkte] = (aufbereitung?.modell?.models?.singleOrNull() as? LineCartesianLayerModel)
+            ?.series?.map { it.size }.orEmpty()
+    }) {
         Column(modifier = ModiPad5) {
             tabAuswahl?.invoke()
-            CartesianChartHost(
-                modifier = ModiPad5,
+            if (aufbereitung == null) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Diagramm wird aufbereitet …")
+                }
+            } else CartesianChartHost(
+                modifier = ModiPad5.testTag("bilanz-plot"),
                 chart = rememberCartesianChart(
                     rememberLineCartesianLayer(
                         lineProvider = LineCartesianLayer.LineProvider.series(
@@ -531,16 +480,14 @@ private fun BalanceChart(
                     endAxis = VerticalAxis.rememberEnd(
                         valueFormatter = exponentiellerMarkAchsenFormatter(
                             exponent = yAchsenExponent,
-                            maximalbetrag = maximalbetrag,
+                            maximalbetrag = aufbereitung.maximalbetrag,
                         ),
                     ),
                     bottomAxis = rememberRundenachse(zeitpunkt),
                 ),
-                modelProducer = modelProducer,
-                scrollState = rememberVicoScrollState(),
-                zoomState = rememberVicoZoomState(
-                    initialZoom = Zoom.Content,
-                ),
+                model = aufbereitung.modell,
+                scrollState = scrollState,
+                zoomState = zoomState,
             )
 
             SchuldenLegendenZeile(
@@ -561,20 +508,7 @@ private fun GlobalBalanceChart(
     onYAchsenExponentChange: (Float) -> Unit,
     tabAuswahl: (@Composable () -> Unit)?,
 ) {
-    val prognoseRunden = finanzverlauf.map { it.runde }
-    val spielerBarvermögen = finanzverlauf.map { stand ->
-        stand.geld.values.sumOf { it.zuDiagrammMark() }
-    }
-    val globalesBarvermögen = finanzverlauf.map { stand ->
-        stand.geld.values.sumOf { it.zuDiagrammMark() } + stand.auslandskonto.zuDiagrammMark()
-    }
-    val globaleSchulden = finanzverlauf.map { stand ->
-        stand.schulden.values.sumOf { it.zuDiagrammMark() }
-    }
-    val zinsgewinne = finanzverlauf.map { it.bankkonto.zuDiagrammMark() }
     val zeitpunkt = spiel.aktuellerZeitpunkt
-
-    val modelProducer = remember { CartesianChartModelProducer() }
     val legende = listOf(
         DiagrammLegendenEintrag(
             id = "spieler-barvermoegen",
@@ -597,58 +531,29 @@ private fun GlobalBalanceChart(
             farbe = Color(0xFF8A7552),
         ),
     )
-    val reihen = listOf(
-        SchuldenDiagrammReihe(legende[0], prognoseRunden, spielerBarvermögen),
-        SchuldenDiagrammReihe(legende[1], prognoseRunden, globalesBarvermögen),
-        SchuldenDiagrammReihe(legende[2], prognoseRunden, globaleSchulden),
-        SchuldenDiagrammReihe(legende[3], prognoseRunden, zinsgewinne),
-    )
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
-    val sichtbareReihen = reihen.filter { reihe ->
-        legendenStatus.istSichtbar(reihe.eintrag.id)
-    }
-    val darstellbareReihen = sichtbareReihen.filter { reihe ->
-        reihe.runden.isNotEmpty() && reihe.werte.isNotEmpty()
-    }
-    val maximalbetrag = darstellbareReihen
-        .flatMap { reihe -> reihe.werte }
-        .maxOfOrNull { wert -> abs(wert.toDouble()) }
-        ?: 0.0
-    val diagrammEintraege = darstellbareReihen
-        .map(SchuldenDiagrammReihe::eintrag)
-        .ifEmpty { listOf(leererDiagrammEintrag) }
+    val sichtbareReihen = legende.indices.filter { legendenStatus.istSichtbar(legende[it].id) }
+    val diagrammEintraege = sichtbareReihen.map { legende[it] }.ifEmpty { listOf(leererDiagrammEintrag) }
+    val aufbereitung = rememberBilanzDiagramm(finanzverlauf, null,
+        sichtbareReihen, zeitpunkt, yAchsenExponent).value
+    val scrollState = rememberVicoScrollState()
+    val zoomState = rememberVicoZoomState(initialZoom = remember { Zoom.Content })
 
-    LaunchedEffect(darstellbareReihen, yAchsenExponent, maximalbetrag, zeitpunkt) {
-        modelProducer.runTransaction {
-            lineSeries {
-                if (darstellbareReihen.isEmpty()) {
-                    series(
-                        x = listOf(
-                            0.0,
-                            rundenDiagrammMaxX(zeitpunkt, prognoseRunden.size),
-                        ),
-                        y = listOf(0, 0),
-                    )
-                } else {
-                    darstellbareReihen.forEach { reihe ->
-                        seriesMitGepunkteterAktuellerRunde(
-                            x = reihe.runden,
-                            y = reihe.werte.map { wert ->
-                                wert.aufExponentielleAchse(yAchsenExponent, maximalbetrag)
-                            },
-                            zeitpunkt = zeitpunkt,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    Card(modifier = ModiPad5) {
+    Card(modifier = ModiPad5.testTag("bilanz-diagramm").semantics {
+        this[BilanzDiagrammZoom] = zoomState.value
+        this[BilanzDiagrammScroll] = scrollState.value
+        this[BilanzDiagrammSichtbareReihen] = sichtbareReihen
+        this[BilanzDiagrammPunkte] = (aufbereitung?.modell?.models?.singleOrNull() as? LineCartesianLayerModel)
+            ?.series?.map { it.size }.orEmpty()
+    }) {
         Column(modifier = ModiPad5) {
             tabAuswahl?.invoke()
-            CartesianChartHost(
-                modifier = ModiPad5,
+            if (aufbereitung == null) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Diagramm wird aufbereitet …")
+                }
+            } else CartesianChartHost(
+                modifier = ModiPad5.testTag("bilanz-plot"),
                 chart = rememberCartesianChart(
                     rememberLineCartesianLayer(
                         lineProvider = LineCartesianLayer.LineProvider.series(
@@ -660,16 +565,14 @@ private fun GlobalBalanceChart(
                     endAxis = VerticalAxis.rememberEnd(
                         valueFormatter = exponentiellerMarkAchsenFormatter(
                             exponent = yAchsenExponent,
-                            maximalbetrag = maximalbetrag,
+                            maximalbetrag = aufbereitung.maximalbetrag,
                         ),
                     ),
                     bottomAxis = rememberRundenachse(zeitpunkt),
                 ),
-                modelProducer = modelProducer,
-                scrollState = rememberVicoScrollState(),
-                zoomState = rememberVicoZoomState(
-                    initialZoom = Zoom.Content,
-                ),
+                model = aufbereitung.modell,
+                scrollState = scrollState,
+                zoomState = zoomState,
             )
 
             SchuldenLegendenZeile(
@@ -682,21 +585,22 @@ private fun GlobalBalanceChart(
     }
 }
 
-private data class EmissionsZinsBalken(
-    val x: Double,
-    val zins: Int,
-    val legendenEintrag: DiagrammLegendenEintrag,
-)
-
 @Composable
-private fun LeitzinsEmissionenChart(
+internal fun LeitzinsEmissionenChart(
     spiel: Spiel,
     tabAuswahl: (@Composable () -> Unit)?,
 ) {
     val zeitpunkt = spiel.aktuellerZeitpunkt
-    val leitzinsWerte = List(spiel.letzteSchuldenProjektionsrunde + 1) { runde ->
-        spiel.leitzinssatz(runde) ?: spiel.aktuellerLeitzinssatz
+    val runden = spiel.rundenListe
+    val aktuellerZins = spiel.aktuellerLeitzinssatz
+    val anleihen = spiel.anleihen
+    val emissionsWerte = remember(anleihen) {
+        anleihen.map { EmissionsAnleihe(it.emittiert, it.schuldiger.name, it.sondervermoegen, it.unvermoegen) }
     }
+    val aufbereitung = rememberEmissionsDiagramm(emissionsWerte, runden, spiel.spielerStringListe,
+        aktuellerZins, spiel.letzteSchuldenProjektionsrunde, zeitpunkt).value
+    val scrollState = rememberVicoScrollState()
+    val zoomState = rememberVicoZoomState(initialZoom = remember { Zoom.Content })
     val spielerFarben = erhalteSpielerFarben(spiel.spielerListe)
     val spielerLegende = spiel.spielerListe.associate { spieler ->
         spieler.name to DiagrammLegendenEintrag(
@@ -705,22 +609,10 @@ private fun LeitzinsEmissionenChart(
             farbe = spielerFarben[spieler] ?: Color.Gray,
         )
     }
-    val emissionsBalken = spiel.anleihen
-        .sortedWith(
-            compareBy<AnleiheAnzeige> { anleihe -> anleihe.emittiert }
-                .thenBy { anleihe -> spiel.spielerIndex(anleihe.schuldiger.name) }
-                .thenBy { anleihe -> anleihe.sondervermoegen.toIntOderNull() },
-        )
-        .mapNotNull { anleihe ->
-            val legendenEintrag = spielerLegende[anleihe.schuldiger.name]
-                ?: return@mapNotNull null
-            val spielerIndex = spiel.spielerIndex(anleihe.schuldiger.name)
-            EmissionsZinsBalken(
-                x = zeitpunkt.xNachZug(anleihe.emittiert, spielerIndex),
-                zins = anleihe.anleihe.erhalteZinssatz(),
-                legendenEintrag = legendenEintrag,
-            )
-        }
+    val emissionsBalken = aufbereitung?.balken.orEmpty()
+    val saeulenLegende = remember(emissionsBalken, spielerLegende) {
+        emissionsBalken.map { spielerLegende.getValue(it.schuldiger) }
+    }
     val leitzinsLegende = DiagrammLegendenEintrag(
         id = "leitzins",
         bezeichnung = "Leitzins",
@@ -728,32 +620,11 @@ private fun LeitzinsEmissionenChart(
     )
     val emissionsLegende = spiel.spielerListe.mapNotNull { spieler ->
         spielerLegende[spieler.name]?.takeIf { eintrag ->
-            emissionsBalken.any { balken -> balken.legendenEintrag.id == eintrag.id }
+            spieler.name in aufbereitung?.emittenten.orEmpty()
         }
     }
     val legende = listOf(leitzinsLegende) + emissionsLegende
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
-    val modelProducer = remember { CartesianChartModelProducer() }
-
-    LaunchedEffect(leitzinsWerte, emissionsBalken, zeitpunkt) {
-        modelProducer.runTransaction {
-            if (emissionsBalken.isNotEmpty()) {
-                columnSeries {
-                    emissionsBalken.forEach { balken ->
-                        series(x = listOf(balken.x), y = listOf(balken.zins))
-                    }
-                }
-            }
-            lineSeries {
-                seriesMitGepunkteterAktuellerRunde(
-                    x = leitzinsWerte.indices.toList(),
-                    y = leitzinsWerte,
-                    zeitpunkt = zeitpunkt,
-                )
-            }
-        }
-    }
-
     val linienLayer = rememberLineCartesianLayer(
         lineProvider = LineCartesianLayer.LineProvider.series(
             rememberLinienMitGepunkteterAktuellerRunde(
@@ -778,7 +649,7 @@ private fun LeitzinsEmissionenChart(
         rememberCartesianChart(
             rememberColumnCartesianLayer(
                 columnProvider = rememberSaeulenMitGepunkteterAktuellerRunde(
-                    eintraege = emissionsBalken.map { balken -> balken.legendenEintrag },
+                    eintraege = saeulenLegende,
                     prognoseAbX = zeitpunkt.prognoseAbX,
                 ),
             ),
@@ -788,7 +659,13 @@ private fun LeitzinsEmissionenChart(
         )
     }
 
-    Card(modifier = ModiPad5) {
+    Card(modifier = ModiPad5.testTag("emissions-diagramm").semantics {
+        this[EmissionsDiagrammBalken] = emissionsBalken.size
+        this[EmissionsDiagrammLinienpunkte] = (aufbereitung?.modell?.models?.lastOrNull() as? LineCartesianLayerModel)
+            ?.series?.map { it.size }.orEmpty()
+        this[EmissionsDiagrammZoom] = zoomState.value
+        this[EmissionsDiagrammScroll] = scrollState.value
+    }) {
         Column(modifier = ModiPad5) {
             tabAuswahl?.invoke()
             Text(
@@ -796,12 +673,16 @@ private fun LeitzinsEmissionenChart(
                 fontSize = 18.sp,
                 modifier = ModiPad5,
             )
-            CartesianChartHost(
-                modifier = ModiPad5,
+            if (aufbereitung == null) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Emissionsdiagramm wird aufbereitet …")
+                }
+            } else CartesianChartHost(
+                modifier = ModiPad5.testTag("emissions-plot"),
                 chart = chart,
-                modelProducer = modelProducer,
-                scrollState = rememberVicoScrollState(),
-                zoomState = rememberVicoZoomState(initialZoom = Zoom.Content),
+                model = aufbereitung.modell,
+                scrollState = scrollState,
+                zoomState = zoomState,
             )
             UmschaltbareDiagrammLegende(
                 eintraege = legende,
@@ -850,27 +731,26 @@ private fun SchuldenLegendenZeile(
 }
 
 @Composable
-private fun ManagementChart(
+internal fun ManagementChart(
     selectedPlayer: String,
     selectedRound: Int?,
     aktuelleRunde: Int,
     spielerBauSaldo: Map<String, Map<Bauteil, Int>>,
-    anleihen: Iterable<AnleiheAnzeige>,
+    anleihen: Set<AnleiheAnzeige>,
 ) {
     val currentRound = selectedRound ?: aktuelleRunde
     val spielerAusgewaehlt = selectedPlayer != GLOBAL_PLAYER
 
     val bauSaldo = spielerBauSaldo[selectedPlayer].orEmpty()
 
-    val aktiveAnleihen = anleihen.filter {
-        it.schuldiger.name == selectedPlayer && it.faelligkeit >= currentRound
+    val indexWerte = remember(anleihen) {
+        anleihen.map { VerwaltungsAnleihe(it.schuldiger.name, it.laufzeit, it.faelligkeit) }
     }
-
-    val anleihenSortiert = listOf(
-        aktiveAnleihen.count { it.laufzeit in 1..2 },
-        aktiveAnleihen.count { it.laufzeit in 3..6 },
-        aktiveAnleihen.count { it.laufzeit >= 7 },
-    )
+    val index = rememberVerwaltungsAnleihenIndex(indexWerte).value
+    val anleihenSortiert = remember(index, selectedPlayer, currentRound) {
+        index?.anzahl(selectedPlayer, currentRound) ?: listOf(0, 0, 0)
+    }
+    val bereit = !spielerAusgewaehlt || index != null
 
     val verwaltungsLimit = listOf(
         bauSaldo.sumOf(Verwaltungsstandort.BAHNHOF, Verwaltungsstandort.HAFEN),
@@ -878,7 +758,6 @@ private fun ManagementChart(
         bauSaldo[Wirtschaftsregionen.GESCHÄFTSBANK] ?: 0,
     )
 
-    val modelProducer = remember { CartesianChartModelProducer() }
     val legende = listOf(
         DiagrammLegendenEintrag(
             id = "verwaltung-anleihen",
@@ -903,19 +782,15 @@ private fun ManagementChart(
         .map { (eintrag, _) -> eintrag }
         .ifEmpty { listOf(leererDiagrammEintrag) }
 
-    LaunchedEffect(sichtbareReihen) {
-        modelProducer.runTransaction {
-            columnSeries {
-                if (sichtbareReihen.isEmpty()) {
-                    series(listOf(0, 0, 0))
-                } else {
-                    sichtbareReihen.forEach { (_, werte) ->
-                        series(werte)
-                    }
-                }
-            }
-        }
+    // Nur sechs Zahlen: synchrones Modell verhindert alte Werte nach Rundenwechsel.
+    val modell = remember(sichtbareReihen, bereit) {
+        CartesianChartModel(ColumnCartesianLayerModel.build {
+            if (!bereit || sichtbareReihen.isEmpty()) series(listOf(0, 0, 0))
+            else sichtbareReihen.forEach { (_, werte) -> series(werte) }
+        })
     }
+    val scrollState = rememberVicoScrollState()
+    val zoomState = rememberVicoZoomState(initialZoom = remember { Zoom.Content })
 
     val labels = listOf(
         "kurzfristig",
@@ -923,10 +798,17 @@ private fun ManagementChart(
         "langfristig",
     )
 
-    Card(modifier = ModiPad5) {
+    Card(modifier = ModiPad5.testTag("verwaltungs-diagramm").semantics {
+        this[VerwaltungsDiagrammWerte] = (modell.models.single() as ColumnCartesianLayerModel)
+            .series.map { reihe -> reihe.map { it.y } }
+    }) {
         Column(modifier = ModiPad5) {
-            CartesianChartHost(
-                modifier = ModiPad5,
+            if (!bereit) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Anleihenbestand wird aufbereitet …")
+                }
+            } else CartesianChartHost(
+                modifier = ModiPad5.testTag("verwaltungs-plot"),
                 chart = rememberCartesianChart(
                     rememberColumnCartesianLayer(
                         columnProvider = ColumnCartesianLayer.ColumnProvider.series(
@@ -948,11 +830,9 @@ private fun ManagementChart(
                         }
                     ),
                 ),
-                modelProducer = modelProducer,
-                scrollState = rememberVicoScrollState(),
-                zoomState = rememberVicoZoomState(
-                    initialZoom = Zoom.Content,
-                ),
+                model = modell,
+                scrollState = scrollState,
+                zoomState = zoomState,
             )
 
             UmschaltbareDiagrammLegende(
@@ -1009,7 +889,7 @@ private fun HeaderControls(
             HeaderDropdownCard(
                 title = "Runde:",
                 value = selectedRound?.toString() ?: "–",
-                liste = List(spiel.aktuelleRunde) { it.toString() }.reversed(),
+                liste = remember(spiel.aktuelleRunde) { List(spiel.aktuelleRunde) { it.toString() }.reversed() },
                 modifierChoseLegende = modifierChoseLegende,
                 modifierChoseLabel = modifierChoseLabel,
                 beiAuswahl = { onChoseRound(it.toInt()) }
@@ -1048,9 +928,9 @@ private fun HeaderControls(
 
 
 @Composable
-private fun HeaderDropdownCard(
+internal fun HeaderDropdownCard(
     title: String, value: String,
-    liste: Iterable<String>,
+    liste: List<String>,
     modifierChoseLegende: Modifier,
     modifierChoseLabel: Modifier,
     centerValue: Boolean = false,
@@ -1071,10 +951,15 @@ private fun HeaderDropdownCard(
             )
         }
         DropdownMenu(expanded = ausgeklappt, onDismissRequest = { ausgeklappt = false }) {
-            liste.forEach { DropdownMenuItem(text = { Text(text = it) }, onClick = {
-                beiAuswahl(it)
-                ausgeklappt = false
-            }) }
+            LazyColumn(Modifier.width(360.dp).height(minOf(400.dp, (liste.size * 48f).dp))
+                .testTag("anleihen-filter:$title")) {
+                itemsIndexed(liste, key = { index, _ -> index }, contentType = { _, _ -> "filteroption" }) { _, option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = {
+                        beiAuswahl(option)
+                        ausgeklappt = false
+                    })
+                }
+            }
         }
     }
 }
@@ -1100,8 +985,12 @@ fun AnleihenRegister(
     beiEmission: () -> Unit = {},
 ) {
     val anleihen = spiel.anleihen
-    val finanzverlauf = remember(spiel.aktuelleRunde, anleihen, rundenZustaende) {
-        rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
+    val finanzverlauf = if (rundenZustaende.size > 1 || spiel.aktuelleRunde <= 1) {
+        rememberFachFinanzverlauf(rundenZustaende).value
+    } else {
+        remember(spiel, spiel.aktuelleRunde, anleihen, rundenZustaende) {
+            rundenZustaende.zuSpielerFinanzverlaufMitLegacyFallback(spiel)
+        }
     }
     var eingabeSpieler by remember(spiel.spielerStringListe) { mutableStateOf(GLOBAL_PLAYER) }
     var eingabeRunde by remember(spiel.aktuelleRunde) {
@@ -1304,7 +1193,7 @@ private fun AnleiheCard(
 }
 
 @Composable
-private fun AnleiheAblauf(
+internal fun AnleiheAblauf(
     spiel: Spiel,
     aktuelleRunde: Int,
     eintrag: AnleiheAnzeige,
@@ -1344,11 +1233,14 @@ private fun AnleiheAblauf(
             rundenGruppen.keys
         }
     }
-    val zinswertTexte = remember(ablauf, eintrag, spiel.rundenListe) {
+    val runden = spiel.rundenListe
+    val aktuellerZins = spiel.aktuellerLeitzinssatz
+    val leitzinsVerlauf = remember(runden, aktuellerZins) { LeitzinsVerlauf(runden, aktuellerZins) }
+    val zinswertTexte = remember(ablauf, eintrag, leitzinsVerlauf) {
         // Für die Spaltenbreite genügt jeder tatsächlich verwendete Zinssatz einmal.
         ablauf.asSequence()
             .filter { it.art != AnleiheAblaufArt.HANDEL }
-            .map { spiel.leitzinssatz(it.runde) ?: spiel.aktuellerLeitzinssatz }
+            .map { leitzinsVerlauf[it.runde] }
             .distinct()
             .map { leitzins ->
                 formatiereAnleiheZinsvergleich(
@@ -1481,8 +1373,7 @@ private fun AnleiheAblauf(
                         } else {
                             berechneAnleiheZinsvergleich(
                                 anleihe = eintrag.anleihe,
-                                leitzins = spiel.leitzinssatz(ereignis.runde)
-                                    ?: spiel.aktuellerLeitzinssatz,
+                                leitzins = leitzinsVerlauf[ereignis.runde],
                             )
                         }
                         AnleiheAblaufTabellenzeile(

@@ -130,9 +130,29 @@ fun Spielkarte.wasserKanten(): Set<KartenKante> = hexagon.felder()
     }
     .toSet()
 
+/** Unveränderliche Geometrie mit einmal berechnetem Listenhash. */
+internal class WasserwegGeometrie(private val hexagon: KartenHexagon, private val land: List<GelaendeFeld>) {
+    private val hash = 31 * hexagon.hashCode() + land.hashCode()
+    override fun hashCode(): Int = hash
+    override fun equals(other: Any?): Boolean = this === other ||
+        other is WasserwegGeometrie && hash == other.hash && hexagon == other.hexagon && land == other.land
+}
+
+// Die zuletzt verwendeten, inhaltlich gleichen Geometrien teilen eine Identität.
+// Das vermeidet wiederholte Listenvergleiche auch bei neu geladenen Kartenkopien.
+private val wasserwegGeometrien = object : LinkedHashMap<WasserwegGeometrie, WasserwegGeometrie>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WasserwegGeometrie, WasserwegGeometrie>?): Boolean = size > 8
+}
+
+internal fun wasserwegGeometrieFuer(hexagon: KartenHexagon, land: List<GelaendeFeld>): WasserwegGeometrie {
+    val kandidat = WasserwegGeometrie(hexagon, land)
+    return synchronized(wasserwegGeometrien) {
+        wasserwegGeometrien[kandidat] ?: kandidat.also { wasserwegGeometrien[it] = it }
+    }
+}
+
 private data class WasserwegSchluessel(
-    val hexagon: KartenHexagon,
-    val land: List<GelaendeFeld>,
+    val geometrie: WasserwegGeometrie,
     val start: KartenEcke,
     val ziel: KartenEcke,
 )
@@ -149,7 +169,7 @@ fun Spielkarte.kuerzesterWasserweg(
     ziel: KartenEcke,
 ): List<KartenKante>? {
     if (start == ziel) return emptyList()
-    val schluessel = WasserwegSchluessel(hexagon, gelaendefelder, start, ziel)
+    val schluessel = WasserwegSchluessel(wasserwegGeometrie, start, ziel)
     synchronized(wasserwegCache) {
         if (wasserwegCache.containsKey(schluessel)) return wasserwegCache[schluessel]
     }

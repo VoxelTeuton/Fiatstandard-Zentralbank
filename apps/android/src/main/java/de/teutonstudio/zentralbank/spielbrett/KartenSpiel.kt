@@ -553,49 +553,13 @@ fun KartenSpielBildschirm(
                 } else {
                     karte
                 }
-                val hervorgehobeneRoute = aktiverSeewegId
-                    ?.let { id ->
-                        angezeigteKarte.belegung.seewege.firstOrNull { seeweg -> seeweg.id == id }
-                    }
-                    ?.let { seeweg ->
-                        angezeigteKarte.kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB)
-                    }
-                    .orEmpty()
-                    .toSet()
+                val hervorgehobeneRoute = rememberHervorgehobeneSeewegRoute(angezeigteKarte, aktiverSeewegId)
                 val epizugAktiv = zustand.zugStatus?.phase == ZugPhase.Epizug
-                val aufwertbareEcken = if (planungsmodus || epizugAktiv) {
-                    angezeigteKarte.belegung.ecken
-                        .asSequence()
-                        .filter { belegung ->
-                            belegung.besitzer == aktiverSpieler &&
-                                belegung.zustand == BauwerkZustand.INTAKT &&
-                                belegung.typ in setOf(
-                                    EckGebaeudeTyp.BAHNHOF,
-                                    EckGebaeudeTyp.HAFEN,
-                                )
-                        }
-                        .map { belegung -> belegung.position }
-                        .toSet()
-                } else {
-                    emptySet()
-                }
-                val aenderbareSeewege = if (!planungsmodus && epizugAktiv) {
-                    angezeigteKarte.belegung.seewege
-                        .filter { seeweg -> seeweg.besitzer == aktiverSpieler }
-                        .mapTo(mutableSetOf()) { seeweg -> seeweg.id }
-                } else {
-                    emptySet()
-                }
-                val beweglicheTruppen = if (
-                    !planungsmodus && epizugAktiv && ausgewaehlteTruppenIds.isEmpty()
-                ) {
-                    angezeigteKarte.belegung.kriegseinheiten
-                        .asSequence()
-                        .filter { einheit -> einheit.besitzer == aktiverSpieler }
-                        .mapTo(mutableSetOf()) { einheit -> einheit.id }
-                } else {
-                    emptySet()
-                }
+                val berechtigungen = rememberKartenDetailBerechtigungen(angezeigteKarte.belegung,
+                    aktiverSpieler, planungsmodus, epizugAktiv, ausgewaehlteTruppenIds.isNotEmpty())
+                val aufwertbareEcken = berechtigungen.aufwertbareEcken
+                val aenderbareSeewege = berechtigungen.aenderbareSeewege
+                val beweglicheTruppen = berechtigungen.beweglicheTruppen
                 val direkteAuswahlAktiv = direkteKartenAuswahlAktiv(
                     spielabschnitt = zustand.spielabschnitt,
                     kompakteZentrale = kompakteZentrale,
@@ -656,15 +620,8 @@ fun KartenSpielBildschirm(
                         },
                         beiAktivemSeeweg = { id -> aktiverSeewegId = id },
                         beiTruppenBewegen = truppen@ { ids ->
-                            val einheiten = angezeigteKarte.belegung.kriegseinheiten
-                                .filter { einheit -> einheit.id in ids }
-                            val start = einheiten.map { einheit -> einheit.position }
-                                .distinct()
-                                .singleOrNull()
+                            val start = truppenBewegungsStart(angezeigteKarte.belegung.kriegseinheiten, ids, aktiverSpieler)
                                 ?: return@truppen
-                            if (einheiten.size != ids.size ||
-                                einheiten.any { einheit -> einheit.besitzer != aktiverSpieler }
-                            ) return@truppen
                             werkzeugVorTruppenbewegung = werkzeug
                             werkzeug = SpielKartenWerkzeug.TRUPPE_BEWEGEN
                             truppenStart = KartenOrt.Kante(start)

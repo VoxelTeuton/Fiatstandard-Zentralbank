@@ -236,26 +236,20 @@ fun rememberSaeulenMitGepunkteterAktuellerRunde(
     prognoseAbX: Number,
     dicke: Dp = 8.dp,
 ): ColumnCartesianLayer.ColumnProvider {
-    val normaleSaeulen = eintraege.map { eintrag ->
-        rememberLineComponent(
-            fill = Fill(eintrag.farbe),
-            thickness = dicke,
-        )
+    val farbenIndex = remember(eintraege) { saeulenFarbenIndex(eintraege.map { it.farbe }) }
+    val normaleSaeulen = farbenIndex.farben.map { farbe ->
+        rememberLineComponent(fill = Fill(farbe), thickness = dicke)
     }
-    val aktuelleSaeulen = eintraege.map { eintrag ->
+    val aktuelleSaeulen = farbenIndex.farben.map { farbe ->
         rememberLineComponent(
-            fill = Fill(eintrag.farbe),
+            fill = Fill(farbe),
             thickness = dicke,
-            shape = DashedShape(
-                shape = CircleShape,
-                dashLength = 2.dp,
-                gapLength = 4.dp,
-            ),
+            shape = DashedShape(shape = CircleShape, dashLength = 2.dp, gapLength = 4.dp),
         )
     }
     val prognoseStart = prognoseAbX.toDouble()
 
-    return remember(normaleSaeulen, aktuelleSaeulen, prognoseStart) {
+    return remember(farbenIndex, normaleSaeulen, aktuelleSaeulen, prognoseStart) {
         object : ColumnCartesianLayer.ColumnProvider {
             override fun getColumn(
                 entry: ColumnCartesianLayerModel.Entry,
@@ -263,13 +257,13 @@ fun rememberSaeulenMitGepunkteterAktuellerRunde(
                 extraStore: ExtraStore,
             ): LineComponent {
                 val saeulen = if (entry.x >= prognoseStart) aktuelleSaeulen else normaleSaeulen
-                return saeulen[seriesIndex % saeulen.size]
+                return saeulen[farbenIndex.serieZuFarbe[seriesIndex % farbenIndex.serieZuFarbe.size]]
             }
 
             override fun getWidestSeriesColumn(
                 seriesIndex: Int,
                 extraStore: ExtraStore,
-            ): LineComponent = normaleSaeulen[seriesIndex % normaleSaeulen.size]
+            ): LineComponent = normaleSaeulen[farbenIndex.serieZuFarbe[seriesIndex % farbenIndex.serieZuFarbe.size]]
         }
     }
 }

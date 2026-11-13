@@ -161,7 +161,7 @@ data class AnleiheAnzeige(
     val sondervermoegen: Zahlungsmittel get() = anleihe.sondervermögen
     val unvermoegen: Zahlungsmittel get() = anleihe.unvermögen
 
-    fun erhalteAblauf(): List<AnleiheAblaufEintrag> {
+    fun erhalteAblauf(bisRunde: Int = faelligkeit): List<AnleiheAblaufEintrag> {
         val ereignisse = mutableListOf<AnleiheAblaufEintrag>()
         val handelsfolge = handelsverlauf.entries.sortedBy { it.key }
         var naechsterHandel = 0
@@ -174,7 +174,7 @@ data class AnleiheAnzeige(
         }
 
         handelsfolge.forEach { (runde, handel) ->
-            if (runde >= faelligkeit) return@forEach
+            if (runde >= faelligkeit || runde > bisRunde) return@forEach
             ereignisse += AnleiheAblaufEintrag(
                 runde = runde,
                 art = if (runde == emittiert) {
@@ -188,8 +188,9 @@ data class AnleiheAnzeige(
             )
         }
 
-        ((emittiert + 1) until faelligkeit).forEach { runde ->
-            val gläubiger = glaeubigerBis(runde) ?: return@forEach
+        for (runde in (emittiert + 1) until faelligkeit) {
+            if (runde > bisRunde) break
+            val gläubiger = glaeubigerBis(runde) ?: continue
             ereignisse += AnleiheAblaufEintrag(
                 runde = runde,
                 art = AnleiheAblaufArt.ZINS,
@@ -198,7 +199,7 @@ data class AnleiheAnzeige(
                 betrag = unvermoegen,
             )
         }
-        glaeubigerBis(faelligkeit)?.let { gläubiger ->
+        if (faelligkeit <= bisRunde) glaeubigerBis(faelligkeit)?.let { gläubiger ->
             ereignisse += AnleiheAblaufEintrag(
                 runde = faelligkeit,
                 art = AnleiheAblaufArt.RUECKKAUF,

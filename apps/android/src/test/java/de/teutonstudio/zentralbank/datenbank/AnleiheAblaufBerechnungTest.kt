@@ -73,6 +73,31 @@ class AnleiheAblaufBerechnungTest {
         assertFalse(erhalten.any { it.runde > anzeige.faelligkeit })
     }
 
+    @Test fun begrenzterAblaufEntsprichtDerVollstaendigenReferenzBisZurGrenze() {
+        val anleihe = Anleihe(anna, 100.toZahlungsmittel(), 3.toZahlungsmittel(), 12)
+        val anzeige = AnleiheAnzeige(2, anna, bernd, anleihe, linkedMapOf(
+            16 to Anleihenhandel(anna, Geschäftsbank, anleihe, 98.toZahlungsmittel()),
+            15 to Anleihenhandel(bernd, anna, anleihe, 97.toZahlungsmittel()),
+            8 to Anleihenhandel(Geschäftsbank, bernd, anleihe, 96.toZahlungsmittel()),
+            2 to Anleihenhandel(anna, Geschäftsbank, anleihe, 100.toZahlungsmittel()),
+        ))
+        val vollstaendig = referenz(anzeige)
+        for (grenze in listOf(Int.MIN_VALUE, -1, 0, 2, 3, 7, 8, 14, 15, 16, Int.MAX_VALUE)) {
+            assertEquals("bis Runde $grenze", vollstaendig.filter { it.runde <= grenze }, anzeige.erhalteAblauf(grenze))
+        }
+        assertEquals(vollstaendig, anzeige.erhalteAblauf())
+        assertTrue(anzeige.copy(handelsverlauf = emptyMap()).erhalteAblauf(10).isEmpty())
+    }
+
+    @Test fun eineMilliardeZukuenftigeZinsrundenWerdenBeiHistorischerAbfrageNichtErzeugt() {
+        val anleihe = Anleihe(anna, 100.toZahlungsmittel(), 3.toZahlungsmittel(), 1_000_000_000)
+        val anzeige = AnleiheAnzeige(0, anna, Geschäftsbank, anleihe,
+            mapOf(0 to Anleihenhandel(anna, Geschäftsbank, anleihe, 100.toZahlungsmittel())))
+        val erhalten = anzeige.erhalteAblauf(bisRunde = 2)
+        assertEquals(listOf(0, 1, 2), erhalten.map { it.runde })
+        assertEquals(listOf(AnleiheAblaufArt.EMISSION, AnleiheAblaufArt.ZINS, AnleiheAblaufArt.ZINS), erhalten.map { it.art })
+    }
+
     @Test fun fehlendeFrueheBuchungenLeereVerlaeufeUndNullLaufzeitBleibenKorrekt() {
         val anleihe = Anleihe(anna, 100.toZahlungsmittel(), 0.toZahlungsmittel(), 4)
         val anzeige = AnleiheAnzeige(2, anna, bernd, anleihe, mapOf(5 to Anleihenhandel(anna, bernd, anleihe, 100.toZahlungsmittel())))
