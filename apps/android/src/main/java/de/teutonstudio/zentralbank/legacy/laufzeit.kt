@@ -482,12 +482,7 @@ open class Spiel(
         val emissionen = handel.erhalteEmittierteAnleihen()
         return List(aktuelleRunde) { emissionen[it].filter { a -> a.sondervermögen != Zahlungsmittel() }.toSet() }
     }
-    public val anleihen: Set<AnleiheAnzeige> get() {
-        val verlaeufe = handel.erhalteAnleihenHandelsverlaeufe()
-        return emittierteAnleihen.map { emissionen ->
-            emissionen.associateWith { verlaeufe[it].orEmpty() }
-        }.zuDarstellung(aktuelleRunde)
-    }
+    public val anleihen: Set<AnleiheAnzeige> get() = handel.erhalteAnleihenAnzeigen(aktuelleRunde)
     public val aktuelleMarktpreise: EnumMap<Rohstoffe, Zahlungsmittel> get() = handel.erhalteMarktpreisZurRunde(aktuelleRunde-1)
     public val marktpreise: List<EnumMap<Rohstoffe, Zahlungsmittel>> get() = List(aktuelleRunde) { handel.erhalteMarktpreisZurRunde(it) }
     public val bauwerkMarktpreise: List<Map<Bauteil, Zahlungsmittel>> get() = List(aktuelleRunde) { runde ->
@@ -892,6 +887,8 @@ data class Handelsregister(
         val anleihenVerlaeufe: Map<Anleihe, Map<Int, Anleihenhandel>>,
     )
     private var lesestand: HandelsLesestand? = null
+    private data class AnleihenAnzeigeLesestand(val basis: HandelsLesestand, val runde: Int, val anzeigen: Set<AnleiheAnzeige>)
+    private var anleihenAnzeigeLesestand: AnleihenAnzeigeLesestand? = null
 
     private fun handelsLesestand(): HandelsLesestand = lesestand ?: run {
         val personen = linkedSetOf<JuristischePerson>()
@@ -909,7 +906,7 @@ data class Handelsregister(
                     is Anleihenhandel -> {
                         personen += handel.anleihe.schuldiger
                         if (handel.anleihe !in verlaeufe) rundenEmissionen += handel.anleihe
-                        verlaeufe.getOrPut(handel.anleihe) { linkedMapOf() }[runde] = handel
+                        verlaeufe.getOrPut(handel.anleihe) { java.util.TreeMap() }[runde] = handel
                     }
                 }
             }
@@ -929,6 +926,7 @@ data class Handelsregister(
 
     private fun berechneCachesNeu() {
         lesestand = null
+        anleihenAnzeigeLesestand = null
         cache.clear()
         liquidität.clear()
         schulden.clear()
@@ -974,6 +972,18 @@ data class Handelsregister(
         erhalteAnleihenHandelsverlaeufe()[anleihe].orEmpty()
 
     public fun erhalteEmittierteAnleihen(): List<Set<Anleihe>> = handelsLesestand().emissionen
+
+    fun erhalteAnleihenAnzeigen(runde: Int): Set<AnleiheAnzeige> {
+        val basis = handelsLesestand()
+        anleihenAnzeigeLesestand?.takeIf { it.basis === basis && it.runde == runde }?.let { return it.anzeigen }
+        val nullBetrag = Zahlungsmittel()
+        val anzeigen = List(runde) { index ->
+            basis.emissionen[index].filter { it.sondervermögen != nullBetrag }
+                .associateWith { basis.anleihenVerlaeufe[it].orEmpty() }
+        }.zuDarstellung(runde)
+        anleihenAnzeigeLesestand = AnleihenAnzeigeLesestand(basis, runde, anzeigen)
+        return anzeigen
+    }
 
     public fun erhalteRohstoffMarktpreisZurRunde(runde: Int,rohstoff: Rohstoffe): Zahlungsmittel = cache[runde][rohstoff]!!
     public fun erhalteMarktpreisZurRunde(runde: Int): EnumMap<Rohstoffe, Zahlungsmittel> = cache[runde]
@@ -1029,6 +1039,7 @@ data class Handelsregister(
     public fun neueRundenDatenDefinieren(neuGehandelt: Set<Handel>) {
         einträge.add(neuGehandelt)
         lesestand = null
+        anleihenAnzeigeLesestand = null
         cache.add(baueCache(cache.size,cache))
         liquidität.add(baueLiquidität(liquidität.size,liquidität))
         val schuldenstand = baueSchuldenstand(schulden.size)

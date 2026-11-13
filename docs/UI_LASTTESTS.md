@@ -7,6 +7,16 @@ Die unten beschriebenen neuen Speicheränderungen haben noch keinen abschließen
 59er-Gesamtlauf: Nach dem erfolgreichen neuen Navigationslasttest ist das
 physische Tablet nicht mehr über adb erreichbar. Die letzten vollständigen
 58er-Nachweise stammen vor diesen Speicheränderungen.
+Zusätzlich ist ein neuer WLAN-Schuldenlasttest gebaut, aber noch nicht auf
+Android ausgeführt. Er erweitert den zuletzt dokumentierten App-Testumfang
+um einen weiteren Test.
+Auch die zwei ergänzten WLAN-HUD-Lasttests sind bislang nur gebaut.
+Der zusätzliche WLAN-Marktplatztest ist ebenfalls gebaut, aber noch nicht ausgeführt.
+Dasselbe gilt für den neuen Außenhandelsbilanz-Gestentest.
+Auch die überarbeitete Planungsansicht einschließlich 20.000-Konflikte-Test
+hat noch keinen aktuellen Gerätelauf.
+Der neue Regelwerk-Blätter-/Zoom-Lasttest ist ebenfalls gebaut, aber noch nicht ausgeführt.
+Der ergänzte Bildzeittest für wiederholte Anleihendialog-Eingaben ist ebenfalls noch nicht auf dem Gerät ausgeführt.
 
 ## Reproduzieren
 
@@ -78,7 +88,7 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 | Event-Arbeitsbereich / Phasenplanung | Gerät: 64 Events, Handels-/Finanzierungseingaben über Editorwechsel hinweg; Verwerfen/Behalten, Minimieren und geschützte Phase; 1.000 Planschritte/Konflikte, 2.000 Alternativen; tatsächliche Übernahme von 1.001 Schritten über Host und Anwendung mit exakten Beständen | Einigungen, übrige Auswahl-/Karteneditoren, komplette Navigation/ViewModel-/WLAN-Strecke, Bildzeiten und Release-Messungen |
 | Laufende Bot-Partie / Pause / Fortsetzen | Bot-Fachtests; 6.000 Angebotsantworten mit echten Engine-Transaktionen und Bot-Reaktionen, Pause/Fortsetzen, JSON-Wiederaufnahme, dunklem Theme und 200 % Schrift | Vollständige Navigation/ViewModel-/Speicherstrecke mit großer Historie und 3D, Bot-Phasenwechsel und längere Bildzeitmessungen |
 | Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke-/Modelltests; 6.144 Geländefelder plus 1.024 Objekte mit Echtzeit-Kameragesten, Zoom/Neigung, Zentrieren, erneutem Feldtreffer und nativer SurfaceFlinger-Messung; sichtbare Besitzerdetails bei 31 Metadatenrevisionen, letzter Eintrag; 1.000 Detailkarten mit Truppenwahl und Aktionscallbacks | Flüssige native Bildrate, größte tatsächlich mögliche Spielbelegung, echte Ausführung der Bauwerkaktionen und alle Bau-/Konfliktdialoge |
-| WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests | Zwei Geräte/Clients, große Beobachtungen und Pläne, alle HUD-Dialoge |
+| WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests; JVM: echter HTTP-Host mit zwei Clients, 50.000 Ereignissen, je 64 privaten UI-Events und privater Planvorschau | Zwei reale Geräte, große Kartenbeobachtungen und Pläne, alle HUD-Dialoge und Bildzeiten |
 | Regelwerk / PDF | Gerätefunktionstests für Navigation und Zustandserhalt | Öffnen, Blättern, Zoom und Querverweise unter paralleler Spiellast |
 | Persistenz / Wiederaufnahme | Adapter-Unit-Tests; Bot-Sitzung mit 1.030 Angeboten als JSON; neuer vollständiger Navigationslauf mit 50.000 Ereignissen, 30 Bot-Reaktionen, 1.000 Wirtschaftsrunden/30.000 Buchungen, Room, Beenden und Wiederladen | Abschließender Gesamtlauf nach Sicherungs-Snapshot-Änderung, große Unicode-Cursor-Regression auf Android und weitere Speicher-/Passwort-/WLAN-Pfade |
 
@@ -1399,3 +1409,660 @@ DAO-Änderung durch einen externen Schreiber bei unveränderten IDs und gleicher
 JSON-Länge. Sie ist zusammen mit den App- und Android-Testpaketen erfolgreich
 gebaut, aber noch nicht auf dem Gerät ausgeführt. Die App-Unit-Tests der
 Messvariante und die Architekturprüfung bestehen ebenfalls.
+
+### WLAN-Schuldenansicht mit großem Anleihenbestand
+
+Die WLAN-Schuldenansicht verwendete eine scrollbare Column, die alle öffentlichen
+Anleihen und sämtliche Finanzierungsschaltflächen gleichzeitig komponierte.
+Sie verwendet jetzt eine gemeinsame LazyColumn mit stabilen Anleihe-IDs.
+Die öffentliche Spielerliste wird weiterhin vollständig in Sitzreihenfolge
+angezeigt; anschließend folgen alle vom Host gelieferten Finanzierungsaktionen.
+Die Zuordnung einer Aktion zur Schaltfläche erfolgt erst für komponierte Zeilen.
+
+`WlanSchuldenLastTest` erzeugt sieben Spieler mit insgesamt 7.000 Anleihen,
+darunter 2.000 eigene Anleihen, 2.000 zugehörige Rückkaufaktionen und eine
+Emissionsaktion. Er prüft den letzten Anleiheeintrag, die exakte Aktionsübergabe
+für letzten Rückkauf und Emission, geänderte Beträge bei unveränderter Anleihe-ID,
+den neuen Rückkaufpreis nach einer Host-Aktualisierung und den vollständigen
+Wechsel auf eine leere Beobachtung. Zusätzlich wird geprüft, dass anfangs nur
+ein kleiner Teil der Karten Semantikknoten besitzt. Das Testlayout verwendet
+höchstens 360 dp Breite, dunkles Theme und 200 % Schrift.
+
+Android-Testpaket, App-Unit-Tests der Messvariante und Architekturprüfung sind
+erfolgreich gebaut bzw. ausgeführt. Die neue Geräteprüfung ist noch nicht
+ausgeführt, da adb weiterhin kein verbundenes Gerät meldet. Der Test protokolliert
+die Öffnungszeit mit Teststeuerung; Bildzeiten, echte Engine-Ausführung dieser
+Aktionen und die vollständige Strecke mit zwei WLAN-Clients bleiben erforderlich.
+
+### WLAN-Entwürfe gegen große Aktionslisten prüfen
+
+Die Entwurfsvalidierung suchte pro Aktionsentwurf erneut linear in allen erlaubten
+Aktionen und erzeugte deren Textdarstellung wiederholt. Der gemeinsame
+Event-Reducer rief zudem dasselbe Gültigkeitsprädikat zweimal pro Entwurf auf.
+`WlanAktionsIndex` erstellt jetzt pro unveränderter Aktionsliste bei Bedarf
+eine Zuordnung der Textschlüssel und eine Menge der Kartenwerkzeuge. Auch die
+aktive Kartenauswahl und die Auflösung eines geöffneten Aktionsentwurfs verwenden
+diesen Index. Bei identischen Textschlüsseln bleibt wie bisher der erste Eintrag
+maßgeblich; ohne entsprechende Entwürfe werden die Textschlüssel nicht aufgebaut.
+Das Gültigkeitsprädikat wird nur einmal pro zu prüfendem Event ausgeführt.
+
+Ein zusätzlicher Effect prüft den aktuellen lokalen Arbeitsbereich bei einer
+neuen Spielrevision oder erlaubten Aktionsliste. Die bisherige Prüfung hing nur
+an Host-Arbeitsbereich, Spieler, Zug und Phase und konnte Änderungen innerhalb
+derselben Phase übersehen. Die neue Prüfung lädt dabei keinen älteren
+Host-Arbeitsbereich über lokale Eingaben. Synchronisation und Phasenabgleich
+bleiben im bisherigen Effect.
+
+Drei neue JVM-Tests bestehen. Der große Fall umfasst 10.000 Rückkaufaktionen,
+6.144 Bauaktionen und alle 64 möglichen Events mit gültigen und ungültigen
+Aktions-/Kartenentwürfen sowie Daten-, Handels-, Finanzierungs- und Phasenevents.
+Die gesamte Ergebnisstruktur stimmt mit einer linearen Referenzsuche überein.
+Weitere Fälle prüfen Entzug und erneute Erteilung einer Erlaubnis, geänderte
+Rückkaufpreise, Erhalt lokaler Eingaben und ursprünglicher Basisrevisionen,
+fehlende Schlüssel und doppelte Aktionen.
+
+JVM-Einzelmessung: lineare Referenzsuche rund 232 ms, erster Indexaufbau samt
+Validierung rund 9,5 ms, erneute Validierung mit bestehendem Index rund 0,04 ms.
+Die Läufe haben unterschiedliche Aufwärmung; daraus folgt keine belastbare
+Beschleunigungsquote. Dies sind keine Android-Bildzeiten. Die vollständigen
+App-Unit-Tests der Messvariante und Architekturprüfung bestehen. App und
+Android-Testpaket sind mit der neuen Prüfung erfolgreich gebaut. Die Ausführung des
+WLAN-HUDs bei laufenden Host-Aktualisierungen auf zwei Geräten bleibt offen.
+
+### Allgemeine WLAN-Aktionen und echte HUD-Aktualisierung
+
+Auch die allgemeine WLAN-Aktionsansicht verwendete eine scrollbare Column mit
+sämtlichen direkten Aktionen. Sie verwendet jetzt eine LazyColumn mit den
+allgemeinen Aktionen, Überschriften, dem Zughinweis und den gruppierten
+Kriegswerkzeugen. Die Aktionsbeschriftung wird nur für komponierte Zeilen
+ermittelt. Die vollständige Aktionsliste und die Gruppierung ortsgebundener
+Kriegsaktionen bleiben erhalten.
+
+Zwei neue Android-Tests in `WlanArbeitsbereichLastTest` verwenden den echten
+`WlanPartieHud`, dessen Compose-Effects, Event-Host und Aktionsentwürfe:
+
+- 10.000 erlaubte Aktionen und 64 Events: Den aktiven Vertrag über „Übernehmen“
+  exakt weiterreichen, seinen Entwurf lokal schließen, dann bei unverändertem
+  Host-Arbeitsbereich und gleicher Phase alle Aktionen entziehen und wieder
+  erlauben. Die restlichen 63 Events, lokale Schließung, Handelsmenge und
+  ursprünglichen Basisrevisionen müssen erhalten bleiben; 62 Aktionsentwürfe
+  werden ungültig und anschließend wieder gültig.
+- 10.000 direkte Vertragsaktionen und 6.144 ortsgebundene Panzerbauaktionen:
+  Den letzten Vertrag über die allgemeine Aktionsliste erreichen, als Entwurf
+  öffnen und exakt weiterreichen; danach über Minimieren und die Seitenleiste
+  zur Phase zurückkehren und das gruppierte Panzerwerkzeug öffnen. Anfangs
+  dürfen nur wenige der 10.000 Vertragszeilen als Semantikknoten vorhanden sein.
+
+Beide Tests sind erfolgreich im Android-Testpaket gebaut. App-Paket,
+App-Unit-Tests der Messvariante und Architekturprüfung bestehen ebenfalls.
+Die Tests verwenden eine Beobachtung ohne Karte, um die tatsächliche HUD-
+Aktualisierung isoliert vom nativen Renderer zu prüfen; Netzwerktransport,
+Engine-Ausführung und 3D sind damit nicht nachgewiesen. Da adb weiterhin kein
+verbundenes Gerät meldet, sind beide Geräteprüfungen noch nicht ausgeführt.
+Öffnungs-/Scrollbildzeiten, UI-Aktualisierung während nativer Darstellung und
+die Strecke mit zwei realen WLAN-Clients bleiben zu messen.
+
+### Kartenaufbereitung bei HUD-Änderungen wiederverwenden
+
+`SpielUiBildschirm` bereitete das vollständige 3D-Modell bislang bei jeder
+Rekomposition erneut aus der Kartenbeobachtung auf. Außerdem wurden der
+Aktionskatalog wiederholt nach Karten-/Globalaktionen und dem ausgewählten Ort
+gefiltert; die Trefferauswahl durchsuchte für bis zu drei Kandidaten alle
+Kartenaktionen. Der vom WLAN-HUD übergebene Filter entstand ebenfalls als neue
+Lambda bei jeder Rekomposition.
+
+Der vollständige Interaktionskatalog wird jetzt getrennt vom Sichtbarkeitsfilter
+wiederverwendet. Der WLAN-Filter bleibt bei unverändertem Kartenwerkzeug gleich.
+Ein `SpielKartenAktionsIndex` gruppiert den sichtbaren Katalog nach Kartenort und
+hält globale Aktionen separat. Die Reihenfolge der Alternativen und doppelte
+Einträge bleiben erhalten. Interne Aktionen bleiben ausgeblendet; bei einem
+Treffer gewinnt weiterhin der erste bedienbare Kandidat in Feld-/Eck-/Kanten-
+Reihenfolge, ersatzweise der erste getroffene Ort. Entfernte Aktionsorte löschen
+die lokale Auswahl wie bisher.
+
+Das 3D-Modell wird bei gleicher Kartenbeobachtung, Spieler-ID-Reihenfolge und
+Hervorhebung mit Compose `remember` wiederverwendet. Änderungen dieser Eingaben
+bereiten es erneut auf. Statusmeldungen, ausstehende Aktionen und das Öffnen
+anderer HUD-Events benötigen dadurch kein neues vollständiges Kartenmodell.
+
+Drei neue JVM-Tests bestehen: 6.144 Feldaktionen und 10.000 Bewegungsalternativen
+plus zwei globale Aktionen; sämtliche Feldaktionen, die vollständige Menge
+aller Kartenaktionen, Reihenfolge der Alternativen an 100 Kanten und globale
+Aktionen werden geprüft. Weitere Fälle prüfen Trefferpriorität, Entzug eines
+Orts bei unverändertem altem Index, leere Treffer, interne Aktionen und doppelte
+Alternativen. Für 1.000 wiederholte Trefferauswahlen stimmten die Ergebnisse mit
+der bisherigen linearen Referenz überein. JVM-Einzelmessung: rund 134 ms für die
+Referenz und 0,26 ms mit vorhandenem Index; keine Android-Bildzeit und kein
+Nachweis für native Bildraten.
+
+Alle App-Unit-Tests der Messvariante, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen. Das Tablet ist weiterhin nicht verbunden. Native
+Messungen bei großen Karten, schnellen HUD-Wechseln und neuen Beobachtungen
+einschließlich Farb-/Besitz-/Auswahländerungen bleiben erforderlich. Insbesondere
+ist die tatsächliche Compose-/Renderer-Wiederverwendung noch auf Android zu prüfen.
+
+### Große Spielstände über den tatsächlichen HTTP-Transport
+
+Der Endpunkt für erlaubte Aktionen lud denselben vollständigen Spielstand zweimal:
+einmal für die Revision und erneut über `SpielDienst.erlaubteAktionen`. Er
+verwendet jetzt die bereits geladene und auf Kompatibilität geprüfte Sicherung
+auch zur Sitzungsrekonstruktion und Aktionsauswertung. Damit entfällt ein
+vollständiger Ablagezugriff einschließlich möglicher Room-/JSON-Arbeit pro
+Aktionsabfrage. Revision und Aktionsliste stammen aus demselben Snapshot.
+
+`AktionsAntwortSnapshotTest` prüft dies mit sieben Spielern und 50.000 Ereignissen.
+Die Ablage wird unmittelbar nach Rückgabe des ersten gelesenen Snapshots auf
+einen anderen aktiven Spieler und eine neuere Revision umgestellt. Die Antwort
+muss dennoch alte Revision und alte Aktionen enthalten; erst die nächste
+Abfrage liefert die neue Kombination. Beide Abfragen laden genau einmal.
+Die beiden erwarteten Aktionslisten werden unabhängig über die echte Engine
+ermittelt und unterscheiden sich nachweislich.
+
+`WlanTransportLastTest` verwendet den echten `WlanSpielHost`, zwei getrennte
+`WlanSpielClient`-Instanzen, TCP-Loopback, HTTP-Router und Netzwerkdienst.
+Die Testablage kodiert und dekodiert bei jedem Zugriff vollständige JSON-
+Spielstände; sie ist weder Room noch ein Dateisystemtest. Geprüft werden:
+
+- Sieben Spieler und ein vollständig erhaltener Verlauf mit 50.000 Ereignissen.
+- Zwei private Arbeitsbereiche mit je 64 echten UI-Kartenentwürfen und je
+  100 ausgewählten Truppen-IDs pro Entwurf; jeder Bereich umfasst 136.605 Byte.
+  Die Antworten werden vollständig mit dem tatsächlichen UI-Codec dekodiert
+  und mit dem ursprünglichen Arbeitsbereich verglichen.
+- Drei parallele Abfragebündel je Client für Beobachtung, erlaubte Aktionen und
+  Arbeitsbereich. Aktionen werden gegen die echte Engine geprüft; Sitzungs-
+  spieler, Revision und private Inhalte müssen korrekt bleiben. Ein gezielter
+  HTTP-Zugriff auf den fremden Arbeitsbereich wird abgelehnt.
+- Eine tatsächlich über HTTP geplante Spielstiländerung, ihre private Vorschau,
+  die unveränderte öffentliche Sicht des zweiten Clients und die idempotente
+  Wiederholung derselben Kommando-ID. Der gespeicherte Verlauf bleibt exakt
+  erhalten, ebenso beide Arbeitsbereiche.
+
+Beide neuen Tests bestehen. Die sechs Abfragebündel dauerten im JVM-Einzellauf
+zusammen rund 550 ms einschließlich Testvergleichen und Referenzauswertung;
+dies ist keine reine HTTP-Latenz und kein Android-Flüssigkeitsnachweis.
+Alle Netzwerkmodul-Tests, App-Unit-Tests der Messvariante und Architekturprüfung
+bestehen. App- und Android-Testpaket sind mit der geänderten Netzwerkantwort
+erfolgreich gebaut. Physische WLAN-Verbindung, Room unter parallelen Schreib-
+zugriffen, große Kartenbeobachtungen und Android-Bildzeiten bleiben offen.
+
+### WLAN-UI-Projektion ohne wiederholte DTO-Dekodierung
+
+Der `WlanSpielUiSitzung`-Collector wandelte bei jeder Änderung des WLAN-Zustands
+sämtliche Aktions-DTOs in Domainaktionen um, auch bei unveränderter Liste und
+reinen Arbeitsbereichs-/Statusänderungen. Die neue sitzungsgebundene
+`WlanSpielUiProjektion` hält nur die letzte passende DTO-/Domainliste und
+verwendet sie bei gleichem Inhalt erneut. Eine geänderte Aktion erzeugt eine
+neue vollständige Liste; zuvor ausgegebene Listen bleiben unverändert.
+Der Collector läuft ausdrücklich auf `Dispatchers.Default`, sodass diese
+Aufbereitung nicht im geerbten Compose-Main-Scope erfolgt.
+
+Beobachtung und Aktionen werden außerdem nach Spiel, betrachtendem Spieler und
+Spielrevision abgeglichen. Die angezeigte Revision stammt aus der passenden
+Beobachtung. Aktionen mit abweichender Revision oder Spieler-/Spiel-ID werden
+vorübergehend nicht angeboten, bis wieder passende Daten vorliegen. Eine
+Beobachtung ohne Sitzung oder mit abweichender Spiel-/Spielerkennung wird nicht angezeigt.
+Der vorhandene regelmäßige Netzwerkabruf bleibt erhalten. Dies ersetzt keinen
+atomaren kombinierten Server-Endpunkt und verhindert nicht jede mögliche
+Reihenfolgevertauschung zwischen gleichzeitig laufenden Netzwerkabrufen.
+
+Drei neue JVM-Tests bestehen:
+
+- 16.144 Aktionen, 100 Arbeitsbereichsänderungen und eine vollständig aus JSON
+  neu dekodierte, aber inhaltlich gleiche DTO-Liste: dieselbe Domainliste wird
+  wiederverwendet. Ein geänderter Rückkaufpreis erscheint anschließend exakt,
+  ohne den alten Snapshot zu verändern.
+- Ältere und neuere Aktionsrevisionen, falsche Spiel-/Spieler-IDs, Sitzungswechsel,
+  fehlende Sitzung sowie Fehler-/Trennzustände: unpassende Aktionen bleiben leer,
+  die Beobachtungsrevision wird nicht durch eine fremde Aktionsrevision ersetzt.
+  Nach passenden Daten werden die erlaubten Aktionen wieder angeboten.
+- Der tatsächliche `WlanSpielUiSitzung`-Adapter verarbeitet einen injizierten
+  StateFlow mit 10.000 Aktionen und 20 nacheinander abgewarteten Aktualisierungen.
+  Die Liste bleibt identisch; bei gemischten Revisionen wird sie geleert und nach
+  passender Beobachtung wiederhergestellt. Der Test verwendet den echten
+  Collector, ohne Android-Runtime oder den globalen Netzwerkzustand zu verändern.
+
+Die vollständigen App-Unit-Tests der Messvariante und Architekturprüfung bestehen.
+App und Android-Testpaket sind mit dem geänderten Adapter erfolgreich gebaut. Die Prüfungen
+belegen Wiederverwendung und Datenzuordnung, keine Android-Bildzeiten. Gerätelauf,
+parallele tatsächliche Poll-/Aktionsaufrufe, Wechsel während laufender Requests
+und native Darstellung unter Last bleiben erforderlich.
+
+### Verspätete WLAN-Antworten ohne Rücksprung der Oberfläche
+
+Die Laufzeit übernahm bisher jedes abgeschlossene Abfragebündel ungeprüft in
+den gerade aktuellen Zustand. Ein langsamer Abruf konnte dadurch eine neuere
+Beobachtung oder einen inzwischen gespeicherten Arbeitsbereich zurücksetzen.
+Nach Verlassen oder Spielerwechsel konnten alte Antworten erneut sichtbare
+Daten setzen. Auch Fehler alter Abrufe wurden der aktuellen Verbindung zugeordnet.
+
+Die Übernahme verwendet jetzt ein atomares StateFlow-Update. Clientinstanz,
+Sitzungstoken, Spiel und betrachteter Spieler müssen noch zum ursprünglichen
+Aufruf passen. Beobachtungs-, Aktions- und Arbeitsbereichsrevision werden
+unabhängig nur vorwärts übernommen; gleiche Revisionen behalten die bereits
+vorhandenen Objekte. Ein älterer Spielabruf darf weiterhin einen tatsächlich
+neueren Arbeitsbereich liefern, ohne Spiel-/Aktionsdaten zurückzusetzen.
+Speicherantworten des Arbeitsbereichs erhalten dieselbe Sitzungs- und
+Revisionsprüfung. Erfolgreiche aktuelle Abfragen können einen vorübergehenden
+Fehler auch bei unverändertem Spielstand zurücknehmen. Alte Verbindungsfehler
+werden nach Client-/Sitzungswechsel ignoriert. Coroutine-Abbruch wird bei
+Aktualisierung und Arbeitsbereichsspeicherung weitergereicht.
+
+Vier neue JVM-Tests prüfen Rücksprünge der drei unabhängigen Revisionen,
+Speichern während eines älteren Abrufs, Trennung, Neuanmeldung, Spieler-/Spiel-
+wechsel, falsche Antwortkennungen und Fehlererholung. Der Konkurrenzfall lässt
+100 angehaltene Abfrageergebnisse über mehrere Coroutines konkurrieren und
+verwendet je 64 synthetische JSON-Eventobjekte. Eine separat gespeicherte
+Arbeitsbereichsrevision 2000 muss unverändert erhalten bleiben; Spiel- und
+Aktionsrevision enden jeweils bei 100. Bei jeder Übernahme wird geprüft, dass
+keine der drei Revisionen sinkt.
+
+Zusätzlich prüft `WlanTransportLastTest` die tatsächliche globale WLAN-Laufzeit
+über echten HTTP-Host und Client mit 50.000 gespeicherten Ereignissen: Nach
+erfolgreichem Beitritt wird ein weiterer Ablagezugriff kontrolliert angehalten,
+die Verbindung verlassen und die alte Antwort erst danach freigegeben.
+Sitzung, Beobachtung, Aktionen und Arbeitsbereich müssen leer bleiben, ohne
+neuen Verbindungsfehler. Damit ist die Laufzeitverdrahtung dieses Trennfalls
+ausgeführt, nicht nur die isolierte Übernahmefunktion.
+
+Alle fünf ergänzten Tests, die übrigen App-Unit-Tests der Messvariante und
+Architekturprüfung bestehen. App und Android-Testpaket sind erfolgreich gebaut.
+Die Tests belegen Zustandsreihenfolge und Inhaltserhalt im JVM-/HTTP-Lauf,
+keine flüssigen Android-Bildzeiten. Funkverbindung, echte Gerätewechsel,
+weitere überlappende Aktions-/Planaufrufe und große native Darstellung bleiben
+zu prüfen; das Tablet ist weiterhin nicht verbunden.
+
+### WLAN-Marktplatz mit vielen Handelsaktionen
+
+Der WLAN-Marktplatz komponierte bislang alle Handelsangebot-Schaltflächen in
+einer scrollbaren Column. Er verwendet jetzt eine gemeinsame LazyColumn für
+Preishistorie, Rohstoffpreise, Bauwerkzeuge und Handelsaktionen. Alle Aktionen
+bleiben erreichbar; ihre Beschriftung wird erst für komponierte Zeilen erzeugt.
+Die Bauwerkzeuge werden in einem Durchlauf mit ihrer jeweils ersten Aktion
+zusammengefasst, statt je Werkzeug erneut die gesamte Aktionsliste zu durchsuchen.
+Der Bauhinweis bezieht sich nun auf tatsächliche Bauwerkzeuge, auch wenn nur
+Kriegswerkzeuge in der erlaubten Liste vorkommen.
+
+Diagrammmodell, Legendenauswahl, Vico-Zoom und horizontale Diagrammposition
+werden oberhalb des Lazy-Eintrags gehalten. Beim vollständigen Wegscrollen
+wird dadurch nicht allein wegen des Eintragsrecyclings eine neue Filter- oder
+Zoomauswahl angelegt. Die visuelle Diagrammkomposition bleibt im Listeneintrag.
+Änderungen der Historie oder der sichtbaren Reihen erzeugen weiterhin ein
+passendes Modell mit den vollständigen Daten.
+
+Der neue `WlanMarktplatzLastTest` verwendet sieben Spieler, zehn Rohstoffe,
+1.000 Preisrunden, 6.144 Bauaktionen für ein gruppiertes Geschäftsbank-Werkzeug
+und 10.000 konkrete Handelsaktionen. Er prüft das Ausblenden der Holzkurve,
+Zoom und horizontales Verschieben per Touch, die Werkzeugübergabe, den letzten
+Handelscallback, einen geänderten Preis bei gleicher Zeilenposition und den
+Erhalt der Diagrammzustände nach vollständigem Wegscrollen zum letzten Eintrag.
+Die Diagrammkomposition muss am Listenende fehlen; anfangs dürfen nur wenige
+der 10.000 Handelsschaltflächen als Semantikknoten vorhanden sein.
+
+App-Unit-Tests der Messvariante, Architekturprüfung, App-Paket und Android-
+Testpaket-Build bestehen. Der neue Gerätetest ist nur kompiliert und paketiert;
+seine Laufzeitbehauptungen sind noch nicht nachgewiesen. Das Tablet ist weiterhin
+nicht verbunden. Diagrammgesten, Zustandserhalt beim Recycling, exakte Callbacks
+und Öffnungs-/Scrollbildzeiten müssen noch auf Android ausgeführt werden.
+
+### Vollständige Preisreihen bei Legendenauswahl wiederverwenden
+
+Die WLAN-Preishistorie suchte bei jeder Legendenauswahl erneut für jeden sichtbaren
+Rohstoff in sämtlichen Snapshots, rechnete die Geldwerte um und erzeugte zuerst
+Paarlisten und anschließend separate X-/Y-Listen. Der Referenzlauf mit 10.000
+Snapshots und 20 wechselnden Auswahlen verarbeitete 1.330.000 Punkte in rund
+118 ms auf der JVM. Er enthielt die Datenaufbereitung, keinen Vico-/Android-Renderlauf.
+
+`wlanPreisReihen` bereitet jetzt alle vollständigen Rohstoffreihen einmal pro
+inhaltlich geänderter Historie auf. Die Legendenauswahl verwendet diese X-/Y-
+Listen direkt. Reihenfolge und Zeitachsenpositionen bleiben unverändert;
+fehlende Rohstoffwerte werden weiterhin ausgelassen, bei doppelten Werten
+innerhalb eines Snapshots gewinnt wie zuvor der erste. Das Diagrammmodell
+wird bei geänderter Auswahl weiterhin neu erstellt. Es wird weder eine Kurve
+ausgedünnt noch der Zeitraum begrenzt. Die aktuellen numerischen Reihen werden
+zusätzlich gehalten; bei einer neuen Historie erfolgt ein vollständiger Neuaufbau.
+
+Vier neue JVM-Tests bestehen: 10.000 Snapshots mit zehn Rohstoffen und 20
+wechselnden Auswahlen werden vollständig gegen die bisherige Berechnung
+verglichen. Weitere Fälle prüfen Lücken, doppelte Rohstoffe, unsortierte und
+gleiche Zeitpunkte, leere Historien, sehr große positive/negative Geldwerte
+einschließlich der bisherigen Begrenzung auf endliche Diagrammwerte sowie
+unveränderte ältere Reihen nach einer Historienänderung.
+
+Im Vergleichslauf benötigte die wiederholte Referenzaufbereitung rund 116 ms,
+die einmalige Vorbereitung rund 19,5 ms und die anschließenden 20 Auswahlen
+vorhandener Reihen rund 0,07 ms. Aufwärmung und Arbeitsumfang unterscheiden sich;
+daraus folgt keine belastbare Beschleunigungsquote. Bei diesem Messstand war der erste Aufbau
+weiterhin synchroner Öffnungsaufwand und musste insbesondere auf Android
+gemessen werden; auch Vico-Modellaufbau und native Darstellung sind darin
+nicht enthalten. App-Unit-Tests der Messvariante, Architekturprüfung sowie
+App- und Android-Testpaket-Build bestehen. Das Gesamtziel bleibt unbewiesen.
+
+### Ersten Preis- und Diagrammaufbau im Hintergrund ausführen
+
+Die numerischen Preisreihen und der vollständige Vico-Modellaufbau werden jetzt
+über zwei Compose-Producer auf `Dispatchers.Default` berechnet. Während des
+Aufbaus zeigt der Marktplatz „Preisentwicklung wird geladen …“. Preis-/Bau-/
+Handelszeilen und die Legendenauswahl bleiben im normalen UI-Aufbau. Die bisher
+gemessene CPU-Arbeit entfällt dadurch nicht; sie wird vom Kompositionsthread
+verlagert. Vico-Zeichnen, Layout und Darstellung bleiben davon getrennt.
+
+Jede inhaltlich neue Historie erhält einen eigenen Producer-Zustand mit zunächst
+leerem Ergebnis. Auch eine neue Auswahl von Datenreihen beginnt mit leerem
+Modell. Die alten Producer verlassen beim Schlüsselwechsel die Komposition;
+ihre Ergebnisse können deshalb kein Modell für andere Eingaben veröffentlichen.
+Legendenauswahl, Zoom und Diagrammposition liegen weiterhin außerhalb dieser
+Producer-Schlüssel und des recycelten Listeneintrags. Der Android-Marktplatztest
+wartet nun ausdrücklich auf das fertige Diagramm vor den Touch-Gesten.
+
+Ein neuer JVM-Test verwendet einen echten Compose-Recomposer, echte Snapshots,
+einen gesteuerten FrameClock und die tatsächlichen Producer sowie Vico-Modelle.
+Er prüft 10.000 Snapshots, einen Rohstofffilterwechsel, eine neue Historie und
+zehn rasch folgende Historienwechsel. Erste Ergebnisse neuer Eingaben dürfen
+kein altes Modell enthalten. Jede veröffentlichte Zahlenreihe und jedes Modell
+muss zur zugehörigen Historie und Rohstoffauswahl passen; historische und
+gepunktete Teilreihe behalten zusammen die erwarteten 10.001 Einträge.
+Beim reinen Filterwechsel wird die vorbereitete Historie wiederverwendet.
+
+Der Recomposer-Test benötigt im JVM-Testquellensatz eine No-op-Brücke für
+`android.os.Trace.beginSection/endSection`, da der Android-Trace-Dienst dort
+nicht existiert. Nur diese Tracing-Aufrufe sind ersetzt; Compose-Zustände,
+Snapshots, Coroutine-Dispatcher und Vico-Datenmodelle werden tatsächlich
+ausgeführt. Die Brücke gehört ausschließlich zu Unit-Tests und wird nicht in
+App oder Android-Testpaket aufgenommen. Dieser Lauf ist kein Android-Rendering-
+oder Tracing-Nachweis. Er besteht; die vier numerischen Preisreihentests bleiben
+ebenfalls Teil der vollständigen App-Unit-Suite.
+Die vollständige Suite der Messvariante, Architekturprüfung sowie App- und
+Android-Testpaket-Build bestehen nach dieser Änderung.
+
+Physische Geräteöffnung, Ladeanzeige unter Touch-Eingaben, Diagrammgesten nach
+asynchronem Aufbau, Zustandserhalt beim Listenscrollen und Bildzeiten bleiben
+zu prüfen. Das Tablet ist weiterhin nicht verbunden.
+
+### Außenhandelsbilanz: Einheitenwechsel und leere Auswahl
+
+Die WLAN-Außenhandelsbilanz durchsuchte den gesamten Verlauf für jede sichtbare
+Reihe und bei jedem Wechsel zwischen Geld- und Stückdarstellung erneut. Die
+Aufbereitung erstellt jetzt einmal pro Historie Geld- und Mengenreihen gemeinsam
+im Hintergrund. Beide Einheiten teilen dieselbe vollständige X-Achse; die bereits
+kumulierten Hostwerte werden unverändert übernommen und nicht nochmals addiert.
+Fehlende Rohstoffwerte werden weiterhin als 0 dargestellt, bei Duplikaten gilt der erste
+Eintrag. Reihenfolge, Vorzeichen und Rundenzahlen bleiben erhalten.
+
+Preis- und Bilanzdiagramme verwenden nun dieselbe numerische Reihenstruktur und
+denselben asynchronen Modellaufbau. Einheiten- und Legendenauswahl wählen daraus
+die benötigten Reihen. Zoom und Diagrammposition liegen außerhalb des kurzzeitig
+leeren Modellzustands. Sind alle Reihen ausgeblendet, wird statt eines ungültigen
+Vico-Modells „Keine Rohstoffreihen ausgewählt.“ angezeigt. Der bisherige Aufruf
+`LineCartesianLayerModel.build {}` ohne Reihen wirft nachweislich eine
+`IllegalArgumentException`; der neue Modellaufbau liefert für diesen Fall null.
+
+Vier neue JVM-Tests bestehen: sämtliche Geld-/Mengenwerte von 10.000 Runden und
+zehn Rohstoffen gegen die bisherige Berechnung; Lücken, doppelte und unsortierte
+Runden, doppelte Rohstoffwerte, unveränderte ältere Ergebnisse, leere Historie
+und Legendenauswahl sowie sehr große Geldwerte und Int-Grenzwerte für Mengen.
+Auch die bestehenden numerischen Preis- und Compose-Producer-Tests bestehen
+nach der gemeinsamen Verwendung des Modellaufbaus.
+
+`WlanAussenhandelLastTest` ist mit 10.000 Bilanzrunden im dunklen Theme gebaut.
+Er prüft vollständige Punktzahlen, Pinch-Zoom und horizontales Verschieben,
+Erhalt von Zoom und Position beim Stückwechsel, Ausblenden aller zehn Kurven,
+erneutes Einblenden der Holzkurve, verkürzte Hosthistorie und den Wechsel auf
+eine leere Historie. Er ist noch nicht auf Android ausgeführt. App-Unit-Suite
+der Messvariante, Architekturprüfung sowie App- und Android-Testpaket-Build
+bestehen. Tatsächliche Gestenwirkung, Zustandserhalt und Bildzeiten bleiben
+offen, da das Tablet weiterhin nicht verbunden ist.
+
+### Konflikte innerhalb großer Phasenpläne virtualisieren
+
+Die Planungsliste war bereits lazy, komponierte aber globale Konflikte gemeinsam
+im Kopfbereich und sämtliche Konflikte eines Planschritts innerhalb dessen
+einziger Zeile. Damit konnten auch bei wenigen sichtbaren Listeneinträgen
+tausende Textknoten gleichzeitig entstehen. Die Liste verwendet jetzt getrennte
+Einträge für Schrittüberschrift, einzelne Konfliktmeldungen und Schrittaktionen.
+Alle Meldungen bleiben in ihrer Reihenfolge sichtbar; Bearbeiten, Verwerfen
+und Einigung-Aufheben behalten die ursprüngliche Eintrags-ID.
+
+Die vorbereitete Zeilenliste verwendet stabile, nach Zeilenart und Eintrags-ID
+getrennte Schlüssel. Konflikte ohne aktuelle Eintragszuordnung werden zusammen
+mit den globalen Meldungen angezeigt, statt still wegzufallen. Die Vorbereitung
+ist weiterhin synchron und muss beim Öffnen auf Android profiliert werden;
+die Änderung begrenzt zunächst die tatsächlich komponierten Textblöcke.
+
+Drei neue JVM-Tests bestehen. Der große Fall umfasst 1.000 Planschritte,
+10.000 globale Konflikte und 10.000 Konflikte des letzten Schritts: Alle
+22.000 Datenzeilen, vollständige Konfliktfolge, Schrittnummern, Aktionsbezüge
+und eindeutige Schlüssel werden geprüft. Weitere Fälle prüfen umgeordnete
+Schritte, gleichlautende Meldungen, ungewöhnliche Eintrags-IDs, leere Planung
+und Konflikte zu entfernten Einträgen.
+
+Der bestehende Android-Test für 1.000 Schritte und 2.000 Bearbeitungsalternativen
+ist auf die getrennten Zeilen aktualisiert. Ein zusätzlicher Gerätetest im
+dunklen Theme öffnet 20.000 Konflikte, verlangt eine begrenzte Zahl anfänglich
+komponierter Meldungen, erreicht die letzte globale und letzte eintragsbezogene
+Meldung und prüft Verwerfen-/Bearbeiten-Callbacks für exakt `p999`. Der Abschluss
+muss wegen der Konflikte gesperrt bleiben. Beide Gerätetests sind gebaut,
+aber nach der Änderung noch nicht ausgeführt. App-Unit-Suite der Messvariante,
+Architekturprüfung und App-/Android-Testpaket-Build bestehen. Öffnungs-/Scroll-
+bildzeiten und Gerätebedienung bleiben offen, da das Tablet nicht verbunden ist.
+
+### Verzögerte Alternativen an den richtigen Planeditor binden
+
+Der Planeditor übernahm jede Alternativenantwort unmittelbar in gemeinsame
+Dialogvariablen. Eine verspätete Antwort zu einem inzwischen geschlossenen
+Eintrag konnte dadurch die Auswahl eines neu geöffneten Editors ersetzen.
+`rememberPlanAlternativen` bindet die Abnahme jetzt an den vollständigen
+Plansnapshot und die Eintrags-ID. Neue Eingaben beginnen mit leerem Ergebnis;
+der bisherige Producer wird beendet. Änderungen anderer Planschritte lösen
+bei weiterhin geöffnetem Editor eine neue Prüfung aus. Entfernte Einträge
+schließen den Editor, statt einen verwaisten Dialog weiter anzuzeigen.
+
+Die Callback-Abnahme ist abbrechbar, verarbeitet höchstens eine Antwort und
+kopiert die übergebene Alternativenliste. Spätere Änderungen der ursprünglichen
+Liste beeinflussen die angezeigten Alternativen deshalb nicht. Ein kompakter,
+mit den Eingaben gemerkter Token dient als Compose-Gruppenschlüssel, damit
+nicht sämtliche Planschritte bei jedem Gruppeneintritt gehasht werden müssen.
+Der Callback-Vertrag selbst liefert keinen Abbruchgriff für die zugrunde
+liegende Netzwerk-/Engine-Arbeit; beendet wird deren Ergebnisabnahme.
+
+Zwei neue JVM-Tests bestehen. Sie prüfen 2.000 Alternativen, doppelte Antworten,
+Abbruch und den abgekoppelten Listensnapshot. Ein tatsächlicher Compose-
+Recomposer prüft zusätzlich 1.000 Planschritte mit gezielt verspäteten Antworten
+nach Eintrags-, Plan- und Phasenwechsel, Schließen/Wiederöffnen und einer
+fehlenden Eintrags-ID. Nur die passende Antwort darf die 2.000 Alternativen
+veröffentlichen; der reine Planwechsel muss auch denselben Eintrag neu laden.
+
+Ein ergänzter Android-Test öffnet zuerst `p0`, danach `p999`, liefert die alte
+Antwort erst im zweiten Editor und verlangt weiterhin den Ladezustand. Erst
+die passende Antwort darf erscheinen; die letzte von 2.000 Alternativen muss
+exakt für `p999` übernommen werden. Er ist erfolgreich gebaut, aber noch nicht
+auf dem Gerät ausgeführt. App-Unit-Suite der Messvariante, Architekturprüfung
+und App-/Android-Testpaket-Build bestehen. Gerätebedienung und Bildzeiten
+bleiben offen; das Tablet ist weiterhin nicht verbunden.
+
+### Alternativenberechnung lokal auslagern und wiederverwenden
+
+Die lokale Navigation rief die Planalternativen bislang synchron im UI-Aufruf
+ab. Der Koordinator stellt dafür jetzt eine suspendierende API bereit und führt
+die Berechnung auf `Dispatchers.Default` aus. Navigation und ViewModel reichen
+das Ergebnis über den bestehenden Callback weiter. Der erste Aufbau verbleibt
+als CPU-Arbeit, blockiert aber nicht mehr durch diesen direkten Aufruf den
+Kompositionsthread.
+
+`SpielSitzung` hält außerdem höchstens eine fertige Alternativenliste samt
+Grundzustand, Plan und Eintrags-ID. Beim erneuten Öffnen desselben unveränderten
+Eintrags werden weder der Planpräfix noch der erlaubte Aktionsraum erneut
+ausgewertet. Ein anderer Grundzustand, Plan oder Eintrag erfordert eine neue
+Berechnung. Grundzustand und Plan werden kurz unter der Sitzungssperre erfasst;
+die teure Präfix- und Aktionsauswertung läuft außerhalb der Sperre. Nur wenn
+Grundzustand und Plan anschließend weiterhin passen, wird das Ergebnis als
+aktueller Cache übernommen. Ein älterer Hintergrundauftrag darf keine neuere
+Cache-Liste ersetzen. Die UI-Abnahme bleibt zusätzlich an ihren Plansnapshot
+gebunden.
+
+Drei neue Application-Tests bestehen. Der große Fall verwendet 1.000 tatsächlich
+mit der Standard-Engine ausgewertete Handelsschritte und einen kontrollierten
+Aktionsraum mit 2.000 Kandidaten. Nach dem Sitzungsaufbau erfordern die erste
+Abfrage für `p999` und 100 Wiederholungen zusammen genau 999 zusätzliche
+Präfixaktionen und eine Aktionsraumberechnung. Sämtliche Alternativen stimmen
+mit der unabhängig berechneten Präfixreferenz überein. Ein weiterer Fall prüft
+die tatsächlichen Standard-Engine-Rückkaufalternativen nach früher Planänderung,
+Grundzustandsänderung, Undo, Redo, fremdem Spieler, fehlendem Eintrag und Reset.
+
+Der Konkurrenztest hält die alte Aktionsraumberechnung an, verändert währenddessen
+den Plan und berechnet frische Alternativen. Die Änderung muss vor Freigabe der
+alten Anfrage fertig werden. Nach deren verspätetem Abschluss muss weiterhin
+dieselbe frische Cache-Liste ohne zusätzliche Auswertung geliefert werden.
+Der erste Testlauf deckte die noch vorhandene Synchronisationsannotation über
+der gesamten Berechnung auf; sie ist entfernt, die beiden kurzen geschützten
+Abschnitte bleiben bestehen.
+
+Der Cache gilt für eine lebende Sitzung. Der Netzwerkdienst rekonstruiert für
+HTTP-Abfragen weiterhin jeweils eine Sitzung und erhält dadurch keinen
+sitzungsübergreifenden Cache. Die vollständigen Application-, Netzwerk- und
+App-Unit-Tests der Messvariante, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen nach der Änderung. Physische Öffnungszeiten, Eingaben während der
+Berechnung und native Bildzeiten bleiben zu prüfen; das Tablet ist weiterhin
+nicht verbunden.
+
+### Regelwerk-Renderaufträge begrenzen und Seitenzustände trennen
+
+Das Regelwerk rendert schon auf einem IO-Dispatcher. Die bisherigen Producer
+konnten bei schnellem Seiten-/Zoomwechsel jedoch mehrere blockierende native
+Renderaufrufe gleichzeitig starten. Außerdem behielt `produceState` beim
+Schlüsselwechsel zunächst sein vorheriges Bildresultat, bis der neue Producer
+es leerte. In dieser Komposition konnten bereits neue Seitenmetadaten und
+Verweise verwendet werden.
+
+Die Renderpipeline führt jetzt höchstens einen Renderaufruf gleichzeitig aus.
+Wartende Aufträge sind über eine Coroutine-Mutex abbrechbar und prüfen ihren
+Abbruchstatus vor Beginn der Renderarbeit. Jeder Datei-, Seiten- oder
+Rasterbreitenwechsel erhält einen eigenen, zunächst leeren Ergebniszustand.
+Bild und Verweise werden damit erst nach dem passenden Ergebnis gemeinsam
+angezeigt. Die eigentliche PdfRenderer-Arbeit läuft weiterhin auf IO; ein
+bereits laufender nativer Aufruf wird beendet, bevor der nächste beginnt.
+
+Zwei neue JVM-Tests bestehen. Der Konkurrenzfall hält einen Renderauftrag an,
+stellt 100 weitere an und bricht alle bis auf den letzten ab. Ausgeführt werden
+genau der laufende und der letzte gültige Auftrag, mit maximal einer aktiven
+Renderfunktion und außerhalb des aufrufenden Threads. Ein Renderfehler darf die
+Sperre nicht blockieren. Der tatsächliche Compose-Recomposer prüft zusätzlich
+Datei-, Seiten- und Breitenwechsel mit einer angehaltenen alten Antwort: Neue
+Eingaben beginnen ohne altes Bild, abgebrochene wartende Renderfunktionen werden
+übersprungen, veröffentlichte Ergebnisse müssen zu allen drei Eingaben passen.
+Auch ein Fehlerzustand wird geprüft. Die Renderfunktionen liefern dabei
+kontrollierte Testdaten; Android-Bitmaps und PdfRenderer werden in diesen
+JVM-Tests nicht ausgeführt.
+
+Das gebündelte Regelwerk umfasst aktuell 37 Seiten und 53 Inhaltsziele, mit
+höchstens 40 Verweisen auf einer Seite. Der neue `RegelwerkLastTest` wartet auf
+das tatsächlich verfügbare erste Bild, blättert bis zu 20 Seiten vor und fünf
+zurück, vergrößert auf 300 % und wartet auf das Bild zur zuletzt gewählten Seite.
+Er zeichnet Activity-FrameMetrics für diesen Ablauf auf. Er ist kompiliert und
+paketiert, aber mangels verbundenem Tablet noch nicht ausgeführt. Die vorhandenen
+Regelwerk-Navigations-/Wiederherstellungstests bleiben im Testpaket enthalten.
+
+App-Unit-Suite der Messvariante, Architekturprüfung sowie App- und Android-
+Testpaket-Build bestehen. Native Pixelinhalte, Bildzeiten, Bitmap-Speicher und
+Regelwerkbedienung unter paralleler Spiellast müssen weiterhin auf Android
+gemessen werden. Die Serialisierung begrenzt gleichzeitige Renderarbeit;
+eine Messung des gesamten Bitmap-Speichers ersetzt sie nicht.
+
+### Anleihenanzeige bei wiederholten Dialogeingaben wiederverwenden
+
+Die Handels- und Finanzierungsdialoge lesen bei jeder Rekomposition
+`spiel.anleihen`. Dieser Getter erstellte die gesamte Anleihenanzeige erneut,
+obwohl das Handelsregister bereits einen gemeinsamen Lesestand besitzt.
+Zusätzlich suchte die Gläubigerermittlung rückwärts durch jede Rundennummer,
+bis sie eine Buchung fand. Große zeitliche Abstände zwischen wenigen Buchungen
+verursachten dadurch sehr viele erfolglose Map-Zugriffe.
+
+Das Handelsregister hält jetzt höchstens eine Anleihenanzeige für seinen
+aktuellen Lesestand und die angefragte Runde. Wiederholte Eingaben verwenden
+dasselbe Set; neue Buchungen und neue Runden leeren den Cache. Die Anzeige
+verwendet Emissionen und Verläufe aus demselben Lesestand. Spielerwechsel und
+Warenkorbänderung benötigen keine neue Besitzer-/Verlaufsprojektion; ihr
+zugabhängiger Anleihestatus wird weiterhin separat bestimmt. Startguthaben-
+Anleihen mit Sondervermögen 0 bleiben aus der Anzeige ausgeschlossen.
+
+Die Gläubigersuche betrachtet jetzt nur vorhandene Buchungen und bestimmt
+deren größte Rundennummer bis zur angefragten Runde. Unsortierte Verläufe und
+große Lücken bleiben korrekt. Vor der ersten Buchung und bei leerem Verlauf
+liefert die nullable Schnittstelle null.
+
+Vier neue JVM-Tests bestehen. Der große Fall prüft 2.000 Anleihen, 1.000 Runden,
+6.000 Buchungen und 100 wiederholte UI-Leseabfragen gegen eine unabhängig aus
+den Buchungen aufgebaute Referenz. Weitere Fälle prüfen Verkäufe, Rundenwechsel,
+unveränderte ältere Snapshots, Spieler-/Warenkorbwechsel, historische
+Anzeigeanfragen, Startguthaben und Int-Grenzrunden. Bei zwei Buchungen und einer
+Abfrage für Runde 1.000.000 sank die gezählte Zahl einzelner Map-Abfragen von
+999.999 auf zunächst 0. Mit dem anschließend ergänzten Direktzugriff für
+dichte Verläufe ist es jetzt eine Abfrage; bei einem Fehlschlag werden die zwei
+vorhandenen Einträge betrachtet. Natürlich sortierte Register verwenden
+stattdessen ihren Rundenindex.
+
+Im JVM-Einzelvergleich benötigte der erste Anzeigeaufbau zuvor rund 23 ms und
+die 100 Wiederholungen rund 501 ms. Nach der Änderung waren es rund 2,3 ms und
+0,024 ms. Die Abfragen enthalten Testvergleiche, Aufwärmung unterscheidet sich;
+daraus wird keine Android-Beschleunigungsquote abgeleitet.
+
+Ein neuer Android-Test verwendet den tatsächlichen Anleihendialog mit 2.000
+Anleihen und sieben Spielern. Er ersetzt den Nennwert 20-mal, zeichnet
+FrameMetrics des Dialogfensters auf und prüft Lesestand-Wiederverwendung sowie
+den exakt erzeugten Vertrag mit dem letzten Eingabewert. Er ist erfolgreich
+gebaut, aber noch nicht ausgeführt. App-Unit-Suite der Messvariante,
+Architekturprüfung und App-/Android-Testpaket-Build bestehen. Gerätebildzeiten,
+Tastatureingaben und vollständige Engine-Ausführung bleiben offen, da das Tablet
+weiterhin nicht verbunden ist.
+
+### Große Diagrammdaten nicht als Compose-Gruppenschlüssel hashen
+
+Die asynchronen Preis-, Bilanz- und Modell-Producer verwendeten bislang ihre
+vollständigen Datenlisten direkt in `key(...)`. Compose berechnet dabei den
+Hash des Gruppenschlüssels; bei Listen durchläuft dieser die enthaltenen
+Snapshots bzw. numerischen Reihen. Diese Arbeit blieb somit trotz ausgelagerter
+Datenberechnung in der Komposition.
+
+Die Producer verwenden jetzt einen kleinen Token aus `remember(eingabe)` als
+Gruppenschlüssel. Die bisherige inhaltliche Eingabeprüfung bleibt erhalten;
+geänderte Eingaben erhalten weiterhin einen neuen, zunächst leeren Producer-
+Zustand. Unveränderte Eingaben behalten ihren Token. Die vollständige Historie
+oder Punkteliste muss beim Gruppenein-/austritt nicht mehr gehasht werden.
+Inhaltliche Gleichheitsprüfungen bei geänderten Eingaben sind davon getrennt
+und können weiterhin Aufwand verursachen.
+
+Der tatsächliche Recomposer-Test verwendet zählende Listen mit unverändertem
+Listeninhalt und normalem Hash-Ergebnis. Im Referenzlauf mit 10.000 Snapshots
+wurden 13 Preis-Historienhashes, 6 Bilanz-Historienhashes und 81 Hash-Aufrufe der
+Diagrammreihenliste beobachtet. Die Anzahl hängt vom konkreten Recompose-Ablauf
+ab. Nach der Änderung prüfen beide Testfälle für dieselben drei Datenstrukturen
+jeweils exakt null Hash-Aufrufe. Filter-, Historien- und Modellwechsel behalten
+die bisherigen vollständigen Daten und Schutzprüfungen gegen veraltete Ergebnisse.
+
+Beide Recomposer-Tests, die vollständige App-Unit-Suite der Messvariante,
+Architekturprüfung sowie App- und Android-Testpaket-Build bestehen. Die Zählung
+belegt entfallene Hash-Durchläufe, keine Android-Beschleunigungsquote oder
+Bildrate. Geräteöffnung, Eingaben während des Aufbaus und Bildzeiten bleiben
+offen; das Tablet ist weiterhin nicht verbunden.
+
+
+### Dichte Anleihenabläufe mit einem sortierten Durchlauf berechnen
+
+Der Anleihenablauf suchte für jeden Zinstermin erneut den Gläubiger im gesamten
+Verlauf. Bei 10.000 Zinsrunden und 10.000 Buchungen wurden dadurch im JVM-
+Referenzlauf 100.020.000 Verlaufseinträge gelesen; der Aufbau von 20.001
+Ablaufzeilen benötigte rund 530 ms. Jetzt wird der Verlauf einmal sortiert und
+ein Cursor über die Buchungen bewegt. Im Vergleichslauf waren es 10.000 gelesene
+Verlaufseinträge und rund 12,4 ms. Das sind lokale JVM-Messungen, keine Aussage
+über Android-Bildzeiten.
+
+Drei neue Tests vergleichen sämtliche Ereignisse mit einer unabhängigen
+Referenz. Sie prüfen zusätzlich unsortierte und lückenhafte Verläufe, Handel am
+Zinstag und Fälligkeitstag, zukünftige Buchungen, fehlende frühe Gläubiger,
+leere Verläufe und Laufzeit null. Alle Zahlungszeilen bleiben erhalten.
+Die Registerverläufe verwenden jetzt einen natürlich sortierten Rundenindex;
+historische Gläubigerabfragen nutzen dessen floorEntry. Andere Maps behalten
+eine numerisch korrekte Suche, auch bei umgekehrtem Comparator. Ein zusätzlicher
+Cache-Test prüft beide Varianten. Alle acht Ablauf-/Anzeige-Tests sowie die
+vollständige App-Unit-Suite der Messvariante und Architekturprüfung bestehen.
+Die aktualisierten nativen UI-Tests sind weiterhin noch nicht auf einem Gerät
+ausgeführt.

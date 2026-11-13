@@ -42,7 +42,19 @@ fun Map<out Bauteil,Int>.zuPreis(marktpreis: EnumMap<Rohstoffe, Zahlungsmittel>)
 
 fun List<Map<Anleihe,Map<Int,Anleihenhandel>>>.zuDarstellung(runde: Int): Set<AnleiheAnzeige> = this.flatMapIndexed { idx, zuordnung -> zuordnung.entries.map { AnleiheAnzeige(idx,runde,it.key,it.value) } }.toSet()
 
-fun Map<Int, Anleihenhandel>.gläubiger(runde: Int): JuristischePerson? = (runde downTo this.keys.min()).firstNotNullOfOrNull { this[it]?.erwerber }
+fun Map<Int, Anleihenhandel>.gläubiger(runde: Int): JuristischePerson? {
+    if (this is java.util.NavigableMap<Int, Anleihenhandel> && comparator() == null) return floorEntry(runde)?.value?.erwerber
+    this[runde]?.let { return it.erwerber }
+    var letzter: Anleihenhandel? = null
+    var letzteRunde = Int.MIN_VALUE
+    for ((buchungsrunde, handel) in this) {
+        if (buchungsrunde <= runde && (letzter == null || buchungsrunde > letzteRunde)) {
+            letzter = handel
+            letzteRunde = buchungsrunde
+        }
+    }
+    return letzter?.erwerber
+}
 
 fun <K,V,T> Map<out Pair<K, V>,T>.forEachTriple(action: (Triple<K,V,T>) -> Unit) = this.forEach { (pair, t) -> action((pair.first to pair.second to t).toTriple()) }
 
@@ -151,11 +163,18 @@ data class AnleiheAnzeige(
 
     fun erhalteAblauf(): List<AnleiheAblaufEintrag> {
         val ereignisse = mutableListOf<AnleiheAblaufEintrag>()
+        val handelsfolge = handelsverlauf.entries.sortedBy { it.key }
+        var naechsterHandel = 0
+        var glaeubiger: JuristischePerson? = null
+        fun glaeubigerBis(runde: Int): JuristischePerson? {
+            while (naechsterHandel < handelsfolge.size && handelsfolge[naechsterHandel].key <= runde) {
+                glaeubiger = handelsfolge[naechsterHandel++].value.erwerber
+            }
+            return glaeubiger
+        }
 
-        handelsverlauf
-            .filterKeys { runde -> runde < faelligkeit }
-            .toSortedMap()
-            .forEach { (runde, handel) ->
+        handelsfolge.forEach { (runde, handel) ->
+            if (runde >= faelligkeit) return@forEach
             ereignisse += AnleiheAblaufEintrag(
                 runde = runde,
                 art = if (runde == emittiert) {
@@ -170,7 +189,7 @@ data class AnleiheAnzeige(
         }
 
         ((emittiert + 1) until faelligkeit).forEach { runde ->
-            val gläubiger = handelsverlauf.gläubiger(runde) ?: return@forEach
+            val gläubiger = glaeubigerBis(runde) ?: return@forEach
             ereignisse += AnleiheAblaufEintrag(
                 runde = runde,
                 art = AnleiheAblaufArt.ZINS,
@@ -179,7 +198,7 @@ data class AnleiheAnzeige(
                 betrag = unvermoegen,
             )
         }
-        handelsverlauf.gläubiger(faelligkeit)?.let { gläubiger ->
+        glaeubigerBis(faelligkeit)?.let { gläubiger ->
             ereignisse += AnleiheAblaufEintrag(
                 runde = faelligkeit,
                 art = AnleiheAblaufArt.RUECKKAUF,

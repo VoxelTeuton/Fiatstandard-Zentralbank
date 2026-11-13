@@ -13,7 +13,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -197,6 +199,7 @@ fun Navigation(viewModel: GameViewModel) {
 
         composable(route = Screen.Game.route) {
             MitAktuellemSpiel(viewModel, navController) { spiel ->
+                val planScope = rememberCoroutineScope()
                 val spielUebersicht = viewModel.spielUebersicht.collectAsState().value
                 val spielZustand = viewModel.spielZustand.collectAsState().value
                 val rundenZustaende = viewModel.rundenZustaende.collectAsState().value
@@ -426,7 +429,7 @@ fun Navigation(viewModel: GameViewModel) {
                                                     else de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ZugBeenden)
                                                 }
                                             },
-                                            beiAlternativen = { id, ergebnis -> ergebnis(viewModel.planAlternativen(id)) },
+                                            beiAlternativen = { id, ergebnis -> planScope.launch { ergebnis(viewModel.planAlternativen(id)) } },
                                         )
                                     }
                                 if (inhalt.phase.contains("Prozug", ignoreCase = true)) {

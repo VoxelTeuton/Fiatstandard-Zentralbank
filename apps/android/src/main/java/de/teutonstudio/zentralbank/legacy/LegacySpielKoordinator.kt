@@ -469,9 +469,10 @@ class LegacySpielKoordinator(
         }
     }
 
-    fun planAlternativen(id: String): List<SpielAktion> {
+    suspend fun planAlternativen(id: String): List<SpielAktion> {
         val sitzung = spielAblauf ?: return emptyList()
-        return sitzung.zustand.aktiverSpieler?.let { sitzung.planAlternativen(it, id) }.orEmpty()
+        val spieler = sitzung.zustand.aktiverSpieler ?: return emptyList()
+        return withContext(Dispatchers.Default) { sitzung.planAlternativen(spieler, id) }
     }
 
     private fun menschAmZug(): Boolean {

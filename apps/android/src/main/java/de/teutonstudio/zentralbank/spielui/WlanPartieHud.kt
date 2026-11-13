@@ -6,6 +6,8 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,14 +40,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
-import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
-import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerModel
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer.LineProvider.Companion.series
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
@@ -72,8 +76,15 @@ import de.teutonstudio.zentralbank.schnittstelle.markAchsenFormatter
 import de.teutonstudio.zentralbank.schnittstelle.rememberDiagrammLegendenStatus
 import de.teutonstudio.zentralbank.schnittstelle.rememberLinienMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.rememberVollrundenachse
-import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
+
+internal val WlanPreisReihen = SemanticsPropertyKey<List<String>>("WlanPreisReihen")
+internal val WlanPreisZoom = SemanticsPropertyKey<Float>("WlanPreisZoom")
+internal val WlanPreisScroll = SemanticsPropertyKey<Float>("WlanPreisScroll")
+internal val WlanBilanzReihenSichtbar = SemanticsPropertyKey<List<String>>("WlanBilanzReihenSichtbar")
+internal val WlanBilanzPunkte = SemanticsPropertyKey<List<Int>>("WlanBilanzPunkte")
+internal val WlanBilanzZoom = SemanticsPropertyKey<Float>("WlanBilanzZoom")
+internal val WlanBilanzScroll = SemanticsPropertyKey<Float>("WlanBilanzScroll")
 
 /**
  * Vollständige Mehrspieler-HUD. Sie verwendet nur die vom Host gelieferte
@@ -105,6 +116,7 @@ fun WlanPartieHud(
         mutableStateOf(SpielEventArbeitsbereich())
     }
     var arbeitsbereichFehler by remember(beobachtung.betrachtenderSpieler) { mutableStateOf<String?>(null) }
+    val aktionsIndex = remember(ui.erlaubteAktionen) { WlanAktionsIndex(ui.erlaubteAktionen) }
     LaunchedEffect(
         arbeitsbereichAntwort?.revision,
         beobachtung.betrachtenderSpieler,
@@ -124,17 +136,18 @@ fun WlanPartieHud(
             beobachtung.zug?.zugId?.takeIf { beobachtung.runde > 0 },
             beobachtung.zug?.phase?.toString()?.takeIf { beobachtung.runde > 0 },
         )
-        val validiert = SpielEventReducer.neuValidieren(abgeglichen, ui.revision) { event ->
-            when (val inhalt = event.inhalt) {
-                is SpielEventInhalt.Aktionsentwurf ->
-                    ui.erlaubteAktionen.any { it.toString() == inhalt.felder["aktion"] }
-                is SpielEventInhalt.Kartenentwurf ->
-                    ui.erlaubteAktionen.any { it.kartenAuswahlSchluessel() == inhalt.werkzeug }
-                else -> true
-            }
-        }
+        val validiert = aktionsIndex.validieren(abgeglichen, ui.revision)
         arbeitsbereich = validiert
         if (validiert != geladen) beiArbeitsbereichAenderung(validiert)
+    }
+    // Neue erlaubte Aktionen können sich auch ohne Zug-/Phasenwechsel ergeben.
+    // Dabei nur den aktuellen lokalen Arbeitsbereich prüfen, nicht den alten Hoststand neu laden.
+    LaunchedEffect(ui.revision, aktionsIndex) {
+        val validiert = aktionsIndex.validieren(arbeitsbereich, ui.revision)
+        if (validiert != arbeitsbereich) {
+            arbeitsbereich = validiert
+            beiArbeitsbereichAenderung(validiert)
+        }
     }
     fun speichern(neu: SpielEventArbeitsbereich) {
         arbeitsbereich = neu
@@ -168,15 +181,18 @@ fun WlanPartieHud(
     val kartenAuswahl = (aktivesEvent?.inhalt as? SpielEventInhalt.Kartenentwurf)?.werkzeug
     val eigeneWirtschaft = beobachtung.eigeneWirtschaft
     val istAmZug = beobachtung.zug?.aktiverSpieler == beobachtung.betrachtenderSpieler
-    val auswahlAktiv = remember(ui.erlaubteAktionen, kartenAuswahl) {
+    val auswahlAktiv = remember(aktionsIndex, kartenAuswahl) {
         kartenAuswahl?.let { schluessel ->
-            ui.erlaubteAktionen.any { it.kartenAuswahlSchluessel() == schluessel }
+            aktionsIndex.enthaeltKartenWerkzeug(schluessel)
         } ?: true
     }
     LaunchedEffect(auswahlAktiv) {
         if (!auswahlAktiv && aktivesEvent?.inhalt is SpielEventInhalt.Kartenentwurf) {
             speichern(SpielEventReducer.schliessen(arbeitsbereich, aktivesEvent.id))
         }
+    }
+    val interaktionSichtbar: (SpielInteraktion) -> Boolean = remember(kartenAuswahl) {
+        { interaktion -> kartenAuswahl == null || interaktion.aktion.kartenAuswahlSchluessel() == kartenAuswahl }
     }
 
     SpielEventHost(
@@ -188,9 +204,7 @@ fun WlanPartieHud(
                 ui = ui,
                 beiAktion = beiAktion,
                 modifier = Modifier.fillMaxSize(),
-                interaktionSichtbar = { interaktion ->
-                    kartenAuswahl == null || interaktion.aktion.kartenAuswahlSchluessel() == kartenAuswahl
-                },
+                interaktionSichtbar = interaktionSichtbar,
                 globaleAktionenSichtbar = false,
             )
             if (geraeteSpieler.size > 1) {
@@ -277,7 +291,7 @@ fun WlanPartieHud(
                 )
             }
             is SpielEventInhalt.Aktionsentwurf -> {
-                val aktion = ui.erlaubteAktionen.firstOrNull { it.toString() == inhalt.felder["aktion"] }
+                val aktion = aktionsIndex.aktion(inhalt.felder["aktion"])
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(inhalt.aktionsart, style = MaterialTheme.typography.titleMedium)
                     Text(if (aktion == null) "Diese Aktion ist im aktuellen Spielstand nicht mehr erlaubt." else "Aktion zur Planung hinzufügen.")
@@ -436,13 +450,22 @@ private fun WlanSaldo(beobachtung: SpielBeobachtung) {
 }
 
 @Composable
-private fun WlanSchulden(
+internal fun WlanSchulden(
     beobachtung: SpielBeobachtung,
     aktionen: List<SpielAktion>,
     beiAktion: (SpielInteraktion) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        beobachtung.spieler.flatMap { it.offeneEigeneAnleihen }.forEach { anleihe ->
+    val anleihen = remember(beobachtung.spieler) {
+        beobachtung.spieler.flatMap { it.offeneEigeneAnleihen }
+    }
+    val finanzierungen = remember(aktionen) {
+        aktionen.filter { it is SpielAktion.AnleiheFreiwilligZurueckkaufen || it is SpielAktion.AnleiheAufstocken || it is SpielAktion.AnleiheEmittieren }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().semantics { contentDescription = "WLAN-Anleihen und Finanzierung" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(anleihen, key = { "anleihe:${it.id.wert}" }, contentType = { "anleihe" }) { anleihe ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("${anleihe.emittent.wert}: ${anleihe.nennwert.zuMarkString()}")
@@ -450,26 +473,37 @@ private fun WlanSchulden(
                 }
             }
         }
-        if (beobachtung.spieler.all { it.offeneEigeneAnleihen.isEmpty() }) Text("Keine offenen Anleihen.")
-        WlanAktionsListe(
-            aktionen.filter { it is SpielAktion.AnleiheFreiwilligZurueckkaufen || it is SpielAktion.AnleiheAufstocken || it is SpielAktion.AnleiheEmittieren },
-            beiAktion,
-        )
+        if (anleihen.isEmpty()) item(key = "keine-anleihen") { Text("Keine offenen Anleihen.") }
+        items(finanzierungen.size, key = { "finanzierung:$it" }, contentType = { "finanzierung" }) { index ->
+            val interaktion = SpielInteraktionsKatalog.zuordnen(finanzierungen[index])
+            OutlinedButton(onClick = { beiAktion(interaktion) }, modifier = Modifier.fillMaxWidth().testTag("wlan-finanzierung:$index")) {
+                Text(interaktion.beschriftung)
+            }
+        }
     }
 }
 
 @Composable
-private fun WlanMarktplatz(
+internal fun WlanMarktplatz(
     beobachtung: SpielBeobachtung,
     aktionen: List<SpielAktion>,
     beiAktion: (SpielInteraktion) -> Unit,
     beiKartenAuswahl: (String) -> Unit,
 ) {
-    val bauKarten = remember(aktionen) { aktionen.mapNotNull { it.kartenAuswahlSchluessel() }.distinct() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Rohstoffpreise", style = MaterialTheme.typography.titleMedium)
-        WlanPreisDiagramm(beobachtung)
-        beobachtung.markt.preise.forEach { preis ->
+    val bauKarten = remember(aktionen) {
+        buildMap {
+            aktionen.forEach { aktion ->
+                aktion.kartenAuswahlSchluessel()?.takeIf { it.startsWith("bau:") }?.let { putIfAbsent(it, aktion) }
+            }
+        }.entries.toList()
+    }
+    val handel = remember(aktionen) { aktionen.filterIsInstance<SpielAktion.HandelsangebotErstellen>() }
+    val preisDiagramm = rememberWlanPreisDiagramm(beobachtung)
+    LazyColumn(Modifier.fillMaxSize().semantics { contentDescription = "WLAN-Marktplatz" },
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "preise-titel") { Text("Rohstoffpreise", style = MaterialTheme.typography.titleMedium) }
+        item(key = "preisdiagramm") { preisDiagramm() }
+        items(beobachtung.markt.preise, key = { "preis:${it.rohstoff.name}" }, contentType = { "preis" }) { preis ->
             val farbe = preis.rohstoff.farbe
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -493,26 +527,29 @@ private fun WlanMarktplatz(
                 }
             }
         }
-        Text("Gebäude wählen", style = MaterialTheme.typography.titleMedium)
-        if (bauKarten.isEmpty()) Text("Bauen ist nur im eigenen Epizug verfügbar.")
-        bauKarten.filter { it.startsWith("bau:") }.forEach { schluessel ->
+        item(key = "bau-titel") { Text("Gebäude wählen", style = MaterialTheme.typography.titleMedium) }
+        if (bauKarten.isEmpty()) item(key = "bau-hinweis") { Text("Bauen ist nur im eigenen Epizug verfügbar.") }
+        items(bauKarten, key = { it.key }, contentType = { "bau" }) { (schluessel, aktion) ->
             WlanBauKarte(
                 schluessel = schluessel,
-                aktion = aktionen.first { it.kartenAuswahlSchluessel() == schluessel },
+                aktion = aktion,
                 beiKlick = { beiKartenAuswahl(schluessel) },
             )
         }
-        Text("Handelsangebote", style = MaterialTheme.typography.titleMedium)
-        WlanAktionsListe(aktionen.filterIsInstance<SpielAktion.HandelsangebotErstellen>(), beiAktion)
+        item(key = "handel-titel") { Text("Handelsangebote", style = MaterialTheme.typography.titleMedium) }
+        items(handel.size, key = { "handel:$it" }, contentType = { "handel" }) { index ->
+            val interaktion = SpielInteraktionsKatalog.zuordnen(handel[index])
+            OutlinedButton(onClick = { beiAktion(interaktion) },
+                modifier = Modifier.fillMaxWidth().testTag("wlan-handel:$index")) { Text(interaktion.beschriftung) }
+        }
     }
 }
 
 @Composable
-private fun WlanPreisDiagramm(beobachtung: SpielBeobachtung) {
+private fun rememberWlanPreisDiagramm(beobachtung: SpielBeobachtung): @Composable () -> Unit {
     val historie = beobachtung.preisHistorie
     if (historie.isEmpty()) {
-        Text("Noch keine Preisentwicklung vorhanden.")
-        return
+        return { Text("Noch keine Preisentwicklung vorhanden.") }
     }
     val legende = remember(historie) {
         Rohstoff.entries.map { rohstoff ->
@@ -525,35 +562,31 @@ private fun WlanPreisDiagramm(beobachtung: SpielBeobachtung) {
     }
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
     val sichtbare = legende.filter { legendenStatus.istSichtbar(it.id) }
-    val modell = remember(historie, sichtbare) {
-        val reihen = sichtbare.mapNotNull { eintrag ->
+    val vorbereiteteReihen by rememberWlanPreisReihen(historie)
+    val reihen = remember(vorbereiteteReihen, sichtbare) {
+        sichtbare.mapNotNull { eintrag ->
             val rohstoff = Rohstoff.valueOf(eintrag.id.substringAfter(':'))
-            historie.mapNotNull { snapshot ->
-                snapshot.preise.firstOrNull { it.rohstoff == rohstoff }?.let { preis ->
-                    snapshot.zeitpunkt.achsenPosition to preis.preis.zuDiagrammMark()
-                }
-            }.takeIf { it.isNotEmpty() }
+            vorbereiteteReihen?.get(rohstoff)?.takeIf { it.x.isNotEmpty() }
         }
-        if (reihen.isEmpty()) null else CartesianChartModel(
-            LineCartesianLayerModel.build {
-                reihen.forEach { werte ->
-                    seriesMitGepunkteterAktuellerRunde(
-                        x = werte.map(Pair<Int, Double>::first),
-                        y = werte.map(Pair<Int, Double>::second),
-                        aktuelleRundeX = werte.last().first,
-                    )
-                }
-            },
-        )
     }
-    Card(Modifier.fillMaxWidth()) {
+    val modell = rememberWlanDiagrammModell(reihen).value
+    val wirdGeladen = vorbereiteteReihen == null || (reihen.isNotEmpty() && modell == null)
+    val scroll = rememberVicoScrollState()
+    val zoom = rememberVicoZoomState(initialZoom = Zoom.Content)
+    return { Card(Modifier.fillMaxWidth().testTag("wlan-preisdiagramm").semantics {
+        this[WlanPreisReihen] = sichtbare.map { it.id }
+        this[WlanPreisZoom] = zoom.value
+        this[WlanPreisScroll] = scroll.value
+    }) {
         Column(Modifier.padding(8.dp)) {
             Text("Preishistorie", style = MaterialTheme.typography.titleMedium)
-            if (modell == null) {
+            if (wirdGeladen) {
+                Text("Preisentwicklung wird geladen …")
+            } else if (modell == null) {
                 Text("Für die gewählten Rohstoffe liegen noch keine Preiswerte vor.")
             } else {
                 CartesianChartHost(
-                    modifier = Modifier.fillMaxWidth().height(280.dp),
+                    modifier = Modifier.fillMaxWidth().height(280.dp).testTag("wlan-preisplot"),
                     chart = rememberCartesianChart(
                         rememberLineCartesianLayer(
                             lineProvider = series(*rememberLinienMitGepunkteterAktuellerRunde(sichtbare).toTypedArray()),
@@ -562,13 +595,13 @@ private fun WlanPreisDiagramm(beobachtung: SpielBeobachtung) {
                         bottomAxis = rememberVollrundenachse(),
                     ),
                     model = modell,
-                    scrollState = rememberVicoScrollState(),
-                    zoomState = rememberVicoZoomState(initialZoom = Zoom.Content),
+                    scrollState = scroll,
+                    zoomState = zoom,
                 )
             }
             UmschaltbareDiagrammLegende(legende, legendenStatus)
         }
-    }
+    } }
 }
 
 @Composable
@@ -660,7 +693,7 @@ private fun WlanAussenhandel(
 private enum class WlanBilanzEinheit(val titel: String) { MARK("Preis"), STUECK("Stk") }
 
 @Composable
-private fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtung>) {
+internal fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtung>) {
     if (historie.isEmpty()) {
         Text("Noch kein Außenhandel verbucht.")
         return
@@ -677,30 +710,25 @@ private fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtun
     }
     val status = rememberDiagrammLegendenStatus(legende)
     val sichtbare = legende.filter { status.istSichtbar(it.id) }
-    val modell = remember(historie, sichtbare, einheit) {
-        val reihen = sichtbare.map { eintrag ->
+    val vorbereitet by rememberWlanBilanzReihen(historie)
+    val reihen = remember(vorbereitet, sichtbare, einheit) {
+        sichtbare.mapNotNull { eintrag ->
             val rohstoff = Rohstoff.valueOf(eintrag.id.substringAfter(':'))
-            historie.map { bilanz ->
-                val wert = bilanz.werte.firstOrNull { it.rohstoff == rohstoff }
-                bilanz.runde to when (einheit) {
-                    WlanBilanzEinheit.MARK -> wert?.geld?.zuDiagrammMark() ?: 0.0
-                    WlanBilanzEinheit.STUECK -> (wert?.menge ?: 0).toDouble()
-                }
+            when (einheit) {
+                WlanBilanzEinheit.MARK -> vorbereitet?.geld?.get(rohstoff)
+                WlanBilanzEinheit.STUECK -> vorbereitet?.mengen?.get(rohstoff)
             }
         }
-        CartesianChartModel(
-            LineCartesianLayerModel.build {
-                reihen.forEach { werte ->
-                    seriesMitGepunkteterAktuellerRunde(
-                        x = werte.map(Pair<Int, Double>::first),
-                        y = werte.map(Pair<Int, Double>::second),
-                        aktuelleRundeX = werte.last().first,
-                    )
-                }
-            },
-        )
     }
-    Card(Modifier.fillMaxWidth()) {
+    val modell = rememberWlanDiagrammModell(reihen).value
+    val scroll = rememberVicoScrollState()
+    val zoom = rememberVicoZoomState(initialZoom = Zoom.Content)
+    Card(Modifier.fillMaxWidth().testTag("wlan-bilanzdiagramm").semantics {
+        this[WlanBilanzReihenSichtbar] = sichtbare.map { it.id }
+        this[WlanBilanzPunkte] = reihen.map { it.x.size }
+        this[WlanBilanzZoom] = zoom.value
+        this[WlanBilanzScroll] = scroll.value
+    }) {
         Column(Modifier.padding(8.dp)) {
             Text("Außenhandelsbilanz (kumuliert)", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -712,8 +740,12 @@ private fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtun
                     )
                 }
             }
-            CartesianChartHost(
-                modifier = Modifier.fillMaxWidth().height(280.dp),
+            if (vorbereitet == null || (reihen.isNotEmpty() && modell == null)) {
+                Text("Außenhandelsbilanz wird geladen …")
+            } else if (modell == null) {
+                Text("Keine Rohstoffreihen ausgewählt.")
+            } else CartesianChartHost(
+                modifier = Modifier.fillMaxWidth().height(280.dp).testTag("wlan-bilanzplot"),
                 chart = rememberCartesianChart(
                     rememberLineCartesianLayer(
                         lineProvider = series(*rememberLinienMitGepunkteterAktuellerRunde(sichtbare).toTypedArray()),
@@ -728,8 +760,8 @@ private fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtun
                     bottomAxis = rememberVollrundenachse(),
                 ),
                 model = modell,
-                scrollState = rememberVicoScrollState(),
-                zoomState = rememberVicoZoomState(initialZoom = Zoom.Content),
+                scrollState = scroll,
+                zoomState = zoom,
             )
             UmschaltbareDiagrammLegende(legende, status)
         }
@@ -747,12 +779,21 @@ private fun WlanAktionen(
         aktionen.mapNotNull { it.kartenAuswahlSchluessel() }.filter { it.startsWith("krieg:") }.distinct()
     }
     val direkte = remember(aktionen) { aktionen.filter { it.kartenAuswahlSchluessel() == null } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Allgemeine Aktionen", style = MaterialTheme.typography.titleMedium)
-        WlanAktionsListe(direkte, beiAktion)
-        Text("Kriegshandlungen", style = MaterialTheme.typography.titleMedium)
-        if (!istAmZug) Text("Kriegshandlungen sind nur im eigenen Epizug möglich.")
-        kriegsKarten.forEach { schluessel ->
+    LazyColumn(
+        Modifier.fillMaxSize().semantics { contentDescription = "WLAN-Aktionen" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "allgemein-titel") { Text("Allgemeine Aktionen", style = MaterialTheme.typography.titleMedium) }
+        items(direkte.size, key = { "direkt:$it" }, contentType = { "aktion" }) { index ->
+            val interaktion = SpielInteraktionsKatalog.zuordnen(direkte[index])
+            OutlinedButton(onClick = { beiAktion(interaktion) },
+                modifier = Modifier.fillMaxWidth().testTag("wlan-direkt:$index")) {
+                Text(interaktion.beschriftung)
+            }
+        }
+        item(key = "krieg-titel") { Text("Kriegshandlungen", style = MaterialTheme.typography.titleMedium) }
+        if (!istAmZug) item(key = "krieg-hinweis") { Text("Kriegshandlungen sind nur im eigenen Epizug möglich.") }
+        items(kriegsKarten, key = { "karte:$it" }, contentType = { "karte" }) { schluessel ->
             Button(onClick = { beiKartenAuswahl(schluessel) }, modifier = Modifier.fillMaxWidth()) {
                 Text(schluessel.anzeigename())
             }
@@ -760,17 +801,7 @@ private fun WlanAktionen(
     }
 }
 
-@Composable
-private fun WlanAktionsListe(aktionen: List<SpielAktion>, beiAktion: (SpielInteraktion) -> Unit) {
-    aktionen.forEach { aktion ->
-        OutlinedButton(
-            onClick = { beiAktion(SpielInteraktionsKatalog.zuordnen(aktion)) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(SpielInteraktionsKatalog.zuordnen(aktion).beschriftung) }
-    }
-}
-
-private fun SpielAktion.kartenAuswahlSchluessel(): String? = when (this) {
+internal fun SpielAktion.kartenAuswahlSchluessel(): String? = when (this) {
     is SpielAktion.HauptbahnhofPlatzieren -> "bau:Hauptbahnhof"
     is SpielAktion.EckGebaeudeBauen -> "bau:${typ.anzeigename()}"
     is SpielAktion.EckGebaeudeAufwerten -> "bau:${zu.anzeigename()} aufwerten"
@@ -822,13 +853,4 @@ private fun FeldAnlage.anzeigename(): String = when (this) {
 private fun ZugPhase.anzeigename(): String = when (this) {
     ZugPhase.Prozug -> "Prozug"
     ZugPhase.Epizug -> "Epizug"
-}
-
-private fun Geld.zuDiagrammMark(): Double {
-    val wert = centWert.toDouble() / 100.0
-    return when {
-        wert == Double.POSITIVE_INFINITY -> Double.MAX_VALUE
-        wert == Double.NEGATIVE_INFINITY -> -Double.MAX_VALUE
-        else -> wert
-    }
 }

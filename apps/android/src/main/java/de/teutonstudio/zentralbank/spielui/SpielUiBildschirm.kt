@@ -42,29 +42,28 @@ fun SpielUiBildschirm(
         }
         return
     }
-    val katalog = remember(ui.erlaubteAktionen, interaktionSichtbar) {
-        SpielInteraktionsKatalog.erstellen(ui.erlaubteAktionen).filter(interaktionSichtbar)
+    val vollstaendigerKatalog = remember(ui.erlaubteAktionen) {
+        SpielInteraktionsKatalog.erstellen(ui.erlaubteAktionen)
     }
+    val katalog = remember(vollstaendigerKatalog, interaktionSichtbar) { vollstaendigerKatalog.filter(interaktionSichtbar) }
+    val aktionsIndex = remember(katalog) { SpielKartenAktionsIndex(katalog) }
     var auswahl by remember { mutableStateOf<KartenOrt?>(null) }
     val kamera = rememberBetrachtungsTransformationsStatus()
-    LaunchedEffect(beobachtung.karte, katalog) {
+    LaunchedEffect(karte, aktionsIndex) {
         // Eine entfernte Belegung darf nicht als lokale Geisterauswahl stehen bleiben.
-        if (auswahl != null && katalog.none { (it.bezug as? SpielInteraktionsBezug.KartenOrt)?.ort == auswahl }) {
+        if (auswahl != null && aktionsIndex.amOrt(auswahl).isEmpty()) {
             auswahl = null
         }
     }
-    val kartenAktionen = katalog.filter { it.bezug is SpielInteraktionsBezug.KartenOrt }
-    val globaleAktionen = katalog.filter { it.bezug !is SpielInteraktionsBezug.KartenOrt && it.bezug !is SpielInteraktionsBezug.KeineBenutzerInteraktion }
-    val kontextAktionen = kartenAktionen.filter {
-        (it.bezug as SpielInteraktionsBezug.KartenOrt).ort == auswahl
+    val kontextAktionen = aktionsIndex.amOrt(auswahl)
+    val spielerReihenfolge = remember(beobachtung.spieler) { beobachtung.spieler.map { it.id } }
+    val modell = remember(karte, spielerReihenfolge, auswahl) {
+        karte.zu3DModell(spielerReihenfolge = spielerReihenfolge, hervorhebung = auswahl)
     }
 
     Box(modifier.fillMaxSize()) {
         Spielbrett3D(
-            modell = karte.zu3DModell(
-                spielerReihenfolge = beobachtung.spieler.map { it.id },
-                hervorhebung = auswahl,
-            ),
+            modell = modell,
             modifier = Modifier.fillMaxSize(),
             betrachtungsStatus = kamera,
             // Kamera/Info/Pinning bleiben immer aktiv; Spielaktionen folgen allein dem Katalog.
@@ -75,9 +74,7 @@ fun SpielUiBildschirm(
                     treffer.zuKartenOrt(KartenZielModus.ECKE),
                     treffer.zuKartenOrt(KartenZielModus.KANTE),
                 )
-                auswahl = moeglicheOrte.firstOrNull { ort ->
-                    kartenAktionen.any { (it.bezug as SpielInteraktionsBezug.KartenOrt).ort == ort }
-                } ?: moeglicheOrte.firstOrNull()
+                auswahl = aktionsIndex.trefferauswahl(moeglicheOrte)
             },
         )
         Column(
@@ -87,8 +84,8 @@ fun SpielUiBildschirm(
             if (kontextAktionen.isNotEmpty()) {
                 KartenAktionen("Aktionen am ausgewählten Kartenort", kontextAktionen, beiAktion)
             }
-            if (globaleAktionenSichtbar && globaleAktionen.isNotEmpty()) {
-                KartenAktionen("Globale Aktionen", globaleAktionen, beiAktion)
+            if (globaleAktionenSichtbar && aktionsIndex.globaleAktionen.isNotEmpty()) {
+                KartenAktionen("Globale Aktionen", aktionsIndex.globaleAktionen, beiAktion)
             }
             ui.meldung?.let { meldung -> Card(Modifier.fillMaxWidth()) { Text(meldung, Modifier.padding(10.dp)) } }
         }

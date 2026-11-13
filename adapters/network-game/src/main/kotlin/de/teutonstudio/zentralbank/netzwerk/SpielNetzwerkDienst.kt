@@ -151,7 +151,7 @@ class SpielNetzwerkDienst(
         return ErlaubteAktionenDto(
             spielId = id.toString(),
             spieler = spieler.wert,
-            aktionen = spielDienst.erlaubteAktionen(id, spieler).map { it.zuDto() },
+            aktionen = gespeichert.sitzung(engine).erlaubteAktionen(spieler).map { it.zuDto() },
             revision = gespeichert.revision,
         )
     }

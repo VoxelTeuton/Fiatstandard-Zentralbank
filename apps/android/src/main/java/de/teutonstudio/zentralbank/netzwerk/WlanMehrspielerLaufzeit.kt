@@ -16,12 +16,14 @@ import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.Mutex
@@ -57,7 +59,7 @@ object WlanMehrspielerLaufzeit {
     private var host: WlanSpielHost? = null
     private var hostEntdeckung: WlanSpielEntdeckung? = null
     private var suchEntdeckung: WlanSpielEntdeckung? = null
-    private var client: WlanSpielClient? = null
+    @Volatile private var client: WlanSpielClient? = null
     private val arbeitsbereichSperre = Mutex()
 
     @Synchronized
@@ -231,13 +233,14 @@ object WlanMehrspielerLaufzeit {
                 }
                 Triple(beobachtung.await(), aktionen.await(), arbeitsbereich.await())
             }
-            _zustand.value = _zustand.value.copy(
-                beobachtung = beobachtung,
-                erlaubteAktionen = aktionen,
-                arbeitsbereich = arbeitsbereich,
-                fehler = null,
-            )
-        }.onFailure { meldeFehler(it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.") }
+            _zustand.update { aktuell ->
+                if (client !== aktuellerClient) aktuell
+                else aktuell.antwortenUebernehmen(sitzung, beobachtung, aktionen, arbeitsbereich)
+            }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            meldeClientFehler(aktuellerClient, sitzung, it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.")
+        }
     }
 
     /** Trennt nur den lokalen Client; ein eventuell auf diesem Gerät laufender Host bleibt aktiv. */
@@ -321,8 +324,13 @@ object WlanMehrspielerLaufzeit {
                     ),
                 )
             }
-            _zustand.value = _zustand.value.copy(arbeitsbereich = gespeichert, fehler = null)
-        }.onFailure { meldeFehler(it.message ?: "Arbeitsbereich konnte nicht gespeichert werden.") }
+            _zustand.update { aktuell ->
+                if (client !== aktuellerClient) aktuell else aktuell.arbeitsbereichUebernehmen(sitzung, gespeichert)
+            }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            meldeClientFehler(aktuellerClient, sitzung, it.message ?: "Arbeitsbereich konnte nicht gespeichert werden.")
+        }
     }
 
     fun fehlerVerwerfen() {
@@ -331,5 +339,12 @@ object WlanMehrspielerLaufzeit {
 
     private fun meldeFehler(meldung: String) {
         _zustand.value = _zustand.value.copy(fehler = meldung, meldung = null)
+    }
+
+    private fun meldeClientFehler(anfrageClient: WlanSpielClient, sitzung: SpielSitzungDto, meldung: String) {
+        _zustand.update { aktuell ->
+            if (client !== anfrageClient || !aktuell.passtZu(sitzung)) aktuell
+            else aktuell.copy(fehler = meldung, meldung = null)
+        }
     }
 }

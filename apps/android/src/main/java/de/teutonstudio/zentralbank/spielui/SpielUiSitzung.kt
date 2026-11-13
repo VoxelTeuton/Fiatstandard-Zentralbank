@@ -6,7 +6,6 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerLaufzeit
-import de.teutonstudio.zentralbank.protokoll.zuDomain
 import de.teutonstudio.zentralbank.protokoll.zuDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,27 +84,21 @@ class LokaleSpielUiSitzung(
 }
 
 /** WLAN-Adapter: Polling und DTOs bleiben hinter demselben Sitzungsvertrag verborgen. */
-class WlanSpielUiSitzung(scope: CoroutineScope) : SpielUiSitzung {
+class WlanSpielUiSitzung(
+    scope: CoroutineScope,
+    wlanZustand: StateFlow<de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerZustand> = WlanMehrspielerLaufzeit.zustand,
+) : SpielUiSitzung {
     private val _zustand = MutableStateFlow(SpielUiZustand())
     override val zustand: StateFlow<SpielUiZustand> = _zustand.asStateFlow()
 
     init {
-        scope.launch {
-            WlanMehrspielerLaufzeit.zustand.collect { wlan ->
-                val antwort = wlan.beobachtung
-                _zustand.value = SpielUiZustand(
-                    beobachtung = antwort?.beobachtung,
-                    revision = wlan.erlaubteAktionen?.revision ?: antwort?.revision ?: wlan.sitzung?.revision ?: 0L,
-                    erlaubteAktionen = wlan.erlaubteAktionen?.aktionen.orEmpty().map { it.zuDomain() },
-                    verbindung = when {
-                        wlan.fehler != null -> VerbindungsZustand.FEHLER
-                        antwort != null -> VerbindungsZustand.AKTUALISIERT
-                        wlan.sitzung != null -> VerbindungsZustand.VERBUNDEN
-                        else -> VerbindungsZustand.VERBINDEN
-                    },
-                    ausstehendeAktionen = _zustand.value.ausstehendeAktionen.takeIf { antwort == null }.orEmpty(),
-                    meldung = wlan.fehler ?: wlan.meldung,
-                )
+        scope.launch(Dispatchers.Default) {
+            val projektion = WlanSpielUiProjektion()
+            wlanZustand.collect { wlan ->
+                val dargestellt = projektion.darstellen(wlan)
+                _zustand.update { vorher -> dargestellt.copy(
+                    ausstehendeAktionen = vorher.ausstehendeAktionen.takeIf { dargestellt.beobachtung == null }.orEmpty(),
+                ) }
             }
         }
     }

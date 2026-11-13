@@ -35,6 +35,8 @@ class SpielSitzung(
     private val plaene = planungen.toMutableMap()
     private data class VorschauCache(val basis: SpielZustand, val plan: PhasenPlan, val auswertung: PlanAuswertung)
     private var vorschauCache: VorschauCache? = null
+    private data class AlternativenCache(val basis: SpielZustand, val plan: PhasenPlan, val id: String, val aktionen: List<SpielAktion>)
+    private var alternativenCache: AlternativenCache? = null
     private val vereinbarungen = einigungen.toMutableList()
     var planungsRevision: Long = planungsRevision
         private set
@@ -206,15 +208,25 @@ class SpielSitzung(
         }
     }
 
-    @Synchronized
     fun planAlternativen(spieler: SpielerId, id: String): List<SpielAktion> {
-        val plan = planFuer(spieler) ?: return emptyList()
-        val index = plan.eintraege.indexOfFirst { it.id == id }
-        if (index < 0 || plan.eintraege[index].einigungId != null) return emptyList()
-        val basis = PhasenPlanAuswertung.auswerten(zustand, plan.copy(eintraege = plan.eintraege.take(index)), engine).vorschau
-        return engine.erlaubteAktionen(basis, spieler).filter {
-            it::class == plan.eintraege[index].aktion?.let { a -> a::class } && !it.istPhasenSteuerung()
+        val (grundzustand, plan, index) = synchronized(this) {
+            val plan = planFuer(spieler) ?: run { alternativenCache = null; return emptyList() }
+            val basis = zustand
+            alternativenCache?.takeIf { it.basis === basis && it.plan == plan && it.id == id }?.let { return it.aktionen }
+            val index = plan.eintraege.indexOfFirst { it.id == id }
+            if (index < 0 || plan.eintraege[index].einigungId != null || plan.eintraege[index].aktion == null) return emptyList()
+            Triple(basis, plan, index)
         }
+        // Nur den Snapshot erfassen, nicht die ganze Vorschau unter der Sitzungssperre berechnen.
+        val basis = PhasenPlanAuswertung.auswerten(grundzustand, plan.copy(eintraege = plan.eintraege.take(index)), engine).vorschau
+        val klasse = plan.eintraege[index].aktion!!::class
+        val alternativen = engine.erlaubteAktionen(basis, spieler).filter { it::class == klasse && !it.istPhasenSteuerung() }
+        synchronized(this) {
+            if (zustand === grundzustand && planFuer(spieler) == plan) {
+                alternativenCache = AlternativenCache(grundzustand, plan, id, alternativen)
+            }
+        }
+        return alternativen
     }
 
     @Synchronized

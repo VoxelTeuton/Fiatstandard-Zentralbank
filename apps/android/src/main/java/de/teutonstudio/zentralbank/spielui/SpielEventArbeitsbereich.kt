@@ -229,11 +229,14 @@ object SpielEventReducer {
     ): SpielEventArbeitsbereich = arbeitsbereich.copy(
         events = arbeitsbereich.events.map { event ->
             if (event.istPhase || event.inhalt is SpielEventInhalt.Datenseite) event
-            else event.copy(
-                ungueltig = !istGueltig(event),
-                meldung = if (istGueltig(event)) null else "Der Entwurf passt nicht mehr zum aktuellen Spielstand.",
-                basisRevision = event.basisRevision ?: aktuelleRevision,
-            )
+            else {
+                val gueltig = istGueltig(event)
+                event.copy(
+                    ungueltig = !gueltig,
+                    meldung = if (gueltig) null else "Der Entwurf passt nicht mehr zum aktuellen Spielstand.",
+                    basisRevision = event.basisRevision ?: aktuelleRevision,
+                )
+            }
         },
     )
 }

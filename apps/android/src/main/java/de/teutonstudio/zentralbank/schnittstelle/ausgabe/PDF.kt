@@ -78,6 +78,18 @@ private fun ladeRegelwerk(context: Context): RegelwerkDatei {
     return RegelwerkDatei(datei, verzeichnis)
 }
 
+private fun rendereRegelwerkSeite(datei: File, seite: Int, breite: Int): Bitmap =
+    ParcelFileDescriptor.open(datei, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+        PdfRenderer(fd).use { renderer ->
+            renderer.openPage(seite).use { page ->
+                Bitmap.createBitmap(breite, (breite * page.height.toFloat() / page.width).roundToInt(), Bitmap.Config.ARGB_8888).also {
+                    it.eraseColor(Color.WHITE)
+                    page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                }
+            }
+        }
+    }
+
 /** Öffentliche PdfRenderer-Schnittstelle, auch auf der Mindestversion der Anwendung.
  * Querverweise und Sprungziele stammen aus genau demselben gesetzten PDF. */
 @Composable
@@ -140,25 +152,7 @@ private fun RegelwerkLesen(dokument: RegelwerkDatei, kennung: String, modifier: 
             val bildbreite = with(density) { breite.roundToPx() }.coerceIn(1, 2200)
             val bildhoehe = with(density) { hoehe.roundToPx() }
             val aktuelleSeite = seite
-            val bild by produceState<Result<Bitmap>?>(null, dokument.datei, aktuelleSeite, bildbreite) {
-                value = null
-                value = withContext(Dispatchers.IO) {
-                    try {
-                        val bitmap = ParcelFileDescriptor.open(dokument.datei, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                            PdfRenderer(fd).use { renderer ->
-                                renderer.openPage(aktuelleSeite).use { page ->
-                                    Bitmap.createBitmap(bildbreite, (bildbreite * page.height.toFloat() / page.width).roundToInt(), Bitmap.Config.ARGB_8888).also {
-                                        it.eraseColor(Color.WHITE)
-                                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    }
-                                }
-                            }
-                        }
-                        Result.success(bitmap)
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { Result.failure(e) }
-                }
-            }
+            val bild = rememberRegelwerkBild(dokument.datei, aktuelleSeite, bildbreite, ::rendereRegelwerkSeite).value
             LaunchedEffect(sprungOffen, aktuelleSeite, bild?.getOrNull(), senkrecht.maxValue) {
                 if (sprungOffen && bild?.isSuccess == true && senkrecht.maxValue != Int.MAX_VALUE) {
                     senkrecht.scrollTo((bildhoehe * sprungHoehe).roundToInt())

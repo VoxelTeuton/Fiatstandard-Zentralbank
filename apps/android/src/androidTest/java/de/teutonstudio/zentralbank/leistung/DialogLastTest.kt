@@ -24,6 +24,33 @@ class DialogLastTest {
     @get:Rule val compose: ComposeContentTestRule = createComposeRule()
 
     @Test
+    fun wiederholteEingabenMitZweitausendAnleihenBehaltenLesestandUndVertrag() {
+        val daten = VieleAnleihenPartie
+        val lesestand = daten.spiel.anleihen
+        var vertrag: Anleihenhandel? = null
+        compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
+            AnleiheDialog(daten.spiel, "Spieler 0", {}, { vertrag = it },
+                initialerNennwert = 1500, initialerZins = 30, initialeLaufzeit = 12)
+        } }
+        val nennwert = compose.onNodeWithText("Sondervermögen / Nennwert (ℳ)")
+        nennwert.assertIsDisplayed()
+        UiBildzeiten(dialog = true).use { bilder ->
+            repeat(20) { nennwert.performTextReplacement((1500 + it).toString()) }
+            compose.onNodeWithText("Speichern").assertIsEnabled()
+            bilder.protokolliere("anleihe_2000_wiederholte_eingaben")
+        }
+        compose.onNodeWithText("Speichern").performClick()
+        compose.runOnIdle {
+            assertSame(lesestand, daten.spiel.anleihen)
+            assertEquals(2000, lesestand.size)
+            assertEquals(1519.toZahlungsmittel(), vertrag?.preis)
+            assertEquals(1519.toZahlungsmittel(), vertrag?.anleihe?.sondervermögen)
+            assertEquals(30.toZahlungsmittel(), vertrag?.anleihe?.unvermögen)
+            assertEquals(12, vertrag?.anleihe?.laufzeit)
+        }
+    }
+
+    @Test
     fun emissionMitZweitausendAnleihenPrueftEingabenUndLetztenErwerber() {
         val daten = VieleAnleihenPartie
         var vertrag: Anleihenhandel? = null

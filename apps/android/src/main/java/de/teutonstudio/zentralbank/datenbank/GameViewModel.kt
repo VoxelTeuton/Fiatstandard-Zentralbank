@@ -48,7 +48,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun planEintragAendern(id: String, ersatz: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion? = null) = koordinator.planEintragAendern(id, ersatz)
     fun planLegacyPreisAendern(id: String, preis: de.teutonstudio.zentralbank.fachlogik.modell.Geld) = koordinator.planLegacyPreisAendern(id, preis)
     fun planZuruecksetzen() = koordinator.planZuruecksetzen()
-    fun planAlternativen(id: String) = koordinator.planAlternativen(id)
+    suspend fun planAlternativen(id: String) = koordinator.planAlternativen(id)
 
     val eventArbeitsbereich: StateFlow<SpielEventArbeitsbereich> = koordinator.eventArbeitsbereich
     val eventArbeitsbereichFehler: StateFlow<String?> = koordinator.eventArbeitsbereichFehler
