@@ -120,6 +120,50 @@ class HervorgehobeneSeewegRouteTest {
         assertEquals(0, hashes)
     }
 
+    @Test fun tausendUnterschiedlicheSchiffswegeBleibenInAllenModellaufbautenErhalten() {
+        val grund = Spielkarte(id = "verschiedene-schiffe", name = "Verschiedene Schiffe", hexagon = KartenHexagon(radius = 32))
+        val kanten = grund.wasserKanten().take(1000)
+        assertEquals(1000, kanten.size)
+        val schiffe = kanten.mapIndexed { index, kante ->
+            SeewegBelegung("s$index", kante.anfang, kante.ende, SpielerId("Anna"),
+                if (index % 2 == 0) FrachtRichtung.A_NACH_B else FrachtRichtung.B_NACH_A)
+        }
+        // Synthetische Belegung ohne aktive Hafenobjekte, wie beim bestehenden
+        // Modelllasttest; die Kapazität eines legalen Spielstands wird hier nicht geprüft.
+        val karte = grund.copy(belegung = KartenBelegung(seewege = schiffe))
+        val dauer = kotlin.system.measureNanoTime {
+            repeat(3) { index ->
+                val modell = karte.zu3DModell(spielerReihenfolge = listOf(SpielerId("Anna")),
+                    routenHervorhebung = if (index % 2 == 0) setOf(kanten.last()) else emptySet())
+                val objekte = modell.kantenObjekte.filter { it.objektId != null }
+                assertEquals(schiffe.map { it.id }, objekte.map { it.objektId })
+                objekte.forEachIndexed { schiff, objekt ->
+                    assertEquals(listOf(kanten[schiff]), objekt.bewegungsRoute)
+                }
+            }
+        }
+        println("WASSERWEG_MODELL radius=32 verschiedene_schiffe=1000 modellaufbauten=3 dauer_ms=${dauer / 1e6}")
+        val anna = SpielerId("Anna")
+        val zustand = SpielZustand(spieler = listOf(Spieler(anna, "Anna")), karte = karte)
+        val beobachtung = requireNotNull(de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
+            .fuerSpieler(zustand, anna).karte)
+        val wlanModell = beobachtung.zu3DModell(spielerReihenfolge = listOf(anna), routenHervorhebung = setOf(kanten.last()))
+        val beobachteteSchiffe = beobachtung.seewege.associateBy { it.id }
+        val wlanSchiffe = wlanModell.kantenObjekte.filter { it.objektId != null }
+        assertEquals(beobachtung.seewege.map { it.id }, wlanSchiffe.map { it.objektId })
+        assertEquals(1000, wlanSchiffe.size)
+        wlanSchiffe.forEach { objekt ->
+            val schiff = beobachteteSchiffe.getValue(requireNotNull(objekt.objektId))
+            val route = if (schiff.richtung == FrachtRichtung.A_NACH_B) schiff.route else schiff.route.asReversed()
+            assertEquals(route, objekt.bewegungsRoute)
+            assertEquals(if (schiff.richtung == FrachtRichtung.A_NACH_B) schiff.hafenA else schiff.hafenB, objekt.routenStart)
+            // Die synthetische Belegung besitzt keine Hafenobjekte. Ihre inaktiven
+            // Schiffe müssen in der WLAN-Darstellung trotzdem vollständig bleiben.
+            assertFalse(schiff.aktiv)
+            assertEquals(ObjektDarstellungsZustand.VERLASSEN, objekt.typ.zustand)
+        }
+    }
+
     private class LeererApplier : AbstractApplier<Unit>(Unit) {
         override fun insertTopDown(index: Int, instance: Unit) = Unit
         override fun insertBottomUp(index: Int, instance: Unit) = Unit

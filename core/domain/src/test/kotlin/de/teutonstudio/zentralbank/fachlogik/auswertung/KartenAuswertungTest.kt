@@ -266,6 +266,13 @@ class KartenAuswertungTest {
                 kriegseinheiten = emptyList(),
             ),
         )
+        for (snapshot in listOf(karte, gegenDieFrachtrichtung)) {
+            for (konflikte in listOf(emptySet(), setOf(Konflikt(anna, bert)))) {
+                val auswertung = KartenAuswertung.feldAnlagenAuswertung(snapshot, konflikte).getValue(quellFeld)
+                assertEquals(KartenAuswertung.anschlussStaerke(snapshot, quellFeld, konflikte), auswertung.anschlussStaerken)
+                assertEquals(KartenAuswertung.effektiverZustand(snapshot, snapshot.belegung.felder.single(), konflikte), auswertung.zustand)
+            }
+        }
         assertNull(KartenAuswertung.transportWeg(gegenDieFrachtrichtung, quellFeld, anna))
         assertTrue(
             KartenAuswertung.ertrag(

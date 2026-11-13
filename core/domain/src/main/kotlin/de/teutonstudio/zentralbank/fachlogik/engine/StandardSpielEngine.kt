@@ -34,12 +34,28 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         aktion: SpielAktion,
     ): Result<SpielSchrittErgebnis> = runCatching {
         ZustandsInvarianten.pruefe(zustand).getOrThrow()
+        anwendenMitGeprueftemAusgangszustand(zustand, aktion)
+    }
+
+    /** Prüft viele Kandidaten am selben unveränderlichen Snapshot. */
+    internal fun aktionsPruefer(zustand: SpielZustand): (SpielAktion) -> Result<Unit> {
+        val ausgang = ZustandsInvarianten.pruefe(zustand)
+        return { aktion -> ausgang.mapCatching {
+            anwendenMitGeprueftemAusgangszustand(zustand, aktion)
+            Unit
+        } }
+    }
+
+    private fun anwendenMitGeprueftemAusgangszustand(
+        zustand: SpielZustand,
+        aktion: SpielAktion,
+    ): SpielSchrittErgebnis {
         val ereignisse = ereignisseFuer(zustand, aktion)
         val folgezustand = ereignisse.fold(zustand) { zwischenzustand, ereignis ->
             SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
         }
         ZustandsInvarianten.pruefe(folgezustand).getOrThrow()
-        SpielSchrittErgebnis(folgezustand, ereignisse)
+        return SpielSchrittErgebnis(folgezustand, ereignisse)
     }
 
     override fun erlaubteAktionen(

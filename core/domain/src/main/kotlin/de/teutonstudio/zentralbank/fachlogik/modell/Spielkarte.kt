@@ -44,25 +44,15 @@ data class KartenVorlage(
     val spezialfelder: List<Spezialfeld> = emptyList(),
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
 ) {
-    init {
-        pruefeKartenGrundlage(
-            formatVersion,
-            id,
-            name,
-            hexagon,
-            gelaendefelder,
-            spezialfelder,
-            vorkommen,
-        )
-    }
+
+    @kotlinx.serialization.Transient
+    private val grundlage = pruefeKartenGrundlage(
+        formatVersion, id, name, hexagon, gelaendefelder, spezialfelder, vorkommen,
+    )
 
     val landfelder: List<GelaendeFeld> get() = gelaendefelder
-    val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        gelaendefelder.associate { feld -> feld.position to feld.gelaende }
-    }
-    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
-    }
+    val landNachPosition: Map<KartenFeld, GelaendeTyp> get() = grundlage.landNachPosition
+    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> get() = grundlage.vorkommenNachPosition
 
     fun vorkommenAn(position: KartenFeld): VorkommensArt? = vorkommenNachPosition[position]
 
@@ -91,28 +81,22 @@ data class Spielkarte(
     val belegung: KartenBelegung = KartenBelegung(),
 ) {
 
+    @kotlinx.serialization.Transient
+    private val grundlage = pruefeKartenGrundlage(
+        formatVersion, id, name, hexagon, gelaendefelder, spezialfelder, vorkommen,
+    )
+
     val landfelder: List<GelaendeFeld> get() = gelaendefelder
-    val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        gelaendefelder.associate { feld -> feld.position to feld.gelaende }
-    }
-    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        vorkommen.associate { eintrag -> eintrag.position to eintrag.art }
-    }
+    val landNachPosition: Map<KartenFeld, GelaendeTyp> get() = grundlage.landNachPosition
+    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> get() = grundlage.vorkommenNachPosition
+
+    internal val landKantenFuerPruefung: Set<KartenKante>? get() = grundlage.landKanten
 
     internal val wasserwegGeometrie: WasserwegGeometrie by lazy(LazyThreadSafetyMode.PUBLICATION) {
         wasserwegGeometrieFuer(hexagon, gelaendefelder)
     }
 
     init {
-        pruefeKartenGrundlage(
-            formatVersion,
-            id,
-            name,
-            hexagon,
-            gelaendefelder,
-            spezialfelder,
-            vorkommen,
-        )
         belegung.pruefeFuer(this)
         pruefeVorkommensBelegung()
     }
@@ -234,6 +218,61 @@ enum class SpezialfeldTyp {
     TEICH,
 }
 
+private class GepruefteKartenGrundlage(
+    private val land: List<GelaendeFeld>,
+    private val vorkommen: List<RohstoffVorkommen>,
+) {
+    val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        java.util.Collections.unmodifiableMap(land.associate { it.position to it.gelaende })
+    }
+    val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        java.util.Collections.unmodifiableMap(vorkommen.associate { it.position to it.art })
+    }
+    val landKanten: Set<KartenKante>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        // Extreme Feldkoordinaten können beim Erzeugen ihrer Ecken überlaufen.
+        // Solche Grundlagen behalten die bisherige Prüfung nur der angefragten Kante.
+        val sicher = Int.MAX_VALUE / 8
+        if (land.any { it.position.zeile !in -sicher..sicher || it.position.spalte !in -sicher..sicher }) null
+        else {
+            val anzahl = mutableMapOf<KartenKante, Int>()
+            land.forEach { feld -> feld.position.kanten().forEach { kante ->
+                anzahl[kante] = anzahl.getOrDefault(kante, 0) + 1
+            } }
+            java.util.Collections.unmodifiableSet(anzahl.entries.filter { it.value == 2 }.mapTo(linkedSetOf()) { it.key })
+        }
+    }
+}
+
+private class KartenGrundlageSchluessel(
+    val hexagon: KartenHexagon,
+    val land: List<GelaendeFeld>,
+    val spezial: List<Spezialfeld>,
+    val vorkommen: List<RohstoffVorkommen>,
+) {
+    private val hash = 31 * (31 * (31 * hexagon.hashCode() + inhaltsHash(land)) + inhaltsHash(spezial)) + inhaltsHash(vorkommen)
+    override fun hashCode(): Int = hash
+    override fun equals(other: Any?): Boolean = this === other || other is KartenGrundlageSchluessel &&
+        hash == other.hash && hexagon == other.hexagon &&
+        gleicherInhalt(land, other.land) && gleicherInhalt(spezial, other.spezial) && gleicherInhalt(vorkommen, other.vorkommen)
+
+    // Nur eingefrorene Listen als Cache-Schlüssel speichern. Spätere Änderungen
+    // an Eingabelisten dürfen keinen bereits geprüften Cacheeintrag verändern.
+    fun eingefroren() = KartenGrundlageSchluessel(hexagon, land.toList(), spezial.toList(), vorkommen.toList())
+
+    private fun inhaltsHash(liste: List<*>): Int = liste.fold(1) { hash, wert -> 31 * hash + (wert?.hashCode() ?: 0) }
+    private fun gleicherInhalt(a: List<*>, b: List<*>): Boolean {
+        if (a.size != b.size) return false
+        val links = a.iterator()
+        val rechts = b.iterator()
+        while (links.hasNext()) if (links.next() != rechts.next()) return false
+        return true
+    }
+}
+
+private val gepruefteGrundlagen = object : LinkedHashMap<KartenGrundlageSchluessel, GepruefteKartenGrundlage>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<KartenGrundlageSchluessel, GepruefteKartenGrundlage>?): Boolean = size > 8
+}
+
 private fun pruefeKartenGrundlage(
     formatVersion: Int,
     id: String,
@@ -242,7 +281,7 @@ private fun pruefeKartenGrundlage(
     gelaendefelder: List<GelaendeFeld>,
     spezialfelder: List<Spezialfeld>,
     vorkommen: List<RohstoffVorkommen>,
-) {
+): GepruefteKartenGrundlage {
     require(formatVersion in AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION..AKTUELLE_KARTEN_FORMAT_VERSION) {
         "Nicht unterstützte Kartenformatversion: $formatVersion."
     }
@@ -251,6 +290,9 @@ private fun pruefeKartenGrundlage(
     }
     require(id.isNotBlank()) { "Karten-ID darf nicht leer sein." }
     require(name.isNotBlank()) { "Kartenname darf nicht leer sein." }
+
+    val schluessel = KartenGrundlageSchluessel(hexagon, gelaendefelder, spezialfelder, vorkommen)
+    synchronized(gepruefteGrundlagen) { gepruefteGrundlagen[schluessel]?.let { return it } }
 
     val positionen = gelaendefelder.map(GelaendeFeld::position)
     require(positionen.size == positionen.toSet().size) {
@@ -299,5 +341,11 @@ private fun pruefeKartenGrundlage(
                 "${eintrag.art.anzeigeName} darf nur im Gebirge vorkommen: ${eintrag.position}."
             }
         }
+    }
+
+    val eingefroren = schluessel.eingefroren()
+    val grundlage = GepruefteKartenGrundlage(eingefroren.land, eingefroren.vorkommen)
+    return synchronized(gepruefteGrundlagen) {
+        gepruefteGrundlagen[eingefroren] ?: grundlage.also { gepruefteGrundlagen[eingefroren] = it }
     }
 }

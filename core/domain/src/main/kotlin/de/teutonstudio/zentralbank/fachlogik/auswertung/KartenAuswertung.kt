@@ -59,6 +59,23 @@ data class TransportWeg(
     val abschnitte: List<TransportAbschnitt>,
 )
 
+/** Gemeinsame fachliche Kontrolle einer Handelslinie, unabhängig von ihrer Darstellung. */
+data class HandelslinienKontrolle(
+    val verbundeneSpieler: Set<SpielerId>,
+    val gewalthaber: SpielerId?,
+)
+
+/** Anschluss und Zustand derselben Feldanlage aus einer gemeinsamen Auswertung. */
+data class FeldAnlagenAuswertung(
+    val anschlussStaerken: Map<SpielerId, Int>,
+    val zustand: AnlagenZustand,
+)
+
+internal data class AnlagenErtrag(
+    val abbau: Map<Rohstoff, Int>,
+    val verarbeitung: Map<Rohstoff, Int>,
+)
+
 object KartenAuswertung {
     fun istHafenstandort(karte: Spielkarte, ecke: KartenEcke): Boolean {
         val nachbarn = angrenzendeFelder(ecke)
@@ -84,6 +101,92 @@ object KartenAuswertung {
                 ?.let { weg -> spieler to weg.anschlussStaerke }
         }
         .toMap()
+
+    /**
+     * Ermittelt die Anschlussstärken aller belegten Felder gemeinsam. Für die
+     * Stärke genügt die Erreichbarkeit; die vollständige, stabil ausgewählte
+     * Transportwegfolge liefert weiterhin [transportWeg].
+     */
+    fun feldAnlagenAuswertung(
+        karte: Spielkarte,
+        konflikte: Set<Konflikt> = emptySet(),
+    ): Map<KartenFeld, FeldAnlagenAuswertung> {
+        if (karte.belegung.felder.isEmpty()) return emptyMap()
+        val staerken = karte.belegung.felder.associate { it.position to mutableMapOf<SpielerId, Int>() }
+        val hauptbahnhoefe = karte.belegung.ecken.asSequence()
+            .filter { it.typ == EckGebaeudeTyp.HAUPTBAHNHOF && it.zustand == BauwerkZustand.INTAKT }
+            .mapNotNull { gebaeude -> gebaeude.besitzer?.let { it to gebaeude.position } }
+            .toMap()
+        hauptbahnhoefe.forEach { (spieler, hauptbahnhof) ->
+            val blockierteGleise = blockierteKanten(karte, spieler, konflikte, KriegsEinheitTyp.PANZER)
+            val blockierteHaefen = blockierteHaefen(karte, spieler, konflikte)
+            val gleise = karte.belegung.kanten.asSequence()
+                .filter { it.zustand == BauwerkZustand.INTAKT && it.position !in blockierteGleise }
+                .mapTo(mutableSetOf(), KantenBelegung::position)
+            val graph = transportGraph(karte, spieler, gleise, blockierteHaefen)
+            // Schiffe sind gerichtet. Rückwärts vom Hauptbahnhof aus werden
+            // genau die Startpunkte erreicht, die ihn vorwärts beliefern können.
+            val rueckwaerts = mutableMapOf<KartenEcke, MutableList<KartenEcke>>()
+            graph.forEach { (von, schritte) -> schritte.forEach { schritt ->
+                rueckwaerts.getOrPut(schritt.ziel) { mutableListOf() }.add(von)
+            } }
+            val verbunden = mutableSetOf(hauptbahnhof)
+            val offen = ArrayDeque<KartenEcke>()
+            offen.add(hauptbahnhof)
+            while (offen.isNotEmpty()) {
+                rueckwaerts[offen.removeFirst()].orEmpty().forEach { vorher ->
+                    if (verbunden.add(vorher)) offen.add(vorher)
+                }
+            }
+            karte.belegung.ecken.asSequence()
+                .filter { it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT &&
+                    it.position !in blockierteHaefen && it.position in verbunden }
+                .forEach { gebaeude ->
+                    felderImEinzugsgebiet(karte, gebaeude.position, gebaeude.einzugsRadius()).forEach { feld ->
+                        staerken[feld]?.let { feldStaerken ->
+                            feldStaerken[spieler] = maxOf(feldStaerken[spieler] ?: 0, gebaeude.produktionsFaktor())
+                        }
+                    }
+                }
+        }
+        return karte.belegung.felder.associate { anlage ->
+            val anschluss = staerken.getValue(anlage.position).toMap()
+            anlage.position to FeldAnlagenAuswertung(anschluss, when {
+                anlage.zustand == AnlagenZustand.ZERSTOERT -> AnlagenZustand.ZERSTOERT
+                anschluss.isEmpty() -> AnlagenZustand.VERLASSEN
+                else -> AnlagenZustand.AKTIV
+            })
+        }
+    }
+
+    /** Nur Summen, ohne die für Versorgung/Ausführung benötigte Standortzuordnung. */
+    internal fun anlagenErtrag(
+        karte: Spielkarte,
+        spieler: SpielerId,
+        auswertung: Map<KartenFeld, FeldAnlagenAuswertung>,
+    ): AnlagenErtrag {
+        val abbau = mutableMapOf<Rohstoff, Int>()
+        val verarbeitung = mutableMapOf<Rohstoff, Int>()
+        karte.belegung.felder.forEach { feld ->
+            val staerke = auswertung.getValue(feld.position).anschlussStaerken[spieler] ?: return@forEach
+            feld.anlage.abbauErtragJeLauf().forEach { (rohstoff, menge) ->
+                abbau[rohstoff] = abbau.getOrDefault(rohstoff, 0) + menge * staerke
+            }
+            val wirtschaft = feld.anlage as? FeldAnlage.Wirtschaftsregion
+            if (wirtschaft?.bauteil?.produktionsArt == ProduktionsArt.VERARBEITUNG) {
+                wirtschaft.bauteil.ertrag.forEach { (rohstoff, menge) ->
+                    verarbeitung[rohstoff] = verarbeitung.getOrDefault(rohstoff, 0) + menge * staerke
+                }
+            }
+        }
+        return AnlagenErtrag(abbau, verarbeitung)
+    }
+
+    private fun FeldAnlage.abbauErtragJeLauf(): Map<Rohstoff, Int> = when (this) {
+        is FeldAnlage.Abbaueinheit -> mapOf(rohstoff to 1)
+        is FeldAnlage.Wirtschaftsregion -> if (bauteil.produktionsArt == ProduktionsArt.ABBAU) bauteil.ertrag else emptyMap()
+        FeldAnlage.Geschaeftsbank -> emptyMap()
+    }
 
     fun effektiverZustand(
         karte: Spielkarte,
@@ -147,17 +250,7 @@ object KartenAuswertung {
     ): List<AbbauErtragsQuelle> = karte.belegung.felder.mapNotNull { belegung ->
         val weg = transportWeg(karte, belegung.position, spieler, konflikte)
             ?: return@mapNotNull null
-        when (val anlage = belegung.anlage) {
-            is FeldAnlage.Abbaueinheit -> mapOf(anlage.rohstoff to 1)
-            is FeldAnlage.Wirtschaftsregion -> if (
-                anlage.bauteil.produktionsArt == ProduktionsArt.ABBAU
-            ) {
-                anlage.bauteil.ertrag
-            } else {
-                emptyMap()
-            }
-            FeldAnlage.Geschaeftsbank -> emptyMap()
-        }
+        belegung.anlage.abbauErtragJeLauf()
             .mapValues { (_, ertrag) -> ertrag * weg.anschlussStaerke }
             .takeIf(Map<Rohstoff, Int>::isNotEmpty)
             ?.let { ertrag ->
@@ -389,6 +482,21 @@ object KartenAuswertung {
         .filter { spieler in verbundeneSpieler(karte, it.position) }
         .mapTo(mutableSetOf(), KantenBelegung::position)
 
+    /**
+     * Wertet alle Linien mit demselben Netz aus. Bereits gefundene Endpunkte
+     * werden innerhalb dieses Aufrufs auch für andere Linien der Route genutzt.
+     */
+    fun handelslinienKontrolle(karte: Spielkarte): Map<KartenKante, HandelslinienKontrolle> {
+        val suche = RoutenEndpunktSuche(karte)
+        return karte.belegung.kanten.associate { linie ->
+            val endpunkte = suche.endpunkte(linie.position)
+            linie.position to HandelslinienKontrolle(
+                verbundeneSpieler = setOfNotNull(endpunkte.anfang, endpunkte.ende),
+                gewalthaber = endpunkte.anfang?.takeIf { it == endpunkte.ende },
+            )
+        }
+    }
+
     /** Spieler an den beiden Bauwerk-Endpunkten der Route, auf der [kante] liegt. */
     fun verbundeneSpieler(
         karte: Spielkarte,
@@ -606,49 +714,61 @@ object KartenAuswertung {
     private val kartenKantenVergleich = compareBy<KartenKante> { kante -> kante.anfang }
         .thenBy { kante -> kante.ende }
 
-    private fun routenEndpunkte(
-        karte: Spielkarte,
-        start: KartenKante,
-    ): RoutenEndpunkte {
+    private fun routenEndpunkte(karte: Spielkarte, start: KartenKante): RoutenEndpunkte {
         if (start !in karte.belegung.kantenNachPosition) return RoutenEndpunkte(null, null)
-        val anEcke = buildMap<KartenEcke, MutableList<KartenKante>> {
+        return RoutenEndpunktSuche(karte).endpunkte(start)
+    }
+
+    private data class RoutenRichtung(val kante: KartenKante, val ecke: KartenEcke)
+
+    private class RoutenEndpunktSuche(private val karte: Spielkarte) {
+        private val anEcke = buildMap<KartenEcke, MutableList<KartenKante>> {
             karte.belegung.kanten.forEach { schiene ->
                 getOrPut(schiene.position.anfang) { mutableListOf() }.add(schiene.position)
                 getOrPut(schiene.position.ende) { mutableListOf() }.add(schiene.position)
             }
         }
-        return RoutenEndpunkte(
-            anfang = routenEndpunktBesitzer(karte, start, start.anfang, anEcke),
-            ende = routenEndpunktBesitzer(karte, start, start.ende, anEcke),
-        )
-    }
+        // null ist ein ausgewertetes offenes Ende, ein Abzweig oder ein Ring.
+        private val besitzerNachRichtung = mutableMapOf<RoutenRichtung, SpielerId?>()
 
-    private fun routenEndpunktBesitzer(
-        karte: Spielkarte,
-        start: KartenKante,
-        ersteEcke: KartenEcke,
-        anEcke: Map<KartenEcke, List<KartenKante>>,
-    ): SpielerId? {
-        var aktuelleEcke = ersteEcke
-        var vorherigeKante = start
-        val besuchteKanten = mutableSetOf(start)
-        while (true) {
-            karte.belegung.eckenNachPosition[aktuelleEcke]
-                ?.takeIf { bauwerk -> bauwerk.zustand != BauwerkZustand.ZERSTOERT }
-                ?.besitzer
-                ?.let { return it }
-            val fortsetzungen = anEcke[aktuelleEcke]
-                .orEmpty()
-                .filterNot { kante -> kante == vorherigeKante }
-            if (fortsetzungen.size != 1) return null
-            val naechsteKante = fortsetzungen.single()
-            if (!besuchteKanten.add(naechsteKante)) return null
-            aktuelleEcke = if (naechsteKante.anfang == aktuelleEcke) {
-                naechsteKante.ende
-            } else {
-                naechsteKante.anfang
+        fun endpunkte(start: KartenKante) = RoutenEndpunkte(
+            anfang = besitzer(start, start.anfang),
+            ende = besitzer(start, start.ende),
+        )
+
+        private fun besitzer(start: KartenKante, ersteEcke: KartenEcke): SpielerId? {
+            var richtung = RoutenRichtung(start, ersteEcke)
+            val weg = mutableListOf<RoutenRichtung>()
+            val besuchteKanten = mutableSetOf(start)
+            val ergebnis: SpielerId?
+            while (true) {
+                if (besitzerNachRichtung.containsKey(richtung)) {
+                    ergebnis = besitzerNachRichtung[richtung]
+                    break
+                }
+                weg.add(richtung)
+                val besitzer = karte.belegung.eckenNachPosition[richtung.ecke]
+                    ?.takeIf { it.zustand != BauwerkZustand.ZERSTOERT }?.besitzer
+                if (besitzer != null) {
+                    ergebnis = besitzer
+                    break
+                }
+                val fortsetzungen = anEcke[richtung.ecke].orEmpty()
+                    .filterNot { it == richtung.kante }
+                if (fortsetzungen.size != 1) {
+                    ergebnis = null
+                    break
+                }
+                val naechste = fortsetzungen.single()
+                if (!besuchteKanten.add(naechste)) {
+                    ergebnis = null
+                    break
+                }
+                richtung = RoutenRichtung(naechste,
+                    if (naechste.anfang == richtung.ecke) naechste.ende else naechste.anfang)
             }
-            vorherigeKante = naechsteKante
+            weg.forEach { besitzerNachRichtung[it] = ergebnis }
+            return ergebnis
         }
     }
 

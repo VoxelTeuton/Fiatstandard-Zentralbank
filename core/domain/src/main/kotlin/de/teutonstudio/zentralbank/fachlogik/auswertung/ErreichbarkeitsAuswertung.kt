@@ -137,8 +137,7 @@ object ErreichbarkeitsAuswertung {
             it.betrifft(spieler, einheit.besitzer) && !it.hatWaffenstillstand(spieler, einheit.besitzer)
         } }
         .flatMap { sequenceOf(it.position.anfang, it.position.ende) }
-        .filter { ecke -> karte.belegung.ecken.any {
-            it.position == ecke && it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
-        } }
+        .filter { ecke -> karte.belegung.eckenNachPosition[ecke]?.typ in
+            setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) }
         .toSet()
 }

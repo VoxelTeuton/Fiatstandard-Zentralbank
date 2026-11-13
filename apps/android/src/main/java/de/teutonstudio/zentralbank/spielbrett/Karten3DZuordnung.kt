@@ -279,6 +279,9 @@ fun Spielkarte.zu3DModell(
         ?: spieler?.let { SpielerPalette[Math.floorMod(it.wert.hashCode(), SpielerPalette.size)] }
         ?: NeutralFarbe
 
+    val handelslinienKontrolle = KartenAuswertung.handelslinienKontrolle(this)
+    val feldAnlagenAuswertung = KartenAuswertung.feldAnlagenAuswertung(this, konflikte)
+
     return Spielbrett3DModell(
         hexagon = hexagon,
         zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
@@ -339,8 +342,9 @@ fun Spielkarte.zu3DModell(
         }.let(::listOfNotNull),
         kantenObjekte = belegung.kanten.map { eintrag ->
             val zustand = eintrag.zustand.zuDarstellungsZustand()
-            val gewalthaber = KartenAuswertung.gewalthaber(this, eintrag.position)
-            val verbundeneSpielerIds = KartenAuswertung.verbundeneSpieler(this, eintrag.position)
+            val kontrolle = handelslinienKontrolle.getValue(eintrag.position)
+            val gewalthaber = kontrolle.gewalthaber
+            val verbundeneSpielerIds = kontrolle.verbundeneSpieler
             val kontrollierenderSpieler = gewalthaber
                 ?: eintrag.erbautVon
                 ?: spielerReihenfolge.firstOrNull { spieler -> spieler in verbundeneSpielerIds }
@@ -477,12 +481,9 @@ fun Spielkarte.zu3DModell(
                 ),
             )
         } + belegung.felder.map { eintrag ->
-            val effektiv = KartenAuswertung.effektiverZustand(this, eintrag, konflikte)
-            val anschlussStaerken = KartenAuswertung.anschlussStaerke(
-                this,
-                eintrag.position,
-                konflikte,
-            )
+            val auswertung = feldAnlagenAuswertung.getValue(eintrag.position)
+            val effektiv = auswertung.zustand
+            val anschlussStaerken = auswertung.anschlussStaerken
             val kontrollierenderSpieler = anschlussStaerken.entries
                 .sortedWith(
                     compareByDescending<Map.Entry<SpielerId, Int>> { (_, staerke) -> staerke }

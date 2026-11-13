@@ -7,8 +7,10 @@ object BeobachtungsAuswertung {
     fun fuerSpieler(zustand: SpielZustand, spieler: SpielerId): SpielBeobachtung {
         require(zustand.spieler.any { it.id == spieler }) { "Unbekannter Spieler: ${spieler.wert}." }
         val karte = zustand.karte
+        val erreichbarkeit = karte?.let { kartenErreichbarkeit(zustand, it) }
+        val anlagen = karte?.let { KartenAuswertung.feldAnlagenAuswertung(it, zustand.konflikte) }.orEmpty()
         val spielerBeobachtungen = zustand.spieler.mapIndexed { index, eintrag ->
-            spielerBeobachtung(zustand, eintrag, index)
+            spielerBeobachtung(zustand, eintrag, index, erreichbarkeit, anlagen)
         }
         return SpielBeobachtung(
             betrachtenderSpieler = spieler,
@@ -56,7 +58,7 @@ object BeobachtungsAuswertung {
                     InflationswertBeobachtung(werte.runde, inflation)
                 }
             },
-            karte = karte?.let { kartenBeobachtung(zustand, it) },
+            karte = karte?.let { kartenBeobachtung(zustand, it, requireNotNull(erreichbarkeit)) },
             angebote = alleAngebote(zustand),
             kriege = zustand.konflikte.sortedBy { it.id.wert },
             friedensvertraege = zustand.friedensvertraege.sortedBy { it.id.wert },
@@ -71,29 +73,18 @@ object BeobachtungsAuswertung {
         zustand: SpielZustand,
         spieler: Spieler,
         sitz: Int,
+        erreichbarkeit: KartenErreichbarkeit?,
+        anlagen: Map<KartenFeld, FeldAnlagenAuswertung>,
     ): SpielerBeobachtung {
         val karte = zustand.karte
         val verwaltung = karte?.belegung?.ecken.orEmpty()
             .filter { it.besitzer == spieler.id && it.zustand != BauwerkZustand.ZERSTOERT }
             .sortedBy { it.position }
-        val erreichbar = karte?.let {
-            ErreichbarkeitsAuswertung.erreichbareWirtschaftsstandorte(
-                it,
-                spieler.id,
-                zustand.konflikte,
-            )
-        }.orEmpty().sortedMitKartenfeldern()
-        val abbauErtrag = karte?.let {
-            KartenAuswertung.abbauErtrag(it, spieler.id, zustand.konflikte)
-        }.orEmpty()
-        val produktionsErtrag = karte?.let {
-            KartenAuswertung.verarbeitungsStandorte(it, spieler.id, zustand.konflikte)
-                .flatMap { standort -> standort.ertragJeLauf.entries.map { eintrag ->
-                    eintrag.key to eintrag.value * standort.maximaleLaeufe
-                } }
-                .groupBy(Pair<Rohstoff, Int>::first, Pair<Rohstoff, Int>::second)
-                .mapValues { it.value.sum() }
-        }.orEmpty()
+        val erreichbar = erreichbarkeit?.felder?.get(spieler.id).orEmpty().sortedMitKartenfeldern()
+        val bewertung = MarktAuswertung.spielerBewertung(zustand, spieler.id, anlagen)
+        val ertrag = karte?.let { KartenAuswertung.anlagenErtrag(it, spieler.id, anlagen) }
+        val abbauErtrag = ertrag?.abbau.orEmpty()
+        val produktionsErtrag = ertrag?.verarbeitung.orEmpty()
         val gesamtErtrag = (abbauErtrag.keys + produktionsErtrag.keys).associateWith { rohstoff ->
             abbauErtrag.getOrDefault(rohstoff, 0) + produktionsErtrag.getOrDefault(rohstoff, 0)
         }
@@ -156,8 +147,8 @@ object BeobachtungsAuswertung {
             aktiv = spieler.id !in zustand.ausgeschiedeneSpieler,
             ausgeschieden = spieler.id in zustand.ausgeschiedeneSpieler,
             amZug = zustand.aktiverSpieler == spieler.id,
-            marktwert = MarktAuswertung.spielerMarktwert(zustand, spieler.id),
-            marktwertFehlendePreise = MarktAuswertung.spielerBewertung(zustand, spieler.id).fehlendePreise,
+            marktwert = bewertung.bekannterWert,
+            marktwertFehlendePreise = bewertung.fehlendePreise,
             rohstoffe = Rohstoff.entries.map {
                 RohstoffBestandBeobachtung(it, spieler.rohstoffe.getOrDefault(it, 0))
             },
@@ -192,7 +183,35 @@ object BeobachtungsAuswertung {
         )
     }
 
-    private fun kartenBeobachtung(zustand: SpielZustand, karte: Spielkarte): KartenBeobachtung {
+    private data class KartenErreichbarkeit(
+        val ecken: Map<SpielerId, Set<KartenEcke>>,
+        val felder: Map<SpielerId, Set<KartenFeld>>,
+    )
+
+    private fun kartenErreichbarkeit(zustand: SpielZustand, karte: Spielkarte): KartenErreichbarkeit {
+        // Auch ausgeschiedene Spieler bleiben in der öffentlichen Spielerübersicht
+        // enthalten. Nur die Karten-Kontrolle blendet sie später wie bisher aus.
+        val ecken = zustand.spieler.associate { spieler ->
+            spieler.id to ErreichbarkeitsAuswertung.erreichbareEcken(karte, spieler.id, zustand.konflikte)
+        }
+        val felder = ecken.mapValues { (_, erreicht) ->
+            karte.belegung.felder.asSequence()
+                .filter { feld -> feld.position.ecken().any { it in erreicht } }
+                .mapTo(linkedSetOf()) { it.position }
+        }
+        return KartenErreichbarkeit(ecken, felder)
+    }
+
+    private data class HafenBetrieb(
+        val eigeneIntakteHaefen: Set<KartenEcke>,
+        val blockierteHaefen: Set<KartenEcke>,
+    )
+
+    private fun kartenBeobachtung(
+        zustand: SpielZustand,
+        karte: Spielkarte,
+        erreichbarkeit: KartenErreichbarkeit,
+    ): KartenBeobachtung {
         val aktiveSpieler = zustand.spieler.map { it.id }.filterNot { it in zustand.ausgeschiedeneSpieler }
         val alleFelder = karte.hexagon.felder()
         val alleKnoten = alleFelder.flatMap { it.ecken() }.distinct().sorted()
@@ -200,12 +219,19 @@ object BeobachtungsAuswertung {
             compareBy({ it.anfang }, { it.ende }),
         )
         val kontrollen = karte.belegung.felder.associate { feld ->
-            feld.position to ErreichbarkeitsAuswertung.kontrollierendeSpieler(
-                karte,
-                feld.position,
-                aktiveSpieler,
-                zustand.konflikte,
-            ).sortedBy { it.wert }
+            feld.position to aktiveSpieler.filter { feld.position in erreichbarkeit.felder.getValue(it) }
+                .sortedBy { it.wert }
+        }
+        // Auch inaktive Seewege fremder/ehemaliger Besitzer bleiben in der
+        // Beobachtung. Deshalb alle Seewegbesitzer erfassen, nicht nur aktive Spieler.
+        val hafenBetrieb = karte.belegung.seewege.asSequence().map { it.besitzer }.distinct().associateWith { besitzer ->
+            HafenBetrieb(
+                eigeneIntakteHaefen = karte.belegung.ecken.asSequence()
+                    .filter { it.besitzer == besitzer && it.zustand == BauwerkZustand.INTAKT &&
+                        it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) }
+                    .mapTo(mutableSetOf()) { it.position },
+                blockierteHaefen = ErreichbarkeitsAuswertung.blockierteHaefen(karte, besitzer, zustand.konflikte),
+            )
         }
         val blockaden = aktiveSpieler.flatMap { blockiert ->
             karte.belegung.kriegseinheiten.filter { einheit ->
@@ -262,17 +288,9 @@ object BeobachtungsAuswertung {
                 compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte.name }),
             ).map { FeldAnlageBeobachtung(it.position, it.anlage, it.zustand, kontrollen[it.position].orEmpty()) },
             seewege = karte.belegung.seewege.sortedBy { it.id }.map { seeweg ->
-                val blockierte = ErreichbarkeitsAuswertung.blockierteHaefen(
-                    karte,
-                    seeweg.besitzer,
-                    zustand.konflikte,
-                )
-                val eigeneIntakteHaefen = karte.belegung.ecken.asSequence()
-                    .filter {
-                        it.besitzer == seeweg.besitzer && it.zustand == BauwerkZustand.INTAKT &&
-                            it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
-                    }
-                    .mapTo(mutableSetOf()) { it.position }
+                val betrieb = hafenBetrieb.getValue(seeweg.besitzer)
+                val eigeneIntakteHaefen = betrieb.eigeneIntakteHaefen
+                val blockierte = betrieb.blockierteHaefen
                 SeewegBeobachtung(
                     seeweg.id,
                     seeweg.hafenA,
@@ -291,12 +309,8 @@ object BeobachtungsAuswertung {
             erreichbarkeit = aktiveSpieler.sortedBy { it.wert }.map { id ->
                 ErreichbarkeitBeobachtung(
                     id,
-                    ErreichbarkeitsAuswertung.erreichbareEcken(karte, id, zustand.konflikte).sorted(),
-                    ErreichbarkeitsAuswertung.erreichbareWirtschaftsstandorte(
-                        karte,
-                        id,
-                        zustand.konflikte,
-                    ).sortedMitKartenfeldern(),
+                    erreichbarkeit.ecken.getValue(id).sorted(),
+                    erreichbarkeit.felder.getValue(id).sortedMitKartenfeldern(),
                 )
             },
             blockaden = blockaden,

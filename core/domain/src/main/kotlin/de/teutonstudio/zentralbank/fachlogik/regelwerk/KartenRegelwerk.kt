@@ -32,7 +32,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.istBefahrbar
 import de.teutonstudio.zentralbank.fachlogik.modell.istSpezialfeldInnenkante
 import de.teutonstudio.zentralbank.fachlogik.modell.istSpezialfeldMittelpunkt
 import de.teutonstudio.zentralbank.fachlogik.modell.istTeichfeld
-import de.teutonstudio.zentralbank.fachlogik.modell.kantenAbstand
+import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteEcken
+import de.teutonstudio.zentralbank.fachlogik.modell.bauKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import de.teutonstudio.zentralbank.fachlogik.modell.sindBenachbarteKanten
 import de.teutonstudio.zentralbank.fachlogik.modell.gruppenBewegungsKosten
@@ -574,10 +575,7 @@ internal object KartenRegelwerk {
                     "gebaut werden."
             }
         }
-        val kosten = when (ereignis.typ) {
-            KriegsEinheitTyp.PANZER -> mapOf(Rohstoff.STAHL to 3, Rohstoff.DIESEL to 2)
-            KriegsEinheitTyp.KRIEGSSCHIFF -> mapOf(Rohstoff.STAHL to 3, Rohstoff.SCHWEROEL to 2)
-        }
+        val kosten = ereignis.typ.bauKosten()
         return RohstoffRegelwerk.rohstoffeBuchen(zustand, ereignis.spieler, kosten, -1)
             .mitBelegung { belegung ->
             belegung.copy(
@@ -1049,10 +1047,18 @@ internal object KartenRegelwerk {
         karte: Spielkarte,
         ecke: KartenEcke,
     ) {
-        karte.belegung.ecken.forEach { bestehend ->
-            require(kantenAbstand(ecke, bestehend.position, maximal = 2) == null) {
+        if (karte.belegung.ecken.isEmpty()) return
+        // Der Abstand gilt auf dem unbegrenzten Gitter. Die kleine Umgebung
+        // der neuen Ecke einmal prüfen, statt je Bestandsbauwerk erneut zu suchen.
+        val besucht = mutableSetOf(ecke)
+        var rand = listOf(ecke)
+        repeat(3) { abstand ->
+            require(rand.none { it in karte.belegung.eckenNachPosition }) {
                 "Bebaute Ecken müssen auf dem kürzesten Kantenweg mindestens drei Kanten " +
                     "Abstand halten."
+            }
+            if (abstand < 2) {
+                rand = rand.flatMap(::benachbarteEcken).filter { besucht.add(it) }
             }
         }
     }
@@ -1131,9 +1137,11 @@ internal object KartenRegelwerk {
 
     private fun SpielZustand.entferneUnverbundeneSchienen(): SpielZustand {
         val karte = karte ?: return this
+        if (karte.belegung.kanten.none { it.zustand == BauwerkZustand.INTAKT }) return this
+        val kontrollen = KartenAuswertung.handelslinienKontrolle(karte)
         val zuEntfernen = karte.belegung.kanten.filter {
             it.zustand == BauwerkZustand.INTAKT &&
-                KartenAuswertung.verbundeneSpieler(karte, it.position).isEmpty()
+                kontrollen.getValue(it.position).verbundeneSpieler.isEmpty()
         }
         if (zuEntfernen.isEmpty()) return this
         val positionen = zuEntfernen.mapTo(mutableSetOf()) { it.position }

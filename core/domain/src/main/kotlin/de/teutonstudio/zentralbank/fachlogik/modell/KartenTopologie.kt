@@ -80,6 +80,26 @@ fun KartenHexagon.felder(): List<KartenFeld> {
 
 /** Liefert die geometrisch möglichen Nachbarfelder; Positionen außerhalb sind Wasser. */
 fun angrenzendeFelder(ecke: KartenEcke): List<KartenFeld> {
+    // Für extreme Koordinaten das bisherige geprüfte Überlaufverhalten behalten.
+    val sicher = Int.MAX_VALUE / 4
+    if (ecke.x !in -sicher..sicher || ecke.y !in -sicher..sicher) return angrenzendeFelderDurchSuche(ecke)
+    if (ecke.y % 2 != 0) return emptyList()
+    val zeile = ecke.y / 2
+    val differenz = ecke.x - zeile
+    if (differenz % 2 != 0) return emptyList()
+    val spalte = differenz / 2
+    // Die sechs anliegenden Dreiecke, bereits in der bisherigen stabilen Reihenfolge.
+    return listOf(
+        KartenFeld(zeile - 1, spalte - 1, DreieckHaelfte.OBEN),
+        KartenFeld(zeile - 1, spalte, DreieckHaelfte.OBEN),
+        KartenFeld(zeile - 1, spalte, DreieckHaelfte.UNTEN),
+        KartenFeld(zeile, spalte - 1, DreieckHaelfte.OBEN),
+        KartenFeld(zeile, spalte - 1, DreieckHaelfte.UNTEN),
+        KartenFeld(zeile, spalte, DreieckHaelfte.UNTEN),
+    )
+}
+
+private fun angrenzendeFelderDurchSuche(ecke: KartenEcke): List<KartenFeld> {
     val ungefaehreZeile = Math.floorDiv(ecke.y, 2)
     return buildList {
         for (zeile in (ungefaehreZeile - 1)..(ungefaehreZeile + 1)) {
@@ -97,7 +117,7 @@ fun angrenzendeFelder(ecke: KartenEcke): List<KartenFeld> {
 fun angrenzendeFelder(kante: KartenKante): List<KartenFeld> =
     angrenzendeFelder(kante.anfang)
         .asSequence()
-        .filter { feld -> kante in feld.kanten() }
+        .filter { feld -> kante.ende in feld.ecken() }
         .distinct()
         .toList()
         .sortedMitKartenPosition()
@@ -163,6 +183,26 @@ private val wasserwegCache = object : LinkedHashMap<WasserwegSchluessel, List<Ka
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WasserwegSchluessel, List<KartenKante>?>?): Boolean = size > 128
 }
 
+// Getrennt vom Wegcache begrenzt: dessen bis zu 128 Geometrieschlüssel sollen
+// nicht ebenso viele vollständige Wassernetze im Speicher halten.
+private val wassernetzCache = object : LinkedHashMap<WasserwegGeometrie, Map<KartenEcke, List<KartenKante>>>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WasserwegGeometrie, Map<KartenEcke, List<KartenKante>>>?): Boolean = size > 8
+}
+
+private fun Spielkarte.wassernetz(): Map<KartenEcke, List<KartenKante>> {
+    val geometrie = wasserwegGeometrie
+    synchronized(wassernetzCache) { wassernetzCache[geometrie]?.let { return it } }
+    // Aufbau außerhalb des Monitors, damit andere Karten währenddessen ihre
+    // vorhandenen Netze weiter nutzen können. Danach nur unveränderlich lesen.
+    val netz = wasserKanten()
+        .flatMap { kante -> listOf(kante.anfang to kante, kante.ende to kante) }
+        .groupBy(keySelector = { (ecke, _) -> ecke }, valueTransform = { (_, kante) -> kante })
+        .mapValues { (_, kanten) -> kanten.sortedWith(kartenKantenVergleich) }
+    return synchronized(wassernetzCache) {
+        wassernetzCache[geometrie] ?: netz.also { wassernetzCache[geometrie] = it }
+    }
+}
+
 /** Kürzester stabiler Kantenweg zwischen zwei Häfen ausschließlich über Wasser-Wasser-Kanten. */
 fun Spielkarte.kuerzesterWasserweg(
     start: KartenEcke,
@@ -179,10 +219,7 @@ fun Spielkarte.kuerzesterWasserweg(
 }
 
 private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke): List<KartenKante>? {
-    val erlaubteKanten = wasserKanten()
-    val kantenNachEcke = erlaubteKanten
-        .flatMap { kante -> listOf(kante.anfang to kante, kante.ende to kante) }
-        .groupBy(keySelector = { (ecke, _) -> ecke }, valueTransform = { (_, kante) -> kante })
+    val kantenNachEcke = wassernetz()
     val besucht = mutableSetOf(start)
     val offen = ArrayDeque<KartenEcke>()
     val vorgaenger = mutableMapOf<KartenEcke, Pair<KartenEcke, KartenKante>>()
@@ -191,7 +228,6 @@ private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke): L
         val aktuell = offen.removeFirst()
         kantenNachEcke[aktuell]
             .orEmpty()
-            .sortedWith(kartenKantenVergleich)
             .forEach { kante ->
                 val nachbar = if (kante.anfang == aktuell) kante.ende else kante.anfang
                 if (besucht.add(nachbar)) {
@@ -233,15 +269,11 @@ fun Spielkarte.istSpezialfeldMittelpunkt(ecke: KartenEcke): Boolean =
 fun Spielkarte.istSpezialfeldInnenkante(kante: KartenKante): Boolean =
     spezialfelder.any { spezialfeld -> kante in spezialfeld.gesperrteKanten() }
 
+// Zwei verschiedene Ecken eines anliegenden Dreiecks bilden immer eine Kante.
 fun benachbarteEcken(ecke: KartenEcke): Set<KartenEcke> =
     angrenzendeFelder(ecke)
         .flatMap(KartenFeld::ecken)
         .filterNot { kandidat -> kandidat == ecke }
-        .filter { kandidat ->
-            angrenzendeFelder(ecke).any { feld ->
-                KartenKante.zwischen(ecke, kandidat) in feld.kanten()
-            }
-        }
         .toSet()
 
 fun kantenAbstand(

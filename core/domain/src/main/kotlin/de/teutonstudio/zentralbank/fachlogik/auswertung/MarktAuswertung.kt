@@ -35,7 +35,30 @@ object MarktAuswertung {
             summe + requireNotNull(aktuellerPreis(zustand, rohstoff)) * menge
         }
 
-    fun spielerBewertung(zustand: SpielZustand, spieler: SpielerId): SachwertBewertung {
+    private fun gemeinsameAnschluesse(zustand: SpielZustand): (Spielkarte, KartenFeld) -> Set<SpielerId> {
+        val auswertung by lazy(LazyThreadSafetyMode.NONE) {
+            KartenAuswertung.feldAnlagenAuswertung(requireNotNull(zustand.karte), zustand.konflikte)
+        }
+        return { _, feld -> auswertung.getValue(feld).anschlussStaerken.keys }
+    }
+
+    fun spielerBewertung(zustand: SpielZustand, spieler: SpielerId): SachwertBewertung =
+        spielerBewertung(zustand, spieler, gemeinsameAnschluesse(zustand))
+
+    // Der Aufrufer verwendet die Auswertung desselben unveränderlichen Snapshots.
+    internal fun spielerBewertung(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        auswertung: Map<KartenFeld, FeldAnlagenAuswertung>,
+    ): SachwertBewertung = spielerBewertung(zustand, spieler) { _, feld ->
+        auswertung.getValue(feld).anschlussStaerken.keys
+    }
+
+    internal fun spielerBewertung(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        angeschlosseneSpieler: (Spielkarte, KartenFeld) -> Set<SpielerId>,
+    ): SachwertBewertung {
         val karte = zustand.karte ?: return SachwertBewertung(Geld.NULL, emptySet())
         val benoetigt = mutableSetOf<Rohstoff>()
         fun kosten(typ: BauteilTyp) { benoetigt += bewertungsKosten(typ).keys }
@@ -55,13 +78,17 @@ object MarktAuswertung {
             benoetigt += if (it.typ == KriegsEinheitTyp.PANZER) Rohstoff.DIESEL else Rohstoff.SCHWEROEL
         }
         if (karte.belegung.felder.any { it.zustand == AnlagenZustand.AKTIV &&
-            spieler in KartenAuswertung.angeschlosseneSpieler(karte, it.position, zustand.konflikte) }) kosten(BauteilTyp.GESCHAEFTSBANK)
-        return SachwertBewertung(spielerMarktwert(zustand, spieler), benoetigt.filter { aktuellerPreis(zustand, it) == null }.toSet())
+            spieler in angeschlosseneSpieler(karte, it.position) }) kosten(BauteilTyp.GESCHAEFTSBANK)
+        return SachwertBewertung(spielerMarktwert(zustand, spieler, angeschlosseneSpieler), benoetigt.filter { aktuellerPreis(zustand, it) == null }.toSet())
     }
 
-    fun spielerMarktwert(
+    fun spielerMarktwert(zustand: SpielZustand, spieler: SpielerId): Geld =
+        spielerMarktwert(zustand, spieler, gemeinsameAnschluesse(zustand))
+
+    internal fun spielerMarktwert(
         zustand: SpielZustand,
         spieler: SpielerId,
+        angeschlosseneSpieler: (Spielkarte, KartenFeld) -> Set<SpielerId>,
     ): Geld {
         require(zustand.spieler.any { kandidat -> kandidat.id == spieler }) {
             "Unbekannter Spieler: ${spieler.wert}"
@@ -99,11 +126,7 @@ object MarktAuswertung {
             val wirtschaft = karte.belegung.felder
                 .filter { it.zustand == AnlagenZustand.AKTIV }
                 .fold(Geld.NULL) { summe, feld ->
-                    val nutzer = KartenAuswertung.angeschlosseneSpieler(
-                        karte,
-                        feld.position,
-                        zustand.konflikte,
-                    ).sortedBy { it.wert }
+                    val nutzer = angeschlosseneSpieler(karte, feld.position).sortedBy { it.wert }
                     if (spieler !in nutzer || nutzer.isEmpty()) return@fold summe
                     val typ = when (val anlage = feld.anlage) {
                         FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK

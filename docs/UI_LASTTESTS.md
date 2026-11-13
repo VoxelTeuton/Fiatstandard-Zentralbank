@@ -88,7 +88,7 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 | Event-Arbeitsbereich / Phasenplanung | Gerät: 64 Events, Handels-/Finanzierungseingaben über Editorwechsel hinweg; Verwerfen/Behalten, Minimieren und geschützte Phase; 1.000 Planschritte/Konflikte, 2.000 Alternativen; tatsächliche Übernahme von 1.001 Schritten über Host und Anwendung mit exakten Beständen | Einigungen, übrige Auswahl-/Karteneditoren, komplette Navigation/ViewModel-/WLAN-Strecke, Bildzeiten und Release-Messungen |
 | Laufende Bot-Partie / Pause / Fortsetzen | Bot-Fachtests; 6.000 Angebotsantworten mit echten Engine-Transaktionen und Bot-Reaktionen, Pause/Fortsetzen, JSON-Wiederaufnahme, dunklem Theme und 200 % Schrift | Vollständige Navigation/ViewModel-/Speicherstrecke mit großer Historie und 3D, Bot-Phasenwechsel und längere Bildzeitmessungen |
 | Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke-/Modelltests; 6.144 Geländefelder plus 1.024 Objekte mit Echtzeit-Kameragesten, Zoom/Neigung, Zentrieren, erneutem Feldtreffer und nativer SurfaceFlinger-Messung; sichtbare Besitzerdetails bei 31 Metadatenrevisionen, letzter Eintrag; 1.000 Detailkarten mit Truppenwahl und Aktionscallbacks | Flüssige native Bildrate, größte tatsächlich mögliche Spielbelegung, echte Ausführung der Bauwerkaktionen und alle Bau-/Konfliktdialoge |
-| WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests; JVM: echter HTTP-Host mit zwei Clients, 50.000 Ereignissen, je 64 privaten UI-Events und privater Planvorschau | Zwei reale Geräte, große Kartenbeobachtungen und Pläne, alle HUD-Dialoge und Bildzeiten |
+| WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests; JVM: echter HTTP-Host mit zwei Clients, 50.000 Ereignissen, je 64 privaten UI-Events und privater Planvorschau; vollständige Beobachtung mit 600 Anlagen/1.000 Schienen einschließlich Erreichbarkeit, Kontrolle und JSON-Rundlauf; großer Kartenstand über zwei echte HTTP-Clients und WLAN-Laufzeit mit Revisionswechsel | Zwei reale Geräte, große Kartenbeobachtungen und Pläne, alle HUD-Dialoge und Bildzeiten |
 | Regelwerk / PDF | Gerätefunktionstests für Navigation und Zustandserhalt | Öffnen, Blättern, Zoom und Querverweise unter paralleler Spiellast |
 | Persistenz / Wiederaufnahme | Adapter-Unit-Tests; Bot-Sitzung mit 1.030 Angeboten als JSON; neuer vollständiger Navigationslauf mit 50.000 Ereignissen, 30 Bot-Reaktionen, 1.000 Wirtschaftsrunden/30.000 Buchungen, Room, Beenden und Wiederladen | Abschließender Gesamtlauf nach Sicherungs-Snapshot-Änderung, große Unicode-Cursor-Regression auf Android und weitere Speicher-/Passwort-/WLAN-Pfade |
 
@@ -2683,3 +2683,855 @@ weiterhin kein verbundenes Gerät. Es wird kein nativer Frame- oder Speichergewi
 behauptet. Eine tatsächlich noch nicht berechnete Wasserwegsuche und Teile der
 3D-Modellprojektion laufen weiterhin synchron; ihre erste Öffnung sowie die
 Bildzeiten des vollständigen Spiels bleiben im Gesamtziel offen.
+
+### Gemeinsames Wassernetz für unterschiedliche Routen (2026-11-13)
+
+Bei mehr als 128 unterschiedlichen Endpunktpaaren verdrängt der bestehende
+Wegcache laufend seine Ergebnisse. Jede erneute Suche baute bisher sämtliche
+Wasser-Wasser-Kanten und die Zuordnung zu ihren Endpunkten neu auf. Außerdem
+wurden die Nachbarkanten an jedem besuchten Punkt erneut sortiert. Dieser Aufwand
+fällt beispielsweise bei vielen unterschiedlichen Schiffsverbindungen während
+Kartenvalidierung und 3D-Modellaufbau an.
+
+Ein eigener synchronisierter LRU-Cache hält jetzt die bereits sortierten
+Nachbarkanten für höchstens acht Geometrien. Er ist vom Cache der 128 einzelnen
+Wege getrennt, damit dort zurückgehaltene Geometrieschlüssel nicht zusätzlich
+128 vollständige Wassernetze festhalten. Der Aufbau erfolgt außerhalb des
+Monitors; parallele Erstaufrufe dürfen dasselbe Netz vorübergehend mehrfach
+berechnen, anschließend verwenden sie den bereits eingesetzten Wert. Besitzer,
+Blockaden und Einheiten beeinflussen diese rein geometrische Suche weiterhin
+nicht. Änderungen der Landgeometrie erzeugen einen anderen Schlüssel; echte
+Hashkollisionen werden anhand der vollständigen Geometrie unterschieden.
+
+Der neue JVM-Lasttest fragt auf einer Wasserkarte mit Radius 32 zweimal 256
+unterschiedliche benachbarte Endpunktpaare ab. Damit reichen die 128 Plätze des
+Wegcaches nicht für den nächsten Durchlauf. Alle 512 erwarteten Wege bestehen
+aus exakt der jeweiligen direkten Kante. Im Ausgangslauf dauerte dieser Teil
+rund 6.421 ms, nach der Änderung rund 19 ms. Das erste Wassernetz ist im
+Zeitabschnitt enthalten; die Testvorbereitung ermittelt die erwarteten Kanten
+separat und füllt den Netzcache nicht. Dies ist ein JVM-Vergleich, keine native
+Bildzeitmessung; Aufwärmung und Testreihenfolge können die Zeiten beeinflussen.
+
+Ein weiterer Test vergleicht zweimal 160 unterschiedliche längere Wege auf einer
+verzweigten Karte mit Landhindernissen gegen eine unabhängige, stabil sortierte
+Breitensuche. Er prüft die vollständigen Kantenfolgen einschließlich ihrer
+Reihenfolge nach Verdrängung aus dem Wegcache. Die bestehenden Tests decken
+zusätzlich JSON/Kopien, parallele Anfragen, gleiche Start-/Zielpunkte und
+nicht erreichbare Ziele ab. Beim Kollisions-/Verdrängungstest werden nach 16
+anderen Geometrien auch bisher unbenutzte umgekehrte Endpunktpaare abgefragt,
+damit das wieder aufgebaute Wassernetz geprüft wird.
+
+Die erste Netzberechnung und jede eigentliche Breitensuche laufen weiterhin
+synchron. Die Speicherbelegung des zusätzlichen begrenzten Caches und die
+Bildzeiten im nativen vollständigen Spiel sind noch zu messen. ADB meldet in
+diesem Durchlauf kein verbundenes Android-Gerät.
+
+Der ergänzte App-Integrationstest erzeugt drei vollständige `Spielbrett3DModell`-
+Snapshots mit 1.000 unterschiedlichen Schiffsverbindungen und wechselnder
+Routenmarkierung. Alle 1.000 IDs, ihre Reihenfolge und sämtliche direkten
+Bewegungsrouten bleiben erhalten. Beide Frachtrichtungen kommen vor. Rund 13 ms
+wurden für die drei Modellaufbauten zusammen gemessen, ohne Kartenkonstruktion
+und ohne native Darstellung. Die synthetische Belegung enthält keine aktiven
+Hafenobjekte und belegt deshalb keine im vollständigen Spiel legal erreichbare
+Maximalbelegung.
+
+Die vollständige Prüfung einschließlich Architekturprüfung, App-APK und
+Android-Test-APK besteht (`/tmp/zentralbank-wassernetz-final.log`). Nach Ergänzung
+der Verdrängungsprüfung und des Modelllasttests wurden Domain und Android-App
+erneut vollständig getestet (`/tmp/zentralbank-wassernetz-ergaenzung.log`).
+Insgesamt bestehen jetzt 508 Unit-Tests: Domain 196, Anwendung 43,
+Netzwerkadapter 12 und Android-App 257. Native UI-, Frame- und Speicherprüfungen
+bleiben weiterhin offen; die Änderung ist kein Abschluss der gesamten UI-Matrix.
+
+### Handelslinien-Kontrolle gemeinsam für den 3D-Modellaufbau (2026-11-13)
+
+Der direkte `Spielkarte.zu3DModell`-Pfad fragte pro Handelslinie getrennt nach
+Gewalthaber und verbundenen Spielern. Jede dieser Einzelabfragen baute die
+Zuordnung aller Schienen zu ihren Ecken erneut auf und lief anschließend die
+Route bis zu ihren Bauwerk-Endpunkten ab. Ein Lastfall mit 1.500 gültigen inneren
+Schienen und 80 Bahnhöfen auf 6.144 Landfeldern las dadurch beim Modellaufbau
+4.501.500 Schieneneinträge. Der gemessene JVM-Modellaufbau dauerte rund 170 ms.
+
+`KartenAuswertung.handelslinienKontrolle` stellt jetzt eine gemeinsame fachliche
+Auswertung für alle Linien bereit. Das Netz wird einmal aufgebaut. Endpunkte
+werden je gerichteter Schienenhälfte innerhalb dieses Aufrufs gespeichert und
+für weitere Linien derselben unverzweigten Route verwendet. Die Suche bleibt
+iterativ; lange Strecken benötigen keinen tiefen Aufrufstapel. Offene Enden,
+Abzweige und besitzerlose Ringe ergeben weiterhin keinen Endpunkt. Ein vorhandenes
+nicht zerstörtes Bauwerk beendet die Suche vor der Prüfung der Verzweigung.
+Zerstörte Schienen bleiben wie bisher Teil dieser geometrischen Routenbewertung;
+zerstörte Bauwerke sind keine Besitzer-Endpunkte. Es wurde keine neue
+Befahrbarkeitsregel eingeführt.
+
+Der 3D-Modellaufbau verwendet diese gemeinsame Auswertung für Farben und
+Besitzerdetails. Die bisherigen Einzelabfragen verwenden dieselbe Suchlogik.
+Es gibt keinen globalen oder zwischen Spielständen weiterverwendeten Cache;
+Besitzerwechsel, Bau, Abriss und Zustandsänderungen werden mit dem übergebenen
+Snapshot neu ausgewertet. Der getrennte Kartenbeobachtungs-Pfad bleibt eine
+reine Zuordnung bereits autoritativ gelieferter Daten.
+
+Im Modelllasttest sank die Zahl der Schienenlistenzugriffe auf 4.500, also drei
+Durchläufe für Netzaufbau, gemeinsame Ergebniszuordnung und Darstellung. Ein
+JVM-Lauf ergab rund 33 ms. Der Test prüft alle 1.500 Positionen in ihrer
+ursprünglichen Reihenfolge sowie sämtliche Spielermengen und den angezeigten
+kontrollierenden Spieler gegen die fachlichen Einzelabfragen. Die Schranke von
+höchstens drei Durchläufen wird explizit geprüft. Die Testkarte verwendet gültige
+Geometrie und Belegungen, belegt aber keine durch eine vollständige Partie mit
+regulären Bauteilbeständen erreichbare Maximalbelegung.
+
+Drei zusätzliche Domain-Tests vergleichen die Auswertung mit einer unabhängigen
+Direktsuche ohne gemeinsamen Index. Abgedeckt sind Ringe mit/ohne Bauwerk, offene
+Strecken, Abzweige, Belagerung/Zerstörung, Besitzerwechsel, unveränderte frühere
+Snapshots, fehlende Kanten und leere Netze sowie 24 deterministische gemischte
+Netze mit unterschiedlichen Belegungsdichten. Eine zusätzliche unverzweigte
+Route mit 2.039 Kanten prüft alle beiden Besitzer-Endpunkte und fehlende exklusive
+Kontrolle, ohne rekursive Suche. Die bestehende fachliche Testsammlung bleibt
+Teil der Gesamtprüfung.
+
+Diese Messungen betreffen Datenaufbereitung auf der JVM. Sie belegen keine
+native Bildrate, Speichergrenze oder flüssige Interaktion des gesamten Spiels.
+Auch die verbleibende Transport-/Anschlussauswertung von Feldanlagen im selben
+Modellpfad ist separat zu prüfen. ADB meldet weiterhin kein verbundenes Gerät.
+
+Die Gesamtprüfung ist erfolgreich: Domain 199, Anwendung 43, Netzwerkadapter 12
+und Android-App 258, zusammen 512 Unit-Tests ohne Fehler oder übersprungene Tests.
+Architekturprüfung und Builds von App- und Android-Test-APK bestehen ebenfalls
+(`/tmp/zentralbank-schienen-final.log`). Die native UI-Matrix bleibt offen.
+
+### Anschluss und Betriebszustand vieler Feldanlagen gemeinsam (2026-11-13)
+
+Im direkten 3D-Modellpfad wurden für jede Feldanlage zuerst der effektive Zustand
+und danach erneut die Anschlussstärken abgefragt. Die Zustandsberechnung
+berechnet bei nicht zerstörten Anlagen ihrerseits die Anschlussstärken. Für
+jeden dieser Aufrufe baute `transportWeg` pro Hauptbahnhof das Transportnetz neu
+auf und berechnete die Einzugsgebiete aller möglichen Verwaltungsgebäude erneut.
+Der neue Modelllasttest verwendet 600 Anlagen aller drei gespeicherten Zustände,
+1.000 gültige innere Schienen, zwei Hauptbahnhöfe und 38 Großbahnhöfe auf einer
+Karte mit 1.536 Landfeldern. Vor der Änderung wurden im Modellaufbau 2.003.000
+Schieneneinträge gelesen; der gemessene JVM-Zeitabschnitt dauerte rund 959 ms.
+
+`KartenAuswertung.feldAnlagenAuswertung` berechnet jetzt die Anschlussstärken und
+den effektiven Zustand aller vorhandenen Anlagen gemeinsam. Pro Spieler mit
+intaktem Hauptbahnhof werden Blockaden und Transportnetz einmal aufbereitet.
+Eine rückwärts gerichtete Suche ab dem Hauptbahnhof bestimmt, welche Gebäude ihn
+in tatsächlicher Transportrichtung erreichen können. Dies ist bei Frachtschiffen
+entscheidend: die Kanten dürfen nicht ungerichtet behandelt werden. Die
+Einzugsgebiete der erreichbaren eigenen intakten, nicht blockierten Gebäude
+werden einmal je Gebäude berechnet. Pro Feld und Spieler zählt wie bei der
+bisherigen stärksten Transportverbindung der höchste Produktionsfaktor.
+
+Der ursprüngliche `transportWeg` bleibt für vollständige, stabil ausgewählte
+Transportfolgen unverändert. Die neue Sammelauswertung entscheidet nur über
+Anschlussstärke und Zustand und verwendet die bestehenden Fachfunktionen für
+Schiffs-/Schienennetz, Blockaden und Einzugsgebiete. Die Darstellung übernimmt
+beide Werte daraus. Zerstörte Anlagen bleiben zerstört und erhalten dennoch
+weiterhin ihre Anschluss-/Spielerdetails; gespeicherte aktive oder verlassene
+Anlagen werden wie zuvor nach tatsächlichem Anschluss eingestuft. Es wird kein
+Cache zwischen Karten- oder Konfliktsnapshots behalten.
+
+Nach der Änderung liest der gleiche Modelllasttest 5.000 Schieneneinträge; ein
+JVM-Lauf ergab rund 33 ms. Die Grenze von höchstens sechs vollständigen
+Schienendurchläufen wird geprüft. Alle 600 Positionen in ihrer Reihenfolge,
+Spielermengen und Darstellungszustände werden gegen die bisherigen
+Einzelauswertungen verglichen. Die synthetische Karte hat gültige Belegungen,
+ist jedoch kein Nachweis einer durch eine vollständige Partie mit regulären
+Bauteilbeständen erreichbaren Maximalbelegung. Der Messabschnitt umfasst den
+Modellaufbau, nicht die vorbereitende Referenzberechnung oder native Darstellung.
+Aufwärmung und Testreihenfolge beeinflussen die Zeitwerte.
+
+Zwei neue Domain-Tests vergleichen sämtliche Anschlussstärken und Zustände mit
+`anschlussStaerke`/`effektiverZustand` auf Basis der bisherigen Transportwegsuche.
+16 deterministische Netze mit unterschiedlichen Schienen-/Gebäudezuständen,
+Gebäudetypen, zwei Spielern und Panzern werden jeweils im Frieden und im Konflikt
+geprüft. Weitere Fälle prüfen direkten Hauptbahnhofanschluss ohne Schiene,
+fehlenden oder belagerten Hauptbahnhof, Besitzerwechsel, zerstörte Anlagen bei
+weiterhin bestehendem Anschluss, leere Belegung und unveränderte alte Snapshots.
+Der bestehende Frachtschiff-Test prüft die neue Sammelauswertung zusätzlich in
+beiden Fahrtrichtungen sowie im Fall einer aktiven Hafenblockade gegen die
+bisherigen Einzelabfragen.
+
+Die erste Aufbereitung läuft weiterhin synchron. Die JVM-Messung belegt keine
+native Bildrate oder flüssige Interaktion des vollständigen Spiels. ADB meldet
+weiterhin kein verbundenes Android-Gerät; Geräte- und Speichermessungen bleiben
+Teil der offenen UI-Matrix.
+
+Die Gesamtprüfung besteht mit 515 Unit-Tests ohne Fehler oder übersprungene
+Tests: Domain 201, Anwendung 43, Netzwerkadapter 12 und Android-App 259.
+Architekturprüfung sowie App- und Android-Test-APK-Build sind erfolgreich
+(`/tmp/zentralbank-anlagen-final.log`). Das Gesamtziel einschließlich sämtlicher
+nativer UI-Aufrufe ist damit weiterhin nicht abgeschlossen.
+
+### Erreichbarkeit innerhalb einer vollständigen WLAN-Beobachtung teilen (2026-11-13)
+
+`BeobachtungsAuswertung.fuerSpieler` ermittelte die Erreichbarkeit mehrfach:
+für die Spielerübersichten, pro Feldanlage und aktivem Spieler bei der Kontrolle
+sowie erneut für die Ecken- und Feldlisten der Kartenbeobachtung. Jede Abfrage
+baute das Netz einschließlich Blockaden und Hafenverbindungen neu auf. Außerdem
+wurden Marktwert und vollständige Sachwertbewertung getrennt abgefragt, obwohl
+die Sachwertbewertung denselben Marktwert bereits enthält.
+
+Eine auf genau einen Beobachtungsaufbau begrenzte Datenstruktur berechnet jetzt
+die erreichbaren Ecken einmal je Spieler mit der bestehenden
+`ErreichbarkeitsAuswertung.erreichbareEcken`. Die erreichbaren belegten Felder
+werden daraus nach derselben bisherigen Eckberührungsregel abgeleitet. Diese
+Mengen versorgen Spielerübersicht, Feldkontrollen und Karten-Erreichbarkeitslisten.
+Ausgeschiedene Spieler behalten ihre öffentliche Spielerübersicht; nur die
+Kontroll- und Erreichbarkeitslisten der Karte schließen sie weiterhin aus.
+Marktwert und fehlende Preise stammen aus derselben Sachwertbewertung.
+
+Die Erreichbarkeit wurde bewusst nicht durch die kürzlich optimierte
+Transportstärke ersetzt: sie behandelt Schiffsverbindungen ungerichtet,
+berücksichtigt Waffenstillstände und erlaubt einen belagerten Hauptbahnhof als
+Startpunkt. Die Produktions-/Transportauswertung hat andere Anforderungen.
+Die bestehende Erreichbarkeitsfunktion und ihre Regeln bleiben unverändert.
+Es gibt keinen Cache über Spielstands- oder Konfliktwechsel hinweg.
+
+Ein neuer Lasttest baut eine vollständige Beobachtung mit 600 Anlagen, 1.000
+Schienen, zwei Spielern und 20 Verwaltungsgebäuden auf einer Karte mit 1.536
+Landfeldern auf. Alle erreichbaren Ecken und Felder, Kontrollen der 600 Anlagen,
+Marktwerte und fehlenden Preise werden gegen die bisherigen Einzelabfragen
+geprüft. Alle Topologiefelder, Handelslinien und Anlagen bleiben vollständig
+enthalten. JSON-Rundlauf und der vollständige Beobachtungsvergleich nach
+Betrachterwechsel sind ebenfalls abgedeckt. Die gemessenen Schienenlesungen
+sanken von 4.017.000 auf 2.011.000. Ein JVM-Lauf lag vor der Änderung bei rund
+1.308 ms, danach bei rund 726 ms. Der Test begrenzt die Zugriffe für diesen
+konkreten Fall auf 2.420.000; er behauptet keine lineare Gesamtaufbereitung.
+
+Ein weiterer Beobachtungstest prüft Frieden, Krieg, wirksamen Waffenstillstand,
+belagerten bzw. zerstörten Hauptbahnhof, ausgeschiedene Spieler, unveränderte
+frühere Snapshots und fehlende Karte. Bei der linearen Teststrecke erreicht Anna
+im Frieden vier Ecken, bei der Panzerblockade zwei und nach Waffenstillstand
+wieder dieselben vier. Gleichzeitig bleibt Annas Produktionsanschluss bei ihrem
+belagerten Hauptbahnhof leer, was die unterschiedliche Regelauswertung absichert.
+
+Die verbleibenden rund 726 ms sind weiterhin zu viel für eine unmittelbare
+UI-Aufbereitung. Ertrags- und Marktwertberechnung enthalten noch viele einzelne
+Transportabfragen; sie bleiben als nächster Engpass offen. Diese JVM-Messung ist
+kein Nachweis flüssiger WLAN-Navigation oder nativer Bildzeiten. Die synthetische
+Karte ist geometrisch gültig, belegt aber keine durch eine reguläre vollständige
+Partie erreichte Maximalbelegung. ADB meldet weiterhin kein verbundenes Gerät.
+
+Die Gesamtprüfung besteht mit 517 Unit-Tests ohne Fehler oder übersprungene
+Tests: Domain 203, Anwendung 43, Netzwerkadapter 12 und Android-App 259.
+Architekturprüfung sowie App- und Android-Test-APK-Build sind erfolgreich
+(`/tmp/zentralbank-beobachtung-erreichbar-final.log`). Die vollständige native
+UI-Matrix und der verbleibende hohe Beobachtungsaufwand bleiben offen.
+
+### Ertrag und Sachwert derselben Beobachtung ohne erneute Transportsuchen (2026-11-13)
+
+Nach dem gemeinsamen Erreichbarkeitsaufbau blieben bei der großen Beobachtung
+2.011.000 Schienenlesungen und rund 726 ms JVM-Aufbereitung übrig. Die
+Spieler-Ertragsübersicht und die Marktwertberechnung fragten weiterhin für viele
+Felder und Spieler vollständige Transportwege ab, obwohl sie nur Anschlussstärke
+bzw. die Menge angeschlossener Spieler benötigten.
+
+Der Beobachtungsaufbau erzeugt jetzt einmal die fachliche
+`feldAnlagenAuswertung` für seinen unveränderlichen Karten-/Konfliktsnapshot.
+Die darin enthaltenen Produktionsanschlüsse werden getrennt von der anderen
+WLAN-Erreichbarkeitsregel behandelt und gemeinsam an Ertrag und Sachwertbewertung
+weitergegeben. Eine interne Ertragssicht summiert Abbau und Verarbeitung aus
+den Anschlussstärken. Den Abbau-Ertrag je Lauf teilt sie mit der bisherigen
+quellenbezogenen Auswertung. Vollständige Transportwege und die Zuordnung zum
+verantwortlichen Verwaltungsstandort für Versorgung und Ausführung bleiben
+unverändert verfügbar und werden nicht durch bloße Summen ersetzt.
+
+Die interne Variante der Sachwertbewertung verwendet die bereits bestimmten
+angeschlossenen Spieler. Die Berechnung der Bauteilwerte, exakte Centteilung,
+Preisvalidierung, gespeicherter Anlagenzustand und Ermittlung fehlender Preise
+bleiben dieselben Funktionen wie bei der bisherigen öffentlichen Einzelabfrage.
+Die Beobachtung übergibt ausschließlich die Auswertung ihres eigenen Snapshots;
+es gibt keinen Cache über Zustands- oder Konfliktwechsel hinweg.
+
+Im unveränderten Lastfall mit 600 Anlagen, 1.000 Schienen und zwei Spielern
+sanken die Schienenlesungen von 2.011.000 auf 9.000. Ein JVM-Lauf benötigte rund
+36 ms statt zuvor rund 726 ms; in der vollständigen Testsuite wurden rund
+58 ms beobachtet. Der bestehende Test begrenzt die Lesungen jetzt
+auf zehn Schienendurchläufe und vergleicht zusätzlich sämtliche ausgegebenen
+Produktions- und Gesamterträge mit den bisherigen Einzelauswertungen. Die
+Kontrollen, Marktwerte, fehlenden Preise, vollständigen Topologielisten,
+Betrachterwechsel und der JSON-Rundlauf bleiben ebenfalls geprüft. Zeitwerte
+hängen von Aufwärmung und Testreihenfolge ab und sind keine native Bildzeit.
+
+Die 16 deterministischen Netzfälle wurden um gemischte Anlagen ergänzt:
+Geschäftsbank, Abbaueinheit, Viehhof und sämtliche verarbeitenden Betriebstypen.
+Alle drei gespeicherten Anlagenzustände bleiben enthalten. Im Frieden und im
+Konflikt werden für beide Spieler Abbau- und Produktionssummen gegen die
+bisherigen Transportwege und Verarbeitungsstandorte verglichen. Die interne
+Sachwertbewertung wird mit der bisherigen öffentlichen Bewertung bei positiven
+ungeraden Centpreisen sowie fehlenden, nullwertigen und negativen Preisen
+verglichen. Zusätzlich prüfen diese Fälle die tatsächliche Spielerbeobachtung
+mit ihren Rohstofflisten und Marktwerten. Schienenbesitzer und Panzer sind in den
+Netzfällen enthalten. Die bereits vorhandenen separaten Tests für Frachtrichtung,
+Hafenblockade, Besitzerwechsel und fehlenden Hauptbahnhof bleiben Teil der
+Gesamtprüfung.
+
+Die Beobachtung ist damit in diesem JVM-Lastfall wesentlich günstiger, aber
+weiterhin synchron und kein Nachweis flüssiger nativer WLAN-Navigation. Reale
+Übertragung, größere Karten, Speicherverbrauch und Bildzeiten des vollständigen
+Spiels sind weiterhin zu prüfen. ADB meldet auch hier kein verbundenes Gerät.
+
+Die Gesamtprüfung bleibt grün: 517 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 203, Anwendung 43, Netzwerkadapter 12, Android-App 259),
+Architekturprüfung sowie App- und Android-Test-APK-Build erfolgreich
+(`/tmp/zentralbank-beobachtung-anlagen-final.log`). Die Testzahl ist unverändert;
+die bestehenden Referenzfälle wurden inhaltlich erweitert. Die vollständige
+native UI-Matrix bleibt offen.
+
+### Viele Schiffe: Hafenprüfung je Besitzer und indizierte Blockaden (2026-11-13)
+
+Die Kartenbeobachtung suchte für jedes Frachtschiff erneut alle eigenen intakten
+Häfen und alle blockierten Hafenecken seines Besitzers. Die Blockadeprüfung
+scannte zusätzlich für jede Kriegsschiff-Endecke die gesamte Gebäudeliste. Bei
+1.000 Schiffsverbindungen, 2.000 Hafenobjekten und 16 Kriegsschiffen wurden im
+vollständigen Beobachtungsaufbau 33.774.000 Hafenlisteneinträge gelesen; der
+JVM-Messabschnitt dauerte rund 354 ms.
+
+Die Beobachtung ermittelt eigene intakte und blockierte Häfen jetzt einmal je
+Seewegbesitzer. Die Besitzer stammen aus sämtlichen Seewegen, damit auch
+zurückgebliebene Schiffe ehemaliger bzw. ausgeschiedener Besitzer vollständig
+enthalten bleiben. `ErreichbarkeitsAuswertung.blockierteHaefen` prüft den
+Gebäudetyp über den bestehenden Positionsindex. Da gültige Kartensnapshots eine
+Position nur einmal belegen, entspricht dies der bisherigen Listensuche. Die
+Regeln für fremde Kriegsschiffe, Konfliktparteien, Waffenstillstände und
+Hafentypen bleiben gleich. Die gemeinsame Sicht gilt nur innerhalb dieses
+Beobachtungsaufbaus und wird bei jedem neuen Snapshot neu erzeugt.
+
+Im gleichen Lastfall sank die Zahl der Hafenlistenzugriffe auf 26.000; ein
+gezielter JVM-Lauf lag bei rund 99 ms, der vollständige Testsuitenlauf bei rund
+28 ms. Die Aufwärmung beeinflusst diese Zeitwerte. Der Test begrenzt die Zugriffe auf höchstens
+25 Listendurchläufe. Alle 1.000 IDs in der bisherigen Sortierung, beide
+Frachtrichtungen, vollständige Wasserwege sowie aktive und blockierte Schiffe
+werden geprüft. Eine unabhängige Referenz bildet die frühere lineare
+Hafenblockadeprüfung nach. Die Kartenkonstruktion wärmt bereits Wasserwege und
+Positionsindizes auf; dieser Messabschnitt ist deshalb keine kalte Erstöffnung
+und keine native Bildzeitmessung.
+
+Ein weiterer Test prüft Frieden, Krieg und Waffenstillstand sowie zerstörte,
+belagerte, übernommene und entfernte Häfen. Schiffe ausgeschiedener und nicht mehr
+in der Spielerliste enthaltener Besitzer bleiben in der Beobachtung. Frühere
+Snapshots bleiben unverändert; leere Seeweglisten werden ebenfalls geprüft.
+Die Blockademengen werden ausdrücklich gegen die unabhängige lineare Referenz
+verglichen, nicht nur gegen die optimierte Funktion selbst.
+
+Der bestehende App-Modelllasttest mit 1.000 verschiedenen Verbindungen wurde um
+die tatsächliche `SpielZustand`-zu-`SpielBeobachtung`-zu-`Spielbrett3DModell`-
+Zuordnung erweitert. Er prüft sämtliche IDs, Bewegungsrouten einschließlich
+Richtung, Routenstart und Darstellung inaktiver Schiffe bei zusätzlicher
+Routenmarkierung. Dies prüft die Datenübergabe des WLAN-Darstellungspfads auf der
+JVM, ohne HTTP-Übertragung oder native SceneView-/Filament-Oberfläche.
+
+Beide großen Schiffsbelegungen sind synthetische Wasser-Karten. Die 2.000
+Hafenobjekte im Domain-Test erfüllen die geprüften Snapshot-/Kapazitätsbedingungen,
+sind aber keine durch die regulären Küsten-Bauregeln oder eine vollständige
+Partie erreichte Maximalbelegung. Der App-Test enthält bewusst keine aktiven
+Hafenobjekte. Reale maximale Spielbelegung, Übertragung zwischen Geräten,
+Speicherverbrauch und native Bildzeiten bleiben offen. ADB meldet weiterhin kein
+verbundenes Gerät.
+
+Die vollständige Prüfung besteht mit 519 Unit-Tests ohne Fehler oder
+übersprungene Tests (Domain 205, Anwendung 43, Netzwerkadapter 12, Android-App
+259). Der erweiterte WLAN-zu-3D-App-Test ist grün. Architekturprüfung sowie App-
+und Android-Test-APK-Build bestehen (`/tmp/zentralbank-seeweg-beobachtung-final.log`).
+Die native UI-Matrix bleibt weiterhin offen.
+
+### Große Karten über HTTP und tatsächliche WLAN-Laufzeit; Timeout im Aktionsabruf (2026-11-13)
+
+Ein neuer Test nutzt den echten `WlanSpielHost`, zwei `WlanSpielClient`-Instanzen,
+HTTP/TCP über Loopback und eine bei jedem Ladevorgang neu aus JSON dekodierte
+Ablage. Die Karte enthält 6.144 Landfelder, 1.000 Schienen, 600 Anlagen, 140
+Verwaltungsgebäude einschließlich sieben Hauptbahnhöfen sowie 64 Panzer. Alle
+öffentlichen Beobachtungsdaten beider Clients werden dreimal vollständig gegen
+die jeweilige autoritative Beobachtung verglichen. Bei Standard-JSON-Kodierung
+enthält eine Beobachtung 2.767.826 UTF-8-Bytes; dies ist keine Messung der
+HTTP-Header oder eines physischen WLAN-Datenstroms.
+
+Der Test ersetzt anschließend den autoritativen Ablage-Snapshot: ein Hauptbahnhof
+ist zerstört, eine Anlage entfernt, ein Konflikt vorhanden und die Revision
+steigt von 0 auf 1. Beide Clients erhalten exakt den neuen vollständigen Stand;
+die alten Snapshots bleiben unverändert. Dieser Austausch ist ein Test der
+Übertragung und Aktualisierung, keine behauptete Ausführung der Änderungen durch
+eine reguläre Spielaktion.
+
+Die reine Beobachtungsübertragung bestand zunächst mit rund 396–411 ms für
+insgesamt sechs Abfragen beider Clients. Die zusätzliche tatsächliche
+`WlanMehrspielerLaufzeit.beitreten`-Strecke schlug dagegen mit `Read timed out`
+fehl. Sie lädt Beobachtung, erlaubte Aktionen und Arbeitsbereich gemeinsam. Der
+produktive Lese-Timeout von acht Sekunden blieb unverändert. Vorübergehende
+JVM-Stackstichproben (`/tmp/zentralbank-http-karte-profil.xml`, `-profil2.xml`,
+`-profil3.xml`) zeigten wiederholten Serializeraufbau, Mindestabstandssuchen,
+Ausgangsinvarianten und teure Kartenkopien bei unfinanzierbaren Baukandidaten.
+Der Diagnosecode wurde danach aus dem Test entfernt.
+
+Vier zusammengehörige Änderungen verbessern den vollständigen Aktionsabruf:
+
+- Der Aktions-Sortierschlüssel verwendet einen gemeinsamen `SpielAktion`-
+  Serializer statt erneuter Erstellung des großen Sealed-Serializers pro Kandidat.
+- Die Engine kann einen Prüfer an genau einen unveränderlichen Ausgangssnapshot
+  binden. Seine Eingangs-Invarianten werden einmal geprüft; jede Aktion durchläuft
+  weiterhin dieselben Ereignis-/Regelfunktionen und die Prüfung ihres resultierenden
+  Zustands. Es gibt keinen Prüf-Cache zwischen Snapshots.
+- Der Mindestabstand prüft einmal die Ecken bis Entfernung zwei um den neuen
+  Standort über den bestehenden Positionsindex, statt dieselbe begrenzte Suche
+  für jedes Bestandsgebäude neu auszuführen. Das unbegrenzte Gitter und der
+  erforderliche Abstand von mindestens drei Kanten bleiben gleich, auch neben
+  zerstörten oder belagerten Gebäuden.
+- Reguläre Baukandidaten ohne ausreichende Rohstoffe werden vor Sortierung und
+  Simulation ausgeschlossen. Maßgeblich sind die bestehenden Bauteilkosten;
+  Kriegseinheiten teilen ihre Baukosten nun mit dem Regelwerk. Runde 0 bleibt bei
+  ihrer abweichenden Startbauteilregel. Es gibt keine Obergrenze oder Stichprobe
+  für verbleibende Aktionen.
+
+Die vollständige WLAN-Laufzeit besteht damit im gezielten Test: Beitritt rund
+3.412 ms, Aktualisierung rund 4.414 ms. Beobachtung und Aktionen tragen jeweils
+die erwartete Revision, der Arbeitsbereich ist geladen und kein Fehler gesetzt.
+Diese Sekundenwerte bleiben ein deutlicher Engpass und kein Nachweis eines
+flüssigen Beitritts. Die erzeugten Aktionsräume und die dabei verbleibenden
+Kartenkopien sind weiter zu optimieren.
+
+Drei neue Domain-Referenztests vergleichen reguläre Bauaktionen auf Land- und
+Küstenkarten bei sechs Rohstoffständen mit ungefilterten Einzelprüfungen der
+Engine. Enthalten sind Gebäude, Aufwertungen, Schienen, Wirtschaftsregionen und
+beide Einheitstypen. Ein gebundener Prüfer wird bei gültigen, ungültigen und
+nachfolgenden Snapshots auf Erfolg, Ausnahmetyp und Meldung mit der öffentlichen
+Engineprüfung verglichen. Die Mindestabstandsprüfung wird für die inneren Ecken
+einer Karte und alle drei Bestandsgebäudezustände gegen die bisherige begrenzte
+Breitensuche geprüft. Die bisherigen Karten-/Aktionsraumtests bleiben ebenfalls
+grün.
+
+Der Test belegt große tatsächliche HTTP-Antworten und die gemeinsame
+WLAN-Laufzeit auf der JVM. Er ersetzt keine zwei physischen Geräte, native
+Navigation, Bildzeiten oder echte Ausführung aller Bauaktionen. Die große
+Belegung ist synthetisch und kein durchgespielter Maximalstand. ADB meldet kein
+verbundenes Android-Gerät.
+
+Die Gesamtprüfung besteht mit 523 Unit-Tests ohne Fehler oder übersprungene
+Tests: Domain 208, Anwendung 43, Netzwerkadapter 12 und Android-App 260.
+Architekturprüfung sowie App- und Android-Test-APK-Build sind erfolgreich
+(`/tmp/zentralbank-http-karte-final.log`). Im Gesamtlauf benötigte der große
+WLAN-Beitritt rund 3.763 ms und die Aktualisierung rund 4.969 ms; die sechs reinen
+Beobachtungsabfragen rund 362 ms. Dies bestätigt den verbleibenden Engpass beim
+vollständigen Aktionsabruf. Native UI-, Geräte-WLAN- und Bildzeitnachweise bleiben
+offen; das Gesamtziel ist nicht abgeschlossen.
+
+### Direkte Dreiecksnachbarschaft statt wiederholter Kandidatensuche (2026-11-13)
+
+Die verbleibenden Kartenkopien bei Aktionsprüfungen führen viele geometrische
+Nachbarschaftsabfragen aus. `angrenzendeFelder(KartenEcke)` suchte bisher in drei
+Zeilen, fünf Spalten und beiden Dreieckshälften, also 30 Kandidatenfeldern pro
+Aufruf. Für jedes Kandidatenfeld wurden seine drei Ecken erzeugt und verglichen.
+Die wiederholte Erzeugung dieser 90 Eckkandidaten fiel bereits in den
+Stackstichproben der Kartenvalidierung und Mindestabstandsprüfung auf.
+
+Die sechs tatsächlich an einer gültigen Gitterecke anliegenden Dreiecke werden
+jetzt direkt aus Zeile und Spalte abgeleitet und in der bisherigen stabilen
+Reihenfolge geliefert. Punkte mit ungerader y-Koordinate oder falscher
+Gitterparität liefern weiterhin keine Felder. Außerhalb eines konservativen
+sicheren Koordinatenbereichs wird die bisherige Suche verwendet, um deren
+geprüftes Überlauf-/Ergebnisverhalten beizubehalten.
+
+Die Kanten-Nachbarschaft prüft anschließend nur noch, ob der zweite Endpunkt
+zum Dreieck gehört. Jedes Paar verschiedener Ecken desselben Dreiecks bildet
+eine Kante. Aus demselben Grund benötigt `benachbarteEcken` keinen erneuten
+Nachbarschaftsaufbau für jeden Kandidaten: die anderen Ecken der anliegenden
+Dreiecke bilden bereits genau die Nachbarmenge. Ihre Reihenfolge bleibt erhalten.
+Die öffentlichen Geometrie- und Bewegungsregeln ändern sich dadurch nicht.
+
+Vier neue Domain-Tests prüfen die Ergebnisse gegen die bisherige geometrische
+Suchfunktion. Ein Raster mit 2.401 gültigen und ungültigen Koordinaten vergleicht
+vollständige Feldlisten und die Reihenfolge der Nachbarecken. Alle Kanten eines
+Radius-8-Hexagons sowie nicht benachbarte/ungültige Endpunkte werden verglichen.
+81 Kombinationen extremer Koordinaten prüfen Ergebnis bzw. Ausnahmetyp und
+Meldung gegen die Referenz. Ein Lasttest vergleicht zehn Durchläufe über alle
+3.169 Ecken eines Radius-32-Hexagons, also 31.690 Abfragen: im gezielten JVM-Lauf
+rund 86 ms mit der Referenzsuche und rund 7 ms mit direkter Berechnung. Diese
+Zeitwerte hängen von Aufwärmung und Testreihenfolge ab.
+
+Der unveränderte große HTTP-/WLAN-Laufzeittest besteht ebenfalls. Im gezielten
+Lauf sank der vollständige Beitritt auf rund 1.598 ms und die Aktualisierung auf
+rund 2.090 ms; vorherige Läufe lagen bei rund 3.4–3.8 bzw. 4.4–5.0 Sekunden.
+Alle vollständigen Beobachtungen, Aktionen-/Beobachtungsrevisionen und
+Arbeitsbereiche bleiben korrekt. Dieser Verbesserungsschritt beseitigt nicht
+die verbleibenden Kosten der Aktionssimulation und Kartenkopien. Ein flüssiger
+vollständiger Beitritt oder eine native Bildrate ist damit weiterhin nicht
+nachgewiesen. ADB meldet weiterhin kein verbundenes Gerät.
+
+Die vollständige Prüfung besteht mit 527 Unit-Tests ohne Fehler oder
+übersprungene Tests (Domain 212, Anwendung 43, Netzwerkadapter 12, Android-App
+260). Architekturprüfung sowie App- und Android-Test-APK-Build sind erfolgreich
+(`/tmp/zentralbank-topologie-direkt-final.log`). Im Gesamtlauf lagen Beitritt und
+Aktualisierung bei rund 1.642 bzw. 2.261 ms. Der Aktionsabruf und die native
+UI-Matrix bleiben offen.
+
+### Aktionsschlüssel einmal je Sortierkandidat kodieren (2026-11-13)
+
+Nach der notwendigen Baukosten-Vorauswahl verwendete der Aktionsabruf weiterhin
+`sortedBy(::aktionsSchluessel)`. Der Comparator berechnet diesen JSON-Schlüssel
+bei jedem Vergleich erneut, auch wenn der Serializer selbst bereits gemeinsam
+verwendet wird. Bei vielen finanzierbaren Bau-/Bewegungskandidaten bleibt damit
+unnötige Serialisierungsarbeit bestehen.
+
+Die Sortierung erzeugt jetzt zunächst genau ein Schlüssel-/Aktionspaar je
+verbleibendem Eintrag, sortiert stabil nach dem fertigen Schlüssel und gibt die
+Aktionen in dieser Reihenfolge zurück. Kosten-Vorauswahl, vorherige
+Duplikatentfernung und nachfolgende Engineprüfung bleiben an denselben Stellen.
+Keine Aktion wird wegen einer Obergrenze oder einer Schlüsselgleichheit entfernt.
+Die zwischengespeicherten Schlüssel gehören nur zu diesem Sortieraufruf.
+
+Zwei neue Domain-Tests prüfen 20.000 gemischte, deterministisch durchmischte
+Kandidaten mit Gebäuden, Schienen, Anlagen, Einheiten, Abriss und Bewegung sowie
+Unicode-/Anführungszeichen in IDs. Die vollständige Reihenfolge wird mit der
+bisherigen JSON-Comparator-Sortierung verglichen. Die Referenz kodierte 521.548
+Schlüssel, die neue Sortierung genau 20.000. Der gezielte JVM-Lauf benötigte rund
+317 ms für die Referenz und rund 32 ms für die gemeinsame Schlüsselberechnung.
+Ein weiterer Fall prüft stabile Reihenfolge bei gleichen Schlüsseln, doppelte
+Aktionen, leere und einelementige Listen. Dies sind synthetische
+Sortierkandidaten, kein Nachweis eines vollständig legalen Aktionsraums mit
+20.000 gleichzeitig ausführbaren Aktionen.
+
+Der unveränderte große HTTP-/WLAN-Test bleibt korrekt; im gezielten Lauf lagen
+Beitritt und Aktualisierung bei rund 1.608 bzw. 2.135 ms. Eine weitere deutliche
+Verbesserung dieses konkreten Falls ist damit nicht nachgewiesen. Nach seiner
+Baukosten-Vorauswahl sind viel weniger Schlüssel übrig; die Aktionssimulation
+und Kartenkopien dominieren weiterhin. Die zusätzliche Schlüssel-/Paarliste
+benötigt Speicher proportional zur Kandidatenzahl. Native Bildzeiten,
+Speicherspitzen und große finanzierbare Aktionsräume bleiben separat zu prüfen.
+ADB meldet weiterhin kein verbundenes Gerät.
+
+Die Gesamtprüfung besteht mit 529 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 214, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-aktionssortierung-final.log`). Im Gesamtlauf benötigte die
+Sortierreferenz rund 386 ms, die neue Sortierung rund 55 ms; die Zahl der
+Kodierungen blieb unverändert. WLAN-Beitritt und Aktualisierung lagen bei rund
+1.670 bzw. 2.225 ms. Die verbleibenden Aktions- und nativen UI-Prüfungen bleiben
+offen.
+
+### Geprüfte Kartengrundlagen und Indizes zwischen Belegungskopien teilen (2026-11-13)
+
+Jede `Spielkarte.copy` prüfte bisher die vollständige unveränderte Grundlage
+erneut und baute bei Bedarf eigene Gelände-/Vorkommensindizes auf. Bei
+Aktionssimulationen ändern sich häufig nur Belegungen. Ein Ausgangstest mit
+6.144 Landfeldern und 600 Anlagen erzeugt 300 unabhängige Kopien, in denen jeweils
+eine andere Anlage fehlt. Dieser JVM-Abschnitt dauerte vor der Änderung rund
+252 ms.
+
+`Spielkarte` und `KartenVorlage` teilen jetzt bereits geprüfte Grundlagen über
+einen synchronisierten LRU-Cache mit höchstens acht Einträgen. Der Schlüssel
+enthält Hexagon, sämtliche Gelände, Spezialfelder und Vorkommen. Er vergleicht
+bei gleichen Hashes die vollständigen Werte. Nur eingefrorene Listenkopien
+werden im Cache gespeichert; eine spätere Änderung einer übergebenen Liste kann
+keinen alten gültigen Schlüssel verändern. Kandidaten werden inhaltlich über
+Iteratoren verglichen, damit auch verkettete Eingabelisten linear bearbeitet
+werden. Ein Listenvergleich oder Hash bleibt bei jedem Aufruf erforderlich;
+dies ist kein allgemeiner O(1)-Konstruktor.
+
+Die geprüften Gelände-/Vorkommensindizes werden wie bisher erst bei Bedarf
+aufgebaut, dann gemeinsam verwendet, und sind gegen Änderungen geschützte Maps.
+Ungeöffnete Vorlagen benötigen damit keinen vorzeitig angelegten Index.
+Das verhindert, dass ein Aufrufer einen gemeinsam genutzten Index verändert.
+Formatversion, ID und Name werden vor jedem Cachezugriff erneut geprüft.
+Belegungsvalidierung, Schiffs-/Einheitenbedingungen und mineralbezogene
+Anlagenbedingungen laufen weiterhin für jede einzelne Spielkarte. Nur die
+unveränderte Grundlage wird wiederverwendet. Der Cache wird nicht serialisiert;
+das JSON-Format der Karten und Vorlagen bleibt gleich. Der Aufbau neuer
+Grundlagen findet außerhalb des Cache-Monitors statt; parallele Erstaufrufe
+können vorübergehend dieselbe Grundlage mehrfach aufbereiten und verwenden danach
+denselben bereits eingesetzten Wert.
+
+Im gezielten JVM-Lauf dauerten die 300 Belegungskopien nach der Änderung rund
+99 ms. Alle 599 verbleibenden Anlagen und alle 6.144 Geländeeinträge bleiben
+korrekt; die Originalkarte behält ihre 600 Anlagen. Der Test prüft zusätzlich
+die gemeinsame Indexidentität und eine große verkettete Geländeliste ohne
+indexbasierte Listenzugriffe. Der große HTTP-/WLAN-Laufzeittest besteht mit rund
+1.335 ms Beitritt und 1.846 ms Aktualisierung. Zeitwerte schwanken mit Aufwärmung
+und Last; native Bildzeiten oder eine flüssige Gesamtinteraktion sind damit
+weiterhin nicht nachgewiesen.
+
+Sechs neue Domain-Tests prüfen neben dem Lastfall Karten-/Vorlagenkopien,
+JSON-Rundlauf ohne Cachefelder, unveränderliche gemeinsame Maps, geänderte
+Metadaten/Formatversionen, nachträglich geänderte Gelände-/Spezial-/Vorkommenslisten,
+Belegungen außerhalb von Gelände, falsche Bergbauvorkommen, Spezialfeldüberlappung,
+Vorkommen auf Spezialfeldern oder außerhalb von Land sowie Cache-Verdrängung durch
+16 andere Grundlagen. Zwei echte Hashkollisionen prüfen getrennte gültige
+Grundlagen und eine ungültige doppelte Feldbelegung mit demselben Listenhash wie
+eine gültige Grundlage. Vier Threads mit 32 Kartenkopien prüfen die gemeinsamen
+Indizes. Fehlgeschlagene Validierungen werden nicht im Cache gespeichert.
+
+Die zusätzlichen bis zu acht Grundlagen halten Indizes und eingefrorene
+Schlüssel vor. Native Speicherspitzen, größte regulär erreichbare Spielstände
+und weitere Aktionssimulationskosten bleiben zu messen. ADB meldet weiterhin
+kein verbundenes Gerät; das vollständige UI-Ziel bleibt offen.
+
+Die abschließende Gesamtprüfung mit beibehaltenem verzögerten Indexaufbau besteht:
+535 Unit-Tests ohne Fehler oder übersprungene Tests (Domain 220, Anwendung 43,
+Netzwerkadapter 12, Android-App 260), Architekturprüfung sowie App- und
+Android-Test-APK-Build erfolgreich (`/tmp/zentralbank-grundlage-lazy-final.log`).
+Im Gesamtlauf lagen die 300 Belegungskopien bei rund 92 ms, der WLAN-Beitritt bei
+rund 1.407 ms und die Aktualisierung bei rund 2.050 ms. Die verbleibende
+Aktionssimulation und native UI-Matrix sind weiterhin offen.
+
+### Gemeinsamer Landkantenindex für wiederholte Belegungsvalidierung (2026-11-13)
+
+Auch nach dem Teilen der Kartengrundlage prüfte jede Belegungskopie pro Schiene
+beide Endpunkte über deren Nachbarfelder und berechnete anschließend erneut die
+beiden angrenzenden Felder. Ein neuer JVM-Lastfall erzeugt 300 Kopien einer
+Radius-32-Karte mit 6.144 Landfeldern und 1.000 Schienen; jeweils eine andere
+Schiene wird entfernt. Dieser Abschnitt dauerte vorher rund 233 ms.
+
+Die bereits geprüfte Grundlage baut jetzt bei Bedarf einmal die Menge der
+Kanten zwischen genau zwei Landdreiecken auf. Jede Landdreieckskante wird gezählt;
+bei zwei Vorkommen gehört sie zu zwei unterschiedlichen, zuvor validierten
+Landfeldern innerhalb des Hexagons. Damit liegen auch ihre Endpunkte im bisherigen
+Bearbeitungsumfeld. Solche Schienen benötigen bei weiteren Belegungskopien keine
+erneute Nachbarschaftssuche. Die zusätzliche Prüfung auf gesperrte Spezialfeld-
+Innenkanten bleibt bestehen.
+
+Für nicht indizierte Kanten werden die bisherigen Umfeld- und Landbedingungen
+mit unveränderter Fehlerreihenfolge geprüft. Bei Grundlagen mit extremen
+Feldkoordinaten wird gar kein vollständiger Kantenindex aufgebaut. So löst ein
+unbenutztes Feld, dessen Eckenerzeugung überlaufen würde, keinen neuen Fehler
+bei einer normalen belegten Kante aus. Die alte Abfrageprüfung bleibt in diesem
+Fall vollständig erhalten. Es werden keine Gelände oder Belegungen abgeschnitten.
+
+Der Index wird verzögert erstellt, ist gegen Änderungen geschützt und gehört zur
+bestehenden auf acht Einträge begrenzten Grundlagenwiederverwendung. Geänderte
+Geländelisten bekommen ihren eigenen Index. Belegungsspezifische Regeln und
+Fehlerprüfungen laufen weiterhin für jede Karte.
+
+Vier neue Domain-Tests prüfen den großen Kopierfall, gemeinsame Indexidentität
+und unveränderte Originalbelegung. Ein Vergleich auf vollständigen, lückenhaften,
+reinen Wasser- und Teichkarten prüft alle Kanten eines größeren umgebenden
+Hexagons sowie nicht benachbarte/ungültige Endpunkte gegen die bisherige
+Prüffolge. Erfolg, Ausnahmetyp und Meldung müssen exakt übereinstimmen. Weitere
+Fälle prüfen einen Geländewechsel, den unveränderlichen Index und extreme
+unbenutzte Feldkoordinaten einschließlich des bisherigen Überlaufverhaltens.
+
+Im gezielten JVM-Lauf dauerten die 300 Kopien nach der Änderung rund 76 ms statt
+233 ms. Alle 999 verbleibenden Schienen je Kopie bleiben vorhanden; die
+Originalkarte behält ihre 1.000 Schienen. Der große HTTP-/WLAN-Laufzeittest bleibt
+korrekt, mit rund 1.191 ms Beitritt und 1.746 ms Aktualisierung. Diese Zeiten
+hängen von Aufwärmung und Last ab und beweisen keine native flüssige Bedienung.
+Der zusätzliche Index benötigt Speicher proportional zur Grundlagengröße;
+native Speicherspitzen, Aktionssimulation und die vollständige UI-Matrix bleiben
+offen. ADB meldet weiterhin kein verbundenes Android-Gerät.
+
+Die Gesamtprüfung besteht mit 539 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 224, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-belegung-schienen-final.log`). Im Gesamtlauf benötigten die
+300 Schienenkopien rund 112 ms, WLAN-Beitritt und Aktualisierung rund 1.309 bzw.
+1.873 ms. Die verbleibenden Aktions- und nativen UI-Prüfungen bleiben offen.
+
+### Anleihenkandidaten: Marktwert und Prozugbedarf nur bei Bedarf berechnen (2026-11-13)
+
+Der große WLAN-Test misst jetzt auch die einzelnen HTTP-Endpunkte getrennt.
+Vor dieser Änderung benötigten Beobachtungen rund 53–69 ms und Arbeitsbereiche
+rund 5–9 ms; der erlaubte Aktionsraum lag bei rund 912–1.139 ms. Damit blieb die
+Aktionsberechnung der dominante Anteil des gemeinsamen Laufzeitabrufs.
+
+In `anleihenAktionen` wurden Marktwert, Kreditgrenze und Prozugfehlbetrag bisher
+immer berechnet, selbst wenn keine Emission möglich war und keine eigene Anleihe
+zur Aufstockung vorhanden war. Zusätzlich wurde für jede Aufstockung derselbe
+Marktwert erneut berechnet. Beim großen Kartenstand ohne Geschäftsbank und ohne
+Anleihen entstanden dadurch viele unnötige vollständige Transportabfragen.
+
+Die Kreditgrenze und die Liste der Emissionsnennwerte werden jetzt verzögert und
+nur innerhalb dieses einen Kandidatenaufbaus berechnet. Ohne freien Bankplatz
+bleibt die Emissionsliste unbenutzt; ohne Aufstockung wird auch dafür keine
+Kreditgrenze benötigt. Benötigen Emission und mehrere Aufstockungen denselben
+Wert, teilen sie die einmalige Berechnung. Prozugfehlbetrag und dessen
+Aufrundung werden nur beim tatsächlich benötigten Emissionskandidatenaufbau
+ermittelt. Die Regelprüfung der erzeugten Aktionen bleibt unverändert. Es gibt
+keinen Cache zwischen Zuständen, Spielern oder Anfragen und keine Begrenzung des
+Aktionsumfangs.
+
+Im gezielten HTTP-Lauf lagen die Aktionsabfragen danach bei rund 651 bzw. 440 ms;
+Beobachtung und Arbeitsbereich bei rund 55–63 bzw. 6–9 ms. Der vollständige
+WLAN-Beitritt lag nach diesen zusätzlichen Messabfragen bei rund 462 ms, die
+Aktualisierung des geänderten Konfliktstands bei rund 1.324 ms. Aufwärmung und
+zusätzliche Abfragen beeinflussen diese Zahlen; der Vergleich der Beitrittszeit
+mit älteren Läufen ist deshalb keine isolierte Beschleunigungsquote. Die
+Konfliktaktualisierung und übrige Aktionssimulation bleiben weiterhin zu langsam.
+
+Zwei neue Domain-Tests vergleichen die vollständigen Anleiheaktionen des
+öffentlichen Aktionsraums mit der bisherigen eager Kandidatenbildung und
+ungefilterten Einzel-Engineprüfungen. 48 Kombinationen aus vorhandener/fehlender
+Geschäftsbank, null/einer/fünf Anleihen, Bank-/Privatbesitz und vorhandenen/fehlenden
+Preisen werden geprüft. Die Matrix enthält nachweislich zulässige Emissionen,
+Aufstockungen und Rückkäufe. Ein Prozugfall mit 12,34 Mark Fehlbetrag prüft
+insbesondere den auf 13 Mark gerundeten Emissionskandidaten und vergleicht den
+Folgestand mit gedecktem Geldbedarf sowie den unveränderten früheren Snapshot.
+Die bisherigen Zahlungsfähigkeits- und Aktionsraumtests bestehen ebenfalls.
+
+Diese Nachweise betreffen echte HTTP-Aufrufe und Fachlogik auf der JVM. Die
+synthetische große Karte ersetzt keine vollständig ausgespielte Maximalpartie,
+und Loopback ersetzt keine zwei physischen Geräte. Native Navigation,
+Bildzeiten und Speicher bleiben offen; ADB meldet kein verbundenes Gerät.
+
+Die Gesamtprüfung besteht mit 541 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 226, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-anleihen-bedarf-final.log`). Im Gesamtlauf lagen die beiden
+Aktionsabfragen bei rund 657 und 478 ms, der vollständige WLAN-Beitritt bei rund
+498 ms und die Konfliktaktualisierung bei rund 1.404 ms. Die verbleibende
+Aktionssimulation und native UI-Matrix bleiben offen.
+
+### Konflikt-Aktionsabruf: gemeinsame Schienenbereinigung und öffentliche Sachwertauswertung (2026-11-13)
+
+Die Schienenbereinigung nach Gebäudezerstörung oder Abriss fragte bisher pro
+intakter Schiene einzeln nach verbundenen Spielern. Jede Einzelabfrage baute
+das Netz erneut auf. Ein neuer Regelwerk-Lasttest zerstört einen Hauptbahnhof
+bei 1.000 Schienen, davon 900 intakt und 100 bereits zerstört. Der Ausgangslauf
+las die Schienenliste 905.000-mal und benötigte rund 61 ms.
+
+Die Bereinigung verwendet jetzt einmal die bereits referenzgeprüfte
+`handelslinienKontrolle` für denselben Zwischenstand. Entfernt werden weiterhin
+nur intakte Schienen ohne verbundenen Spieler. Zerstörte Schienen bleiben wie
+bisher erhalten und Teil der zugrunde liegenden Routenkontrolle. Wenn keine
+intakte Schiene existiert, entfällt die Netzauswertung. Der Test erhält exakt
+dieselben 100 verbleibenden Schienen in derselben Reihenfolge, bei unverändertem
+Originalzustand. Nach der Änderung waren es 6.002 Listenzugriffe und rund 8 ms.
+Ein weiterer Test vergleicht Abriss und Zerstörung auf Ketten, Abzweigen und Ringen
+mit intakten/zerstörten Schienen und allen Zuständen des zweiten Endbauwerks gegen
+die bisherigen Einzelabfragen.
+
+Diese Verbesserung allein beschleunigte die große Konfliktaktualisierung nicht
+wesentlich: rund 1.329 ms, einzelner Konflikt-Aktionsabruf rund 1.243 ms. Ein
+vorübergehendes Stackprofil (`/tmp/zentralbank-konflikt-aktionsprofil.xml`) zeigte
+als dominierenden weiteren Aufwand die öffentliche Sachwertberechnung bei
+Friedens-/Schuldenübertragungskandidaten. Der Diagnosecode wurde anschließend
+wieder entfernt.
+
+Auch die öffentlichen `MarktAuswertung.spielerMarktwert` und `spielerBewertung`
+verwenden jetzt innerhalb eines Aufrufs eine gemeinsame, verzögert berechnete
+Produktions-/Transportanschlusssicht. Es ist dieselbe Fachauswertung wie bei der
+bereits optimierten Beobachtung, einschließlich gerichteter Schiffe, intaktem
+Hauptbahnhof und ihrer bisherigen Blockaderegeln. Sie wird nicht durch die
+abweichende WLAN-Erreichbarkeitsregel ersetzt. Geldarithmetik, Preise,
+Bauteilkosten und anteilige Wertteilung bleiben in derselben Berechnungsfunktion.
+Ohne aktive Feldanlagen wird keine Anschlussauswertung ausgelöst. Es gibt keinen
+Cache über Zustands-/Preis-/Konfliktwechsel hinweg.
+
+Die bestehende Referenzmatrix wurde so angepasst, dass die Erwartung ausdrücklich
+weiterhin die ursprünglichen Einzel-Transportabfragen verwendet. Dadurch wird
+nicht nur die neue Auswertung mit sich selbst verglichen. Ein zusätzlicher
+Lasttest mit 600 Anlagen, 1.000 Schienen, sieben Spielern, einem zerstörten
+Hauptbahnhof und zwei Bewertungen vergleicht die exakten Geldbeträge. Die
+Schienenlesungen sanken von 2.402.000 auf 14.000; der gezielte JVM-Lauf von rund
+881 auf 9 ms. Die Matrix mit gemischten Anlagen, Preisen und Konflikten prüft
+zusätzlich vollständige Sachwertbewertungen einschließlich fehlender Preise
+sowie die tatsächliche Spielerbeobachtung.
+
+Der unveränderte große HTTP-/WLAN-Test besteht danach mit rund 430 ms Beitritt,
+437 ms Konfliktaktualisierung und 426 ms für den getrennten Konflikt-Aktionsabruf.
+Alle Beobachtungen, Revisionen und Arbeitsbereiche bleiben korrekt. Die Messung
+erfolgt über Loopback auf der JVM und hängt von Aufwärmung und Last ab. Die großen
+Belegungen sind synthetisch; sie beweisen keine regulär ausgespielte
+Maximalpartie. Native Navigation, Bildzeiten, Speicher und physisches WLAN bleiben
+offen. ADB meldet weiterhin kein verbundenes Gerät.
+
+Die Gesamtprüfung besteht mit 544 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 229, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-konflikt-auswertung-final.log`). Im Gesamtlauf lagen Beitritt,
+Konfliktaktualisierung und getrennter Konflikt-Aktionsabruf bei rund 482, 451 und
+424 ms. Die übrige Aktionssimulation und vollständige native UI-Matrix bleiben
+offen.
+
+### Baukandidaten nur für bezahlbare Bautypen erzeugen (2026-11-13)
+
+Der Aktionsabruf erstellte bislang auch bei völlig fehlenden Baumitteln alle
+Gebäude-, Schienen-, Wirtschaftsregions- und Einheitenkandidaten der Karte. Erst
+nach vollständigem Listenaufbau verwarf die notwendige Kostenprüfung diese
+Kandidaten wieder. Auf einer Radius-32-Karte mit 6.144 Landfeldern ohne Baumittel
+erhielt die vorausgeschaltete Auswahl 108.005 Kandidaten, obwohl nach der
+Regelprüfung nur drei zulässige Aktionen übrig blieben. Der gezielte
+JVM-Abschnitt dauerte rund 117 ms.
+
+Der reguläre Kartenaktionsaufbau bestimmt jetzt einmal die bezahlbaren Bauteil-
+und Einheitstypen anhand derselben Rohstoffkosten. Nur für diese Typen werden
+Baukandidaten angelegt. Auch Aufwertungen und neue Frachtschiffverbindungen
+verwenden ihre jeweiligen vorhandenen Kosten. Die nachgelagerte Kostenprüfung
+bleibt bestehen und berücksichtigt nun ausdrücklich ebenfalls neu eingerichtete
+Seewege. Für beide Stellen ist der Rohstoffvergleich gemeinsam definiert.
+Runde 0 behält ihre abweichende Startbauteilregel.
+
+Feld-, Eck- und Kantenlisten werden innerhalb dieses Kandidatenaufbaus verzögert
+berechnet. Wenn weder bezahlbarer Bau noch eigene Truppenbewegungen diese
+Topologie benötigen, wird sie gar nicht aufgebaut. Abriss, bestehende Seewege,
+Bewegung, Ruinen und sonstige Aktionen bleiben weiterhin enthalten. Verbleibende
+Kandidaten werden unverändert sortiert und mit der Engine geprüft; es gibt kein
+Limit für ihre Anzahl und keine Verkürzung einer zulässigen Auswahl.
+
+Im großen Fall ohne Baumittel entstehen jetzt nur die drei tatsächlich nötigen
+Kandidaten. Die vollständige erlaubte Liste entspricht unabhängig geprüften
+Einzelaktionen. Der gezielte JVM-Lauf lag bei rund 52 ms. Die bisherige
+Referenzmatrix mit verschiedenen Rohstoffständen und ungefilterten
+Einzel-Engineprüfungen für reguläre Bauaktionen bleibt grün.
+
+Zwei neue Domain-Tests prüfen zusätzlich den großen Kandidatenzähler und
+Frachtschiffverbindungen. Bei vier Stahlbeständen mit und ohne belegte
+Hafenkapazität wird die neue Seewegauswahl gegen ungefilterte Engineprüfungen
+beider Richtungen verglichen. Mit ausreichenden Mitteln und freier Kapazität
+bleiben nachweislich beide Richtungen erhalten; belegte Kapazität wird wie bisher
+abgelehnt. Die hierfür benutzte Wasserkarte mit Hafenobjekten ist synthetisch
+und kein Beweis einer durch reguläre Küstenbauregeln erreichten Belegung.
+
+Der große tatsächliche HTTP-/WLAN-Test bleibt korrekt. Im gezielten Lauf lagen
+Beitritt und Konfliktaktualisierung bei rund 408 bzw. 439 ms, der getrennte
+Konflikt-Aktionsabruf bei rund 418 ms. Eine deutliche zusätzliche Beschleunigung
+dieses speziellen Belegungsfalls ist damit nicht nachgewiesen. Die übrige
+Aktionssimulation, echte große finanzierbare Aktionsräume, native Navigation,
+Bildzeiten und Speicher bleiben offen. ADB meldet weiterhin kein verbundenes
+Android-Gerät.
+
+Die vollständige Prüfung besteht mit 546 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 231, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-baukandidaten-final.log`). Im aufgewärmten Gesamtlauf dauerte der
+Kandidatenfall ohne Baumittel rund 0,5 ms bei weiterhin exakt drei Kandidaten;
+das unterscheidet sich stark vom gezielten Lauf und unterstreicht die Bedeutung
+der Aufwärmung. Beitritt, Konfliktaktualisierung und Konflikt-Aktionsabruf lagen
+bei rund 475, 434 und 417 ms. Das vollständige native UI-Ziel bleibt offen.
+
+### Schienenabrisskandidaten anhand gemeinsamer Routenkontrolle vorauswählen (2026-11-13)
+
+Der reguläre Kartenaktionsaufbau bot jede belegte Schiene zunächst als
+Abrisskandidat an. Erst die vollständige Engineprüfung ermittelte erneut deren
+Routenendpunkte und wies Kandidaten ohne Abrissrecht ab. Im neuen Lastfall mit
+6.144 Landfeldern und 1.000 Schienen entstanden so 1.000 Schienenabrisskandidaten,
+obwohl für den betrachtenden Spieler genau eine Aktion zulässig war. Der gezielte
+JVM-Aktionsabruf dauerte rund 111 ms.
+
+Der Kandidatenaufbau verwendet jetzt einmal die gemeinsame
+`handelslinienKontrolle` desselben Snapshots. Eine Schiene wird nur als
+Abrisskandidat erzeugt, wenn der betrachtende Spieler an einem ihrer
+Routenendpunkte beteiligt ist. Dies entspricht derselben Bedingung, die das
+Regelwerk über `abrissberechtigteSpieler` prüft. Gemeinsame Routen dürfen weiterhin
+von beiden Endpunktbesitzern abgebaut werden. Zerstörte Schienen werden nicht
+pauschal ausgeschlossen, sofern ihr Abrissrecht besteht. Jeder verbleibende
+Kandidat durchläuft weiterhin die vollständige Engineprüfung.
+
+Zwei neue Domain-Tests vergleichen die vollständige sortierte Abrissauswahl mit
+ungefilterten Engineprüfungen jeder Schiene. Im großen Fall entsteht genau ein
+Kandidat bei derselben einen erlaubten Aktion und unveränderter Originalkarte.
+Der gezielte JVM-Lauf lag danach bei rund 38 ms. Die weitere Referenzmatrix
+enthält Ketten, Abzweige und Ringe, beide Spieler, alle Kombinationen intakter,
+belagerter und zerstörter Endbauwerke sowie intakte/zerstörte Schienen. Sie prüft
+auch ausdrücklich, dass ein Abriss zerstörter Schienen weiterhin vorkommt. Die
+bereits unabhängig geprüfte gemeinsame Routenkontrolle bleibt zusätzlich getestet.
+
+Der unveränderte große HTTP-/WLAN-Lauf bleibt korrekt; im gezielten Lauf lagen
+Beitritt, Konfliktaktualisierung und Konflikt-Aktionsabruf bei rund 385, 390 und
+387 ms. Aufwärmung und Last beeinflussen diese Zeiten. Viele tatsächlich berechtigte Schienen durchlaufen weiterhin ihre vollständige
+Einzelsimulation; dieser Aufwand bleibt weiter zu optimieren. Die synthetischen Belegungen sind kein Nachweis einer
+regulär ausgespielten Maximalpartie. Native Navigation, Bildzeiten, Speicher und
+physisches WLAN bleiben offen; ADB meldet kein verbundenes Gerät.
+
+Die Gesamtprüfung besteht mit 548 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 233, Anwendung 43, Netzwerkadapter 12, Android-App 260),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-abrisskandidaten-final.log`). Im Gesamtlauf lag der
+Abriss-Kandidatenfall bei rund 44 ms, Beitritt und Konfliktaktualisierung bei rund
+399 und 422 ms. Der übrige Simulationsaufwand und die native UI-Matrix bleiben
+offen.

@@ -21,6 +21,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
+import de.teutonstudio.zentralbank.fachlogik.modell.bauKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -36,6 +37,7 @@ data class AktionsRaum(
 const val AKTUELLE_AKTIONS_SCHEMA_VERSION = 3
 
 object AktionsAuswertung {
+    private val aktionsSerializer = SpielAktion.serializer()
     private val sortierJson = Json {
         classDiscriminator = "art"
         encodeDefaults = true
@@ -76,15 +78,54 @@ object AktionsAuswertung {
         zustand: SpielZustand,
         kandidaten: List<SpielAktion>,
     ): List<SpielAktion> {
-        val pruefEngine = StandardSpielEngine()
+        val pruefe = StandardSpielEngine().aktionsPruefer(zustand)
         return kandidaten
+            .filter { kannKartenbauBezahlen(zustand, it) }
             .distinct()
-            .sortedBy(::aktionsSchluessel)
-            .filter { aktion -> pruefEngine.pruefe(zustand, aktion).isSuccess }
+            .let(::sortierteKandidaten)
+            .filter { aktion -> pruefe(aktion).isSuccess }
     }
 
+    // JSON-Schlüssel einmal pro Eintrag erzeugen, nicht bei jedem Sortiervergleich.
+    internal fun sortierteKandidaten(
+        kandidaten: List<SpielAktion>,
+        schluessel: (SpielAktion) -> String = ::aktionsSchluessel,
+    ): List<SpielAktion> = kandidaten.map { schluessel(it) to it }
+        .sortedBy { it.first }
+        .map { it.second }
+
+    private fun kannKartenbauBezahlen(zustand: SpielZustand, aktion: SpielAktion): Boolean {
+        // Runde 0 verwendet Startbauteile statt der regulären Rohstoffkosten.
+        if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return true
+        fun kosten(typ: EckGebaeudeTyp): Map<Rohstoff, Int> = when (typ) {
+            EckGebaeudeTyp.HAUPTBAHNHOF -> BauteilTyp.HAUPTBAHNHOF.kosten
+            EckGebaeudeTyp.BAHNHOF -> BauteilTyp.BAHNHOF.kosten
+            EckGebaeudeTyp.GROSSBAHNHOF -> BauteilTyp.GROSSBAHNHOF.kosten
+            EckGebaeudeTyp.HAFEN -> BauteilTyp.HAFEN.kosten
+            EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN.kosten
+        }
+        val (spieler, bedarf) = when (aktion) {
+            is SpielAktion.EckGebaeudeBauen -> aktion.spieler to kosten(aktion.typ)
+            is SpielAktion.EckGebaeudeAufwerten -> aktion.spieler to kosten(aktion.zu)
+            is SpielAktion.SchieneBauen -> aktion.spieler to BauteilTyp.EISENBAHNLINIE.kosten
+            is SpielAktion.SeewegEinrichten -> aktion.spieler to BauteilTyp.FRACHTSCHIFF.kosten
+            is SpielAktion.AnlageErrichten -> aktion.spieler to when (val anlage = aktion.anlage) {
+                FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK.kosten
+                is FeldAnlage.Wirtschaftsregion -> anlage.bauteil.kosten
+                is FeldAnlage.Abbaueinheit -> emptyMap()
+            }
+            is SpielAktion.KriegsEinheitBauen -> aktion.spieler to aktion.typ.bauKosten()
+            else -> return true
+        }
+        val bestand = zustand.spieler.firstOrNull { it.id == spieler } ?: return false
+        return rohstoffeVorhanden(bestand.rohstoffe, bedarf)
+    }
+
+    private fun rohstoffeVorhanden(bestand: Map<Rohstoff, Int>, bedarf: Map<Rohstoff, Int>): Boolean =
+        bedarf.all { (rohstoff, menge) -> bestand.getOrDefault(rohstoff, 0) >= menge }
+
     fun aktionsSchluessel(aktion: SpielAktion): String =
-        sortierJson.encodeToString(SpielAktion.serializer(), aktion)
+        sortierJson.encodeToString(aktionsSerializer, aktion)
 
     private fun regulaereAktionen(
         zustand: SpielZustand,
@@ -210,20 +251,24 @@ object AktionsAuswertung {
         emissionErlaubt: Boolean = true,
         aufstockungErlaubt: Boolean = true,
     ): List<SpielAktion> = buildList {
-        val planFehlbetrag = ProzugAuswertung.plan(zustand)?.fehlendesGeld?.centWert
-            ?: java.math.BigInteger.ZERO
-        val kandidatenCent = buildSet {
-            add(Geld.mark(10).centWert)
-            val grenze = MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10)
-            if (grenze > Geld.NULL) add(grenze.centWert)
-            if (planFehlbetrag > java.math.BigInteger.ZERO) {
-                val hundert = 100L.toBigInteger()
-                add(((planFehlbetrag + 99L.toBigInteger()) / hundert) * hundert)
-            }
-            zustand.anleihen.values.filter { it.emittent == spieler }.forEach { anleihe ->
-                add(anleihe.nennwert.centWert + Geld.mark(10).centWert)
-            }
-        }.filter { it > java.math.BigInteger.ZERO }.sorted()
+        val marktwertGrenze by lazy(LazyThreadSafetyMode.NONE) {
+            MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10)
+        }
+        val kandidatenCent by lazy(LazyThreadSafetyMode.NONE) {
+            val planFehlbetrag = ProzugAuswertung.plan(zustand)?.fehlendesGeld?.centWert
+                ?: java.math.BigInteger.ZERO
+            buildSet {
+                add(Geld.mark(10).centWert)
+                if (marktwertGrenze > Geld.NULL) add(marktwertGrenze.centWert)
+                if (planFehlbetrag > java.math.BigInteger.ZERO) {
+                    val hundert = 100L.toBigInteger()
+                    add(((planFehlbetrag + 99L.toBigInteger()) / hundert) * hundert)
+                }
+                zustand.anleihen.values.filter { it.emittent == spieler }.forEach { anleihe ->
+                    add(anleihe.nennwert.centWert + Geld.mark(10).centWert)
+                }
+            }.filter { it > java.math.BigInteger.ZERO }.sorted()
+        }
         if (emissionErlaubt && AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, spieler) > 0) {
             kandidatenCent.forEach { nennwertCent ->
                 add(
@@ -248,7 +293,7 @@ object AktionsAuswertung {
                     add(SpielAktion.AnleiheAufstocken(
                         spieler = spieler,
                         alteAnleihe = anleihe.id,
-                        neuerNennwert = MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10),
+                        neuerNennwert = marktwertGrenze,
                         zinsBasispunkte = maxOf(zustand.leitzins.wert, anleihe.zinsBasispunkte),
                         laufzeitRunden = maxOf(1, anleihe.laufzeitRunden),
                     ))
@@ -328,24 +373,30 @@ object AktionsAuswertung {
         spieler: SpielerId,
     ): List<SpielAktion> {
         val karte = zustand.karte ?: return emptyList()
-        val felder = karte.gelaendefelder.map { it.position }.sortedMitKartenfeldern()
-        val ecken = felder.flatMap { it.ecken() }.distinct().sorted()
-        val kanten = felder.flatMap { it.kanten() }.distinct().sortedMitKanten()
+        val bestand = zustand.spieler.first { it.id == spieler }
+        val bezahlbar = BauteilTyp.entries.filterTo(mutableSetOf()) { rohstoffeVorhanden(bestand.rohstoffe, it.kosten) }
+        val einheitenTypen = KriegsEinheitTyp.entries.filter { rohstoffeVorhanden(bestand.rohstoffe, it.bauKosten()) }
+        val eckTypen = buildList {
+            if (BauteilTyp.BAHNHOF in bezahlbar) add(EckGebaeudeTyp.BAHNHOF)
+            if (BauteilTyp.HAFEN in bezahlbar) add(EckGebaeudeTyp.HAFEN)
+        }
+        val felder by lazy(LazyThreadSafetyMode.NONE) { karte.gelaendefelder.map { it.position }.sortedMitKartenfeldern() }
+        val ecken by lazy(LazyThreadSafetyMode.NONE) { felder.flatMap { it.ecken() }.distinct().sorted() }
+        val kanten by lazy(LazyThreadSafetyMode.NONE) { felder.flatMap { it.kanten() }.distinct().sortedMitKanten() }
         return buildList {
-            ecken.forEach { ecke ->
-                add(SpielAktion.EckGebaeudeBauen(spieler, ecke, EckGebaeudeTyp.BAHNHOF))
-                add(SpielAktion.EckGebaeudeBauen(spieler, ecke, EckGebaeudeTyp.HAFEN))
+            if (eckTypen.isNotEmpty()) ecken.forEach { ecke ->
+                eckTypen.forEach { typ -> add(SpielAktion.EckGebaeudeBauen(spieler, ecke, typ)) }
             }
             karte.belegung.ecken.filter { it.besitzer == spieler }.forEach { belegung ->
                 when (belegung.typ) {
-                    EckGebaeudeTyp.BAHNHOF -> add(
+                    EckGebaeudeTyp.BAHNHOF -> if (BauteilTyp.GROSSBAHNHOF in bezahlbar) add(
                         SpielAktion.EckGebaeudeAufwerten(
                             spieler,
                             belegung.position,
                             EckGebaeudeTyp.GROSSBAHNHOF,
                         ),
                     )
-                    EckGebaeudeTyp.HAFEN -> add(
+                    EckGebaeudeTyp.HAFEN -> if (BauteilTyp.GROSSHAFEN in bezahlbar) add(
                         SpielAktion.EckGebaeudeAufwerten(
                             spieler,
                             belegung.position,
@@ -356,13 +407,18 @@ object AktionsAuswertung {
                 }
                 add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Ecke(belegung.position)))
             }
-            kanten.forEach { kante -> add(SpielAktion.SchieneBauen(spieler, kante)) }
-            karte.belegung.kanten.forEach { belegung ->
-                add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Kante(belegung.position)))
+            if (BauteilTyp.EISENBAHNLINIE in bezahlbar) kanten.forEach { kante -> add(SpielAktion.SchieneBauen(spieler, kante)) }
+            if (karte.belegung.kanten.isNotEmpty()) {
+                val kontrollen = KartenAuswertung.handelslinienKontrolle(karte)
+                karte.belegung.kanten.forEach { belegung ->
+                    if (spieler in kontrollen.getValue(belegung.position).verbundeneSpieler) {
+                        add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Kante(belegung.position)))
+                    }
+                }
             }
             val wirtschaftstypen = BauteilTyp.entries
-                .filter { it.art == BauteilArt.WIRTSCHAFTSREGION }
-            felder.forEach { feld ->
+                .filter { it.art == BauteilArt.WIRTSCHAFTSREGION && it in bezahlbar }
+            if (wirtschaftstypen.isNotEmpty()) felder.forEach { feld ->
                 wirtschaftstypen.forEach { typ ->
                     add(SpielAktion.AnlageErrichten(spieler, feld, FeldAnlage.Wirtschaftsregion(typ)))
                 }
@@ -370,7 +426,7 @@ object AktionsAuswertung {
             karte.belegung.felder.forEach { belegung ->
                 add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Feld(belegung.position)))
             }
-            val haefen = karte.belegung.ecken
+            val haefen = if (BauteilTyp.FRACHTSCHIFF !in bezahlbar) emptyList() else karte.belegung.ecken
                 .filter { it.besitzer == spieler && it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) }
                 .map { it.position }
                 .sorted()
@@ -384,10 +440,8 @@ object AktionsAuswertung {
             karte.belegung.seewege.filter { it.besitzer == spieler }.forEach {
                 add(SpielAktion.SeewegEntfernen(spieler, it.id))
             }
-            kanten.forEach { kante ->
-                KriegsEinheitTyp.entries.forEach { typ ->
-                    add(SpielAktion.KriegsEinheitBauen(spieler, typ, kante))
-                }
+            if (einheitenTypen.isNotEmpty()) kanten.forEach { kante ->
+                einheitenTypen.forEach { typ -> add(SpielAktion.KriegsEinheitBauen(spieler, typ, kante)) }
             }
             val eigeneEinheiten = karte.belegung.kriegseinheiten
                 .filter { it.besitzer == spieler }

@@ -168,6 +168,9 @@ enum class KriegsEinheitTyp(
     KRIEGSSCHIFF(Rohstoff.SCHWEROEL),
 }
 
+fun KriegsEinheitTyp.bauKosten(): Map<Rohstoff, Int> =
+    mapOf(Rohstoff.STAHL to 3, bewegungsRohstoff to 2)
+
 fun KriegsEinheitTyp.bewegungsKosten(kanten: Int): Map<Rohstoff, Int> {
     require(kanten >= 0) { "Die Anzahl der Bewegungskanten darf nicht negativ sein." }
     return if (kanten == 0) emptyMap() else mapOf(bewegungsRohstoff to kanten)
@@ -311,15 +314,23 @@ data class KartenBelegung(
                     "${belegung.position}."
             }
         }
+        val landKanten = if (kanten.isEmpty()) null else karte.landKantenFuerPruefung
         kanten.forEach { belegung ->
-            require(
-                karte.liegtImBearbeitungsUmfeld(belegung.position.anfang) &&
-                    karte.liegtImBearbeitungsUmfeld(belegung.position.ende),
-            ) {
-                "Kantenbelegung liegt außerhalb der Karte: ${belegung.position}."
+            val beidseitigLand = landKanten?.contains(belegung.position)
+            // Jede indizierte Kante gehört zu zwei bereits als innerhalb des
+            // Hexagons geprüften Landdreiecken; damit liegen auch beide Ecken im Umfeld.
+            if (beidseitigLand != true) {
+                require(
+                    karte.liegtImBearbeitungsUmfeld(belegung.position.anfang) &&
+                        karte.liegtImBearbeitungsUmfeld(belegung.position.ende),
+                ) {
+                    "Kantenbelegung liegt außerhalb der Karte: ${belegung.position}."
+                }
             }
-            val nachbarn = angrenzendeFelder(belegung.position)
-            require(nachbarn.size == 2 && nachbarn.all { it in karte.landNachPosition }) {
+            val gueltig = beidseitigLand ?: angrenzendeFelder(belegung.position).let { nachbarn ->
+                nachbarn.size == 2 && nachbarn.all { it in karte.landNachPosition }
+            }
+            require(gueltig) {
                 "Eine Handelslinie darf nur zwischen zwei Geländefeldern liegen: " +
                     "${belegung.position}."
             }

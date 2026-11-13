@@ -31,6 +31,38 @@ class WasserwegGeometrieLastTest {
         assertEquals(0, hashes)
     }
 
+    @Test fun vieleUnterschiedlicheVerbindungenTeilenDasselbeWassernetz() {
+        val karte = Spielkarte(id = "wasser-netz-last", name = "Wassernetz", hexagon = KartenHexagon(radius = 32))
+        val kanten = karte.wasserKanten().take(256)
+        assertEquals(256, kanten.size)
+        val dauer = measureNanoTime {
+            // Mehr Endpunktpaare als der Wegcache hält: auch im zweiten Durchlauf
+            // muss jeder Weg neu gesucht werden. Jeder direkte Nachbar ist eindeutig.
+            repeat(2) {
+                kanten.forEach { kante ->
+                    assertEquals(listOf(kante), karte.kuerzesterWasserweg(kante.anfang, kante.ende))
+                }
+            }
+        }
+        println("WASSERWEG_NETZ radius=32 verschiedene_wege=256 abfragen=512 dauer_ms=${dauer / 1e6}")
+    }
+
+    @Test fun verzweigteWegeBleibenAuchNachWegcacheVerdraengungExaktStabil() {
+        val karte = Spielkarte(id = "verzweigt", name = "Verzweigt", hexagon = KartenHexagon(radius = 6),
+            gelaendefelder = listOf(0, 1, 2).map {
+                GelaendeFeld(KartenFeld(it, 0, DreieckHaelfte.UNTEN), GelaendeTyp.EBENE)
+            })
+        val ecken = karte.wasserKanten().flatMap { listOf(it.anfang, it.ende) }.distinct()
+        val fragen = ecken.take(16).flatMap { start -> ecken.takeLast(10).map { start to it } }
+        val erwartet = fragen.map { (start, ziel) -> referenz(karte, start, ziel) }
+        assertTrue(erwartet.any { (it?.size ?: 0) > 5 })
+        repeat(2) {
+            fragen.forEachIndexed { index, (start, ziel) ->
+                assertEquals(erwartet[index], karte.kuerzesterWasserweg(start, ziel))
+            }
+        }
+    }
+
     @Test fun kopienUndJsonBehaltenWerteOhneDenGeometriecacheZuSpeichern() {
         val karte = Spielkarte(id = "kopie", name = "Kopie", hexagon = KartenHexagon(radius = 4),
             gelaendefelder = listOf(GelaendeFeld(KartenFeld(0, 0, DreieckHaelfte.UNTEN), GelaendeTyp.EBENE)))
@@ -88,6 +120,11 @@ class WasserwegGeometrieLastTest {
         repeat(16) { index ->
             val andere = grund.copy(gelaendefelder = grund.hexagon.felder().take(index + 1).map { GelaendeFeld(it, GelaendeTyp.WALD) })
             assertEquals(referenz(andere, kante.anfang, kante.ende), andere.kuerzesterWasserweg(kante.anfang, kante.ende))
+        }
+        // Umgekehrte Endpunkte wurden noch nicht abgefragt. Nach den 16 anderen
+        // Geometrien muss auch ein neu aufgebautes Netz die Kollision trennen.
+        for (karte in listOf(a, b)) {
+            assertEquals(referenz(karte, kante.ende, kante.anfang), karte.kuerzesterWasserweg(kante.ende, kante.anfang))
         }
         assertEquals(vorher, a.kuerzesterWasserweg(kante.anfang, kante.ende))
         assertEquals(referenz(b, kante.anfang, kante.ende), b.kuerzesterWasserweg(kante.anfang, kante.ende))
