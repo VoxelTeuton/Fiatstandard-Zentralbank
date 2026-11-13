@@ -44,10 +44,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -210,6 +210,13 @@ fun Spielbrett3D(
     val bauwerkHoverZiele = remember(modell, geometrie) {
         erstelleBauwerkHoverZiele(modell, geometrie)
     }
+    val bauwerkIndex = remember(bauwerkHoverZiele) {
+        buildMap {
+            bauwerkHoverZiele.forEach { ziel ->
+                if (ziel.schluessel !in this) put(ziel.schluessel, ziel)
+            }
+        }
+    }
     var bauwerkUnterZeiger by remember(geometrie) {
         mutableStateOf<BauwerkHoverZiel?>(null)
     }
@@ -221,10 +228,10 @@ fun Spielbrett3D(
     // dabei seine neuen autoritativen Informationen; verschwindet es, schließt es.
     SideEffect {
         bauwerkUnterZeiger = bauwerkUnterZeiger?.let { vorher ->
-            bauwerkHoverZiele.firstOrNull { aktuell -> aktuell.schluessel == vorher.schluessel }
+            bauwerkIndex[vorher.schluessel]
         }
         val aktualisiert = angehefteteBauwerke.mapNotNull { vorher ->
-            bauwerkHoverZiele.firstOrNull { aktuell -> aktuell.schluessel == vorher.schluessel }
+            bauwerkIndex[vorher.schluessel]
         }
         if (aktualisiert != angehefteteBauwerke) angehefteteBauwerke = aktualisiert
     }
@@ -390,10 +397,13 @@ fun Spielbrett3D(
                 auflage.typ.relief == DreieckRelief.GEBIRGE
         }?.typ
     }
-    val verwendeteObjektTypen = remember(modell.eckObjekte, modell.kantenObjekte, modell.feldObjekte) {
-        (modell.eckObjekte.map(EckObjektAuflage::typ) +
-            modell.kantenObjekte.map(KantenObjektAuflage::typ) +
-            modell.feldObjekte.map(FeldObjektAuflage::typ)).distinct()
+    val objektDarstellung = remember(modell.eckObjekte, modell.kantenObjekte, modell.feldObjekte) {
+        modell.objektDarstellung()
+    }
+    val verwendeteObjektTypen = remember(objektDarstellung) {
+        (objektDarstellung.ecken.map(EckObjektAuflage::typ) +
+            objektDarstellung.kanten.map(KantenObjektAuflage::typ) +
+            objektDarstellung.felder.map(FeldObjektAuflage::typ)).distinct()
     }
     val landNachPosition = remember(modell.auflagen) {
         modell.auflagen.filter { it.ebene == AuflagenEbene.LAND }.associateBy { it.position }
@@ -401,12 +411,12 @@ fun Spielbrett3D(
     val spezialAuflagen = remember(modell.auflagen) {
         modell.auflagen.filter { it.ebene == AuflagenEbene.SPEZIAL }
     }
-    val bebauteFelder = remember(modell.feldObjekte) {
-        modell.feldObjekte.filter { it.typ.form != SpielObjektForm.MARKIERUNG }
+    val bebauteFelder = remember(objektDarstellung) {
+        objektDarstellung.felder.filter { it.typ.form != SpielObjektForm.MARKIERUNG }
             .map { it.position }.toSet()
     }
-    val belegteFelder = remember(modell.feldObjekte) {
-        modell.feldObjekte.filter {
+    val belegteFelder = remember(objektDarstellung) {
+        objektDarstellung.felder.filter {
             it.typ.form != SpielObjektForm.MARKIERUNG || it.typ.modellAsset?.istVorkommen == true
         }.map { it.position }.toSet()
     }
@@ -747,7 +757,7 @@ fun Spielbrett3D(
                 }
             }
 
-            BrettObjektNodes(modell, geometrie, modelle, objektMaterialien, bebauteFelder,
+            BrettObjektNodes(objektDarstellung, geometrie, modelle, objektMaterialien, bebauteFelder,
                 himmel.nachtAnteil, verwaltungsKernMaterialien, verwaltungsHaloMaterialien)
         }
         // Nach SceneView anwenden: dessen initiales Qualitätsprofil überschreibt View-Optionen.
@@ -780,7 +790,7 @@ fun Spielbrett3D(
 }
 
 @Composable
-private fun BauwerkInfoEbene(
+internal fun BauwerkInfoEbene(
     ziele: List<BauwerkHoverZiel>,
     positionen: State<Map<String, Offset>>,
     ansichtsGroesse: IntSize,
@@ -846,9 +856,14 @@ private fun BauwerkInfoEbene(
     val maximaleKartenHoehe = with(dichte) { verfuegbareHoehePixel.toDp() }
 
     val zustand = rememberSaveableStateHolder()
-    val schluessel = ziele.map { it.schluessel }.toSet()
+    val zieleNachSchluessel = remember(ziele) { ziele.associateBy { it.schluessel } }
+    val schluessel = zieleNachSchluessel.keys
+    val truppenAuswahlen = remember { mutableStateMapOf<String, TruppenInfoAuswahl>() }
     var letzteSchluessel by remember { mutableStateOf(emptySet<String>()) }
     SideEffect {
+        truppenAuswahlen.entries.removeAll { (key, auswahl) ->
+            auswahl.ids != zieleNachSchluessel[key]?.objektIds?.filter { it in beweglicheTruppen }
+        }
         if (letzteSchluessel != schluessel) {
             (letzteSchluessel - schluessel).forEach(zustand::removeState)
             kartenGroessen = kartenGroessen.filterKeys { it in schluessel }
@@ -878,7 +893,9 @@ private fun BauwerkInfoEbene(
                                 BauwerkInfoKarte(
                                     ziel, aufwertbareEcken, aenderbareSeewege, beweglicheTruppen,
                                     beiEckgebaeudeAufwerten, beiSeewegRouteAendern, beiTruppenBewegen,
-                                    Modifier.fillMaxWidth().heightIn(max = maximaleKartenHoehe))
+                                    Modifier.fillMaxWidth().heightIn(max = maximaleKartenHoehe),
+                                    truppenAuswahlen[ziel.schluessel],
+                                    { truppenAuswahlen[ziel.schluessel] = it })
                             }
                         }
                     }
@@ -898,6 +915,8 @@ private fun BauwerkInfoEbene(
                         aenderbareSeewege = aenderbareSeewege, beweglicheTruppen = beweglicheTruppen,
                         beiEckgebaeudeAufwerten = beiEckgebaeudeAufwerten,
                         beiSeewegRouteAendern = beiSeewegRouteAendern, beiTruppenBewegen = beiTruppenBewegen,
+                        truppenAuswahl = truppenAuswahlen[ziel.schluessel],
+                        beiTruppenAuswahl = { truppenAuswahlen[ziel.schluessel] = it },
                         modifier = Modifier
                             .width(kartenBreite)
                             .heightIn(max = maximaleKartenHoehe)
@@ -922,6 +941,8 @@ private fun BauwerkInfoEbene(
     }
 }
 
+private data class TruppenInfoAuswahl(val ids: List<String>, val anzahl: Int)
+
 @Composable
 private fun BauwerkInfoKarte(
     ziel: BauwerkHoverZiel,
@@ -932,6 +953,8 @@ private fun BauwerkInfoKarte(
     beiSeewegRouteAendern: ((String) -> Unit)?,
     beiTruppenBewegen: ((List<String>) -> Unit)?,
     modifier: Modifier,
+    truppenAuswahl: TruppenInfoAuswahl?,
+    beiTruppenAuswahl: (TruppenInfoAuswahl) -> Unit,
 ) {
     val scrollStatus = rememberScrollState()
     Surface(
@@ -998,21 +1021,20 @@ private fun BauwerkInfoKarte(
                 id in beweglicheTruppen
             }
             if (beweglicheIds.isNotEmpty() && beiTruppenBewegen != null) {
-                var anzahl by rememberSaveable(ziel.schluessel, beweglicheIds) {
-                    mutableIntStateOf(beweglicheIds.size)
-                }
+                val anzahl = truppenAuswahl?.takeIf { it.ids == beweglicheIds }?.anzahl
+                    ?.coerceIn(1, beweglicheIds.size) ?: beweglicheIds.size
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
                     TextButton(
-                        onClick = { anzahl-- },
+                        onClick = { beiTruppenAuswahl(TruppenInfoAuswahl(beweglicheIds, anzahl - 1)) },
                         enabled = anzahl > 1,
                     ) { Text("−") }
                     Text("$anzahl von ${beweglicheIds.size}")
                     TextButton(
-                        onClick = { anzahl++ },
+                        onClick = { beiTruppenAuswahl(TruppenInfoAuswahl(beweglicheIds, anzahl + 1)) },
                         enabled = anzahl < beweglicheIds.size,
                     ) { Text("+") }
                 }
@@ -1572,7 +1594,7 @@ private fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
 /** Unveränderte Anlagen und Vorkommen werden durch eine Kamerageste nicht erneut komponiert. */
 @Composable
 private fun SceneScope.BrettObjektNodes(
-    modell: Spielbrett3DModell,
+    darstellung: SpielbrettObjektDarstellung,
     geometrie: SpielbrettGeometrie,
     modelle: SpielbrettModelle,
     objektMaterialien: Map<SpielObjektTyp, MaterialInstance>,
@@ -1581,7 +1603,7 @@ private fun SceneScope.BrettObjektNodes(
     verwaltungsKernMaterialien: Map<SpielObjektTyp, MaterialInstance>,
     verwaltungsHaloMaterialien: Map<SpielObjektTyp, MaterialInstance>,
 ) {
-    modell.kantenObjekte.forEach { objekt ->
+    darstellung.kanten.forEach { objekt ->
         val anfang = geometrie.punkt(objekt.position.anfang)
         val ende = geometrie.punkt(objekt.position.ende)
         if (anfang != null && ende != null) {
@@ -1653,7 +1675,7 @@ private fun SceneScope.BrettObjektNodes(
         }
     }
 
-    modell.feldObjekte.forEach { objekt ->
+    darstellung.felder.forEach { objekt ->
         key(objekt.position, objekt.typ.name, objekt.typ.zustand) {
             val mitte = geometrie.dreieck(objekt.position).mittelpunkt
             val (radius, hoehe, seiten) = objekt.typ.feldAbmessungen()
@@ -1687,7 +1709,7 @@ private fun SceneScope.BrettObjektNodes(
         }
     }
 
-    modell.eckObjekte.forEach { objekt ->
+    darstellung.ecken.forEach { objekt ->
         val punkt = geometrie.punkt(objekt.position)
         if (punkt != null) {
             key(objekt.position, objekt.typ.name, objekt.typ.zustand) {

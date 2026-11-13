@@ -29,7 +29,8 @@ internal fun <T> mitUiThreadProfil(name: String, aktion: () -> T): T {
     } finally {
         aktiv.set(false)
         sampler.join()
-        val datei = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "ui-profil-$name.txt")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val datei = File(context.getExternalFilesDir("ui-lasttest") ?: context.filesDir, "ui-profil-$name.txt")
         datei.writeText(proben.joinToString("\n"))
         Log.i("UI_LASTTEST", "profil=$name proben=${proben.size} datei=${datei.name}")
     }

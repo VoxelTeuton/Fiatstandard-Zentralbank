@@ -108,8 +108,7 @@ fun Spielmenü(
 
         Row(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
+                .align(Alignment.TopStart)
                 .padding(start = 132.dp, end = 8.dp, top = 8.dp)
                 .horizontalScroll(rememberScrollState())
                 .padding(vertical = 7.dp)

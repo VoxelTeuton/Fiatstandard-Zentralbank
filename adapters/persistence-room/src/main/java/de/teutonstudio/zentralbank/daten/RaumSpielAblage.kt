@@ -4,29 +4,34 @@ import androidx.room.withTransaction
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
-import de.teutonstudio.zentralbank.daten.raumdatenbank.entitaet.SpielstandEntitaet
 import de.teutonstudio.zentralbank.daten.zuordnung.zuEntitaet
 import de.teutonstudio.zentralbank.daten.zuordnung.zuGespeichertemSpiel
 import de.teutonstudio.zentralbank.datenbank.AppDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 
 class RaumSpielAblage(
     private val datenbank: AppDatabase,
 ) : SpielAblage {
     private val spielstandDao = datenbank.spielstandDao()
 
-    override fun spielstaendeBeobachten(): Flow<List<SpielstandUebersicht>> =
-        spielstandDao.spielstaendeBeobachten().map { fachSpielstaende ->
-            fachSpielstaende
-                .map(SpielstandEntitaet::zuSichereUebersicht)
-                .sortedBy { uebersicht -> uebersicht.id }
+    override fun spielstaendeBeobachten(): Flow<List<SpielstandUebersicht>> = flow {
+        // Jeder Sammler hat seinen eigenen, sequenziell verwendeten Cache.
+        val leser = SpielstandUebersichtLeser(spielstandDao::spielstandLaden)
+        spielstandDao.spielstandIdsBeobachten().collect { ids ->
+            emit(leser.lesen(ids))
         }
+    }.flowOn(Dispatchers.IO)
 
-    override suspend fun spielLaden(id: Long): GespeichertesSpiel? =
+    override suspend fun spielLaden(id: Long): GespeichertesSpiel? = withContext(Dispatchers.IO) {
         spielstandDao.spielstandLaden(id)?.zuGespeichertemSpiel()
+    }
 
-    override suspend fun spielSpeichern(spiel: GespeichertesSpiel) {
+    override suspend fun spielSpeichern(spiel: GespeichertesSpiel) = withContext(Dispatchers.IO) {
         require(spiel.id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         spielstandDao.spielstandSpeichern(spiel.zuEntitaet())
     }
@@ -48,32 +53,6 @@ class RaumSpielAblage(
         }
     }
 }
-
-private fun SpielstandEntitaet.zuSichereUebersicht(): SpielstandUebersicht {
-    val gespeichert = runCatching { zuGespeichertemSpiel() }
-        .getOrElse { fehler ->
-            return SpielstandUebersicht(
-                id = spielId,
-                spielerNamen = emptyList(),
-                runde = 0,
-                ladeFehler = fehler.kompakteLadeFehlerMeldung(),
-            )
-        }
-    return runCatching { gespeichert.zuUebersicht() }
-        .getOrElse { fehler ->
-            SpielstandUebersicht(
-                id = gespeichert.id,
-                spielerNamen = gespeichert.startzustand.spieler.map { it.name },
-                runde = gespeichert.startzustand.rundenzähler,
-                ladeFehler = fehler.kompakteLadeFehlerMeldung(),
-            )
-        }
-}
-
-private fun Throwable.kompakteLadeFehlerMeldung(): String =
-    message?.takeIf { it.isNotBlank() }
-        ?: this::class.simpleName
-        ?: "Spielstand kann mit dem aktuellen Regelwerk nicht rekonstruiert werden."
 
 private fun Long.alsTabellenIdOderNull(): Int? =
     takeIf { id -> id in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }?.toInt()

@@ -3,6 +3,10 @@
 Stand: 13. November 2026. Das Gesamtziel ist **noch nicht nachgewiesen**.
 Ein erfolgreicher Funktionstest oder eine schnelle Datenberechnung belegt keine
 flüssige Darstellung einer gesamten Ansicht.
+Die unten beschriebenen neuen Speicheränderungen haben noch keinen abschließenden
+59er-Gesamtlauf: Nach dem erfolgreichen neuen Navigationslasttest ist das
+physische Tablet nicht mehr über adb erreichbar. Die letzten vollständigen
+58er-Nachweise stammen vor diesen Speicheränderungen.
 
 ## Reproduzieren
 
@@ -38,7 +42,7 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 
 ## Bisherige Nachweise
 
-- SM-X920, Android 16: 53 vorhandene und neue Instrumentierungstests erfolgreich (vollständiger Lauf einschließlich großer nativer 3D-Interaktion, Display-Lebenszyklus, Kartenbibliothek, Geländeänderungen, 64 Events und tatsächlicher Übernahme von 1.001 Planschritten).
+- SM-X920, Android 16: 58 vorhandene und neue Instrumentierungstests erfolgreich (vollständiger Lauf einschließlich großer nativer 3D-Interaktion, Materialrevisionen, Objektdetails, Display-Lebenszyklus, Kartenbibliothek, Geländeänderungen, 64 Events und tatsächlicher Übernahme von 1.001 Planschritten).
   Der aktuelle vollständige Lauf verwendet den nicht debuggable Buildtyp `lasttest` mit Release-Einstellungen; der vorherige Debug-Gesamtlauf umfasste 52 Tests.
   Darunter Spielanlage, Kartenwahl, Regelwerk, Rohstoffgrafik, Kartenablage,
   3D-Smoke-/Modelltests und die zwei neuen Spielstand-Lasttests.
@@ -72,11 +76,11 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 | Außenhandel / Hafenpreise | 1.000 Runden/30.000 Buchungen auf Gerät; Preis-/Stückwechsel, Hafenwechsel und Preiswahl-Callback | Alle Hafentarife, Handelsausführung, Diagrammzoom und wiederholte Bildmessungen |
 | Aktionen / Handel / Finanzierung / Prozug | Gerät: 2.000 Anleihen für Emission, Verkauf und Rückkauf mit exakten Vertragscallbacks; Rohstoffhandel mit 30.000 Buchungen; sieben Passwortfelder; Prozug mit 500 Erträgen/1.000 Zahlungen und Varianten-/Rettungsaktionen | Große Aktionsräume, übrige Dialogpfade, echte Ausführung/Planübernahme statt nur Callbacks, Bildzeiten während Eingaben und Bestätigungen |
 | Event-Arbeitsbereich / Phasenplanung | Gerät: 64 Events, Handels-/Finanzierungseingaben über Editorwechsel hinweg; Verwerfen/Behalten, Minimieren und geschützte Phase; 1.000 Planschritte/Konflikte, 2.000 Alternativen; tatsächliche Übernahme von 1.001 Schritten über Host und Anwendung mit exakten Beständen | Einigungen, übrige Auswahl-/Karteneditoren, komplette Navigation/ViewModel-/WLAN-Strecke, Bildzeiten und Release-Messungen |
-| Laufende Bot-Partie / Pause / Fortsetzen | Bot-Fachtests | Main-Thread-/Bildzeiten während vieler Botaktionen, Speichern/Laden |
-| Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke-/Modelltests; 6.144 Geländefelder plus 1.024 Objekte mit Echtzeit-Kameragesten, Zoom/Neigung, Zentrieren, erneutem Feldtreffer und nativer SurfaceFlinger-Messung | Flüssige native Bildrate, größte tatsächlich mögliche Spielbelegung, Bauwerkaktionen und alle Bau-/Konfliktdialoge |
+| Laufende Bot-Partie / Pause / Fortsetzen | Bot-Fachtests; 6.000 Angebotsantworten mit echten Engine-Transaktionen und Bot-Reaktionen, Pause/Fortsetzen, JSON-Wiederaufnahme, dunklem Theme und 200 % Schrift | Vollständige Navigation/ViewModel-/Speicherstrecke mit großer Historie und 3D, Bot-Phasenwechsel und längere Bildzeitmessungen |
+| Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke-/Modelltests; 6.144 Geländefelder plus 1.024 Objekte mit Echtzeit-Kameragesten, Zoom/Neigung, Zentrieren, erneutem Feldtreffer und nativer SurfaceFlinger-Messung; sichtbare Besitzerdetails bei 31 Metadatenrevisionen, letzter Eintrag; 1.000 Detailkarten mit Truppenwahl und Aktionscallbacks | Flüssige native Bildrate, größte tatsächlich mögliche Spielbelegung, echte Ausführung der Bauwerkaktionen und alle Bau-/Konfliktdialoge |
 | WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests | Zwei Geräte/Clients, große Beobachtungen und Pläne, alle HUD-Dialoge |
 | Regelwerk / PDF | Gerätefunktionstests für Navigation und Zustandserhalt | Öffnen, Blättern, Zoom und Querverweise unter paralleler Spiellast |
-| Persistenz / Wiederaufnahme | Adapter-Unit-Tests | Große gespeicherte Partien über reale UI laden, fortsetzen und speichern |
+| Persistenz / Wiederaufnahme | Adapter-Unit-Tests; Bot-Sitzung mit 1.030 Angeboten als JSON; neuer vollständiger Navigationslauf mit 50.000 Ereignissen, 30 Bot-Reaktionen, 1.000 Wirtschaftsrunden/30.000 Buchungen, Room, Beenden und Wiederladen | Abschließender Gesamtlauf nach Sicherungs-Snapshot-Änderung, große Unicode-Cursor-Regression auf Android und weitere Speicher-/Passwort-/WLAN-Pfade |
 
 ## Konkrete weitere Engpässe aus der Quellprüfung
 
@@ -1012,3 +1016,386 @@ letzten Eintrag und Zustandserhalt durch diesen Test bestätigt. Diesen
 Zwischenstand nicht als bestandenen vollständigen 55er-Lauf behandeln.
 Die erneut ausgeführten Android-Unit-Tests der Messvariante,
 Application-Unit-Tests und die Architekturprüfung bestehen.
+
+
+### Fortsetzung: sichtbare Detailkarten und Auswahl beim Layoutwechsel
+
+Der vorherige offene Revisionslasttest ist jetzt erfolgreich. Seine Prüfung
+liest auf dem UI-Thread die Semantik der tatsächlichen Activity über das
+öffentliche `ViewRootForTest`-Interface. Eine ComposeTestRule versetzt die
+kontinuierliche native Szene nicht zuverlässig in den Idle-Zustand; die normale
+Activity-/Render-Uhr bleibt deshalb für diesen Test erhalten. Lazy-Vorabknoten
+werden ausdrücklich anhand von `layoutInfo.isPlaced` und `isDeactivated`
+ausgeschlossen. Zusätzlich müssen positive Textgrenzen innerhalb sämtlicher
+Semantikvorfahren liegen. Das verhindert, dass ein vorab vorbereiteter,
+noch nicht gezeichneter letzter Eintrag als sichtbar gilt. Dieser Fall wurde
+beim Vergleich mit dem Screenshot entdeckt und die Prüfung entsprechend
+verschärft.
+
+Die unverkleinerte Karte enthält weiterhin 6.144 GLB-Geländefelder und 1.024
+Objekte. Der Test öffnet per echtem Tap den anvisierten Hauptbahnhof und seine
+146 Besitzerdetails, prüft zehn sichtbare Informationsrevisionen aller 1.024
+Objekte, scrollt über die Listenaktion bis zum tatsächlich platzierten letzten
+Eintrag (`Bauwerk 1019`) und prüft dort Revision elf ohne Rücksprung zum Anfang.
+Danach folgen Nachtumstellung, ein erst später aktivierter Verwaltungs-Halo
+und echtes Antippen von Schließen. Der letzte Eintrag bleibt nach der
+Nachtumstellung sichtbar und wurde im Screenshot kontrolliert. Exportierte
+Artefakte liegen unter `files/ui-lasttest/spielbrett-revisionen-*.png` sowie
+`spielbrett-revisionen-semantik.txt` in der isolierten Test-App.
+
+Im gezielten letzten Messlauf: Öffnen einschließlich nativer Initialisierung
+und Teststeuerung 3.736 ms; zehn Metadatenrevisionen Median 74,0 ms,
+Maximum 94,8 ms. Ein vorheriger Lauf lag bei Median 58,7 ms und Maximum
+90,7 ms. Das sind Antwortzeiten einschließlich Synchronisation und
+20-ms-Abfrageintervall, keine reinen Renderzeiten oder FPS-Nachweise.
+Weitere Optimierung und Bildmessungen während laufender Änderungen bleiben
+Teil des Gesamtziels.
+
+Der zusätzliche `BauwerkInfoSammlungLastTest` mit 1.000 Karten fand einen echten
+Fehler: Eine auf neun von zehn Truppen reduzierte Auswahl ging beim Wechsel
+von der Lazy-Liste zur verankerten Einzelkarte verloren. Die Auswahl liegt
+jetzt pro Objektschlüssel in der gemeinsamen Info-Ebene. Sie überlebt
+Lazy-Recycling und beide Layoutwechsel, wird bei geänderter Menge beweglicher
+Truppen invalidiert und beim Entfernen des Objekts verworfen. Ihre Daten
+bleiben damit auf die aktive Auswahl begrenzt. Der Test prüft die sichtbare
+Anzahl, die exakten Truppen-IDs im Bewegungsauftrag, Aufwertungs-/Routen-
+Callbacks des letzten Eintrags und Schließen. Die tatsächliche Engine-Ausführung
+dieser Bauwerkaktionen ist damit weiterhin nicht nachgewiesen.
+
+Nach der Produktkorrektur bestehen alle 56 Gerätetests im nicht debuggable
+Messbuild, Android-Unit-Tests dieser Variante, Application-Unit-Tests und
+Architekturprüfung. Drei gezielte Debug-Gerätetests (Detailkarten, native
+Revisionsszene, native Materialien) und Debug-Unit-Tests bestehen ebenfalls.
+Die anschließend verschärfte Sichtbarkeitsprüfung einschließlich Platzierung
+und Nachtzustand besteht im gezielten Messbuild-Lauf; dabei blieb der
+Produktcode nach dem vollständigen Lauf unverändert.
+
+
+### Bildzeiten bei laufenden Metadatenrevisionen
+
+`SpielbrettRevisionLastTest` führt inzwischen 30 aufeinanderfolgende
+Informationsrevisionen aller 1.024 Objekte mit offenen Besitzerdetails aus.
+Nach jeder Revision müssen die neuen Texte sichtbar und die vorherigen
+verschwunden sein. Danach folgen Revision 31 am tatsächlich platzierten letzten
+Eintrag, Nachtumstellung, späterer Verwaltungs-Halo und Schließen. Ein eigener
+FrameMetrics-Abschnitt misst ausschließlich die 30 ersten Revisionen nach zwei
+Sekunden Aufwärmung. Das vollständige Gelände und alle Objekte bleiben erhalten.
+
+Der Ausgangslauf im nicht debuggable Messbuild zeigt 30 Activity-Bilder,
+p95 61,06 ms, Maximum 87,93 ms, alle 30 Bilder über dem gemeldeten 120-Hz-
+Budget von 8,33 ms und keine verlorenen Berichte. Sichtbare Antwortzeiten:
+Median 61,06 ms, Maximum 108,85 ms, einschließlich Datenaufbau, Teststeuerung
+und 20-ms-Abfrageintervall. FrameMetrics beschreibt hier Activity und Compose;
+die native Surface hat eine eigene Bildausgabe. Diese Werte belegen keine
+native FPS-Zahl.
+
+Die Quellprüfung fand eine wiederholte lineare Suche nach jedem der rund 146
+angehefteten Ziele in allen 1.024 Objekten. Ein gemeinsamer Schlüsselindex
+ersetzt diese Suchen; bei gleichen Schlüsseln gewinnt weiterhin der erste
+Eintrag. Der isolierte Vergleich nach dieser Änderung liegt bei p95 70,85 ms,
+Maximum 89,21 ms und Medianantwortzeit 56,70 ms. Damit ist allein durch den
+Index keine Beschleunigung nachgewiesen.
+
+Der deutlichere Engpass war die Kopplung der nativen Objektkomposition an
+Infotexte. `SpielbrettObjektDarstellung` liefert jetzt eine unveränderliche
+Darstellung ohne diese Texte an die Objektknoten, Materialtabellen und
+Belegungsmengen. Das ursprüngliche Modell mit allen Infotexten bleibt Quelle
+für Treffer, Besitzerdetails und Aktionen. Namen, Farben, Formen, Zustände,
+Besitzer, Verwaltungsstatus, Modellassets, Positionen und sämtliche Routen-/
+Objektdaten bleiben in der Darstellung enthalten. Gleichbleibende visuelle
+Eingaben erlauben Compose, die vorhandenen Objektknoten auch bei geänderten
+Infotexten zu überspringen. Es werden keine Spielobjekte ausgeblendet.
+
+Gezielte Gerätevergleiche und der anschließende vollständige Lauf nach dieser Trennung:
+
+| Lauf | Activity-Bilder | p95 | Maximum | Über 8,33 ms | Medianantwortzeit |
+|---|---:|---:|---:|---:|---:|
+| Darstellung getrennt | 30 | 28,49 ms | 33,54 ms | 30 | 43,22 ms |
+| Wiederholung | 29 | 28,56 ms | 30,01 ms | 29 | 45,39 ms |
+| Vollständiger 56er-Lauf | 29 | 21,54 ms | 25,46 ms | 29 | 35,73 ms |
+
+Diese Läufe haben keine verlorenen FrameMetrics-Berichte; bei 30
+Modellrevisionen können mehrere Änderungen in denselben Vsync fallen.
+Die niedrigeren Bildzeiten wurden wiederholt beobachtet, das 120-Hz-Budget
+wird weiterhin überschritten. Die Tests behaupten deshalb keine vollständig
+flüssige Darstellung. Neue Unit-Tests prüfen unveränderte Originalinformationen
+und Rohstoffmengen, gleiche Darstellungen bei Textänderungen sowie weiterhin
+wirksame visuelle Änderungen und Bewegungsdaten.
+
+Eine optionale Java-Main-Thread-Diagnose über `uiThreadProfil=true` erfasst
+279 Stackproben während dieser Änderungen. Darunter sind 61 Proben direkt in
+`Renderer.nRender`, 29 in `nBeginFrame` und sieben in `nEndFrame`; weitere
+Projektproben liegen unter anderem im Modellaufbau, der Trefferzielerstellung
+und den Detailkarten. Das sind zeitliche Stackproben einschließlich nativer
+Wartezeiten und Diagnose-Overhead, keine belastbaren CPU-Prozentwerte. Die
+Bildzeiten dieses Profillaufs werden nicht für die obigen Vergleiche verwendet.
+Profil-Dateien werden jetzt bei allen optionalen Java-Profiltests nach
+`files/ui-lasttest/ui-profil-<name>.txt` exportiert, damit sie auch aus dem nicht
+debuggable Messbuild ausgelesen werden können; ältere Pfade in der Historie
+beziehen sich auf damalige Läufe.
+
+
+Die vollständige Prüfung nach Darstellungstrennung und erweitertem
+30-Revisionen-Test besteht mit 56/56 Gerätetests ohne Fehler oder übersprungene
+Tests im nicht debuggable Messbuild. Android-Unit-Tests einschließlich der
+neuen Darstellungsinvarianten, Application-Unit-Tests und Architekturprüfung
+bestehen. Das Gesamtziel bleibt offen: Auch die verbesserten Activity-Bildzeiten
+liegen über dem 120-Hz-Budget; außerdem fehlen weiterhin die in der Matrix
+benannten vollständigen Engine-/Navigationsabläufe, Bot-Dauerlast, WLAN- und
+weiteren Dialog-/Displayprüfungen.
+
+Auch Debug-Unit-Tests und die drei gezielten Debug-Gerätetests für
+Detailkarten, Revisionsszene und native Materialien bestehen nach der Trennung.
+
+
+### Bot-Leiste mit vielen Angeboten und echten Bot-Reaktionen
+
+Die Bot-Leiste komponierte bislang jedes offene Bot-Angebot für jeden
+berechtigten Menschen innerhalb einer normalen Column. Bei 1.000 öffentlichen
+Angeboten und sechs Menschen entstehen 6.000 Antwortzeilen mit jeweils zwei
+Buttons. Pause/Fortsetzen lag im selben scrollenden Inhalt und war am
+Listenende nicht mehr erreichbar.
+
+Die Leiste verwendet jetzt eine LazyColumn mit stabilen Schlüsseln pro
+Angebot/Empfänger. Die vollständige Antwortmenge wird bei Änderungen von
+Spielern, ausgeschiedenen Spielern oder Angeboten vorbereitet; reine
+Bot-Statusänderungen verwenden diese Menge weiter. Waren-/Geldtexte werden
+nur für tatsächlich komponierte Zeilen formatiert. Pause/Fortsetzen bleibt
+oberhalb der Liste; auch lange Statusmeldungen liegen im scrollbar bleibenden
+Inhalt. Es wird keine Meldung oder Angebotsmenge gekürzt. Jede Annahme und
+Ablehnung verwendet weiterhin denselben menschlichen Spieler und dieselbe
+Angebots-ID im bestehenden Antwortcallback.
+
+`BotSpielLastTest` prüft auf dem Gerät eine echte Spielsitzung mit sieben
+Spielern, 1.000 öffentlichen Bot-Angeboten und 30 weiteren an den Bot
+adressierten Menschenangeboten. Die Oberfläche beobachtet deren tatsächlichen
+`zustandsFluss`. Der Test erreicht die letzte der 6.000 Antwortzeilen,
+pausiert dort und nimmt das letzte Angebot für Mensch 6 über die Engine an.
+Angebotsstatus, Holzbestand und Geldbestand werden exakt geprüft. Danach
+wird das vorletzte Angebot abgelehnt und die Sitzung als vollständiges
+`GespeichertesSpiel` nach JSON geschrieben, erneut gelesen und im UI gebunden.
+Pause, Zustände und bereits gebuchte Ereignisse müssen unverändert sein.
+
+Nach Fortsetzen führt ein kontrollierter Hintergrundthread den unveränderten
+`BotKoordinator` mit seiner Standardstrategie aus. Nach mindestens zehn
+verbindlichen Antworten auf die Menschenangebote wird über die weiterhin
+sichtbare UI pausiert, während noch weitere Arbeit möglich wäre. Die Zahl
+der tatsächlich geänderten Angebotsstatus muss der Zahl verbindlicher
+Bot-Schritte entsprechen; im pausierten Zustand dürfen keine weiteren
+Ereignisse entstehen. Dieser Fortschritt wird erneut gespeichert und geladen.
+Nach erneutem Fortsetzen muss genau eine weitere Bot-Reaktion hinzukommen,
+ohne eine frühere Buchung zu wiederholen. Die Testdatei liegt isoliert unter
+`files/ui-lasttest/bot-angebote-1000.json` der `.uitest`-App.
+
+Ein zweiter Gerätetest verwendet dieselben 6.000 Antwortzeilen in einer
+300 dp breiten Karte, dunklem Theme, Schriftfaktor 2,0 und einer über 1.600
+Zeichen langen Statusmeldung. Letztes Angebot, Pause/Fortsetzen und der
+Ablehnen-Callback bleiben erreichbar. Die Screenshots
+`bot-angebote-1000.png` und `bot-angebote-schrift-200-dunkel.png` wurden
+visuell kontrolliert.
+
+Erste gezielte Messungen im nicht debuggable Build: Öffnen der neuen Leiste
+78,3 bzw. 83,4 ms einschließlich Teststeuerung. Während zehn echter
+Bot-Reaktionen: 40 Activity-Bilder, p95 6,55 ms, Maximum 8,65 ms und zwei
+Bilder über 8,33 ms; im weiteren Lauf 65 Bilder, p95 9,65 ms, Maximum
+10,86 ms und sechs Bilder über Budget. Keine verlorenen Berichte. Gemessene
+Pauseantwort im weiteren Lauf einschließlich Compose-Testeingabe und
+Sichtbarkeitssynchronisation: 212,7 ms. Diese Werte beschreiben die Leiste
+mit realer Spielsitzung; die vollständige Navigation mit 3D-Karte,
+Passwortprüfung, Legacy-Koordinator und Room-Wirtschaftsdaten ist hier nicht
+Teil des Testaufbaus. Ein Vorhervergleich der alten eager-Darstellung wurde
+nicht gemessen, deshalb wird keine Beschleunigungsquote daraus abgeleitet.
+
+
+Der vollständige Lauf nach der Bot-Leisten-Umstellung besteht mit 58/58
+Gerätetests ohne Fehler oder übersprungene Tests im nicht debuggable Messbuild.
+Android-Unit-Tests, Application-Unit-Tests und Architekturprüfung bestehen.
+Im Gesamtlauf: Bot-Leiste öffnen 31,4 ms; während zehn verbindlicher
+Bot-Reaktionen 40 Activity-Bilder, p95 8,88 ms, Maximum 10,24 ms, drei Bilder
+über 8,33 ms und keine verlorenen Berichte. Pauseantwort einschließlich
+Teststeuerung 196,2 ms. Diese Werte liegen teilweise weiter über dem
+120-Hz-Budget und sind kein Nachweis für die vollständige Spieloberfläche.
+Debug-Unit-Tests und beide neuen Bot-Gerätetests bestehen ebenfalls.
+
+
+### Große Spielstände über MainActivity, ViewModel und Room
+
+`KoordinatorSpeicherLastTest` verwendet erstmals für diesen Lastfall die
+unveränderte MainActivity-Navigation und das tatsächliche GameViewModel samt
+Legacy-Spielkoordinator und Bot-Job. Der Test legt ausschließlich in der
+`.uitest`-App einen eigenen Room-Spielstand an und entfernt am Ende genau
+diesen neu vergebenen Datensatz. Die Testpartie enthält sieben Spieler,
+1.000 Wirtschaftsrunden mit 30.000 Buchungen, 50.000 fachliche Ereignisse,
+30 an den Bot adressierte Angebote und eine Karte mit 6.144 Geländefeldern.
+Sie wird über Hauptmenü, Spiel laden, tatsächliche Auswahl und Weiter geöffnet.
+Nach Fortsetzen werden alle 30 Angebote vom normalen Bot-Koordinator
+verbindlich beantwortet. Pause, persistierter Zustand, Beenden und erneutes
+Laden über die Navigation werden geprüft. Der gespeicherte Verlauf muss genau
+50.030 Ereignisse enthalten und nach Wiederaufnahme unverändert bleiben.
+Zusätzliche Prüfungen verlangen auch die exakten ersten 50.000 Ereignisse und
+die vollständigen 30.000 Legacy-Buchungen nach dem Laden.
+
+Der erste Lauf deckte einen realen Ladefehler auf: `SELECT * FROM FachSpielstand`
+lieferte eine einzelne Zeile, die nicht mehr in Androids CursorWindow passte
+(`Row too big to fit into CursorWindow`). Dadurch brach die Beobachtung der
+Spielstandliste ab. Der Spielstand war gespeichert, konnte aber nicht über
+die Oberfläche ausgewählt werden. Die Lastdaten wurden beibehalten.
+
+Der DAO beobachtet jetzt zunächst nur die kleinen Spielstand-IDs. Jeder
+Spielstand wird anschließend in einer zusammenhängenden Lese-Transaktion
+über Kopf/Längen und SQL-`substr`-Stücke rekonstruiert. Pro Feld enthält eine
+Cursorzeile höchstens 65.536 Unicode-Codepunkte; selbst vier vollständig
+vierbytebreite Felder bleiben gemeinsam bei höchstens 1 MiB Nutzdaten.
+SQLite-Längen und Stückpositionen verwenden dieselbe Codepunktzählung.
+Vorhandene Datenbankspalten und gespeicherte Formate bleiben unverändert;
+eine Schemamigration ist nicht erforderlich. JSON-Lesen/-Schreiben und die
+Übersichtsbeobachtung werden im Adapter ausdrücklich auf IO ausgeführt.
+Die vorhandene Behandlung nicht rekonstruierbarer Spielstände bleibt erhalten.
+
+Ein weiterer Lauf erreichte die 3D-Ansicht, aber der sichtbare Fortsetzen-Knopf
+reagierte nicht. Der Screenshot und die Semantikgrenzen zeigten die Ursache:
+Die darüber liegende horizontale Rohstoffleiste beanspruchte mit
+`fillMaxWidth` auch ihre transparente Restfläche und fing dort Eingaben ab.
+Sie wird jetzt links verankert und auf ihre tatsächliche Inhaltsbreite
+begrenzt; ihre sichtbaren Elemente behalten auf dem getesteten Tablet ihre
+Position. Nach dieser Korrektur besteht der vollständige neue Navigationslauf
+mit allen 30 Bot-Reaktionen, anschließendem Speichern, Beenden und Wiederladen.
+Andere Fenster-/Schriftgrößen der vollständigen Navigation bleiben separat zu
+prüfen; der frühere 300-dp-/Schriftfaktor-2-Test bezog sich auf die Bot-Leiste.
+
+Vergleichsbasis nach Cursor-/HUD-Korrektur, vor der letzten Snapshot-Optimierung:
+135 Activity-Bilder, p95 45,79 ms, Maximum 167,63 ms, 77 Bilder über dem
+120-Hz-Budget und ein verlorener FrameMetrics-Bericht. Die im Abstand von
+16 ms angeforderte Main-Looper-Probe meldete p95 43,87 ms und Maximum
+176,04 ms; dies sind Callback-Abstände, keine Renderzeiten. Pause bis sichtbar
+bestätigt einschließlich echter Testeingabe: 115,3 ms. Der Messabschnitt
+umfasst außerdem das Warten auf die abschließende Persistenz und Testabfragen;
+er belegt deutlich verbleibende Verzögerungen, keine flüssige Gesamtansicht.
+Die Übersichtsrekonstruktion und wiederholten Speicheraufträge benötigen
+weitere getrennte Messungen.
+
+Im Speicherkoordinator wurde zusätzlich ein unnötiges vollständiges Replay
+entfernt: Nach jedem IO-Speichern berechnete `GespeichertesSpiel.zuUebersicht()`
+die gesamte Historie erneut im aufrufenden UI-Kontext. Der Sicherungsauftrag
+enthält jetzt bereits die Übersicht aus dem vorhandenen autoritativen
+Sitzungszustand. `sicherungsSnapshot` erfasst Nutzdaten und Übersicht unter
+derselben Sitzungssperre; spätere Änderungen der UI-Arbeitsbereiche oder
+Bot-Pause können frühere Aufträge nicht verändern. Zwei neue JVM-Tests prüfen
+50.000 vollständige Ereignisse, den gegen unabhängiges Replay verglichenen
+Zustand/die Übersicht und den Erhalt früherer Arbeitsbereiche/Botpausen.
+
+Die Android-Room-Regressionsprüfungen wurden ergänzt: eine einzelne Spalte
+über 2 MiB plus weitere große Unicode-Spalten müssen vollständig geladen
+werden; die laufende Übersicht muss auch bei Änderung einer vorhandenen ID
+aktualisiert werden. Diese Tests sind erfolgreich gebaut, nach dem
+Verbindungsverlust des Tablets aber noch nicht auf Android ausgeführt.
+Eine ergänzende lokale SQLite-Prüfung mit 6.420.008 UTF-8-Bytes erhält alle
+Unicode-Felder und bleibt während einer konkurrierenden Schreibrevision
+innerhalb der Lesetransaktion konsistent. Die größte gelesene Stückzeile
+enthält dabei 463.669 Bytes. Room erzeugt für den DAO tatsächlich
+`performInTransactionSuspending`. Diese lokalen Nachweise ersetzen die
+Android-Cursor-/Room-Regression nicht.
+
+Der abschließende Tablet-Vergleich nach der Snapshot-Optimierung konnte nicht
+starten: adb meldet kein verbundenes Gerät. Ein ausschließlich unter `/tmp`
+vorbereiteter Android-16-Emulator konnte trotz nutzbarem KVM weder mit
+SwiftShader noch ohne GPU/Vulkan starten; beide Prozesse endeten mit einem
+nativen Segmentation Fault. Es gibt daher keinen neuen Android-Gesamtlauf und
+keinen belastbaren Nachher-Leistungswert für die letzte Optimierung.
+Android-JVM-Unit-Tests, Application-Unit-Tests, Architekturprüfung und der
+Build beider Android-Testpakete bestehen nach den letzten Änderungen.
+
+
+### Automatische Speicherzwischenstände ohne wachsenden Schreibstau
+
+Die Speicherprüfung zeigte außerdem, dass jeder automatische Auftrag die
+Warteschlange bis zur Datenbank durchlief, selbst wenn längst ein neuerer
+vollständiger Snapshot desselben Spiels wartete. Die bisherige
+Änderungsnummer verhinderte nur ein Zurückschreiben hinter eine bereits
+persistierte Revision; sie übersprang keine überholten wartenden Zwischenstände.
+
+`SpielstandAblageReihenfolge` merkt deshalb pro Spiel die höchste vorbereitete
+Auftragsnummer vor. Innerhalb der bestehenden seriellen Schreibsperre werden
+überholte automatische Zwischenstände vor Serialisierung und Datenbankzugriff
+übersprungen. Ein bereits laufender Schreibvorgang wird vollständig beendet.
+Die letzte vorbereitete Vollsicherung bleibt in der Warteschlange; es werden
+keine Ereignislisten zusammengekürzt oder inkrementelle Teilzustände verworfen.
+Die Nummern gehören zu Speicheraufträgen, nicht zur Anzahl fachlicher Ereignisse:
+Ein neuerer Auftrag nach Rückgängig darf deshalb auch eine kürzere Historie
+sichern.
+
+Verbindliche Aufträge für Spielanlage, Beenden und Löschen werden von dieser
+Zusammenfassung ausgenommen. Insbesondere darf Beenden nicht bereits deshalb
+als erfolgreich zurückkehren, weil ein neuerer Auftrag erst vorgemerkt ist.
+Entweder ist der angeforderte Stand tatsächlich geschrieben oder eine neuere
+Änderung desselben Spiels wurde schon erfolgreich persistiert. Löschaufträge
+werden ebenfalls vorgemerkt; verspätete ältere Sicherungen können sie nicht
+rückgängig machen. Fehlgeschlagene Schreibvorgänge werden nicht als erfolgreich
+geführt, und die Schreibsperre wird für Wiederholungen freigegeben.
+
+Sechs JVM-Regressionsprüfungen testen die tatsächlich im Koordinator verwendete
+Reihenfolge mit konkurrierenden Coroutines und kontrolliert angehaltenem
+Schreibvorgang:
+
+- 100 vorbereitete Vollsnapshots eines Spiels, davon einer bereits in Arbeit:
+  Genau die laufende und die letzte Sicherung werden geschrieben; die letzte
+  enthält den vollständigen Verlauf. Ein anderer Spielstand wird unabhängig
+  von dessen höherer globaler Auftragsnummer ebenfalls gespeichert.
+- Ein verbindlicher Abschluss wartet auf die tatsächliche Schreibfreigabe,
+  auch wenn eine neuere Sicherung nur vorgemerkt ist.
+- Eine verspätete alte Vorbereitung oder Sicherung kann keine neuere
+  Vorbereitung bzw. bereits geschriebene Revision verdrängen.
+- Löschen schützt vor Wiederherstellung durch ältere noch eintreffende Aufträge.
+- Schreibfehler erreichen den Aufrufer, ohne erfolgreiche Speicherung
+  vorzutäuschen oder die Wiederholung zu blockieren.
+- Echte SpielSitzung-Snapshots vor und nach Rückgängig sichern den neueren,
+  kürzeren Verlauf korrekt; eine alte längere Historie wird nicht bevorzugt.
+
+Die sechs Prüfungen und die übrigen Unit-Tests der Messvariante sowie
+Application-Unit-Tests und Architekturprüfung bestehen. Der normale
+Debug-Unit-Lauf einschließlich aller sechs neuen Fälle und die vollständigen
+App-/Android-Testpakete bestehen ebenfalls. Die Aussage über zwei Schreibvorgänge bezieht sich auf den
+kontrollierten JVM-Staufall; daraus wird keine Android-Beschleunigungsquote
+oder Bildrate abgeleitet. Im großen echten Navigationsablauf müssen noch
+Schreibanzahl, Persistenzabschluss und Bildzeiten nachgemessen werden.
+Das Tablet ist weiterhin weder über USB-adb noch über einen vorhandenen
+mDNS-Debugdienst erreichbar. Der neue 59er-Android-Gesamtlauf und die
+Room-Regressionstests bleiben offen.
+
+Ein weiterer zu messender Speicherengpass bleibt sichtbar: Die Room-
+Übersichtsbeobachtung lädt bei einer Tabellenänderung weiterhin alle gespeicherten
+Spielstände erneut. Die bisherige
+10.000-Einträge-Prüfung testete die UI-Liste mit vorbereiteten Übersichten,
+keinen entsprechend großen realen Room-Bestand. Dieser Datenbank-/UI-Pfad
+muss zusätzlich mit vielen tatsächlichen Archiven gemessen und optimiert werden.
+
+### Archivübersichten sequenziell auswerten und wiederverwenden
+
+Die Übersichtsbeobachtung verarbeitet jetzt jeden geladenen Datensatz sofort,
+statt zunächst sämtliche JSON-Nutzdaten im Speicher zu sammeln. Pro Flow-Sammler
+werden nur SHA-256-Prüfsummen und fertige Übersichten gehalten. Die Prüfsumme
+berücksichtigt ID, Formatversion und alle vier JSON-Felder mit eindeutigen
+Feldgrenzen. Unveränderte Archive benötigen dadurch kein erneutes Dekodieren
+und Replay. Gelöschte Einträge werden aus dem Cache entfernt. Bei höchstens
+einem Archiv wird direkt ausgewertet, ohne zusätzliche Prüfsummenarbeit.
+Datenbankschema und Speicherformat bleiben unverändert.
+
+Sechs neue JVM-Tests bestehen, darunter 10.000 serialisierte Archive mit je
+50 Ereignissen und sieben Spielern. Zwei Abfragen mit einer einzelnen Änderung
+führen zu 10.001 Auswertungen; sämtliche Ergebnisse entsprechen einer unabhängig
+dekodierten und rekonstruierten Referenzliste. Weitere Fälle prüfen sequenzielle
+Verarbeitung, Löschung, defekte und korrigierte Inhalte, alle gespeicherten
+Felder, Feldgrenzen, Unicode sowie ein einzelnes Archiv mit 50.000 Ereignissen.
+
+Im JVM-Lauf dauerte die erste Abfrage rund 860 ms, die Wiederholungsabfrage mit
+einer Änderung rund 187 ms und die direkte Rekonstruktion aller Archive rund
+464 ms. Diese Messung enthält weder SQL-Zugriffe noch Android-Darstellung.
+Beide Abfragen laden zusammen weiterhin 20.000 Datensätze; Datenbanklesen und
+Prüfsummen bleiben Arbeit pro Tabellenänderung. Ein realer Room-Bestand mit
+10.000 Archiven muss weiterhin auf Android gemessen werden.
+
+Die zusätzliche Android-Regression prüft bei zwei Archiven eine direkte
+DAO-Änderung durch einen externen Schreiber bei unveränderten IDs und gleicher
+JSON-Länge. Sie ist zusammen mit den App- und Android-Testpaketen erfolgreich
+gebaut, aber noch nicht auf dem Gerät ausgeführt. Die App-Unit-Tests der
+Messvariante und die Architekturprüfung bestehen ebenfalls.

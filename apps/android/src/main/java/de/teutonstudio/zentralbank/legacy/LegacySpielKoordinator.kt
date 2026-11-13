@@ -64,8 +64,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
@@ -80,9 +78,8 @@ class LegacySpielKoordinator(
     private lateinit var tabellenSpeicher: ZentralbankSpeicher
     private lateinit var spielAblage: SpielAblage
     private val datenbankBereit = CompletableDeferred<Unit>()
-    private val ablageSperre = Mutex()
+    private val ablageReihenfolge = SpielstandAblageReihenfolge()
     private val naechsteAblageAenderung = AtomicLong()
-    private val letzteAblageAenderung = mutableMapOf<Long, Long>()
 
     private val _spielDatenListe = MutableStateFlow<Map<SpielDaten,List<SpeicherDaten>>>(emptyMap())
     private val testSpielstandUebersicht = SpielstandUebersicht(
@@ -1059,28 +1056,37 @@ class LegacySpielKoordinator(
         val spielId: Long,
         val aenderungsNummer: Long,
         val spielstand: GespeichertesSpiel,
+        val uebersicht: SpielstandUebersicht,
     )
 
     private fun aktuellerSpielstandSpeicherauftrag(): SpielstandSpeicherauftrag? {
         val ablauf = spielAblauf ?: return null
         val spielId = aktuelleDaten.first.spielID
         if (spielId < 0) return null
-        return SpielstandSpeicherauftrag(
-            spielId = spielId,
-            aenderungsNummer = naechsteAblageAenderung.incrementAndGet(),
-            spielstand = ablauf.alsGespeichertesSpiel(spielId, arbeitsbereiche = arbeitsbereiche),
-        )
+        return synchronized(ablauf) {
+            // Übersicht und persistierte Ereignisse stammen aus derselben Revision.
+            // Der autoritative Zustand liegt bereits vor; kein Replay nach dem IO-Aufruf.
+            val sicherung = ablauf.sicherungsSnapshot(spielId, arbeitsbereiche)
+            val nummer = naechsteAblageAenderung.incrementAndGet()
+            ablageReihenfolge.vormerken(spielId, nummer)
+            SpielstandSpeicherauftrag(
+                spielId = spielId,
+                aenderungsNummer = nummer,
+                spielstand = sicherung.spielstand,
+                uebersicht = sicherung.uebersicht,
+            )
+        }
     }
 
-    private suspend fun speichereSpielstand(auftrag: SpielstandSpeicherauftrag) {
+    private suspend fun speichereSpielstand(auftrag: SpielstandSpeicherauftrag, zwischenstand: Boolean = false) {
         datenbankBereit.await()
         val gespeichert = withContext(Dispatchers.IO) {
-            ablageAendern(auftrag.spielId, auftrag.aenderungsNummer) {
+            ablageAendern(auftrag.spielId, auftrag.aenderungsNummer, zwischenstand) {
                 spielSpeichern(auftrag.spielstand)
             }
         }
         if (gespeichert) {
-            val uebersicht = auftrag.spielstand.zuUebersicht()
+            val uebersicht = auftrag.uebersicht
             _spielstaende.update { spielstaende ->
                 listOf(testSpielstandUebersicht) +
                     (spielstaende.filter { spielstand ->
@@ -1094,7 +1100,7 @@ class LegacySpielKoordinator(
         val speicherauftrag = aktuellerSpielstandSpeicherauftrag() ?: return
         scope.launch {
             try {
-                speichereSpielstand(speicherauftrag)
+                speichereSpielstand(speicherauftrag, zwischenstand = true)
             } catch (throwable: Throwable) {
                 _spielFehler.tryEmit(
                     throwable.message ?: "Spielstand konnte nicht gespeichert werden.",
@@ -1106,13 +1112,10 @@ class LegacySpielKoordinator(
     private suspend fun ablageAendern(
         spielId: Long,
         aenderungsNummer: Long,
+        zwischenstand: Boolean = false,
         aenderung: suspend SpielAblage.() -> Unit,
-    ): Boolean = ablageSperre.withLock {
-        val letzteNummer = letzteAblageAenderung[spielId] ?: Long.MIN_VALUE
-        if (aenderungsNummer < letzteNummer) return@withLock false
+    ): Boolean = ablageReihenfolge.ausfuehren(spielId, aenderungsNummer, zwischenstand) {
         spielAblage.aenderung()
-        letzteAblageAenderung[spielId] = aenderungsNummer
-        true
     }
 
     init {
@@ -1172,6 +1175,7 @@ class LegacySpielKoordinator(
     val vernichteSpiel = { id: Long -> vernichteSpiel(id) }
     private fun vernichteSpiel(id: Long) {
         val aenderungsNummer = naechsteAblageAenderung.incrementAndGet()
+        ablageReihenfolge.vormerken(id, aenderungsNummer)
         scope.launch(Dispatchers.IO) {
             try {
                 datenbankBereit.await()

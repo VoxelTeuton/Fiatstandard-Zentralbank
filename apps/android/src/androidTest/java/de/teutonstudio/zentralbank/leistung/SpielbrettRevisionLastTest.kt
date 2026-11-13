@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.*
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.MainActivity
@@ -22,8 +24,9 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Natürliche Activity-Uhr; tatsächlich sichtbare Objektdetails statt nur eines Modell-Callbacks. */
+/** Echte Activity und native Szene; sichtbare Compose-Details statt nur Modell-Callbacks. */
 class SpielbrettRevisionLastTest {
+    private lateinit var activity: ActivityScenario<MainActivity>
     @Test
     fun tausendBesitzerobjekteAktualisierenOffeneDetailsBeiWiederholtenModellRevisionen() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -55,6 +58,7 @@ class SpielbrettRevisionLastTest {
         val kamera = BetrachtungsTransformationsStatus(BetrachtungsTransformation(zoom = 5f,
             fokusX = fokus.x, fokusZ = fokus.z))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            activity = scenario
             scenario.onActivity { activity -> activity.setContent {
                 CZBOracleRechnerTheme(darkTheme = false) {
                     Spielbrett3D(modell, betrachtungsStatus = kamera, himmel = himmel)
@@ -67,7 +71,7 @@ class SpielbrettRevisionLastTest {
             val oeffnen = SystemClock.elapsedRealtimeNanos()
             val ende = SystemClock.uptimeMillis() + 30000
             var versuch = 0
-            while (!sichtbar("Bauwerk ${objekte.indexOf(ziel)}") && SystemClock.uptimeMillis() < ende) {
+            while (!sichtbar(ziel.typ.name) && SystemClock.uptimeMillis() < ende) {
                 scenario.onActivity { activity -> surface(activity.window.decorView)?.let { view ->
                     val ort = IntArray(2)
                     view.getLocationOnScreen(ort)
@@ -83,66 +87,139 @@ class SpielbrettRevisionLastTest {
                 }
                 bild.recycle()
             }
-            fun baum(node: android.view.accessibility.AccessibilityNodeInfo, tiefe: Int = 0): String = buildString {
-                appendLine("${" ".repeat(tiefe)}${node.text} | ${node.contentDescription} | ${node.isVisibleToUser}")
-                for (i in 0 until node.childCount) node.getChild(i)?.let { append(baum(it, tiefe + 1)); it.recycle() }
-            }
-            instrumentation.uiAutomation.rootInActiveWindow?.let { root ->
-                File(requireNotNull(context.getExternalFilesDir("ui-lasttest")), "spielbrett-revisionen-ax.txt").writeText(baum(root))
-                root.recycle()
-            }
             assertTrue("Die Details des anvisierten Bauwerks müssen sichtbar sein", sichtbar(ziel.typ.name))
             assertTrue(sichtbar("Revision 0"))
             Log.i("UI_LASTTEST", "spielbrett_details_1024_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - oeffnen) / 1e6}")
             SystemClock.sleep(2000)
             val zeiten = mutableListOf<Double>()
-            for (revision in 1..10) {
-                val start = SystemClock.elapsedRealtimeNanos()
-                scenario.onActivity {
-                    modell = modell.copy(feldObjekte = modell.feldObjekte.map { feld ->
-                        feld.copy(typ = feld.typ.copy(infos = listOf(
-                            SpielObjektInfoEintrag("Gebäude", feld.typ.name),
-                            SpielObjektInfoEintrag("Stand", "Revision $revision"))))
-                    })
-                    angefordert = revision
+            val letzteRevision = 30
+            UiBildzeiten().use { bilder ->
+                mitUiThreadProfil("spielbrett-metadaten") {
+                    for (revision in 1..letzteRevision) {
+                        val start = SystemClock.elapsedRealtimeNanos()
+                        scenario.onActivity {
+                            modell = modell.copy(feldObjekte = modell.feldObjekte.map { feld ->
+                                feld.copy(typ = feld.typ.copy(infos = listOf(
+                                    SpielObjektInfoEintrag("Gebäude", feld.typ.name),
+                                    SpielObjektInfoEintrag("Stand", "Revision $revision"))))
+                            })
+                            angefordert = revision
+                        }
+                        warte { komponiert.get() == revision && sichtbar("Revision $revision") && !sichtbar("Revision ${revision - 1}") }
+                        assertTrue(sichtbar(ziel.typ.name))
+                        zeiten += (SystemClock.elapsedRealtimeNanos() - start) / 1e6
+                    }
                 }
-                warte { komponiert.get() == revision && sichtbar("Revision $revision") && !sichtbar("Revision ${revision - 1}") }
-                assertTrue(sichtbar(ziel.typ.name))
-                zeiten += (SystemClock.elapsedRealtimeNanos() - start) / 1e6
+                bilder.protokolliere("spielbrett_1024_metadaten")
             }
             assertEquals(6144, modell.auflagen.size)
             assertEquals(1024, modell.feldObjekte.size)
             Log.i("UI_LASTTEST", "spielbrett_1024_metadaten_revisionen=${zeiten.size} median_ms=${zeiten.sorted()[zeiten.size / 2]} max_ms=${zeiten.max()}")
+            val gruppe = objekte.filter { it.typ.spieler == ziel.typ.spieler }
+            assertTrue(sichtbar("${gruppe.size} Objektdetails"))
+            val letztes = gruppe.last()
+            var scrolls = 0
+            while (!sichtbar(letztes.typ.name) && scrolls++ < 60) {
+                var gescrollt = false
+                mitKnoten { nodes ->
+                    val liste = nodes.single { "Angeheftete Objektdetails" in
+                        it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    gescrollt = liste.config.getOrNull(SemanticsActions.ScrollBy)?.action
+                        ?.invoke(0f, liste.boundsInWindow.height * .8f) == true
+                }
+                assertTrue("Die Sammlung muss scrollbar sein", gescrollt)
+                SystemClock.sleep(200)
+            }
+            assertTrue("Letzter Besitzereintrag muss sichtbar sein", sichtbar(letztes.typ.name))
+            assertFalse("Anfang muss aus der sichtbaren Liste verschwinden", sichtbar(ziel.typ.name))
+            scenario.onActivity {
+                modell = modell.copy(feldObjekte = modell.feldObjekte.map { feld ->
+                    feld.copy(typ = feld.typ.copy(infos = listOf(
+                        SpielObjektInfoEintrag("Gebäude", feld.typ.name),
+                        SpielObjektInfoEintrag("Stand", "Revision ${letzteRevision + 1}"))))
+                })
+                angefordert = letzteRevision + 1
+            }
+            warte { komponiert.get() == letzteRevision + 1 && sichtbar("Revision ${letzteRevision + 1}") && !sichtbar("Revision $letzteRevision") }
+            assertTrue(sichtbar(letztes.typ.name))
+            assertFalse("Metadatenänderungen dürfen nicht zum Anfang springen", sichtbar(ziel.typ.name))
             // Nacht zuerst, Verwaltungs-Halo erst in einer späteren Modellrevision.
-            scenario.onActivity { himmel = HimmelsDarstellung.fuerNachtFortschritt(.5f); angefordert = 11 }
-            warte { komponiert.get() == 11 }
+            scenario.onActivity { himmel = HimmelsDarstellung.fuerNachtFortschritt(.5f); angefordert = letzteRevision + 2 }
+            warte { komponiert.get() == letzteRevision + 2 }
             scenario.onActivity {
                 modell = modell.copy(eckObjekte = listOf(verwaltung.copy(typ = verwaltung.typ.copy(istVerwaltungsstandort = true))))
-                angefordert = 12
+                angefordert = letzteRevision + 3
             }
-            warte { komponiert.get() == 12 && sichtbar("Revision 10") }
+            warte { komponiert.get() == letzteRevision + 3 && sichtbar("Revision ${letzteRevision + 1}") }
             SystemClock.sleep(500)
+            assertTrue("Letzter Eintrag muss auch nach der Nachtumstellung sichtbar bleiben", sichtbar(letztes.typ.name))
+            mitKnoten { nodes ->
+                File(requireNotNull(context.getExternalFilesDir("ui-lasttest")), "spielbrett-revisionen-semantik.txt")
+                    .writeText(nodes.joinToString("\n") { node ->
+                        "${node.id}: ${node.config.getOrNull(SemanticsProperties.Text)} ${node.config.getOrNull(SemanticsProperties.ContentDescription)} ${node.boundsInWindow} parent=${node.parent?.id}"
+                    })
+            }
             instrumentation.uiAutomation.takeScreenshot()?.let { bild ->
                 File(requireNotNull(context.getExternalFilesDir("ui-lasttest")), "spielbrett-revisionen-nacht.png").outputStream().use {
                     bild.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
                 bild.recycle()
             }
+            var schliessenX = Float.NaN
+            var schliessenY = Float.NaN
+            mitKnoten { nodes ->
+                val button = nodes.single { it.config.getOrNull(SemanticsProperties.Text)
+                    .orEmpty().any { text -> text.text == "Schließen" } }
+                schliessenX = button.boundsInWindow.center.x
+                schliessenY = button.boundsInWindow.center.y
+            }
+            tippe(schliessenX, schliessenY)
+            warte { !sichtbar(letztes.typ.name) }
+            assertFalse(sichtbar(letztes.typ.name))
         }
     }
 
     private fun sichtbar(text: String): Boolean {
-        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
-        try {
-            val treffer = root.findAccessibilityNodeInfosByText(text)
-            try { return treffer.any { it.isVisibleToUser && it.text?.toString()?.lineSequence()?.any { zeile -> zeile == text } == true } }
-            finally { treffer.forEach { it.recycle() } }
-        } finally { root.recycle() }
+        var gefunden = false
+        mitKnoten { nodes -> gefunden = nodes.any { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } &&
+                node.boundsInWindow.let { bounds ->
+                    bounds.width > 0f && bounds.height > 0f &&
+                        generateSequence(node.parent) { it.parent }.all { ancestor ->
+                            val clip = ancestor.boundsInWindow
+                            bounds.left >= clip.left - .5f && bounds.top >= clip.top - .5f &&
+                                bounds.right <= clip.right + .5f && bounds.bottom <= clip.bottom + .5f
+                        }
+                }
+        } }
+        return gefunden
+    }
+
+    /** Auf dem UI-Thread die tatsächlich platzierte, beschnittene Semantik lesen.
+     * Kein ComposeTestRule: Die kontinuierliche native Szene erreicht dessen Idle nicht. */
+    private fun mitKnoten(aktion: (List<SemanticsNode>) -> Unit) {
+        activity.onActivity { host ->
+            val nodes = mutableListOf<SemanticsNode>()
+            fun sammel(node: SemanticsNode) {
+                if (!node.layoutInfo.isPlaced || node.layoutInfo.isDeactivated) return
+                nodes += node
+                node.children.forEach(::sammel)
+            }
+            fun besuche(view: View) {
+                if (view is ViewRootForTest) sammel(view.semanticsOwner.unmergedRootSemanticsNode)
+                if (view is ViewGroup) for (i in 0 until view.childCount) besuche(view.getChildAt(i))
+            }
+            besuche(host.window.decorView)
+            aktion(nodes)
+        }
     }
 
     private fun warte(bedingung: () -> Boolean) {
         val ende = SystemClock.uptimeMillis() + 30000
-        while (!bedingung() && SystemClock.uptimeMillis() < ende) SystemClock.sleep(20)
+        while (SystemClock.uptimeMillis() < ende) {
+            if (bedingung()) return
+            SystemClock.sleep(20)
+        }
         assertTrue("UI-Zustand wurde nicht rechtzeitig sichtbar", bedingung())
     }
 
