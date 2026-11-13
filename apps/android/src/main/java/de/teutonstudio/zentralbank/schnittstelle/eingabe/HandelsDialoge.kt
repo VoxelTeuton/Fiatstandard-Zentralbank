@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -177,8 +178,10 @@ fun HandelDialog(
             HandelsgutAuswahl.Rohstoff(initialerRohstoff ?: Rohstoffe.entries.first())
         )
     }
-    var menge by remember(initialeMenge) { mutableStateOf(initialeMenge.coerceAtLeast(1).toString()) }
-    var gesamtpreis by remember(initialerGesamtpreis) {
+    // Modellrückmeldungen enthalten nur gültige Zahlen. Sie dürfen noch unvollständige
+    // Texte nicht während der Eingabe zurücksetzen; der Event-Host isoliert die Formulare.
+    var menge by rememberSaveable { mutableStateOf(initialeMenge.coerceAtLeast(1).toString()) }
+    var gesamtpreis by rememberSaveable {
         mutableStateOf(
             initialerGesamtpreis?.toIntOderNull()?.takeIf { preis -> preis > 0 }?.toString().orEmpty()
         )
@@ -261,8 +264,12 @@ fun HandelDialog(
                 PersonenAuswahl("Verkäufer", personen, besitzer) { neuerBesitzer ->
                     besitzer = neuerBesitzer
                     val ausgewaehlteAnleihe = handelsgut as? HandelsgutAuswahl.AnleiheWert
-                    if (ausgewaehlteAnleihe?.anleihe?.aktuellerBesitzer != neuerBesitzer) {
+                    if (ausgewaehlteAnleihe != null &&
+                        ausgewaehlteAnleihe.anleihe.aktuellerBesitzer != neuerBesitzer
+                    ) {
                         handelsgut = HandelsgutAuswahl.Rohstoff(Rohstoffe.entries.first())
+                    }
+                    if (handelsgut is HandelsgutAuswahl.Rohstoff) {
                         if (neuerBesitzer !in rohstoffPersonen) {
                             besitzer = rohstoffPersonen.firstOrNull()
                         }
@@ -419,10 +426,10 @@ fun AnleiheDialog(
                 ?: moeglicheKaeufer.firstOrNull()
         )
     }
-    var nennwert by remember(initialerNennwert) { mutableStateOf(initialerNennwert?.toString().orEmpty()) }
-    var zins by remember(initialerZins) { mutableStateOf(initialerZins?.toString() ?: "0") }
-    var preis by remember { mutableStateOf("") }
-    var laufzeit by remember(initialeLaufzeit) { mutableStateOf(initialeLaufzeit?.toString() ?: "1") }
+    var nennwert by rememberSaveable { mutableStateOf(initialerNennwert?.toString().orEmpty()) }
+    var zins by rememberSaveable { mutableStateOf(initialerZins?.toString() ?: "0") }
+    var preis by rememberSaveable { mutableStateOf("") }
+    var laufzeit by rememberSaveable { mutableStateOf(initialeLaufzeit?.toString() ?: "1") }
 
     val vorgang = auswahl?.vorgang ?: AnleiheVorgang.EMISSION
     val ausgewaehlteAnleihe = auswahl?.anleihe

@@ -949,6 +949,19 @@ class SpielFinanzdatenTest {
     }
 
     @Test
+    fun vergleichskorbAenderungLaesstInflationsberechnungBeiNeuemHandelUnveraendert() {
+        val spiel = inflationsSpielMitReferenzpreis()
+        spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 99))
+        spiel.fuegeHandelZurAktuellenRundeHinzu(
+            RohstoffHandel(anna, bernd, 110.toZahlungsmittel(), 1, Rohstoffe.HOLZ)
+        )
+        spiel.beginneNaechsteRunde()
+        assertEquals(4f, spiel.aktuellerLeitzinssatz, 0.001f)
+        assertEquals(mapOf(Rohstoffe.STAHL to 99), spiel.warenkorb)
+        assertEquals(mapOf(Rohstoffe.HOLZ to 1), spiel.preisinflationswarenkorb)
+    }
+
+    @Test
     fun fallenderWarenkorbpreisSenktLeitzinsBeimRundenwechsel() {
         val spiel = inflationsSpielMitReferenzpreis()
         spiel.fuegeHandelZurAktuellenRundeHinzu(

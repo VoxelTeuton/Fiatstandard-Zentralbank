@@ -33,6 +33,8 @@ class SpielSitzung(
         internal set
 
     private val plaene = planungen.toMutableMap()
+    private data class VorschauCache(val basis: SpielZustand, val plan: PhasenPlan, val auswertung: PlanAuswertung)
+    private var vorschauCache: VorschauCache? = null
     private val vereinbarungen = einigungen.toMutableList()
     var planungsRevision: Long = planungsRevision
         private set
@@ -68,8 +70,16 @@ class SpielSitzung(
         return plaene[spieler.wert] ?: PhasenPlan(spieler, zug.zugId, zug.phase, revision)
     }
 
+    @Synchronized
     fun planAuswertung(spieler: SpielerId): PlanAuswertung? = planFuer(spieler)?.let {
-        PhasenPlanAuswertung.auswerten(zustand, it, engine)
+        wertePlanAus(zustand, it)
+    }
+
+    private fun wertePlanAus(basis: SpielZustand, plan: PhasenPlan): PlanAuswertung {
+        vorschauCache?.takeIf { it.basis === basis && it.plan == plan }?.let { return it.auswertung }
+        return PhasenPlanAuswertung.auswerten(basis, plan, engine).also {
+            vorschauCache = VorschauCache(basis, plan, it)
+        }
     }
 
     val vorschauZustand: SpielZustand
@@ -96,7 +106,7 @@ class SpielSitzung(
                 val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion, UUID.randomUUID().toString())
                 val neu = plan.copy(eintraege = plan.eintraege + eintrag)
                 // Die Annahme wird auf der vollständigen Planung geprüft, führt aber noch nichts aus.
-                val pruefung = PhasenPlanAuswertung.auswerten(zustand, neu, engine)
+                val pruefung = wertePlanAus(zustand, neu)
                 require(pruefung.konflikte.none { it.eintragId == eintrag.id }) {
                     pruefung.konflikte.firstOrNull { it.eintragId == eintrag.id }?.meldung.orEmpty()
                 }
@@ -147,7 +157,7 @@ class SpielSitzung(
             else -> {
                 val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion)
                 val neu = plan.copy(eintraege = plan.eintraege + eintrag)
-                val pruefung = PhasenPlanAuswertung.auswerten(zustand, neu, engine)
+                val pruefung = wertePlanAus(zustand, neu)
                 require(pruefung.konflikte.none { it.eintragId == eintrag.id }) {
                     pruefung.konflikte.firstOrNull { it.eintragId == eintrag.id }?.meldung.orEmpty()
                 }

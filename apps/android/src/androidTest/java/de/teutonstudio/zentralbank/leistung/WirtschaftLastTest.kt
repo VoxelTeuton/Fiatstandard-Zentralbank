@@ -25,7 +25,9 @@ import org.junit.Test
 
 /** Unveränderte Historie für vergleichbare Messungen mehrerer Ansichten. */
 internal object GrosseWirtschaftPartie {
-    val spiel: Spiel by lazy {
+    val spiel: Spiel by lazy { erstellen() }
+
+    fun erstellen(): Spiel {
         val start = SystemClock.elapsedRealtimeNanos()
         val runden = 1_000
         val spieler = List(7) { index -> Spieler("Spieler $index",
@@ -41,7 +43,7 @@ internal object GrosseWirtschaftPartie {
                 )
             }.toSet()
         }
-        Spiel(
+        return Spiel(
             runden = MutableList(runden) { Runde(it, 2f) },
             spieler = spieler,
             warenkorb = Rohstoffe.entries.associateWith { 1 },
@@ -70,24 +72,27 @@ class WirtschaftLastTest {
         var warenkorb: Map<Rohstoffe, Int>? = null
         var bauteil: Bauteil? = null
         val start = SystemClock.elapsedRealtimeNanos()
-        compose.setContent {
-            CZBOracleRechnerTheme(darkTheme = false) { zeigeMarktplatz(spiel, onWarenkorbAendern = { warenkorb = it }, beiBauteilKlick = { bauteil = it }) }
+        mitUiThreadProfil("markt-oeffnen") {
+            compose.setContent {
+                CZBOracleRechnerTheme(darkTheme = false) { zeigeMarktplatz(spiel, onWarenkorbAendern = { warenkorb = it }, beiBauteilKlick = { bauteil = it }) }
+            }
+            compose.waitForIdle()
         }
-        compose.waitForIdle()
         Log.i("UI_LASTTEST", "markt_1000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         UiBildzeiten().use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("markt_1000_scrollen")
         }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        bildSichern("markt-preise-1000")
         compose.onNodeWithText("Innenbilanz").performScrollTo().performClick()
         compose.onNodeWithText("Innenbilanz (kumuliert)").assertIsDisplayed()
         compose.onNodeWithText("ℳ").performClick()
         compose.onNodeWithText("Stk").performClick()
         bildSichern("markt-stueck-1000")
         UiBildzeiten().use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("markt_stueck_1000_scrollen")
         }
@@ -106,6 +111,36 @@ class WirtschaftLastTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(Bauteil.entries.count())
         compose.onNodeWithText("${letztes.str.replaceFirstChar { it.uppercase() }}:", substring = true).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(letztes, bauteil) }
+    }
+
+    @Test
+    fun preiskurvenBehaltenAlleWerteSowieZoomNachVollstaendigemWegscrollen() {
+        val spiel = GrosseWirtschaftPartie.spiel
+        compose.setContent { CZBOracleRechnerTheme(darkTheme = false) { zeigeMarktplatz(spiel) } }
+        val chart = compose.onNodeWithTag("markt_diagramm", useUnmergedTree = true)
+        val werte = chart.fetchSemanticsNode().config[de.teutonstudio.zentralbank.schnittstelle.kategorien.MarktDiagrammKorbpreise]
+        val vorher = chart.fetchSemanticsNode().config[MarktDiagrammZoom]
+        chart.performTouchInput {
+            pinch(Offset(width * .4f, center.y), Offset(width * .6f, center.y),
+                Offset(width * .15f, center.y), Offset(width * .85f, center.y))
+        }
+        compose.waitForIdle()
+        val zoom = chart.fetchSemanticsNode().config[MarktDiagrammZoom]
+        assertTrue(zoom > vorher)
+        chart.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        val scroll = chart.fetchSemanticsNode().config[MarktDiagrammScroll]
+        assertTrue(scroll > 0f)
+        val grid = compose.onNode(hasScrollToIndexAction())
+        grid.performScrollToIndex(Bauteil.entries.count())
+        compose.onAllNodesWithTag("markt_diagramm", useUnmergedTree = true).assertCountEquals(0)
+        grid.performScrollToIndex(0)
+        compose.waitForIdle()
+        assertEquals(zoom, chart.fetchSemanticsNode().config[MarktDiagrammZoom], .0001f)
+        assertEquals(scroll, chart.fetchSemanticsNode().config[MarktDiagrammScroll], 1f)
+        assertEquals(werte, chart.fetchSemanticsNode().config[de.teutonstudio.zentralbank.schnittstelle.kategorien.MarktDiagrammKorbpreise])
+        assertEquals(1000, werte.last().size)
+        bildSichern("markt-preise-zoom-1000")
     }
 
     @Test
@@ -153,7 +188,7 @@ class WirtschaftLastTest {
         compose.waitForIdle()
         Log.i("UI_LASTTEST", "aussenhandel_1000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         UiBildzeiten().use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("aussenhandel_1000_scrollen")
         }
@@ -161,7 +196,7 @@ class WirtschaftLastTest {
         compose.onNodeWithText("Außenmengenbilanz (kumuliert)").assertIsDisplayed()
         bildSichern("aussenhandel-stueck-1000")
         UiBildzeiten().use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("aussenhandel_stueck_1000_scrollen")
         }

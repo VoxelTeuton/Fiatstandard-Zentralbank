@@ -108,6 +108,7 @@ import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRu
 internal val MarktDiagrammZoom = SemanticsPropertyKey<Float>("MarktDiagrammZoom")
 internal val MarktDiagrammScroll = SemanticsPropertyKey<Float>("MarktDiagrammScroll")
 internal val MarktDiagrammReihen = SemanticsPropertyKey<List<String>>("MarktDiagrammReihen")
+internal val MarktDiagrammKorbpreise = SemanticsPropertyKey<List<List<Int>>>("MarktDiagrammKorbpreise")
 
 private enum class MarktpreisKategorie(
     val titel: String,
@@ -414,6 +415,7 @@ fun zeigeMarktplatz(
         this[MarktDiagrammZoom] = if (stueck) stueckZoom.value else linienZoom.value
         this[MarktDiagrammScroll] = if (stueck) stueckScroll.value else linienScroll.value
         this[MarktDiagrammReihen] = legendenStatus.sichtbareIds.toList()
+        this[MarktDiagrammKorbpreise] = handelsgueterWerte.takeLast(warenkorbReihen.size)
     }
 
     LazyVerticalGrid(

@@ -182,8 +182,9 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
             titel = "3D-Vorschau – ${eintrag.vorlage.name}",
             beiSchliessen = { vorschauEintrag = null },
         ) {
+            val modell = remember(eintrag.vorlage) { eintrag.vorlage.zu3DModell() }
             Spielbrett3D(
-                modell = eintrag.vorlage.zu3DModell(),
+                modell = modell,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -295,8 +296,9 @@ private fun LebensraumVorschau(
                     }
                 }
             }
+            val modell = remember(eintrag.vorlage) { eintrag.vorlage.zu3DModell() }
             Spielbrett3D(
-                modell = eintrag.vorlage.zu3DModell(),
+                modell = modell,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 statischeVorschau = true,
             )

@@ -4,6 +4,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -76,6 +78,7 @@ import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import de.teutonstudio.zentralbank.datenbank.Anleihe
 import de.teutonstudio.zentralbank.datenbank.AnleiheAblaufArt
+import de.teutonstudio.zentralbank.datenbank.AnleiheAblaufEintrag
 import de.teutonstudio.zentralbank.datenbank.AnleiheAnzeige
 import de.teutonstudio.zentralbank.datenbank.AnleiheStatus
 import de.teutonstudio.zentralbank.datenbank.Bauteil
@@ -1309,7 +1312,7 @@ private fun AnleiheAblauf(
     val ablauf = remember(eintrag) { eintrag.erhalteAblauf() }
     var eingeklappteRunden by remember(eintrag) { mutableStateOf(emptySet<Int>()) }
     var zeigeBuchungssatz by remember(eintrag) { mutableStateOf(false) }
-    val ablaufScrollState = rememberScrollState()
+    val ablaufScrollState = rememberLazyListState()
     val tabellenScrollState = rememberScrollState()
     val rundenGruppen = remember(ablauf) {
         ablauf
@@ -1321,6 +1324,19 @@ private fun AnleiheAblauf(
     }
     val alleRundenEingeklappt = rundenGruppen.isNotEmpty() &&
         rundenGruppen.keys.all(eingeklappteRunden::contains)
+    val zeilen = remember(rundenGruppen, eingeklappteRunden) {
+        buildList {
+            rundenGruppen.entries.forEachIndexed { rundenIndex, (runde, ereignisse) ->
+                if (runde in eingeklappteRunden) {
+                    add(AnleiheAblaufZeile(runde, null, rundenIndex > 0))
+                } else {
+                    ereignisse.forEachIndexed { index, ereignis ->
+                        add(AnleiheAblaufZeile(runde, ereignis, rundenIndex > 0 && index == 0))
+                    }
+                }
+            }
+        }
+    }
     val beiAllenRundenKlick = {
         eingeklappteRunden = if (alleRundenEingeklappt) {
             emptySet()
@@ -1328,18 +1344,17 @@ private fun AnleiheAblauf(
             rundenGruppen.keys
         }
     }
-    val zinswertTexte = ablauf.mapNotNull { ereignis ->
-        if (ereignis.art == AnleiheAblaufArt.HANDEL) {
-            null
-        } else {
-            formatiereAnleiheZinsvergleich(
-                berechneAnleiheZinsvergleich(
-                    anleihe = eintrag.anleihe,
-                    leitzins = spiel.leitzinssatz(ereignis.runde)
-                        ?: spiel.aktuellerLeitzinssatz,
+    val zinswertTexte = remember(ablauf, eintrag, spiel.rundenListe) {
+        // Für die Spaltenbreite genügt jeder tatsächlich verwendete Zinssatz einmal.
+        ablauf.asSequence()
+            .filter { it.art != AnleiheAblaufArt.HANDEL }
+            .map { spiel.leitzinssatz(it.runde) ?: spiel.aktuellerLeitzinssatz }
+            .distinct()
+            .map { leitzins ->
+                formatiereAnleiheZinsvergleich(
+                    berechneAnleiheZinsvergleich(anleihe = eintrag.anleihe, leitzins = leitzins)
                 )
-            )
-        }
+            }.toList()
     }
     val spaltenbreiten = AnleiheAblaufSpaltenbreiten(
         runde = maxOf(
@@ -1391,12 +1406,12 @@ private fun AnleiheAblauf(
     val tabellenbreite = spaltenbreiten.runde + spaltenbreiten.zinswerte +
         spaltenbreiten.zahlungsempfaenger + spaltenbreiten.betrag
     LaunchedEffect(eintrag, aktuelleRunde) {
-        ablaufScrollState.scrollTo(0)
+        ablaufScrollState.scrollToItem(0)
     }
     Column(
         modifier = Modifier
-            .padding(5.dp)
-            .verticalScroll(ablaufScrollState),
+            .fillMaxSize()
+            .padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -1406,55 +1421,60 @@ private fun AnleiheAblauf(
             modifier = Modifier.widthIn(max = tabellenbreite).padding(bottom = 5.dp),
             textAlign = TextAlign.Center,
         )
-        Column(modifier = Modifier.horizontalScroll(tabellenScrollState)) {
-            AnleiheAblaufTabellenzeile(
-                runde = "Runde",
-                zahlungsempfaenger = if (zeigeBuchungssatz) {
-                    "Emittent an Halter"
-                } else {
-                    "Zahlungsempfänger"
-                },
-                betrag = "Betrag",
-                hintergrund = MaterialTheme.colorScheme.surfaceVariant,
-                spaltenbreiten = spaltenbreiten,
-                istKopfzeile = true,
-                beiRundenKlick = beiAllenRundenKlick,
-                buchungssatzSchalterAktiv = zeigeBuchungssatz,
-                beiBuchungssatzAenderung = { zeigeBuchungssatz = it },
-            )
-            rundenGruppen.entries.forEachIndexed { rundenIndex, (runde, ereignisse) ->
-                val istEingeklappt = runde in eingeklappteRunden
-                val rundenHintergrund = when (
-                    spiel.erhalteZuggebundenenStatus(
-                        ereignisRunde = runde,
-                        spielerName = eintrag.schuldiger.name,
-                        betrachteteRunde = aktuelleRunde,
-                    )
-                ) {
-                    AnleiheStatus.GEZAHLT -> anleiheAbgelaufenFarbe
-                    AnleiheStatus.FAELLIG -> anleiheFaelligFarbe
-                    AnleiheStatus.OFFEN -> anleiheOffenFarbe
-                }
-                val beiRundenKlick = {
-                    eingeklappteRunden = if (istEingeklappt) {
-                        eingeklappteRunden - runde
-                    } else {
-                        eingeklappteRunden + runde
-                    }
-                }
-                if (istEingeklappt) {
+        Box(Modifier.weight(1f).horizontalScroll(tabellenScrollState)) {
+            LazyColumn(Modifier.width(tabellenbreite).fillMaxHeight(), state = ablaufScrollState) {
+                item(key = "kopf", contentType = "kopf") {
                     AnleiheAblaufTabellenzeile(
-                        runde = runde.toString(),
-                        zahlungsempfaenger = "${ereignisse.size} Zahlungen",
-                        betrag = "eingeklappt",
-                        hintergrund = rundenHintergrund,
+                        runde = "Runde",
+                        zahlungsempfaenger = if (zeigeBuchungssatz) {
+                            "Emittent an Halter"
+                        } else {
+                            "Zahlungsempfänger"
+                        },
+                        betrag = "Betrag",
+                        hintergrund = MaterialTheme.colorScheme.surfaceVariant,
                         spaltenbreiten = spaltenbreiten,
-                        beiRundenKlick = beiRundenKlick,
-                        istKompakt = true,
-                        obereRundentrennung = rundenIndex > 0,
+                        istKopfzeile = true,
+                        beiRundenKlick = beiAllenRundenKlick,
+                        buchungssatzSchalterAktiv = zeigeBuchungssatz,
+                        beiBuchungssatzAenderung = { zeigeBuchungssatz = it },
                     )
-                } else {
-                    ereignisse.forEachIndexed { ereignisIndex, ereignis ->
+                }
+                items(zeilen, key = { it.schluessel }, contentType = { if (it.ereignis == null) "kompakt" else "zahlung" }) { zeile ->
+                    val runde = zeile.runde
+                    val ereignisse = rundenGruppen.getValue(runde)
+                    val istEingeklappt = runde in eingeklappteRunden
+                    val rundenHintergrund = when (
+                        spiel.erhalteZuggebundenenStatus(
+                            ereignisRunde = runde,
+                            spielerName = eintrag.schuldiger.name,
+                            betrachteteRunde = aktuelleRunde,
+                        )
+                    ) {
+                        AnleiheStatus.GEZAHLT -> anleiheAbgelaufenFarbe
+                        AnleiheStatus.FAELLIG -> anleiheFaelligFarbe
+                        AnleiheStatus.OFFEN -> anleiheOffenFarbe
+                    }
+                    val beiRundenKlick = {
+                        eingeklappteRunden = if (istEingeklappt) {
+                            eingeklappteRunden - runde
+                        } else {
+                            eingeklappteRunden + runde
+                        }
+                    }
+                    if (istEingeklappt) {
+                        AnleiheAblaufTabellenzeile(
+                            runde = runde.toString(),
+                            zahlungsempfaenger = "${ereignisse.size} Zahlungen",
+                            betrag = "eingeklappt",
+                            hintergrund = rundenHintergrund,
+                            spaltenbreiten = spaltenbreiten,
+                            beiRundenKlick = beiRundenKlick,
+                            istKompakt = true,
+                            obereRundentrennung = zeile.obereRundentrennung,
+                        )
+                    } else {
+                        val ereignis = requireNotNull(zeile.ereignis)
                         val zahlungsempfaenger = ereignis.zahlungsempfaenger
                         val zinsvergleich = if (ereignis.art == AnleiheAblaufArt.HANDEL) {
                             null
@@ -1477,13 +1497,21 @@ private fun AnleiheAblauf(
                             hintergrund = rundenHintergrund,
                             spaltenbreiten = spaltenbreiten,
                             beiRundenKlick = beiRundenKlick,
-                            obereRundentrennung = rundenIndex > 0 && ereignisIndex == 0,
+                            obereRundentrennung = zeile.obereRundentrennung,
                         )
                     }
                 }
             }
         }
     }
+}
+
+private data class AnleiheAblaufZeile(
+    val runde: Int,
+    val ereignis: AnleiheAblaufEintrag?,
+    val obereRundentrennung: Boolean,
+) {
+    val schluessel: String = if (ereignis == null) "runde:$runde" else "ereignis:$runde:${ereignis.art}"
 }
 
 private data class AnleiheAblaufSpaltenbreiten(

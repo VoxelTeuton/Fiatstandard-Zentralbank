@@ -42,7 +42,7 @@ class SpielerLastTest {
         Log.i("UI_LASTTEST", "spielerablauf_zeilen=$anzahl oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - dialogStart) / 1e6}")
         val ablauf = spiel.erhalteSpielerAblauf(spiel.spielerListe.last())
         UiBildzeiten(dialog = true).use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("spielerablauf_5700_scrollen")
         }

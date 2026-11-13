@@ -2,7 +2,8 @@ package de.teutonstudio.zentralbank.spielui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -34,11 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import java.util.UUID
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -327,17 +328,17 @@ fun SpielEventHost(
             tonalElevation = 8.dp,
             shadowElevation = 8.dp,
         ) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(6.dp),
+            LazyRow(
+                modifier = Modifier.testTag("spiel_eventleiste").padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                arbeitsbereich.events.forEach { event ->
+                items(arbeitsbereich.events, key = { it.id }) { event ->
                     val ausgewaehlt = event.id == arbeitsbereich.aktivesEventId
                     val schaltflaeche: @Composable () -> Unit = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(eventIcon(event)),
+                                painter = rememberSpielIcon(eventIcon(event), 24.dp),
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,

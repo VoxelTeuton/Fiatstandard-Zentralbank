@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -61,12 +62,12 @@ class KartenAblage(context: Context) {
             .orEmpty()
             .sortedBy { datei -> datei.name }
             .mapNotNull { datei ->
-                val text = datei.readText()
-                val version = text.kartenFormatVersion()
+                val inhalt = json.parseToJsonElement(datei.readText())
+                val version = inhalt.kartenFormatVersion()
                 if (version == null || version !in unterstuetzteKartenVersionen()) {
                     return@mapNotNull null
                 }
-                text.zuKartenEintrag(KartenQuelle.EIGENE_KARTE)
+                inhalt.zuKartenEintrag(KartenQuelle.EIGENE_KARTE)
                     .let { eintrag ->
                         eintrag.copy(hatReferenzbild = referenzMetadatenDatei(eintrag.vorlage.id).isFile)
                     }
@@ -235,12 +236,12 @@ class KartenAblage(context: Context) {
     private fun referenzMetadatenDatei(kartenId: String) =
         File(referenzenVerzeichnis, "$kartenId.json")
 
-    private fun String.zuKartenEintrag(quelle: KartenQuelle): KartenEintrag {
+    private fun JsonElement.zuKartenEintrag(quelle: KartenQuelle): KartenEintrag {
         val version = kartenFormatVersion()
         require(version != null && version in unterstuetzteKartenVersionen()) {
             "Nicht unterstützte Kartenformatversion: ${version ?: "nicht angegeben"}."
         }
-        val geladen = json.decodeFromString<KartenVorlage>(this)
+        val geladen = json.decodeFromJsonElement(KartenVorlage.serializer(), this)
         val vorlage = if (geladen.formatVersion < AKTUELLE_KARTEN_FORMAT_VERSION) {
             kartenGenerator.verteileVorkommenNeu(
                 vorlage = geladen,
@@ -264,9 +265,8 @@ class KartenAblage(context: Context) {
         )
     }
 
-    private fun String.kartenFormatVersion(): Int? =
-        json.parseToJsonElement(this)
-            .jsonObject["formatVersion"]
+    private fun JsonElement.kartenFormatVersion(): Int? =
+        jsonObject["formatVersion"]
             ?.jsonPrimitive
             ?.content
             ?.toIntOrNull()

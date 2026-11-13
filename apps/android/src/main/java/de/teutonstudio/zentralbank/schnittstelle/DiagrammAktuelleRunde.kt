@@ -4,10 +4,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
+import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisGuidelineComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
@@ -25,6 +28,7 @@ import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import de.teutonstudio.zentralbank.datenbank.SpielZeitpunkt
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 internal data class DiagrammSubrundenDaten(
     val x: List<Double>,
@@ -140,22 +144,22 @@ fun ColumnCartesianLayerModel.BuilderScope.seriesMitSubrundenPrognose(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun rememberRundenachse(
     zeitpunkt: SpielZeitpunkt,
 ): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
-    val abstand = if (zeitpunkt.runde == 0) 1 else zeitpunkt.spielerAnzahl
-    val itemPlacer = remember(abstand) {
-        HorizontalAxis.ItemPlacer.aligned(spacing = { abstand })
-    }
-    val formatter = remember(abstand) {
-        CartesianValueFormatter { _, value, _ ->
-            (value.roundToInt() / abstand).toString()
-        }
+    // Die Datenreihen enthalten Vollrunden, keine nach Spielerzahl skalierten Subrunden.
+    val itemPlacer = remember {
+        HorizontalAxis.ItemPlacer.aligned(spacing = { 1 })
     }
     return HorizontalAxis.rememberBottom(
-        valueFormatter = formatter,
+        valueFormatter = vollrundenAchsenFormatter,
         itemPlacer = itemPlacer,
     )
+}
+
+internal val vollrundenAchsenFormatter = CartesianValueFormatter { _, value, _ ->
+    value.roundToInt().toString()
 }
 
 @Composable
@@ -163,9 +167,6 @@ fun rememberVollrundenachse(): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
     // Der Vico-Placer berücksichtigt Labelbreite und Zoom. Eine Beschriftung
     // für jede Runde erzeugt bei langen Verläufen tausende Texte pro Bild.
     val itemPlacer = remember { HorizontalAxis.ItemPlacer.aligned(spacing = { 1 }) }
-    val formatter = remember {
-        CartesianValueFormatter { _, value, _ -> value.roundToInt().toString() }
-    }
     val hilfslinie = rememberAxisGuidelineComponent(
         shape = DashedShape(
             shape = CircleShape,
@@ -174,7 +175,7 @@ fun rememberVollrundenachse(): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
         )
     )
     return HorizontalAxis.rememberBottom(
-        valueFormatter = formatter,
+        valueFormatter = vollrundenAchsenFormatter,
         guideline = hilfslinie,
         itemPlacer = itemPlacer,
     )
@@ -189,7 +190,7 @@ fun rememberLinienMitGepunkteterAktuellerRunde(
         LineCartesianLayer.LineFill.single(Fill(farbe))
     }
     val interpolator = remember {
-        LineCartesianLayer.Interpolator.cubic(curvature = 0.5f)
+        DichteabhaengigerLinienInterpolator
     }
     listOf(
         LineCartesianLayer.rememberLine(
@@ -206,6 +207,27 @@ fun rememberLinienMitGepunkteterAktuellerRunde(
             interpolator = interpolator,
         ),
     )
+}
+
+internal object DichteabhaengigerLinienInterpolator : LineCartesianLayer.Interpolator {
+    private val kurve = LineCartesianLayer.Interpolator.cubic(curvature = 0.5f)
+
+    override fun interpolate(
+        context: CartesianDrawingContext,
+        path: Path,
+        points: List<Offset>,
+        visibleIndexRange: IntRange,
+    ) {
+        if (visibleIndexRange.isEmpty()) return
+        val grenze = with(context.density) { 2.dp.toPx() }
+        val dicht = (visibleIndexRange.first + 1..visibleIndexRange.last).all { index ->
+            abs(points[index].x - points[index - 1].x) <= grenze
+        }
+        // Bei dicht liegenden Runden sind die Bögen kaum sichtbar, aber teuer zu
+        // rastern. Jeder Punkt bleibt im Pfad; beim Zoom kehren die Bögen zurück.
+        val interpolator = if (dicht) LineCartesianLayer.Interpolator.Sharp else kurve
+        interpolator.interpolate(context, path, points, visibleIndexRange)
+    }
 }
 
 @Composable

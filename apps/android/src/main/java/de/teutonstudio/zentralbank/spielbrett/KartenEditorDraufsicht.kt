@@ -14,7 +14,9 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,10 +29,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
@@ -42,6 +46,13 @@ import kotlin.math.floor
 private const val MIN_DRAUFSICHT_ZOOM = 0.35f
 private const val MAX_DRAUFSICHT_ZOOM = 5f
 private val DREIECK_HOEHE_AUF_BILDSCHIRM = 36.dp
+internal val KartenEditorTransformation = SemanticsPropertyKey<List<Float>>("KartenEditorTransformation")
+
+private data class GelaendeZeichenkachel(
+    val grenzen: Rect,
+    val farbPfade: Map<GelaendeTyp, Path>,
+    val umriss: Path,
+)
 
 private val DraufsichtHintergrund = Color(0xFF0B3D66)
 private val RasterFarbe = Color(0x5AFFFFFF)
@@ -160,8 +171,10 @@ internal fun KartenEditorDraufsicht(
     val aktuellerBeruehrungsEmpfaenger by rememberUpdatedState(onDreieckBeruehrt)
 
     Box(
-        modifier = modifier
+        modifier = modifier.clipToBounds()
             .semantics {
+                val transformation = status.transformation
+                this[KartenEditorTransformation] = listOf(transformation.zoom, transformation.fokusX, transformation.fokusZ)
                 contentDescription =
                     "Draufsicht der bearbeitbaren Karte mit ${karte.gelaendefelder.size} " +
                     "Geländedreiecken, ${karte.spezialfelder.size} Spezialfeldern und " +
@@ -220,7 +233,6 @@ internal fun KartenEditorDraufsicht(
                     zeilenRadius = zeilenRadius,
                     spaltenRadius = spaltenRadius,
                 )
-                val gelaendePfade = DraufsichtGelaendeFarben.keys.associateWith { Path() }
                 val gebirgsBinnenkanten = ermittleGebirgsBinnenkanten(
                     karte.gelaendefelder
                         .asSequence()
@@ -228,16 +240,26 @@ internal fun KartenEditorDraufsicht(
                         .map { feld -> feld.position.zu3DPosition() }
                         .asIterable(),
                 )
-                val gelaendeUmriss = Path()
-                karte.gelaendefelder.forEach { feld ->
-                    val dreieck = grundDreieck(
-                        position = feld.position.zu3DPosition(),
-                        ursprung = geometrie.ursprung,
-                    )
-                    gelaendePfade.getValue(feld.gelaende).fuegeHinzu(dreieck)
-                    feld.position.kanten()
-                        .filterNot(gebirgsBinnenkanten::contains)
-                        .forEach { kante -> gelaendeUmriss.fuegeHinzu(kante, geometrie) }
+                val gelaendeKacheln = karte.gelaendefelder.groupBy { feld ->
+                    Math.floorDiv(feld.position.zeile, 8) to Math.floorDiv(feld.position.spalte, 8)
+                }.values.map { felder ->
+                    val farben = DraufsichtGelaendeFarben.keys.associateWith { Path() }
+                    val umriss = Path()
+                    var minX = Float.POSITIVE_INFINITY
+                    var minZ = Float.POSITIVE_INFINITY
+                    var maxX = Float.NEGATIVE_INFINITY
+                    var maxZ = Float.NEGATIVE_INFINITY
+                    felder.forEach { feld ->
+                        val dreieck = grundDreieck(feld.position.zu3DPosition(), geometrie.ursprung)
+                        dreieck.ecken.forEach { punkt ->
+                            minX = minOf(minX, punkt.x); maxX = maxOf(maxX, punkt.x)
+                            minZ = minOf(minZ, punkt.z); maxZ = maxOf(maxZ, punkt.z)
+                        }
+                        farben.getValue(feld.gelaende).fuegeHinzu(dreieck)
+                        feld.position.kanten().filterNot(gebirgsBinnenkanten::contains)
+                            .forEach { kante -> umriss.fuegeHinzu(kante, geometrie) }
+                    }
+                    GelaendeZeichenkachel(Rect(minX, minZ, maxX, maxZ), farben, umriss)
                 }
                 val vorkommensMarker = karte.vorkommen.map { vorkommen ->
                     val dreieck = grundDreieck(
@@ -282,6 +304,14 @@ internal fun KartenEditorDraufsicht(
                     drawRect(DraufsichtHintergrund)
                     val transformation = status.transformation
                     val massstab = basisMassstab * transformation.zoom
+                    val puffer = gelaendeStrichBreite / massstab
+                    val sichtbar = Rect(
+                        transformation.fokusX - size.width / (2 * massstab) - puffer,
+                        transformation.fokusZ - size.height / (2 * massstab) - puffer,
+                        transformation.fokusX + size.width / (2 * massstab) + puffer,
+                        transformation.fokusZ + size.height / (2 * massstab) + puffer,
+                    )
+                    val sichtbareKacheln = gelaendeKacheln.filter { it.grenzen.overlaps(sichtbar) }
                     val ansichtsMitte = Offset(size.width / 2f, size.height / 2f)
                     val rasterVerschiebung = rasterAnkerVerschiebung(
                         fokus = BrettPunkt(transformation.fokusX, transformation.fokusZ),
@@ -294,11 +324,10 @@ internal fun KartenEditorDraufsicht(
                                 left = -transformation.fokusX,
                                 top = -transformation.fokusZ,
                             ) {
-                                gelaendePfade.forEach { (typ, pfad) ->
-                                    drawPath(
-                                        path = pfad,
-                                        color = DraufsichtGelaendeFarben.getValue(typ),
-                                    )
+                                sichtbareKacheln.forEach { kachel ->
+                                    kachel.farbPfade.forEach { (typ, pfad) ->
+                                        drawPath(path = pfad, color = DraufsichtGelaendeFarben.getValue(typ))
+                                    }
                                 }
                                 val referenz = referenzStatus.referenz?.metadaten
                                 if (referenzBild != null && referenz?.sichtbar == true) {
@@ -343,11 +372,13 @@ internal fun KartenEditorDraufsicht(
                                         style = Stroke(width = rasterStrichBreite / massstab),
                                     )
                                 }
-                                drawPath(
-                                    path = gelaendeUmriss,
-                                    color = GelaendeUmrissFarbe,
-                                    style = Stroke(width = gelaendeStrichBreite / massstab),
-                                )
+                                sichtbareKacheln.forEach { kachel ->
+                                    drawPath(
+                                        path = kachel.umriss,
+                                        color = GelaendeUmrissFarbe,
+                                        style = Stroke(width = gelaendeStrichBreite / massstab),
+                                    )
+                                }
                                 drawPath(
                                     path = spezialfeldUmriss,
                                     color = SpezialfeldUmrissFarbe,
@@ -462,16 +493,29 @@ private fun erstelleRasterPfad(
     zeilenRadius: Int,
     spaltenRadius: Int,
 ): Path = Path().apply {
-    for (zeile in -zeilenRadius..zeilenRadius) {
-        for (spalte in -spaltenRadius..spaltenRadius) {
-            DreieckAusrichtung.entries.forEach { ausrichtung ->
-                fuegeHinzu(
-                    grundDreieck(
-                        position = DreieckPosition(zeile, spalte, ausrichtung),
-                        ursprung = geometrie.ursprung,
-                    ),
-                )
-            }
+    rasterLinien(zeilenRadius, spaltenRadius).forEach { (von, nach) ->
+        val a = requireNotNull(geometrie.punkt(von))
+        val b = requireNotNull(geometrie.punkt(nach))
+        moveTo(a.x, a.z)
+        lineTo(b.x, b.z)
+    }
+}
+
+/** Dasselbe Dreiecksraster aus drei Geradenfamilien statt einzeln umrandeter Dreiecke. */
+internal fun rasterLinien(zeilenRadius: Int, spaltenRadius: Int): List<Pair<KartenEcke, KartenEcke>> {
+    require(zeilenRadius >= 0 && spaltenRadius >= 0)
+    fun ecke(zeile: Int, spalte: Int) = KartenEcke(zeile + 2 * spalte, 2 * zeile)
+    return buildList {
+        for (zeile in -zeilenRadius..zeilenRadius + 1) {
+            add(ecke(zeile, -spaltenRadius) to ecke(zeile, spaltenRadius + 1))
+        }
+        for (spalte in -spaltenRadius..spaltenRadius + 1) {
+            add(ecke(-zeilenRadius, spalte) to ecke(zeilenRadius + 1, spalte))
+        }
+        for (diagonale in -zeilenRadius - spaltenRadius + 1..zeilenRadius + spaltenRadius + 1) {
+            val anfang = maxOf(-zeilenRadius, diagonale - spaltenRadius - 1)
+            val ende = minOf(zeilenRadius, diagonale + spaltenRadius - 1)
+            if (anfang <= ende) add(ecke(anfang, diagonale - anfang) to ecke(ende + 1, diagonale - ende - 1))
         }
     }
 }

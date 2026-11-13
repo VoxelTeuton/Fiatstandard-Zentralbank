@@ -7,8 +7,21 @@ import de.teutonstudio.zentralbank.datenbank.SpielZeitpunkt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
+import com.patrykandpatrick.vico.compose.cartesian.CartesianMeasuringContext
 
 class DiagrammAktuelleRundeTest {
+    @Test
+    fun vollrundenAchseBeschriftetTausendRundenOhneTeilungDurchSpielerzahl() {
+        val context = Proxy.newProxyInstance(
+            CartesianMeasuringContext::class.java.classLoader,
+            arrayOf(CartesianMeasuringContext::class.java),
+        ) { _, methode, _ -> error("Unerwarteter Kontextzugriff: ${methode.name}") } as CartesianMeasuringContext
+        for (runde in listOf(0, 7, 999, 2001)) {
+            assertEquals(runde.toString(), vollrundenAchsenFormatter.format(context, runde.toDouble(), null).toString())
+        }
+    }
+
     @Test
     fun leereBilanzVerwendetEinenSymmetrischenYBereich() {
         val bereich = bilanzDiagrammYBereich(istLeer = true)

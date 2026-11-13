@@ -15,13 +15,6 @@ import kotlin.math.sign
 
 
 
-private fun Spiel.baueCache(idx:Int): Zahlungsmittel {
-    if (idx == 0) return Zahlungsmittel()
-    val preise = marktpreise[idx]
-    return preisinflationswarenkorb.entries.summeGeld { (key, value) ->
-        preise[key]!! * value
-    }
-}
 private fun Spieler.baueCache(idx:Int,cache:List<Map<out Bauteil,Int>>): Map<Bauteil,Int> {
     if (idx == 0) return Bauteil.entries.associateWith { (gebaut.first()[it]?:0) + (kontrolle.first()[it]?:0) }
     val vorherigerStand = cache.getOrNull(idx-1) ?: emptyMap()
@@ -504,8 +497,6 @@ open class Spiel(
     public val aktuelleBauwerkBewertungspreise: EnumMap<Rohstoffe, Zahlungsmittel> get() =
         erhalteBauwerkBewertungspreiseZurRunde(aktuelleRunde - 1)
     public val aktuelleRunde: Int get() = runden.size
-    private val cache: MutableList<Zahlungsmittel> = mutableListOf()
-    init { List(aktuelleRunde) { cache.add(baueCache(it)) } }
 
     private fun erhalteBauwerkBewertungspreiseZurRunde(
         runde: Int,
@@ -522,8 +513,6 @@ open class Spiel(
         val normalisiert = neuerWarenkorb.filterValues { menge -> menge > 0 }.toMap()
         if (warenkorb == normalisiert) return
         warenkorb = normalisiert
-        cache.clear()
-        List(aktuelleRunde) { runde -> cache.add(baueCache(runde)) }
     }
 
     fun fuegeHandelZurAktuellenRundeHinzu(neuerHandel: Handel) {
@@ -583,8 +572,6 @@ open class Spiel(
         }
 
         handel.fuegeHandelZurAktuellenRundeHinzu(neuerHandel)
-        cache.clear()
-        List(aktuelleRunde) { runde -> cache.add(baueCache(runde)) }
     }
 
     fun erhalteHandelsverlauf(person: JuristischePerson): List<SpielerHandelseintrag> =
@@ -800,7 +787,6 @@ open class Spiel(
         }
         handel.neueRundenDatenDefinieren(handelDaten)
         konflikt.neueRundenDatenDefinieren(konfliktDaten)
-        cache.add(baueCache(cache.size))
     }
 
     fun beginneNaechsteRunde(leitzinssatz: Float = nächsterZinssatz) {

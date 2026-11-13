@@ -79,6 +79,13 @@ class SpielbrettModelleRenderTest {
                     assertSame(a.model, b.model)
                     assertTrue(a.spielerMaterialien.isNotEmpty())
                     assertNotSame(a.spielerMaterialien.first(), b.spielerMaterialien.first())
+                    // Auch nach dem statischen Warm-up müssen native Transformationen
+                    // ohne laufende Animations-/Bone-Berechnung weiter aktualisierbar sein.
+                    repeat(10) { b.onFrame(SystemClock.elapsedRealtimeNanos()) }
+                    b.aktualisieren(Position(4f, 2f, 3f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1.5f), Color.Blue, null)
+                    assertEquals(Position(4f, 2f, 3f), b.worldPosition)
+                    assertEquals(Scale(1.5f), b.worldScale)
                     modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, a)
                     modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
                     assertSame(b, modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))

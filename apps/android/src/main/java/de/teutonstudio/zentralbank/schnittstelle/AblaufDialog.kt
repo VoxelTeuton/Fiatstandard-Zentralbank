@@ -116,11 +116,13 @@ fun rememberAblaufSpaltenbreite(
     val stil = LocalTextStyle.current.merge(TextStyle(fontSize = schriftgroesse, fontWeight = schriftgewicht))
     val textbreite = remember(texte, stil, textMeasurer, density) {
         // Handelsverläufe enthalten dieselben Partner, Preise und Bezeichnungen oft tausendfach.
-        texte.distinct().maxOfOrNull { text ->
+        // Ohne Umbruch entspricht die Absatzbreite der breitesten Zeile. Kleine Blöcke
+        // vermeiden tausende einzelne Paragraph-Layouts und überlange Layoutflächen.
+        texte.distinct().chunked(128).maxOfOrNull { block ->
             textMeasurer.measure(
-                text = AnnotatedString(text),
+                text = AnnotatedString(block.joinToString("\n")),
                 style = stil,
-                maxLines = 1,
+                softWrap = false,
             ).size.width
         } ?: 0
     }

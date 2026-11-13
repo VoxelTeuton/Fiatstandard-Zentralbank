@@ -35,7 +35,7 @@ class SpielstandLastTest {
         compose.waitForIdle()
         Log.i("UI_LASTTEST", "laden_10000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         UiBildzeiten().use { messung ->
-            realeScrollGesten()
+            realeScrollGesten(compose)
             compose.waitForIdle()
             messung.protokolliere("laden_10000_scrollen")
         }

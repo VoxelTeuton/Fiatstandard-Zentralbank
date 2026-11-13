@@ -58,7 +58,7 @@ internal class SpielbrettModelle(
         frei[asset]?.removeLastOrNull()?.let { return it }
         val model = modelle[asset] ?: return null
         val instance = loader.createInstance(model) ?: return null
-        return ModellNode(instance).apply {
+        return ModellNode(instance) { loader.progress >= 1f }.apply {
             festeMaterialien = materialInstances
             materialInstances = materialInstances.map { materialien ->
                 materialien.map { original ->
@@ -79,8 +79,13 @@ internal class SpielbrettModelle(
         frei.getOrPut(asset) { mutableListOf() }.add(node)
     }
 
-    internal class ModellNode(instance: com.google.android.filament.gltfio.FilamentInstance) :
+    internal class ModellNode(
+        instance: com.google.android.filament.gltfio.FilamentInstance,
+        private val ressourcenBereit: () -> Boolean,
+    ) :
         ModelNode(instance, autoAnimate = false) {
+        private val hatAnimationen = animator.animationCount > 0
+        private var statischesModellAktualisiert = false
         val spielerMaterialien = mutableListOf<com.google.android.filament.MaterialInstance>()
         val bodenMaterialien = mutableListOf<com.google.android.filament.MaterialInstance>()
         var festeMaterialien: List<List<com.google.android.filament.MaterialInstance>> = emptyList()
@@ -88,6 +93,16 @@ internal class SpielbrettModelle(
         private var letzteFarbe: Color? = null
         private var letzteBodenFarbe: Color? = null
         private var materialienGesetzt = false
+
+        override fun onFrame(frameTimeNanos: Long) {
+            // Position und Materialien werden unmittelbar in aktualisieren() gesetzt.
+            // Nach dem asynchronen Laden brauchen unbewegte GLBs keine Animation,
+            // Bone-Matrizen oder PopRenderable-Abfragen für jeden Geländeplatz.
+            if (hatAnimationen || !statischesModellAktualisiert) {
+                super.onFrame(frameTimeNanos)
+                if (!hatAnimationen && ressourcenBereit()) statischesModellAktualisiert = true
+            }
+        }
 
         fun aktualisieren(position: Position, rotation: Rotation, scale: Scale, farbe: Color, bodenFarbe: Color?) {
             // Die SceneView-Setter schreiben auch bei identischen Werten in Filament und
