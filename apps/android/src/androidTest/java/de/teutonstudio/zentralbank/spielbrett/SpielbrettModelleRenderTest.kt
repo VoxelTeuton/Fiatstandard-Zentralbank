@@ -32,7 +32,7 @@ class SpielbrettModelleRenderTest {
                 activity.setContent {
                     key(generation.intValue) {
                         val nummer = generation.intValue
-                        val engine = rememberEngine()
+                        val engine = rememberSpielbrettEngine()
                         val materialien = rememberMaterialLoader(engine)
                         val loader = rememberModelLoader(engine)
                         val modelle = remember(loader) { SpielbrettModelle(loader, materialien) }
@@ -51,8 +51,11 @@ class SpielbrettModelleRenderTest {
                                         scale = Scale(1.2f), farbe = Color.Red)
                                 }
                             }
+                            SpielbrettModellNode(modelle, SpielbrettModellAsset.HAUPTBAHNHOF,
+                                position = Position(8.1f, 0f, 5.4f), scale = Scale(1.2f), farbe = Color.Blue)
                             SideEffect {
                                 if (geladen) {
+                                    assertTrue(engine.isAutomaticInstancingEnabled)
                                     pool.set(modelle)
                                     fertig.set(nummer)
                                 }
@@ -77,8 +80,38 @@ class SpielbrettModelleRenderTest {
                     val a = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
                     val b = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
                     assertSame(a.model, b.model)
-                    assertTrue(a.spielerMaterialien.isNotEmpty())
-                    assertNotSame(a.spielerMaterialien.first(), b.spielerMaterialien.first())
+                    fun spielerIds(node: SpielbrettModelle.ModellNode): List<Long> {
+                        val gebunden = node.materialInstances
+                        return node.festeMaterialien.flatMapIndexed { gruppe, materialien ->
+                            materialien.mapIndexedNotNull { index, original ->
+                                if (original.name == "Spielerfarbe") gebunden[gruppe][index].nativeObject else null
+                            }
+                        }
+                    }
+                    a.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
+                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
+                    val rot = spielerIds(a)
+                    assertTrue(rot.isNotEmpty())
+                    assertEquals("Gleiche Spielerfarben müssen natives Instancing erlauben", rot, spielerIds(b))
+                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Blue, null)
+                    val blauSpieler = spielerIds(b)
+                    assertNotEquals(rot, blauSpieler)
+                    assertEquals(rot, spielerIds(a))
+                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Green, null)
+                    assertNotEquals(blauSpieler, spielerIds(b))
+                    assertEquals(rot, spielerIds(a))
+                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
+                    assertEquals(rot, spielerIds(b))
+                    android.util.Log.i("SpielbrettRenderTest", "gltfio_originalmaterialien_geteilt=" +
+                        a.modelInstance.materialInstances.zip(b.modelInstance.materialInstances)
+                            .all { (links, rechts) -> links.nativeObject == rechts.nativeObject })
+                    a.festeMaterialien.zip(b.festeMaterialien).forEach { (materialienA, materialienB) ->
+                        materialienA.zip(materialienB).forEach { (materialA, materialB) ->
+                            assertSame("Feste GLB-Materialien müssen für natives Instancing geteilt werden",
+                                materialA, materialB)
+                            assertEquals(materialA.nativeObject, materialB.nativeObject)
+                        }
+                    }
                     // Auch nach dem statischen Warm-up müssen native Transformationen
                     // ohne laufende Animations-/Bone-Berechnung weiter aktualisierbar sein.
                     repeat(10) { b.onFrame(SystemClock.elapsedRealtimeNanos()) }
@@ -88,13 +121,41 @@ class SpielbrettModelleRenderTest {
                     assertEquals(Scale(1.5f), b.worldScale)
                     modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, a)
                     modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
-                    assertSame(b, modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
-                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
+                    val bodenA = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
+                    val bodenB = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
+                    assertSame(bodenA.festeMaterialien.first().first(), bodenB.festeMaterialien.first().first())
+                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.White, Color.Green)
+                    bodenB.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.White, Color.Blue)
+                    assertNotEquals(bodenA.materialInstances.first().first().nativeObject,
+                        bodenB.materialInstances.first().first().nativeObject)
+                    val blau = bodenB.materialInstances.first().first().nativeObject
+                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.White, Color.Blue)
+                    assertEquals(blau, bodenA.materialInstances.first().first().nativeObject)
+                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.White, Color.Green)
+                    assertEquals(blau, bodenB.materialInstances.first().first().nativeObject)
+                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.White, null)
+                    assertEquals(bodenA.festeMaterialien.first().first().nativeObject,
+                        bodenA.materialInstances.first().first().nativeObject)
+                    assertNotEquals(bodenA.materialInstances.first().first().nativeObject,
+                        bodenB.materialInstances.first().first().nativeObject)
+                    modelle.zurueck(SpielbrettModellAsset.GELAENDE_EBENE, bodenA)
+                    modelle.zurueck(SpielbrettModellAsset.GELAENDE_EBENE, bodenB)
+                    val wiederverwendet = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
+                    assertSame(b, wiederverwendet)
+                    wiederverwendet.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
+                        Scale(1f), Color.Red, null)
+                    assertEquals(rot, spielerIds(wiederverwendet))
+                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, wiederverwendet)
                 }
             }
             SystemClock.sleep(700)
             instrumentation.uiAutomation.takeScreenshot()?.let { bild ->
-                File(context.cacheDir, "spielbrett-modelle.png").outputStream().use {
+                File(requireNotNull(context.getExternalFilesDir("ui-lasttest")), "spielbrett-modelle.png").outputStream().use {
                     bild.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
                 bild.recycle()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.gltfio.FilamentAsset
 import io.github.sceneview.SceneScope
 import io.github.sceneview.loaders.MaterialLoader
@@ -22,7 +23,8 @@ import java.nio.ByteBuffer
  * Ein Asset je GLB und ein Pool bis zur größten gleichzeitig sichtbaren Instanzzahl.
  * Filament besitzt die Modell-Entities bis zum Ende der Szene. NodeLifecycle darf sie beim
  * Zurückgeben an den Pool nicht zerstören: ModelLoader zerstört sie zusammen mit dem Asset.
- * Nur Spielerfarbe erhält je Instanz ein eigenes, vom MaterialLoader verwaltetes Material.
+ * Feste Materialien werden je Asset geteilt. Boden- und Spielerfarben verwenden
+ * unveränderliche Paletten; Farbwechsel binden eine andere Materialmatrix.
  */
 internal class SpielbrettModelle(
     private val loader: ModelLoader,
@@ -30,6 +32,30 @@ internal class SpielbrettModelle(
 ) {
     private val modelle = mutableStateMapOf<SpielbrettModellAsset, FilamentAsset?>()
     private val frei = mutableMapOf<SpielbrettModellAsset, MutableList<ModellNode>>()
+    private val gemeinsameMaterialien = mutableMapOf<SpielbrettModellAsset,
+        List<List<MaterialInstance>>>()
+    private val bodenPaletten = mutableMapOf<Color, List<List<MaterialInstance>>>()
+    private val spielerPaletten = mutableMapOf<Pair<SpielbrettModellAsset, Color>, List<List<MaterialInstance>>>()
+
+    private fun spielerMaterialien(asset: SpielbrettModellAsset, farbe: Color): List<List<MaterialInstance>> =
+        spielerPaletten.getOrPut(asset to farbe) {
+            val basis = gemeinsameMaterialien.getValue(asset)
+            if (basis.none { gruppe -> gruppe.any { it.name == "Spielerfarbe" } }) basis else {
+                val material = materialLoader.createColorInstance(Color.White, metallic = 0.05f, roughness = 0.7f)
+                    .apply { setColor(farbe) }
+                basis.map { gruppe -> gruppe.map { if (it.name == "Spielerfarbe") material else it } }
+            }
+        }
+
+    private fun bodenMaterialien(farbe: Color): List<List<MaterialInstance>> = bodenPaletten.getOrPut(farbe) {
+        // Gleiche Shaderparameter wie bei den bisherigen einzelnen Bodenmaterialien.
+        // Nach dem Erzeugen wird dieses Material nicht mehr umgefärbt.
+        val material = materialLoader.createColorInstance(Color.White, metallic = 0.05f, roughness = 0.7f)
+            .apply { setColor(farbe) }
+        gemeinsameMaterialien.getValue(SpielbrettModellAsset.GELAENDE_EBENE).map { gruppe ->
+            gruppe.map { material }
+        }
+    }
 
     fun verfuegbar(asset: SpielbrettModellAsset?) = asset != null && modelle[asset] != null
 
@@ -58,20 +84,16 @@ internal class SpielbrettModelle(
         frei[asset]?.removeLastOrNull()?.let { return it }
         val model = modelle[asset] ?: return null
         val instance = loader.createInstance(model) ?: return null
-        return ModellNode(instance) { loader.progress >= 1f }.apply {
-            festeMaterialien = materialInstances
-            materialInstances = materialInstances.map { materialien ->
-                materialien.map { original ->
-                    if (original.name == "Spielerfarbe" || asset == SpielbrettModellAsset.GELAENDE_EBENE) {
-                        materialLoader.createColorInstance(Color.White, metallic = 0.05f, roughness = 0.7f)
-                            .also {
-                                if (original.name == "Spielerfarbe") spielerMaterialien.add(it)
-                                else bodenMaterialien.add(it)
-                            }
-                    } else original
-                }
-            }
-            farbMaterialien = materialInstances
+        val bodenPalette: ((Color) -> List<List<MaterialInstance>>)? =
+            if (asset == SpielbrettModellAsset.GELAENDE_EBENE) ::bodenMaterialien else null
+        return ModellNode(instance, { loader.progress >= 1f }, bodenPalette,
+            { farbe -> spielerMaterialien(asset, farbe) }).apply {
+            // gltfio erzeugt je Instanz eigene Materialien, auch für unveränderte
+            // Flächen. Geteilte feste Materialien ermöglichen natives Instancing.
+            // Asset/Instanzen bleiben bis zum Abbau dieses Loaders am Leben.
+            festeMaterialien = gemeinsameMaterialien.getOrPut(asset) { materialInstances }
+            // aktualisieren() bindet beim ersten Aufruf direkt die benötigte Matrix.
+            // Keine zusätzliche Zwischenbindung der Originale je neuem Knoten.
         }
     }
 
@@ -82,14 +104,19 @@ internal class SpielbrettModelle(
     internal class ModellNode(
         instance: com.google.android.filament.gltfio.FilamentInstance,
         private val ressourcenBereit: () -> Boolean,
+        private val bodenPalette: ((Color) -> List<List<MaterialInstance>>)?,
+        private val spielerPalette: (Color) -> List<List<MaterialInstance>>,
     ) :
         ModelNode(instance, autoAnimate = false) {
+        init {
+            // Das Brett ermittelt Feld- und Bauwerktreffer selbst aus dem Kamerastrahl.
+            // SceneView würde sonst vor jeder Bewegung zusätzlich alle GLB-Bounding-
+            // Boxen transformieren und prüfen, obwohl der Treffer ungenutzt bleibt.
+            collisionShape = null
+        }
         private val hatAnimationen = animator.animationCount > 0
         private var statischesModellAktualisiert = false
-        val spielerMaterialien = mutableListOf<com.google.android.filament.MaterialInstance>()
-        val bodenMaterialien = mutableListOf<com.google.android.filament.MaterialInstance>()
-        var festeMaterialien: List<List<com.google.android.filament.MaterialInstance>> = emptyList()
-        var farbMaterialien: List<List<com.google.android.filament.MaterialInstance>> = emptyList()
+        var festeMaterialien: List<List<MaterialInstance>> = emptyList()
         private var letzteFarbe: Color? = null
         private var letzteBodenFarbe: Color? = null
         private var materialienGesetzt = false
@@ -110,17 +137,10 @@ internal class SpielbrettModelle(
             if (this.position != position) this.position = position
             if (this.rotation != rotation) this.rotation = rotation
             if (this.scale != scale) this.scale = scale
-            if (letzteFarbe != farbe) {
-                spielerMaterialien.forEach { it.setColor(farbe) }
+            if (!materialienGesetzt || letzteFarbe != farbe || letzteBodenFarbe != bodenFarbe) {
+                materialInstances = if (bodenPalette == null) spielerPalette(farbe)
+                    else if (bodenFarbe == null) festeMaterialien else bodenPalette(bodenFarbe)
                 letzteFarbe = farbe
-            }
-            if (!materialienGesetzt || letzteBodenFarbe != bodenFarbe) {
-                if (bodenMaterialien.isNotEmpty()) {
-                    if (!materialienGesetzt || (letzteBodenFarbe == null) != (bodenFarbe == null)) {
-                        materialInstances = if (bodenFarbe == null) festeMaterialien else farbMaterialien
-                    }
-                    if (bodenFarbe != null) bodenMaterialien.forEach { it.setColor(bodenFarbe) }
-                }
                 letzteBodenFarbe = bodenFarbe
                 materialienGesetzt = true
             }

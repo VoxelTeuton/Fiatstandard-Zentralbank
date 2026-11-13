@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
+
 android {
     namespace = "de.teutonstudio.zentralbank"
     compileSdk {
@@ -34,7 +36,18 @@ android {
                 "proguard-rules.pro"
             )
         }
+        if (uiPerformanceTest) {
+            create("lasttest") {
+                initWith(getByName("release"))
+                isDebuggable = false
+                isJniDebuggable = false
+                signingConfig = signingConfigs.getByName("debug")
+                applicationIdSuffix = ".uitest"
+                matchingFallbacks += "release"
+            }
+        }
     }
+    if (uiPerformanceTest) testBuildType = "lasttest"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -54,6 +67,12 @@ dependencies {
     implementation(libs.material)
     implementation(libs.sceneview)
     implementation(libs.filament.android)
+    constraints {
+        // SceneView bringt diese JNI-Bibliotheken transitiv mit. Alle müssen zur
+        // Filament-Patchversion mit dem DisplayHelper-Lebenszyklusfix passen.
+        implementation("com.google.android.filament:gltfio-android:${libs.versions.filament.get()}")
+        implementation("com.google.android.filament:filament-utils-android:${libs.versions.filament.get()}")
+    }
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.activity.compose)
@@ -83,6 +102,7 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    if (uiPerformanceTest) add("lasttestImplementation", libs.androidx.compose.ui.test.manifest)
 }
 
 // Die Integritätsprüfungen lesen die ausgelieferten Dateien direkt.

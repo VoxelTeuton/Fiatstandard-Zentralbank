@@ -38,7 +38,8 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 
 ## Bisherige Nachweise
 
-- SM-X920, Android 16: 50 vorhandene und neue Instrumentierungstests erfolgreich (vollständiger Lauf einschließlich großer Kartenbibliothek, Geländeänderungen, 64 Events und tatsächlicher Übernahme von 1.001 Planschritten).
+- SM-X920, Android 16: 53 vorhandene und neue Instrumentierungstests erfolgreich (vollständiger Lauf einschließlich großer nativer 3D-Interaktion, Display-Lebenszyklus, Kartenbibliothek, Geländeänderungen, 64 Events und tatsächlicher Übernahme von 1.001 Planschritten).
+  Der aktuelle vollständige Lauf verwendet den nicht debuggable Buildtyp `lasttest` mit Release-Einstellungen; der vorherige Debug-Gesamtlauf umfasste 52 Tests.
   Darunter Spielanlage, Kartenwahl, Regelwerk, Rohstoffgrafik, Kartenablage,
   3D-Smoke-/Modelltests und die zwei neuen Spielstand-Lasttests.
 - Spiel laden/verwalten: 10.000 Spielstände mit je sieben Spielern.
@@ -72,7 +73,7 @@ Scrollwerten vergleichbar. Öffnungszeiten sind davon getrennte Messungen.
 | Aktionen / Handel / Finanzierung / Prozug | Gerät: 2.000 Anleihen für Emission, Verkauf und Rückkauf mit exakten Vertragscallbacks; Rohstoffhandel mit 30.000 Buchungen; sieben Passwortfelder; Prozug mit 500 Erträgen/1.000 Zahlungen und Varianten-/Rettungsaktionen | Große Aktionsräume, übrige Dialogpfade, echte Ausführung/Planübernahme statt nur Callbacks, Bildzeiten während Eingaben und Bestätigungen |
 | Event-Arbeitsbereich / Phasenplanung | Gerät: 64 Events, Handels-/Finanzierungseingaben über Editorwechsel hinweg; Verwerfen/Behalten, Minimieren und geschützte Phase; 1.000 Planschritte/Konflikte, 2.000 Alternativen; tatsächliche Übernahme von 1.001 Schritten über Host und Anwendung mit exakten Beständen | Einigungen, übrige Auswahl-/Karteneditoren, komplette Navigation/ViewModel-/WLAN-Strecke, Bildzeiten und Release-Messungen |
 | Laufende Bot-Partie / Pause / Fortsetzen | Bot-Fachtests | Main-Thread-/Bildzeiten während vieler Botaktionen, Speichern/Laden |
-| Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke- und Modelltests | Maximale Belegung, Kamera-/Auswahlgesten und alle Bau-/Konfliktdialoge |
+| Spielbrett / Bau / Krieg / Kartenplanung | 3D-Smoke-/Modelltests; 6.144 Geländefelder plus 1.024 Objekte mit Echtzeit-Kameragesten, Zoom/Neigung, Zentrieren, erneutem Feldtreffer und nativer SurfaceFlinger-Messung | Flüssige native Bildrate, größte tatsächlich mögliche Spielbelegung, Bauwerkaktionen und alle Bau-/Konfliktdialoge |
 | WLAN erstellen / beitreten / HUD | Netzwerk-Fachtests | Zwei Geräte/Clients, große Beobachtungen und Pläne, alle HUD-Dialoge |
 | Regelwerk / PDF | Gerätefunktionstests für Navigation und Zustandserhalt | Öffnen, Blättern, Zoom und Querverweise unter paralleler Spiellast |
 | Persistenz / Wiederaufnahme | Adapter-Unit-Tests | Große gespeicherte Partien über reale UI laden, fortsetzen und speichern |
@@ -619,3 +620,395 @@ Ein vorheriger Gesamtlauf war beim 3D-Szenenwechsel mit einer
 `NullPointerException` in Filaments `DisplayHelper.updateDisplayInfo`
 abgebrochen. Der unveränderte Wiederholungslauf besteht; die Ursache dieses
 sporadischen Display-/Renderer-Lebenszyklusfehlers ist weiterhin ungeklärt.
+
+## Display-Ereignisse nach dem Abbau einer 3D-Szene
+
+Der oben dokumentierte Filament-Absturz wurde anschließend gezielt untersucht.
+In 1.71.5 setzt `DisplayHelper.detach()` den Renderer auf `null`, während ein
+bereits eingereihtes Display-Update noch `getDisplayInfo()` darauf aufrufen kann.
+Der offizielle [Filament-Fix](https://github.com/google/filament/commit/180e91f55116)
+sichert diese Zustandsübergänge und überspringt Updates abgetrennter Renderer.
+Bereits der direkte Patchnachfolger 1.71.6 enthält diese Korrektur.
+
+`DisplayLebenszyklusTest` erzwingt den Ablauf auf dem SM-X920 mit echten nativen
+Renderern: 32-mal Attach und sofortiges doppeltes Detach im selben UI-Aufruf,
+anschließend Zerstörung der Renderer und der Engine. Erst danach werden die
+eingereihten Attach-Updates auf dem UI-Handler ausgeführt. Der Test zählt die
+ausgeführten Callbacks und erfasst deren Fehler, ohne den Testprozess abstürzen
+zu lassen. Mit 1.71.5 scheitert er reproduzierbar an derselben
+`NullPointerException` in `DisplayHelper.updateDisplayInfo`; mit 1.71.6 besteht er.
+
+Die Anwendung verwendet jetzt Filament 1.71.6. Gradle-Constraints heben auch
+die von SceneView transitiv eingebundenen Module `gltfio-android` und
+`filament-utils-android` auf denselben Patchstand. `dependencyInsight` bestätigt
+für alle drei Laufzeitmodule 1.71.6. Der gezielte Lauf mit Regressionstest,
+3D-Smoke-Test, allen 34 GLB-Modellen über drei Szenenwechsel und großer
+Spielbrettszene besteht mit vier Tests. Diese Prüfung belegt die konkrete
+Lebenszykluskorrektur, aber noch keine flüssige native 3D-Bildrate.
+
+Anschließend besteht der vollständige Lauf mit 51 Gerätetests unter 1.71.6,
+ebenso Android-/Application-Unit-Tests und `architekturPruefen`. Der native
+Screenshot `cache/spielbrett-modelle.png` zeigt alle 34 Modelle weiterhin korrekt
+und wurde visuell kontrolliert. Das übergreifende UI-/Performanceziel bleibt
+wegen der offenen Bereiche in der Abdeckungsmatrix weiterhin unbewiesen.
+
+
+## Native 3D-Interaktion mit 6.144 Feldern und 1.024 Objekten
+
+`SpielbrettInteraktionLastTest` öffnet eine echte `MainActivity` im Spiel-Theme,
+mit einer vollständig belegten Radius-32-Karte und 1.024 zusätzlichen Gebäuden
+bzw. Vorkommen. Er verwendet keine Compose-Testuhr. In Echtzeit injizierte
+Ein-Finger-Gesten müssen die tatsächliche Kameratransformation bereits während
+der Bewegung mindestens viermal ändern. Eine Zwei-Finger-Geste muss Zoom und
+Neigung verändern; nach dem Zentrieren trifft ein weiterer Tap dasselbe Feld
+wie zu Beginn. Das Modell behält sämtliche Felder und Objekte.
+
+Activity-FrameMetrics lieferten während dieser Bewegung keine Berichte: Die
+3D-SurfaceView präsentiert ihre Bilder unabhängig vom unveränderten Activity-
+Fenster. Diese Messung wird deshalb nicht als schnelle Bildzeit interpretiert.
+Stattdessen aktiviert der Test zeitlich begrenzt SurfaceFlinger-TimeStats,
+beendet die Erfassung im `finally` und verlangt einen auswertbaren Bericht für
+die SurfaceView der isolierten Test-App mit tatsächlich präsentierten Bildern.
+Das Verfahren folgt der [Android-Dokumentation zur nativen Bildratenmessung](https://developer.android.com/games/optimize/framerate).
+Die Rohdaten enthalten insbesondere `averageFPS` und das `present2present`-
+Histogramm. Aktuell liegen sie im externen, app-eigenen Verzeichnis
+`/sdcard/Android/data/de.teutonstudio.zentralbank.uitest/files/ui-lasttest/`
+als `spielbrett-6144-1024-native-bildzeiten-ruhe.txt` bzw.
+`spielbrett-6144-1024-native-bildzeiten-verschieben.txt`; dort liegt auch
+`spielbrett-6144-1024.png`. Damit lassen sich die Ergebnisse auch aus einer
+nicht debuggable Test-App auslesen.
+
+Vor der Optimierung: 65 präsentierte Bilder, durchschnittlich 14,121 FPS beim
+Verschieben. Das optionale Hauptthread-Profil mit 1.016 Proben zeigte erhebliche
+Arbeit sowohl in SceneViews zusätzlichem Kollisions-Hit-Test als auch beim
+erneuten Durchlaufen und Aktualisieren der Geländeknoten. Profil-Läufe werden
+nicht als unverfälschte FPS-Messungen gewertet.
+
+Die GLB-Knoten registrieren jetzt keine eigenen Kollisionsboxen mehr: Das Brett
+verwendet für Feld- und Bauwerktreffer bereits seine eigene Kamerastrahlprüfung,
+und das Ergebnis des zusätzlichen SceneView-Hit-Tests wurde nicht verwendet.
+Gelände und Objekte liegen außerdem jeweils in einer eigenen Compose-Funktion,
+sodass unveränderte große Mengen bei Kameragesten übersprungen werden können.
+Modell-/Objektänderungen und asynchron verfügbare Assets invalidieren ihre
+jeweiligen Kompositionen weiterhin; Animationen bleiben im SceneView-Frame-Loop.
+
+Nach der ersten Änderung (noch vor der zusätzlichen Trennung der Objektliste):
+102 präsentierte Bilder, durchschnittlich 27,945 FPS. Der erste tatsächliche
+Feldtreffer kam nach 7.347 ms einschließlich Activity-Start, Komposition und
+Teststeuerung. Das ist kein Nachweis, dass alle asynchronen GPU-Uploads zu
+diesem Zeitpunkt abgeschlossen waren. Der native Screenshot wurde visuell
+kontrolliert; die große Karte und ihre Objektbelegung sind sichtbar.
+Auch nach dieser Verbesserung ist flüssige native Darstellung noch nicht
+nachgewiesen. Wiederholte Kalt-/Warmläufe und ein Build ohne Debug-Overhead,
+weitere Objektaktionen und die noch offenen Bau-/Konfliktdialoge bleiben nötig.
+
+Abschließender vollständiger Lauf nach beiden Kompositionstrennungen: alle 52
+Gerätetests ohne Fehler; Android-/Application-Unit-Tests und Architekturprüfung
+bestehen ebenfalls. Im großen 3D-Lastfall: 106 präsentierte Bilder, 30,592 FPS;
+erster Feldtreffer nach 4.891 ms. Der abschließende native Screenshot wurde
+visuell geprüft. Die Zahlen sind einzelne Debug-Läufe bei unterschiedlichem
+Warmzustand und erlauben keine belastbare allgemeine Beschleunigungsquote.
+Insbesondere bleibt auch die gemessene Bildrate von rund 31 FPS unter dem
+angestrebten flüssigen Verhalten; der Gesamtauftrag bleibt offen.
+
+
+## Messvariante ohne Debugging und kleiner Kontrollfall
+
+Mit `-PuiPerformanceTest=true` wird optional der Buildtyp `lasttest` angelegt.
+Er übernimmt die aktuellen Release-Einstellungen, einschließlich deaktivierter
+R8-Minimierung, ist aber mit dem lokalen Testschlüssel signiert und verwendet
+immer die isolierte App-ID `de.teutonstudio.zentralbank.uitest`. Java-/JNI-
+Debugging ist deaktiviert, das zusätzliche Manifest erlaubt Shell-Profiling.
+Die Instrumentierung richtet sich durch `testBuildType` an diese Variante.
+Die kleine Compose-Test-Activity steht auch dort für die vorhandenen Tests zur
+Verfügung. Ohne die Property bleibt der bisherige Debug-Testablauf aktiv.
+
+```sh
+./gradlew :apps:android:connectedLasttestAndroidTest -PuiPerformanceTest=true -PuiLasttest=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --offline
+# Nur der große native 3D-Lastfall:
+./gradlew :apps:android:connectedLasttestAndroidTest -PuiPerformanceTest=true -PuiLasttest=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=de.teutonstudio.zentralbank.leistung.SpielbrettInteraktionLastTest --offline
+# Kontrollfall: identischer Ablauf mit 54 Feldern und neun Objekten:
+# obigen Klassenaufruf um -Pandroid.testInstrumentationRunnerArguments.kartenRadius=3 ergänzen
+```
+
+Beim ersten Build können Release-Artefakte fehlen; dann einmal ohne `--offline`
+aufrufen. Der Test prüft sowohl `BuildConfig.DEBUG` als auch das tatsächliche
+Application-Flag `FLAG_DEBUGGABLE` und verlangt für `lasttest` jeweils `false`.
+Im Log stehen außerdem Buildtyp, thermischer Status, Energiesparmodus und
+Akkustand. Vor den Bewegungen wird die ruhende native SurfaceView separat
+vermessen. Der Standardradius bleibt 32; ein expliziter Instrumentierungs-
+parameter verändert nur den Testdatensatz, nicht die Spielregeln oder das UI.
+
+Erster Lauf ohne Debugging, noch ohne weitere Renderänderung: 102 Bilder,
+30,530 FPS bei großer Karte; erster Feldtreffer nach 2.545 ms einschließlich
+Teststeuerung. Die rund 31 FPS der großen Karte verschwinden somit nicht durch
+Deaktivieren des Debuggings. Ein anschließender Versuch mit Filaments
+automatischem Instancing erreichte 30,729 FPS, ohne belastbaren Vorteil; diese
+Produktänderung wurde deshalb wieder entfernt. In einem weiteren Diagnose-
+lauf lagen die große ruhende Szene bei 29,943 FPS und die bewegte bei 31,070 FPS.
+Android meldete thermischen Status 0 und ausgeschaltetes Energiesparen.
+Der Akkustand lag bei 17 Prozent; wiederholte Messungen unter weiteren
+Betriebsbedingungen bleiben erforderlich.
+
+Der kleine Kontrollfall mit gleichem Szenenaufbau, aber Radius 3, ergab in Ruhe
+240 Bilder / gemeldete 125,000 FPS, während der Bewegung 382 Bilder /
+123,385 FPS. SurfaceFlingers FPS-Wert beruht gemäß der
+[AOSP-Berechnung](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/services/surfaceflinger/TimeStats/timestatsproto/TimeStatsHelper.cpp)
+auf Millisekunden-Histogrammen und kann bei einem 120-Hz-Display wegen Rundung
+über 120 liegen; dies ist kein
+Nachweis für ein Display mit höherer Frequenz. Die Szene läuft damit ungefähr
+bei der verfügbaren Displayfrequenz. Die Begrenzung der großen Szene ist durch
+diesen Vergleich lastabhängig und nicht bloß eine allgemeine 30-FPS-Grenze
+des Testablaufs. Welche native Renderarbeit dafür maßgeblich ist, bleibt zu
+profilieren; ein flüssiges großes Spielbrett ist weiterhin nicht nachgewiesen.
+
+Vollständiger Lauf der Messvariante: alle 52 Gerätetests und
+`architekturPruefen` erfolgreich. Die große Szene erreichte dabei in Ruhe
+56 Bilder / 29,427 FPS und während der Bewegung 103 Bilder / 30,312 FPS;
+erster Feldtreffer nach 2.518 ms. Der native Screenshot dieses Laufs wurde
+visuell geprüft. Dies erweitert die funktionale Abdeckung auf die aktuelle
+Release-Konfiguration; es beweist ausdrücklich keine flüssige Darstellung
+aller UI-Aufrufe oder eine ausreichende Bildrate der großen Karte.
+
+Der bisherige Debug-Testweg besteht mit dem aktualisierten großen nativen
+Lasttest ebenfalls; Android-/Application-Unit-Tests und Architekturprüfung
+sind erfolgreich. Beide Testkonfigurationen sind damit weiterhin ausführbar.
+
+
+## Geteilte feste GLB-Materialien und natives Instancing
+
+Die optionale Diagnose `-Pandroid.testInstrumentationRunnerArguments.nativeProfil=true`
+zeichnet vor den normalen Bildmessungen drei Sekunden CPU-Aufrufe der
+profilierbaren Test-App mit dem vorinstallierten Simpleperf auf. Sie erfasst
+Standardausgabe und Fehlerkanal getrennt und verlangt eine nichtleere Datei
+`/data/local/tmp/zentralbank-ui-native.data`. Nur diese eigene frühere
+Profildatei wird vor einer neuen Aufnahme entfernt. Die unveränderte
+Testkonfiguration führt keine Profilaufnahme aus.
+
+```sh
+adb shell simpleperf report -i /data/local/tmp/zentralbank-ui-native.data --sort comm,dso --percent-limit 2
+```
+
+Die erste gültige Aufnahme enthält 5.533 CPU-Proben über alle Threads. Davon
+liegen 31,19 Prozent im Mali-Grafiktreiber des Filament-Renderthreads. Dieser
+Thread hat insgesamt 53,33 Prozent der CPU-Proben; der App-Hauptthread 30,36
+Prozent. Dies sind CPU-Anteile, keine GPU-Zeiten und keine direkt addierbaren
+Bildlatenzen. Die Ergebnisse lenken die Optimierung auf native Renderbefehle.
+Das Profiling erfolgt gemäß der
+[Simpleperf-Dokumentation für profilierbare Apps](https://android.googlesource.com/platform/system/extras/+/android16-release/simpleperf/doc/android_application_profiling.md).
+
+Ein zusätzlicher nativer Identitätstest belegt, warum allein das Aktivieren
+von Instancing zuvor nicht half: `gltfio` erzeugte je GLB-Instanz verschiedene
+feste Materialobjekte. Der Test scheitert vor der Korrektur an `assertSame`
+für Materialien zweier Hauptbahnhöfe. Gleiche Meshes mit unterschiedlichen
+MaterialInstance-Objekten erfüllen Filaments Instancing-Bedingung nicht.
+
+`SpielbrettModelle` hält nun je Asset eine gemeinsame Matrix der unveränderten
+Materialien vor. Ihre besitzenden Modelle und Instanzen bleiben bis zum Abbau
+des SceneView-Loaders am Leben. Spielerfarben und veränderliche Bodenfarben
+verwenden weiterhin eigene Materialinstanzen. Der Szenen-Engine wird zugleich
+automatisches Instancing erlaubt. Alle Felder, Modelle, Geometrien, Schatten
+und Farbparameter bleiben erhalten; es wird keine Belegung gekürzt.
+
+Der Render-Test verwendet dieselbe Engine-Erzeugung wie das tatsächliche Brett.
+Er prüft geteilte feste Materialien, getrennte Spielerfarben, echte native
+Transformationen und Pool-Rückgabe über drei vollständige Szenenwechsel.
+Zusätzlich erscheinen rote und blaue Hauptbahnhöfe gleichzeitig im nativen
+Screenshot `ui-lasttest/spielbrett-modelle.png`; ihre Farben wurden visuell
+geprüft. Separate Bodenfarben und das Zurückschalten auf das feste Material
+werden ebenfalls geprüft, damit eine Instanz die andere nicht umfärbt.
+
+Erster Vergleichslauf ohne Debugging nach der kombinierten Änderung: große
+Karte in Ruhe 106 Bilder / 54,951 FPS, beim Verschieben 249 Bilder / 80,792 FPS.
+Vorher lag derselbe Lastfall bei etwa 30 FPS. Das ist ein deutlicher gemessener
+Fortschritt; die Zahlen bleiben einzelne Läufe. In Ruhe wird die angestrebte
+Bildrate noch nicht durchgehend erreicht, und Verteilungen, wiederholte
+Kalt-/Warmläufe sowie weitere UI-Aktionen bleiben zu prüfen.
+
+Die ergänzte Materialprüfung vergleicht bei vom Renderer gelesenen Bindungen
+native Material-IDs: Filaments Getter kann neue Java-Wrapper für dasselbe
+native Material liefern. Zwei verschieden gefärbte Böden müssen verschiedene
+native IDs haben; nach dem Zurückschalten muss ein Boden wieder die ID des
+geteilten festen Materials binden, während der andere seine eigene behält.
+Das Logging der ursprünglichen `gltfio`-Materialien meldet in allen drei Szenen
+auch beim Vergleich der nativen IDs `gltfio_originalmaterialien_geteilt=false`.
+Die Optimierung teilt somit tatsächliche native Materialien, nicht nur
+Java-Wrapper. Die gezielten Renderprüfungen bestehen nach dieser Präzisierung.
+
+Abschließender vollständiger Lauf nach Materialteilung und korrigierten
+Farbprüfungen: 52 Gerätetests ohne Fehler, Unit-Tests der Messvariante sowie
+Application-Unit-Tests und `architekturPruefen` erfolgreich. Große Karte in Ruhe:
+105 Bilder / 55,060 FPS; beim Verschieben: 243 Bilder / 77,537 FPS. Erster
+Feldtreffer nach 2.400 ms. Auch der abschließende Screenshot der vollständigen
+Karte wurde visuell kontrolliert. Android meldete thermischen Status 0,
+Energiesparen aus und 14 Prozent Akku. Damit liegt ein zweiter schneller
+Bewegungslauf vor, aber weiterhin kein vollständiger Nachweis für flüssige
+Darstellung aller Spielansichten und Betriebszustände.
+
+
+## Unveränderliche Bodenfarbpalette und Bildzeit-Verteilungen
+
+Die Rohdaten des vorherigen vollständigen Laufs zeigen trotz durchschnittlich
+77,537 FPS noch langsamere Intervalle: Beim Verschieben liegen p50/p95/p99 in
+den Klassen 16/24/25 ms, in Ruhe bei 16/33/33 ms. Die hohe mittlere FPS-Zahl
+allein reicht somit nicht als Nachweis für flüssige Darstellung.
+
+Auch gleich eingefärbte Bodenflächen hatten bisher je Instanz ein eigenes
+Material. Die Bodenpalette hält jetzt je exaktem Compose-`Color` eine gemeinsam
+verwendete Materialmatrix vor. Die Shaderparameter bleiben gleich: weißes
+Ausgangsmaterial, metallisch 0,05, Rauheit 0,7 und anschließend dieselbe
+Farbumwandlung wie zuvor. Das Material wird nur beim Anlegen eines neuen
+Paletteneintrags eingefärbt und danach nicht mehr verändert. Ein Farbwechsel
+bindet eine andere Matrix; `null` bindet wieder die gemeinsamen Original-
+materialien. Die Palette gehört zum jeweiligen Loader und wird nicht zwischen
+Szenen oder Engines geteilt. Spielerfarben behalten ihre bisherigen eigenen
+veränderlichen Materialien.
+
+Der native Render-Test prüft nun zusätzlich: Verschiedene Bodenfarben haben
+verschiedene native IDs; gleiche Bodenfarben verwenden dieselbe ID. Beim
+Wechsel eines Bodens von Blau zurück nach Grün bleibt das blaue Material des
+anderen Bodens unverändert gebunden. Das Zurücksetzen auf das Originalmaterial
+und drei vollständige Szenenwechsel bestehen ebenfalls. Der erste gezielte
+Vergleichslauf mit 6.144 Feldern und 1.024 Objekten erreicht in Ruhe 111 Bilder /
+57,513 FPS und während des Verschiebens 267 Bilder / 85,331 FPS. Einzelne
+vergleichende Läufe belegen keine allgemeingültige Beschleunigungsquote.
+
+`NativeBildHistogramm` wertet ausschließlich die `present2present`-Zeile der
+nativen SurfaceView aus, nicht globale oder Latch-Histogramme. Die Auswertung
+verwendet gewichtete nächste Ränge, ohne die Zähler in Einzelbildlisten zu
+expandieren. Im Log stehen Intervallanzahl sowie `p50_klasse_ms`,
+`p95_klasse_ms`, `p99_klasse_ms` und `max_klasse_ms`. Diese Angaben sind die
+Klassenbezeichnungen von SurfaceFlinger, keine ungerundeten Bildzeitwerte oder
+exakten Obergrenzen; insbesondere kann die letzte Klasse gesättigt sein.
+
+`NativeBildHistogrammTest` prüft ein bekanntes gewichtetes Histogramm mit
+anderen vor-/nachgestellten Histogrammtypen, unsortierte Klassen, CRLF-Zeilen,
+vier Milliarden gewichtete Intervalle sowie fehlende, leere und unlesbare
+Daten. Ein nicht auswertbarer nativer Bericht darf nicht als erfolgreiche
+Performance-Messung durchgehen. Der Gesamtumfang steigt damit auf 53
+Gerätetests. Flüssigkeit bei jeder Spielansicht bleibt weiterhin offen.
+
+Abschließender vollständiger Lauf mit Bodenpalette und Histogramm-Auswertung:
+53 Gerätetests ohne Fehler, Unit-Tests der Messvariante, Application-Unit-Tests
+und Architekturprüfung erfolgreich. In Ruhe: 109 Intervalle, 56,682 FPS,
+p50/p95/p99/Maximum in den Klassen 16/25/33/33 ms. Beim Verschieben: 257
+Intervalle, 82,109 FPS, Klassen 16/16/24/25 ms. Damit verbessert sich im
+Vergleichslauf insbesondere die p95-Klasse der Bewegung von 24 auf 16 ms.
+Der erste Feldtreffer kam nach 2.411 ms einschließlich Teststeuerung. Der
+native Screenshot wurde visuell geprüft. Android meldete thermischen Status
+0, Energiesparen aus und 13 Prozent Akku. Es bleiben Einzelmessungen; die
+ruhende Szene und die übrigen offenen Bereiche der Matrix sind weiterhin zu
+optimieren und nachzuweisen.
+
+Zusätzlich bestehen die vier betroffenen Render-/Histogrammtests im Debug-
+Build sowie dessen Android-Unit-Tests, die Application-Unit-Tests und die
+Architekturprüfung. Die neue Palette ist damit in beiden Buildwegen geprüft.
+
+
+## Unveränderliche Spielerfarbpaletten und eindeutiger Kameratestpunkt
+
+Der Render-Test vergleicht nun auch zwei gleichzeitig rote Hauptbahnhöfe über
+ihre tatsächlich gebundenen nativen Material-IDs. Vor der nächsten Änderung
+scheitert die neue Gleichheitsprüfung: Trotz gleicher Spielerfarbe erhalten
+sie verschiedene Materialien. Damit bleibt Instancing für diese Teilflächen
+verhindert, obwohl die festen Materialien bereits geteilt werden.
+
+`SpielbrettModelle` hält deshalb zusätzlich eine unveränderliche Materialmatrix
+je Asset und exaktem Compose-`Color` vor. Nur die ursprünglich `Spielerfarbe`
+genannten Teilflächen werden durch das entsprechend eingefärbte Material
+ersetzt; alle anderen Flächen behalten ihre gemeinsamen Originalmaterialien.
+Die Shaderparameter entsprechen der bisherigen Darstellung. Farbwechsel
+binden eine andere Matrix, statt ein bereits verwendetes Material umzufärben.
+Modelle ohne Spielerfarbflächen verwenden weiter ihre Originalmatrix. Die
+Palette bleibt an den jeweiligen Loader gebunden.
+
+Die Prüfung erzwingt Rot/Rot → Rot/Blau → Rot/Grün → Rot/Rot. Gleiche Farben
+müssen gleiche native IDs verwenden, verschiedene Farben verschiedene IDs;
+die Bindung des unveränderten roten Modells muss erhalten bleiben. Nach
+Rückgabe und erneutem Entnehmen desselben Pool-Knotens wird wieder dieselbe
+rote Palette gebunden. Drei Szenenwechsel, die getrennten Bodenfarben und
+native Transformationen bleiben Teil derselben Prüfung.
+
+Beim ersten kombinierten Lauf fiel unabhängig davon eine instabile Annahme
+im Kameratest auf: Der Tap auf die Bildschirmmitte bei Fokus 0/0 lag genau auf
+einer gemeinsamen Dreiecksecke. Die beiden beobachteten Treffer
+`(-1, 0, UNTEN)` und `(0, -1, OBEN)` teilen diesen Punkt. Kleine Unterschiede
+in der nativen Projektion können dort verschiedene angrenzende Felder liefern.
+Die Prüfung wird deshalb stärker und eindeutig: Sie richtet den Fokus auf die
+Mitte eines bekannten, nicht mit einem Objekt belegten Feldes und injiziert den
+Tap in der Mitte der tatsächlich angezeigten SurfaceView, einschließlich ihrer
+Bildschirmposition. Schon der allererste zurückgemeldete Treffer muss genau dieses
+Feld sein. Nach Pinch und Zentrieren müssen sowohl die vollständige
+Transformation als auch der erneute Feldtreffer exakt übereinstimmen. Es
+werden keine Nachbarfelder als Ersatz akzeptiert; sämtliche Lastdaten bleiben
+im Modell. Frühere Öffnungs-/Trefferzeiten und einzelne FPS-Vergleiche sind
+wegen dieses präzisierten Testpunkts nicht streng identisch vergleichbar.
+
+Der gezielte Lauf besteht mit drei Tests. Große Karte: 112 Intervalle /
+58,762 FPS in Ruhe, Klassen p50/p95/p99/Maximum = 16/33/33/33 ms; während
+der Bewegung 275 Intervalle / 87,025 FPS und Klassen 8/16/16/24 ms. Der erste
+korrekte Fokusfeld-Treffer kam nach 2.639 ms einschließlich Teststeuerung.
+Die weiterhin langsamen Intervalle der ruhenden großen Szene und die übrigen
+UI-Aufrufe der Matrix bleiben offen.
+
+Vollständiger Lauf nach der Spielerfarbpalette: alle 53 Gerätetests ohne Fehler,
+Unit-Tests der Messvariante, Application-Unit-Tests und Architekturprüfung
+bestehen. In Ruhe: 111 Intervalle / 57,662 FPS, Klassen p50/p95/p99/Maximum =
+16/33/33/33 ms. Beim Verschieben: 248 Intervalle / 80,233 FPS und Klassen
+16/16/25/33 ms. Der erste korrekte Fokusfeld-Treffer kam nach 2.475 ms.
+Rote und blaue Modellflächen wurden im nativen Screenshot erneut visuell
+kontrolliert. Vier gezielte Debug-Tests und dessen Unit-/Architekturprüfungen
+bestehen ebenfalls. Eine zusätzliche FPS-Steigerung durch diese einzelne
+Änderung ist aus den schwankenden Einzelwerten nicht belastbar ableitbar;
+die Wiederverwendung gleicher nativer Farbmaterialien ist direkt nachgewiesen.
+Die zusätzlich vom MaterialLoader angelegten Farbmaterialien entstehen jetzt
+je Asset/Farbkombination, während die von gltfio besessenen Originalmaterialien
+weiterhin zum jeweiligen Modell gehören.
+
+Bei der abschließenden Prüfung wurde außerdem die zusätzliche Zwischenbindung
+der Originalmaterialmatrix beim Erzeugen eines Knotens entfernt. Die erste
+`aktualisieren()`-Ausführung bindet direkt die benötigte endgültige Matrix,
+bevor der nächste Render-Frame ausgeführt wird. Dadurch werden nicht zunächst
+Originale und unmittelbar danach erneut Spieler-/Bodenpalette bzw. dieselben
+Originale gesetzt. Geometrie, Farben und Modellpool-Verhalten bleiben gleich.
+
+Auch der vollständige Lauf nach Entfernen der Zwischenbindung besteht mit
+53 Gerätetests, Unit-Tests der Messvariante, Application-Unit-Tests und
+Architekturprüfung. Aktuelle große Szene: 112 Intervalle / 57,613 FPS in Ruhe
+mit Klassen 16/33/33/33 ms; 256 Intervalle / 81,999 FPS während der Bewegung
+mit Klassen 16/16/24/25 ms. Erster Fokusfeld-Treffer nach 2.457 ms. Die vier
+gezielten Debug-Tests und dessen Unit-/Architekturprüfungen bestehen ebenfalls.
+
+Abschließend wurde ausschließlich die Startbedingung des Kameratests noch
+verschärft: Die Wiederholung endet jetzt beim ersten überhaupt zurückgemeldeten
+Feldtreffer, nicht erst bei einem späteren passenden Treffer. Die anschließende
+Gleichheitsprüfung verlangt weiterhin exakt das bekannte Fokusfeld. Diese
+strengere Prüfung besteht im gezielten großen Lastfall ohne Debugging.
+Der Produktcode blieb nach dem vollständigen 53er-Lauf unverändert.
+
+
+### Zwischenstand: Materialrevisionen und große Objektdetailsammlungen
+
+Farbmaterialien der Auflagen, Objekte und Verwaltungslichter werden innerhalb
+ihres MaterialLoaders nach Darstellungsparametern wiederverwendet. Änderungen
+an Namen, Spielern und Infotexten erzeugen dadurch keine neuen nativen
+Materialien bei unverändertem Aussehen. Ein gezielter nativer Gerätetest mit
+20 Revisionen und jeweils 1.000 Metadatenänderungen besteht; Kern und Halo
+bleiben getrennt, und ein erst nachts angelegter Halo übernimmt den Nachtwert.
+
+Beim Öffnen eines Hauptbahnhofs mit rund 146 zugehörigen Besitzereinträgen
+überlagerten sich zuvor alle angehefteten Karten. Mehr als sechs Einträge
+werden jetzt in einer LazyColumn angezeigt, mit dem angeklickten Ziel zuerst
+und einer Schließen-Aktion. Kleinere Gruppen behalten ihre verankerten Karten.
+Für große Sammlungen entfällt die Projektion jedes einzelnen Kartenankers pro
+Render-Frame. Der Screenshot zeigt die neue Sammlung mit sichtbaren Details.
+
+Die automatisierte End-to-End-Prüfung dieser Sammlung ist noch offen:
+`SpielbrettRevisionLastTest` scheitert derzeit bei der Erkennung der sichtbaren
+Objektdetails über UiAutomation. Die ausgelesene Accessibility-Hierarchie
+enthält keine Compose-Texte, obwohl der Screenshot die Karten zeigt. Deshalb
+sind weder die zehn sichtbaren Metadatenrevisionen noch Scrollen bis zum
+letzten Eintrag und Zustandserhalt durch diesen Test bestätigt. Diesen
+Zwischenstand nicht als bestandenen vollständigen 55er-Lauf behandeln.
+Die erneut ausgeführten Android-Unit-Tests der Messvariante,
+Application-Unit-Tests und die Architekturprüfung bestehen.

@@ -137,15 +137,16 @@ class SpielbrettBauwerkHoverTest {
         val fremderHafen = ziel(name = "Hafen", spieler = setOf("bert"))
 
         val angeheftet = listOf(
-            hauptbahnhof,
             bahnhof,
             handelslinie,
             frachtschiff,
             panzer,
             fremderHafen,
+            hauptbahnhof,
         ).angehefteteZieleFuer(hauptbahnhof)
 
         assertEquals(setOf(hauptbahnhof, bahnhof, frachtschiff, panzer), angeheftet.toSet())
+        assertEquals(hauptbahnhof, angeheftet.first())
     }
 
     @Test
