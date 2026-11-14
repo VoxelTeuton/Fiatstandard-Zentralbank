@@ -18,30 +18,64 @@ internal class BotStartPlaner {
     fun planen(s: SpielZustand, p: Spieler, erlaubt: List<SpielAktion>): BotEntscheidung? {
         val hbf = erlaubt.filterIsInstance<SpielAktion.HauptbahnhofPlatzieren>()
         val bewerter = BotBauPlaner(s, p)
-        val anfaenge = if (hbf.isEmpty()) listOf(Plan(s)) else hbf.map { it to (bewerter.bewerten(it)?.first ?: 0) }.sortedWith(
+        val bewertet = hbf.map { it to (bewerter.bewerten(it)?.first ?: 0) }.sortedWith(
             compareByDescending<Pair<SpielAktion.HauptbahnhofPlatzieren, Int>> { it.second }
-                .thenBy { it.first.ecke }).take(10).mapNotNull { schritt(Plan(s), it.first) }
-        var bester: Plan? = null
-        var bestwert = Int.MIN_VALUE
-        for (anfang in anfaenge) {
-            val verwaltung = verwaltungsPlaene(anfang, p.id)
-            for (netz in verwaltung) {
-                val wp = wirtschaftsPlaene(netz, p.id)
-                for (wirtschaft in wp) {
-                    val fertig = restSchienen(wirtschaft, p.id) ?: continue
-                    if (hatRest(fertig.stand, p.id)) continue
-                    val wert = wert(fertig.stand, p.id)
-                    if (wert > bestwert) { bester = fertig; bestwert = wert }
+                .thenBy { it.first.ecke })
+        // Sofortiger Startertrag allein kann alle Kandidaten vom später nötigen
+        // Kohleabbau wegdrängen. Ein begrenzter zusätzlicher Strahl hält solche
+        // Standorte bis zur Prüfung der vollständigen Aufstellung im Vergleich.
+        val karte = requireNotNull(s.karte)
+        val kohleKandidaten = bewertet.map { kandidat ->
+            kandidat to KartenAuswertung.felderImEinzugsgebiet(karte,kandidat.first.ecke,3)
+                .count { feld -> geeignet(karte,feld,BauteilTyp.KOHLEMINE) ||
+                    karte.belegung.felderNachPosition[feld]?.let { it.zustand!=AnlagenZustand.ZERSTOERT &&
+                        it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE) }==true }.coerceAtMost(2)
+        }.filter { it.second>0 }.sortedWith(compareByDescending<Pair<Pair<SpielAktion.HauptbahnhofPlatzieren,Int>,Int>> { it.second }
+            .thenByDescending { it.first.second }.thenBy { it.first.first.ecke }).take(6).map { it.first }
+        val anfaenge = if (hbf.isEmpty()) listOf(Plan(s)) else
+            (bewertet.take(10) + kohleKandidaten).distinctBy { it.first.ecke }
+                .mapNotNull { schritt(Plan(s), it.first) }
+        fun suche(nurAngeschlossen: Boolean): Plan? {
+            var bester: Plan? = null
+            var bestwert = Int.MIN_VALUE
+            for (anfang in anfaenge) {
+                val verwaltung = verwaltungsPlaene(anfang, p.id)
+                for (netz in verwaltung) {
+                    for (wirtschaft in wirtschaftsPlaene(netz, p.id, nurAngeschlossen)) {
+                        val fertig = restSchienen(wirtschaft, p.id) ?: continue
+                        if (hatRest(fertig.stand, p.id)) continue
+                        val wert = wert(fertig.stand, p.id)
+                        if (wert > bestwert) { bester = fertig; bestwert = wert }
+                    }
                 }
             }
+            return bester
         }
-        val plan = bester ?: return null
+        // Angeschlossene Anlagen bevorzugen. Ohne direkt erschließbare Kohle
+        // auch vollständige neutrale Aufstellungen vergleichen: Ein begrenzter
+        // Verlust an Startertrag kann späteren Verwaltungsverbrauch absichern.
+        val angeschlossen = suche(nurAngeschlossen = true)
+        val plan = if (angeschlossen == null) suche(nurAngeschlossen = false) else {
+            val stand = angeschlossen.stand
+            if (kohleErreichbar(stand, p.id)) angeschlossen else {
+                val alternative = suche(nurAngeschlossen = false)
+                if (alternative != null && kohleErreichbar(alternative.stand, p.id) &&
+                    wert(alternative.stand, p.id) > wert(stand, p.id)) alternative else angeschlossen
+            }
+        } ?: return null
         val erste = plan.aktionen.firstOrNull()?.takeIf { it in erlaubt } ?: return null
         val k = requireNotNull(plan.stand.karte)
         val ertrag = KartenAuswertung.abbauErtrag(k, p.id, plan.stand.konflikte)
         return BotEntscheidung(erste,
-            "Gesamte Startaufstellung verglichen: ${plan.aktionen.size} Schritte; geplanter Ertrag $ertrag. Jeder Anlagenstandort ist angeschlossen.",
+            "Gesamte Startaufstellung verglichen: ${plan.aktionen.size} Schritte; geplanter Ertrag $ertrag. Versorgung und erreichbare Ausbauflächen berücksichtigt.",
             plan.aktionen.drop(1))
+    }
+
+    private fun kohleErreichbar(s: SpielZustand, id: SpielerId): Boolean {
+        val k = requireNotNull(s.karte)
+        return KartenAuswertung.abbauErtrag(k, id, s.konflikte).getOrDefault(Rohstoff.KOHLE, 0) > 0 ||
+            k.landNachPosition.keys.any { feld -> geeignet(k, feld, BauteilTyp.KOHLEMINE) &&
+                KartenAuswertung.transportWeg(k, feld, id, s.konflikte) != null }
     }
 
     private fun hatRest(s: SpielZustand, id: SpielerId) =
@@ -82,14 +116,15 @@ internal class BotStartPlaner {
                 if (besucht.add(n)) offen.add(Route(n, r.kanten + kante))
             }
         }
+        val hbfFelder = KartenAuswertung.felderImEinzugsgebiet(k, hbf.position, 3)
         val kandidaten = routen.filter { r -> k.belegung.ecken.none { kantenAbstand(it.position, r.ecke, 2) != null } }
-            .sortedWith(compareByDescending<Route> { r ->
+            .map { r ->
                 val felder = KartenAuswertung.felderImEinzugsgebiet(k, r.ecke, 1)
                 // Erweiterungen mit komplementären Standorten für die gesamte Ausstattung bevorzugen.
-                val hbfFelder = KartenAuswertung.felderImEinzugsgebiet(k, hbf.position, 3)
                 fun abdeckung(fs: Set<KartenFeld>) = rest.keys.count { t -> fs.any { geeignet(k, it, t) } }
-                abdeckung(felder + hbfFelder) * 1000 + felder.count { it !in hbfFelder } * 10 - r.kanten.size
-            }.thenBy { it.ecke }).take(6)
+                r to (abdeckung(felder + hbfFelder) * 1000 + felder.count { it !in hbfFelder } * 10 - r.kanten.size)
+            }.sortedWith(compareByDescending<Pair<Route, Int>> { it.second }.thenBy { it.first.ecke })
+            .take(6).map { it.first }
         return kandidaten.mapNotNull { r ->
             var probe: Plan? = plan
             for (kante in r.kanten) probe = probe?.let { schritt(it, SpielAktion.SchieneBauen(id, kante)) }
@@ -98,7 +133,7 @@ internal class BotStartPlaner {
         }.flatMap { verwaltungsPlaene(it, id) }
     }
 
-    private fun wirtschaftsPlaene(plan: Plan, id: SpielerId): List<Plan> {
+    private fun wirtschaftsPlaene(plan: Plan, id: SpielerId, nurAngeschlossen: Boolean = true): List<Plan> {
         val rest = plan.stand.rundeNullRestbestand?.get(id).orEmpty()
         val freie = List(plan.stand.rundeNullFreieWirtschaftseinheiten.getOrDefault(id, 0)) {
             BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION && it.produktionsArt != ProduktionsArt.KEINE }
@@ -114,10 +149,11 @@ internal class BotStartPlaner {
                 EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 2
                 else -> 1
             }) }.toSet()
-        val standorte = erreichbar.mapNotNull { feld ->
-            val weg = KartenAuswertung.transportWeg(k, feld, id, plan.stand.konflikte) ?: return@mapNotNull null
-            feld to weg.anschlussStaerke
+        val angeschlossen = erreichbar.mapNotNull { feld ->
+            KartenAuswertung.transportWeg(k, feld, id, plan.stand.konflikte)?.let { feld to it.anschlussStaerke }
         }
+        val standorte = if (nurAngeschlossen) angeschlossen else angeschlossen +
+            (k.landNachPosition.keys - angeschlossen.map { it.first }.toSet()).map { it to 0 }
         var strahl = listOf(plan)
         for (auswahl in typen) {
             strahl = strahl.flatMap { kandidat ->
@@ -129,7 +165,7 @@ internal class BotStartPlaner {
                         .take(3).mapNotNull { (feld, _) -> schritt(kandidat,
                             SpielAktion.AnlageErrichten(id, feld, FeldAnlage.Wirtschaftsregion(typ))) }
                 }
-            }.sortedByDescending { wert(it.stand, id) }.take(6)
+            }.map { it to wert(it.stand, id) }.sortedByDescending { it.second }.take(6).map { it.first }
             if (strahl.isEmpty()) return emptyList()
         }
         return strahl
@@ -144,10 +180,10 @@ internal class BotStartPlaner {
                 k.belegung.kanten.flatMap { listOf(it.position.anfang, it.position.ende) }
             val ziele = kanten.flatMap { e -> benachbarteEcken(e).map { KartenKante.zwischen(e, it) } }.distinct()
                 .filter { it !in belegt }
-                .sortedWith(compareByDescending<KartenKante> { e ->
-                    angrenzendeFelder(e).count { f -> k.vorkommenAn(f) == VorkommensArt.KOHLE } * 100 +
-                        listOf(e.anfang, e.ende).sumOf { end -> angrenzendeFelder(end).count { f -> f in k.landNachPosition } }
-                }.thenBy { it.anfang }.thenBy { it.ende })
+                .map { e -> e to (angrenzendeFelder(e).count { f -> k.vorkommenAn(f) == VorkommensArt.KOHLE } * 100 +
+                    listOf(e.anfang, e.ende).sumOf { end -> angrenzendeFelder(end).count { f -> f in k.landNachPosition } }) }
+                .sortedWith(compareByDescending<Pair<KartenKante, Int>> { it.second }
+                    .thenBy { it.first.anfang }.thenBy { it.first.ende }).map { it.first }
             probe = ziele.firstNotNullOfOrNull { schritt(probe, SpielAktion.SchieneBauen(id, it)) } ?: return null
         }
         return probe
@@ -164,10 +200,16 @@ internal class BotStartPlaner {
             else -> 80
         } }
         wert -= bedarf.entries.sumOf { (r, q) -> (q - ertrag.getOrDefault(r, 0)).coerceAtLeast(0) * 700 }
-        val hbf = k.belegung.ecken.firstOrNull { it.besitzer == id && it.typ == EckGebaeudeTyp.HAUPTBAHNHOF }
-        if (hbf != null) {
-            val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, hbf.position, 3)
-            if (gebiet.any { geeignet(k, it, BauteilTyp.KOHLEMINE) }) wert += 1800
+        val kohleBedarf=bedarf.getOrDefault(Rohstoff.KOHLE,0)
+        if(kohleBedarf>0) {
+            var deckung=ertrag.getOrDefault(Rohstoff.KOHLE,0)
+            for(feld in k.landNachPosition.keys) {
+                if(deckung>=kohleBedarf) break
+                if(geeignet(k,feld,BauteilTyp.KOHLEMINE))
+                    deckung+=KartenAuswertung.transportWeg(k,feld,id,s.konflikte)?.anschlussStaerke ?: 0
+            }
+            // Potenzial nur zur Bewertung; weder Abbauertrag noch Vorräte werden vorweg gebucht.
+            wert+=minOf(kohleBedarf,deckung)*600
         }
         // Vermeidet, dass Verarbeitung ohne erreichbare Einsatzstoffe die Startausstattung verbraucht.
         KartenAuswertung.verarbeitungsStandorte(k, id, s.konflikte).forEach { standort ->
