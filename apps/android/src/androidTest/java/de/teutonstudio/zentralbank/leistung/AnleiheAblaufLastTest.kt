@@ -82,7 +82,7 @@ class AnleiheAblaufLastTest {
         compose.onNodeWithText("Emittent an Halter").assertExists()
         compose.onAllNodesWithText("Anna an Geschäftsbank").onFirst().assertExists()
         liste.performScrollToIndex(20001)
-        compose.onNodeWithText("Geschäftsbank an Anna").assertIsDisplayed()
+        compose.onAllNodesWithText("Geschäftsbank an Anna").onFirst().assertIsDisplayed()
         liste.performScrollToIndex(0)
         compose.onNode(isToggleable() and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithText("Zahlungsempfänger").assertExists()

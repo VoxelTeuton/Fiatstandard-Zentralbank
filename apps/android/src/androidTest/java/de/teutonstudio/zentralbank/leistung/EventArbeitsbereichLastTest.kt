@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.leistung
 
+import androidx.compose.foundation.layout.PaddingValues
 import android.os.SystemClock
 import android.util.Log
 import android.graphics.Bitmap
@@ -28,7 +29,10 @@ class EventArbeitsbereichLastTest {
             List(63) { SpielEvent("a$it", SpielEventInhalt.Anleiheentwurf("Spieler 0", "40", 2, 4)) }
         var bereich by mutableStateOf(SpielEventArbeitsbereich("a0", events))
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
-            SpielEventHost(bereich, { bereich = it }, spielbrett = { Text("Spielbrett") }) { event, aendern ->
+            SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
+                Text("Spielbrett")
+                fenster(PaddingValues())
+            }) { event, aendern ->
                 val inhalt = event.inhalt as? SpielEventInhalt.Anleiheentwurf
                 if (inhalt == null) Text("Phaseninhalt") else AnleiheDialog(
                     VieleAnleihenPartie.spiel, inhalt.emittent.orEmpty(), {}, {}, alsDialog = false,
@@ -66,7 +70,10 @@ class EventArbeitsbereichLastTest {
         val spiel = VieleAnleihenPartie.spiel
         val start = SystemClock.elapsedRealtimeNanos()
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
-            SpielEventHost(bereich, { bereich = it }, spielbrett = { Text("Spielbrett") }) { event, aendern ->
+            SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
+                Text("Spielbrett")
+                fenster(PaddingValues())
+            }) { event, aendern ->
                 val inhalt = event.inhalt as? SpielEventInhalt.Handelsentwurf
                 if (inhalt == null) Text("Phaseninhalt") else HandelDialog(
                     spiel, {}, {}, {}, alsDialog = false,

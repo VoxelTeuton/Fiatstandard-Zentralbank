@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
 import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
+import com.patrykandpatrick.vico.compose.cartesian.CartesianMeasuringContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisGuidelineComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
@@ -231,20 +232,52 @@ internal object DichteabhaengigerLinienInterpolator : LineCartesianLayer.Interpo
 }
 
 @Composable
+internal fun rememberEmissionsSaeulenMitGepunkteterAktuellerRunde(
+    eintraege: List<DiagrammLegendenEintrag>,
+    prognoseAbX: Number,
+    dicke: Dp = 8.dp,
+): ColumnCartesianLayer {
+    val provider = rememberSaeulenAnbieter(eintraege, prognoseAbX, dicke, formCache = true)
+    return remember(provider, dicke) { EmissionsSaeulenLayer(provider, dicke) }
+}
+
+/** Vico summiert sonst für jede Serie erneut alle vorhergehenden Säulenbreiten. */
+private class EmissionsSaeulenLayer(
+    provider: ColumnCartesianLayer.ColumnProvider,
+    private val dicke: Dp,
+) : ColumnCartesianLayer(provider) {
+    override fun CartesianMeasuringContext.getCumulatedThickness(count: Int): Float = (dicke * count).pixels
+}
+
+@Composable
 fun rememberSaeulenMitGepunkteterAktuellerRunde(
     eintraege: List<DiagrammLegendenEintrag>,
     prognoseAbX: Number,
     dicke: Dp = 8.dp,
 ): ColumnCartesianLayer.ColumnProvider {
+    return rememberSaeulenAnbieter(eintraege, prognoseAbX, dicke, formCache = false)
+}
+
+@Composable
+private fun rememberSaeulenAnbieter(
+    eintraege: List<DiagrammLegendenEintrag>,
+    prognoseAbX: Number,
+    dicke: Dp,
+    formCache: Boolean,
+): ColumnCartesianLayer.ColumnProvider {
     val farbenIndex = remember(eintraege) { saeulenFarbenIndex(eintraege.map { it.farbe }) }
     val normaleSaeulen = farbenIndex.farben.map { farbe ->
         rememberLineComponent(fill = Fill(farbe), thickness = dicke)
+    }
+    val punktForm = remember(formCache) {
+        val basis = DashedShape(shape = CircleShape, dashLength = 2.dp, gapLength = 4.dp)
+        if (formCache) DiagrammFormCache(basis) else basis
     }
     val aktuelleSaeulen = farbenIndex.farben.map { farbe ->
         rememberLineComponent(
             fill = Fill(farbe),
             thickness = dicke,
-            shape = DashedShape(shape = CircleShape, dashLength = 2.dp, gapLength = 4.dp),
+            shape = punktForm,
         )
     }
     val prognoseStart = prognoseAbX.toDouble()

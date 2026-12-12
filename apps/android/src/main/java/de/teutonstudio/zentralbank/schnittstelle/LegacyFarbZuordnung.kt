@@ -78,4 +78,5 @@ val BauteilTyp.farbe: Color get() = when (this) {
     BauteilTyp.KOHLEMINE -> Color(0xFF865B63)
     BauteilTyp.STAHLFABRIK -> Color(0xFF666A7B)
     BauteilTyp.EISENMINE -> Color(0xFF7B634B)
+    BauteilTyp.LAGER -> Color(0xFF567064)
 }

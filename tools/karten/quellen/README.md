@@ -1,11 +1,85 @@
 # Kartenquellen und Reproduktion
 
-`python tools/karten/generiere_vorlagen.py` erzeugt alle zehn Vorlagen offline aus
+## Aktuelle Erdvorlagen
+
+`python3 tools/karten/generiere_erdkarten.py` erzeugt die 15 Spielvorlagen
+offline aus `erdkarten-land.json` und `erdkarten-regionen.json`. Das Skript
+benötigt Shapely 2.1 und Pillow. Mit `--vorschau tools/karten/build` erzeugt es
+zusätzlich Kontrollbilder. Die Vorlagen werden gemeinsam von Android und der
+Simulation geladen.
+
+Die Küsten stammen aus den [Natural-Earth-Länderpolygonen 1:10m](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson)
+([Public Domain](https://www.naturalearthdata.com/about/terms-of-use/)).
+`--natural-earth /pfad/zu/ne_10m_admin_0_countries.geojson` baut die lokale
+Küstenquelle neu auf. Staatsgrenzen sind aufgelöst. Die Kontur wurde mit 0,11°
+Toleranz vereinfacht und ausgewählte große Binnenseen wurden angenähert.
+Kleine Inseln und Meerengen werden im Dreiecksraster vereinfacht.
+Jedes Landdreieck teilt mindestens eine Kante mit einem anderen
+Landdreieck. Bei Einzeldreiecken wird die Küste um ein benachbartes
+Dreieck ergänzt, wenn es zu mindestens einem Viertel von derselben
+Landmasse bedeckt ist. Bei wichtigen Inselankern reicht die Nähe zur
+Quellküste. Blockiert eine Meerenge die Ergänzung direkt am Anker, kann
+die Insel als Dreieckspaar leicht versetzt werden. Fehlt eine passende
+Lage, wird das Einzeldreieck entfernt.
+
+Anschließend wird die Küstenlinie an den Gitterecken geglättet. An einer
+Küstenecke bilden die sechs Dreiecke genau einen Land- und einen
+Wassersektor mit je zwei bis vier Feldern. Damit erfüllt jede Küstenecke
+die Geländevoraussetzung für einen Hafen. Im Landesinneren liegen sechs
+Landfelder an einer Ecke. Die Glättung hält die Landengen bei Panama und
+Sinai offen für Landwege. Kleine benannte Inseln erhalten bei genügend
+Platz mindestens ein Hexagon. Für Feuerland bleibt dabei ein Wasserrand
+zum Festland frei.
+
+- **Globus** verwendet eine flächentreue Lambert-Azimutalprojektion mit dem
+  Nordpol am Ursprung. Der Erd-Ausschnitt reicht bis 60° Süd. Antarktis und
+  Südpol entfallen, der äußere Rand des hexagonalen Spielfelds ist Wasser.
+- **Amerikanischer Doppelkontinent** reicht von Alaska und Grönland über
+  Mittelamerika und die Karibik bis nach Feuerland. Norden liegt oben.
+- **Eurasisch-afrikanischer Doppelkontinent** umfasst Europa, Asien und ganz
+  Afrika sowie Madagaskar und südostasiatische Inseln bis Neuguinea. Norden
+  liegt oben.
+
+| Auflösung | Globus-Radius | Amerika-Radius | Eurasien-Afrika-Radius |
+|---|---:|---:|---:|
+| Kompakt | 34 | 25 | 28 |
+| Klein | 41 | 31 | 34 |
+| Mittel | 48 | 37 | 40 |
+| Groß | 55 | 43 | 46 |
+| Kontinental | 62 | 49 | 52 |
+
+Die Liste der Rohstoffregionen verwendet geografische Mittelpunkte und
+angenäherte Ausdehnungen. Pro Region wird ein geeignetes Rasterfeld in der
+Nähe reserviert. Größere Regionen belegen in feineren Auflösungen mehrere
+Felder. Die jeweilige Ressource ist auf Land abbaubar, auch im Tiefland
+(Kartenformat 5).
+
+- Eisenerz orientiert sich an bekannten Lagerstätten wie dem Labrador Trough,
+  Carajás und dem Pilbara. [Geological Survey of Canada](https://publications.gc.ca/collections/collection_2016/rncan-nrcan/M40-49-8-8-eng.pdf)
+- Kohle folgt Förderregionen wie den Appalachen und dem Powder River Basin.
+  [U.S. Energy Information Administration](https://www.eia.gov/energyexplained/coal/where-our-coal-comes-from.php),
+  [USGS World Coal Quality Inventory](https://www.usgs.gov/centers/geology-energy-and-minerals-science-center/science/world-coal-quality-inventory)
+- Rohöl liegt in ausgewählten Förderbecken an Land, unter anderem im
+  Orinoco-Gürtel und in Westsibirien. [EIA Venezuela](https://www.eia.gov/international/analysis/country/VEN),
+  [EIA Russland](https://www.eia.gov/international/content/analysis/countries_long/russia/)
+- Lehm liegt vor allem in Flussauen, Lössregionen und glazialen Tiefländern.
+  [USGS zu Lehm und Ziegelton](https://pubs.usgs.gov/bul/0624/report.pdf)
+
+Gelände und Rohstoffmengen sind für das Spiel abstrahiert. Die Gebiete
+sind keine vollständigen Vegetations-, Förder- oder Reservenkarten.
+
+## Historische Kartenvorlagen
+
+Europa / Eurasien, Westeros und Inselreich sind unter ihren historischen
+Ressourcen-IDs für bestehende Verweise verfügbar. Gespeicherte Spielstände
+enthalten weiterhin die jeweilige Karte.
+
+`python3 tools/karten/generiere_vorlagen.py` erzeugt die zehn historischen Rastervorlagen offline aus
 den hier gespeicherten Geometrien. Benötigt Python 3, Shapely 2 und Pillow.
 Ausgabe: `core/domain/src/main/resources/karten/vorlagen/`. Prüfabbildungen und
 Regionsanker: `tools/karten/build/` (nicht versionierte Bauartefakte).
 
-## Europa / Eurasien
+### Europa / Eurasien
 
 Quelle: [Natural Earth 5.1.2, Länderpolygone 1:10m](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson).
 Die Daten sind [Public Domain](https://www.naturalearthdata.com/about/terms-of-use/).
@@ -27,7 +101,7 @@ vollständig ins Hexagon. Es werden keine Landesgebiete am Hexagonrand abgeschni
 Gelände ist eine dokumentierte spielerische Annäherung (Gebirgszüge, Waldgürtel,
 Wüsten und Sümpfe in `europa.json`), keine vollständige Vegetationskarte.
 
-## Westeros
+### Westeros
 
 Quelle: [mapbox/GOT-Inspired-Map, GoTRelease](https://github.com/mapbox/GOT-Inspired-Map/tree/master/GoTRelease),
 Layer `got_continents`, `got_islands` und `got_regions`; abgerufen am 19.09.2026.
@@ -49,7 +123,7 @@ offiziellen Weltkarte. Enthalten sind u. a. Bäreninsel, Skagos, Eiseninseln,
 Arbor, Drachenstein und Tarth. Kleine Inselgruppen können in kompakten Größen
 zusammengefasst erscheinen.
 
-## Rastertopologie und Auflösungen
+### Rastertopologie und Auflösungen
 
 Alle Größen derselben Familie nutzen dieselbe Geometrie und Projektion.
 Rasterzentren bestimmen zunächst Land/Wasser. Benannte Regionsanker verhindern,

@@ -6,9 +6,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,6 +165,16 @@ object SpielEventReducer {
     fun minimieren(arbeitsbereich: SpielEventArbeitsbereich): SpielEventArbeitsbereich =
         arbeitsbereich.copy(aktivesEventId = null)
 
+    fun datenseiteUmschalten(
+        arbeitsbereich: SpielEventArbeitsbereich,
+        seite: EventDatenseite,
+    ): SpielEventArbeitsbereich {
+        val aktiv = arbeitsbereich.events.firstOrNull { it.id == arbeitsbereich.aktivesEventId }
+        return if ((aktiv?.inhalt as? SpielEventInhalt.Datenseite)?.seite == seite) {
+            schliessen(arbeitsbereich, requireNotNull(aktiv).id)
+        } else datenseiteOeffnen(arbeitsbereich, seite)
+    }
+
     fun datenseiteOeffnen(
         arbeitsbereich: SpielEventArbeitsbereich,
         seite: EventDatenseite,
@@ -246,7 +260,7 @@ fun SpielEventHost(
     arbeitsbereich: SpielEventArbeitsbereich,
     beiAenderung: (SpielEventArbeitsbereich) -> Unit,
     modifier: Modifier = Modifier,
-    spielbrett: @Composable BoxScope.() -> Unit,
+    spielbrett: @Composable BoxScope.(fenster: @Composable BoxScope.(PaddingValues) -> Unit) -> Unit,
     eventInhalt: @Composable (SpielEvent, (SpielEvent) -> Unit) -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
@@ -254,66 +268,78 @@ fun SpielEventHost(
     val aktiv = arbeitsbereich.events.firstOrNull { it.id == arbeitsbereich.aktivesEventId }
     BackHandler(enabled = aktiv != null) { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }
 
-    Box(modifier.fillMaxSize()) {
-        spielbrett()
-        aktiv?.let { event ->
-            if ((event.inhalt as? SpielEventInhalt.Kartenentwurf)?.ortsauswahlAktiv == true) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp),
-                    shape = MaterialTheme.shapes.large,
-                    tonalElevation = 8.dp,
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(event.meldung ?: "Ort auf dem Spielbrett auswählen")
-                        TextButton(onClick = { beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id)) }) {
-                            Text("Öffnen")
-                        }
-                    }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(start = 152.dp, end = 16.dp, top = 76.dp, bottom = 82.dp)
-                        .widthIn(max = 920.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = 720.dp)
-                        .fillMaxHeight(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tonalElevation = 8.dp,
-                    shadowElevation = 12.dp,
-                ) {
-                    Column(Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+    Column(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val breit = maxWidth >= 640.dp
+            val panelBreite = if (breit) 375.dp else maxWidth
+            val panelHoehe = if (breit) maxHeight else maxHeight * 0.55f
+            spielbrett { freiraum ->
+                val links = freiraum.calculateStartPadding(LocalLayoutDirection.current)
+                aktiv?.let { event ->
+                    if ((event.inhalt as? SpielEventInhalt.Kartenentwurf)?.ortsauswahlAktiv == true) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(start = links, end = 8.dp, bottom = 8.dp),
+                            shape = MaterialTheme.shapes.large,
+                            tonalElevation = 8.dp,
                         ) {
-                            Text(eventTitel(event, arbeitsbereich), style = MaterialTheme.typography.titleLarge)
-                            Row {
-                                TextButton(onClick = { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }) {
-                                    Text("Minimieren")
-                                }
-                                if (!event.istPhase) {
-                                    TextButton(onClick = {
-                                        if (event.veraendert) verwerfen = event
-                                        else {
-                                            holder.removeState(event.id)
-                                            beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, event.id))
-                                        }
-                                    }) { Text("Schließen") }
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(event.meldung ?: "Ort auf dem Spielbrett auswählen")
+                                TextButton(onClick = { beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id)) }) {
+                                    Text("Öffnen")
                                 }
                             }
                         }
-                        event.meldung?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp))
-                        }
-                        Box(Modifier.fillMaxSize().padding(12.dp)) {
-                            holder.SaveableStateProvider(event.id) {
-                                eventInhalt(event) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .align(if (breit) Alignment.CenterEnd else Alignment.BottomCenter)
+                                .padding(
+                                    start = links,
+                                    end = 8.dp,
+                                    top = freiraum.calculateTopPadding(),
+                                    bottom = freiraum.calculateBottomPadding() + 8.dp,
+                                )
+                                .widthIn(max = panelBreite)
+                                .fillMaxWidth()
+                                .heightIn(max = panelHoehe)
+                                .fillMaxHeight(),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            tonalElevation = 8.dp,
+                            shadowElevation = 12.dp,
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(eventTitel(event, arbeitsbereich), style = MaterialTheme.typography.titleLarge)
+                                    Row {
+                                        TextButton(onClick = { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }) {
+                                            Text("Minimieren")
+                                        }
+                                        if (!event.istPhase) {
+                                            TextButton(onClick = {
+                                                if (event.veraendert) verwerfen = event
+                                                else {
+                                                    holder.removeState(event.id)
+                                                    beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                                }
+                                            }) { Text("Schließen") }
+                                        }
+                                    }
+                                }
+                                event.meldung?.let {
+                                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp))
+                                }
+                                Box(Modifier.fillMaxSize().padding(12.dp)) {
+                                    holder.SaveableStateProvider(event.id) {
+                                        eventInhalt(event) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -321,9 +347,8 @@ fun SpielEventHost(
             }
         }
 
-        Surface(
+        if (arbeitsbereich.events.isNotEmpty()) Surface(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),

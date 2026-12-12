@@ -79,4 +79,19 @@ data class ProzugStatus(
     val versorgteStandorte: Set<VerwaltungsVerpflichtungId> = emptySet(),
     val beglicheneVerbindlichkeiten: Set<VerbindlichkeitId> = emptySet(),
     val erfolgreichAbgeschlossen: Boolean = false,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val abgetrennteStandorte: Set<KartenEcke> = emptySet(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val oelabholungen: List<Oelabholung> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val abgebautesOel: Set<KartenFeld> = emptySet(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val uebertrageneZonenlager: List<ZonenLager> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zonenAbbauertraege: List<ZonenAbbauertrag> = emptyList(),
 )

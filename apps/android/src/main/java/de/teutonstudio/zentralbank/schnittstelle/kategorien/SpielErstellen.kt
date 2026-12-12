@@ -79,7 +79,9 @@ fun SpielErstellen(
         }
     }
     val ausgewaehlteKarte = remember { mutableStateOf(vorbelegteKarte) }
-    val warenkorb = remember { mutableStateMapOf<Rohstoffe, Int>() }
+    val warenkorb = remember {
+        mutableStateMapOf<Rohstoffe, Int>().apply { Rohstoffe.entries.forEach { put(it, 1) } }
+    }
     val zentralbankZiele = remember { mutableListOf(15f,2f,.5f,2f) }
     val bauteileProSpieler = remember {
         List(MAXIMALE_SPIELER_ANZAHL) {
@@ -124,7 +126,7 @@ fun SpielErstellen(
             2 -> {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f)) {
-                        definiereWarenkorb(warenkorb)
+                        definiereWarenkorb(warenkorb, titel = "Inflationswarenkorb")
                     }
                     Box(modifier = Modifier.weight(1f)) {
                         definiereLeitzinsatzZiele(zentralbankZiele)
@@ -212,6 +214,8 @@ fun SpielErstellen(
                 val karte = ausgewaehlteKarte.value
                 if (karte == null) {
                     Text("Bitte zuerst eine Spielkarte auswählen.")
+                } else if (warenkorb.values.none { it > 0 }) {
+                    Text("Der Inflationswarenkorb braucht mindestens einen Rohstoff.")
                 } else {
                     val daten = Spiel(
                         leitzinssatz = zentralbankZiele[0],

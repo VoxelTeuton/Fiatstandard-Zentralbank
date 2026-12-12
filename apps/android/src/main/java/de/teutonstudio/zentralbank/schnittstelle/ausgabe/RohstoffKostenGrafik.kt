@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
@@ -33,7 +34,7 @@ private fun Rohstoff.kostenName(): String = when (this) {
 
 /** One rendered model per unit; rows wrap instead of hiding quantities. */
 @Composable
-fun RohstoffKostenGrafik(kosten: Map<Rohstoff, Int>, modifier: Modifier = Modifier) {
+fun RohstoffKostenGrafik(kosten: Map<Rohstoff, Int>, modifier: Modifier = Modifier, iconGroesse: Dp = 28.dp) {
     val modelle = remember(kosten) { rohstoffKostenModelle(kosten) }
     if (modelle.isEmpty()) return
     val beschreibung = remember(kosten) {
@@ -47,9 +48,9 @@ fun RohstoffKostenGrafik(kosten: Map<Rohstoff, Int>, modifier: Modifier = Modifi
     ) {
         modelle.forEach { rohstoff ->
             Image(
-                painter = rememberSpielIcon(rohstoff.rohstoffIconPfad(), 28.dp),
+                painter = rememberSpielIcon(rohstoff.rohstoffIconPfad(), iconGroesse),
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(iconGroesse),
                 contentScale = ContentScale.Fit,
             )
         }

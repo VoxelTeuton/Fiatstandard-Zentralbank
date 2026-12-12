@@ -80,6 +80,9 @@ class SpielNetzwerkDienst(
         }
         val id = freieId()
         val startzustand = SpielZustand(
+            zonenwirtschaftAktiv = true,
+            bankUndOffshoreRegelnAktiv = true,
+            lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
             spieler = namen.mapIndexed { index, name ->
                 Spieler(id = SpielerId(name), name = name, spielstil = stile[index])
             },
@@ -144,16 +147,63 @@ class SpielNetzwerkDienst(
         id: Long,
         sessionToken: String,
         betrachteterSpieler: String? = null,
+        bewegungenAlsAuswahl: Boolean = false,
     ): ErlaubteAktionenDto {
         val sitzung = pruefeSitzung(id, sessionToken)
         val spieler = sitzung.spielerAuswaehlen(betrachteterSpieler)
         val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+        val spiel = gespeichert.sitzung(engine)
+        val stand = if (spiel.zustand.aktiverSpieler == spieler) spiel.vorschauZustand else spiel.zustand
         return ErlaubteAktionenDto(
             spielId = id.toString(),
             spieler = spieler.wert,
-            aktionen = gespeichert.sitzung(engine).erlaubteAktionen(spieler).map { it.zuDto() },
+            aktionen = (if (bewegungenAlsAuswahl) spiel.erlaubteAktionenOhneTruppenbewegungen(stand, spieler)
+                else spiel.erlaubteAktionen(spieler)).map { it.zuDto() },
             revision = gespeichert.revision,
+            bewegungsStapel = if (bewegungenAlsAuswahl && stand.ergebnis == null) {
+                de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueAuswertung.eintraege(
+                    stand, de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueBereich.TRUPPEN)
+                    .takeIf { stand.aktiverSpieler == spieler }.orEmpty()
+                    .map { de.teutonstudio.zentralbank.protokoll.BewegungsStapelDto(it.titel, it.einheitenIds,
+                        stand.karte?.belegung?.kriegseinheitenNachId?.get(it.einheitenIds.first())?.position) }
+            } else if (bewegungenAlsAuswahl) emptyList() else null,
         )
+    }
+
+    suspend fun bewegungsZiele(id: Long, token: String, auswahl: String?, anfrage: de.teutonstudio.zentralbank.protokoll.BewegungsZieleAnfrageDto): ErlaubteAktionenDto {
+        pruefeVersion(anfrage.version)
+        val spieler = pruefeSitzung(id, token).spielerAuswaehlen(auswahl)
+        val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+        if (gespeichert.revision != anfrage.expectedRevision) throw RevisionKonflikt(anfrage.expectedRevision, gespeichert.revision)
+        require(anfrage.einheitenIds.size == anfrage.einheitenIds.toSet().size) { "Jede Kriegseinheit darf nur einmal gewählt werden." }
+        val spiel = gespeichert.sitzung(engine)
+        val stand = if (spiel.zustand.aktiverSpieler == spieler) spiel.vorschauZustand else spiel.zustand
+        val aktionen = de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueAuswertung.legaleBewegungen(
+            stand, spieler, anfrage.einheitenIds.toSet(), engine)
+        return ErlaubteAktionenDto(spielId = id.toString(), spieler = spieler.wert,
+            aktionen = aktionen.map { it.zuDto() }, revision = gespeichert.revision)
+    }
+
+    suspend fun lagerbericht(
+        id: Long, token: String, auswahl: String?,
+        anfrage: de.teutonstudio.zentralbank.protokoll.LagerberichtAnfrageDto,
+    ): de.teutonstudio.zentralbank.fachlogik.auswertung.LagerVerlagerungsbericht {
+        pruefeVersion(anfrage.version)
+        val spieler = pruefeSitzung(id, token).spielerAuswaehlen(auswahl)
+        require(anfrage.aktion.spieler == spieler) { "Die Anfrage gehört einem anderen Spieler." }
+        val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+        if (gespeichert.revision != anfrage.expectedRevision) {
+            throw RevisionKonflikt(anfrage.expectedRevision, gespeichert.revision)
+        }
+        val stand = gespeichert.sitzung(engine).vorschauZustand
+        require(stand.aktiverSpieler == spieler &&
+            stand.zugStatus?.phase == de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase.Epizug) {
+            "Verlagerung ist im eigenen Epizug möglich."
+        }
+        val aktion = anfrage.aktion
+        return de.teutonstudio.zentralbank.fachlogik.auswertung.LagerAuswertung.verlagerung(
+            stand, spieler, aktion.von, aktion.nach, aktion.mengen,
+        ).getOrThrow()
     }
 
     suspend fun beobachten(
@@ -173,7 +223,8 @@ class SpielNetzwerkDienst(
             spielId = id.toString(),
             spieler = spieler.wert,
             revision = gespeichert.revision,
-            beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler),
+            beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler,
+                planSitzung.zustand.zugStatus?.takeIf { it.spieler == spieler }?.prozug),
             plan = planSitzung.planFuer(spieler),
             planKonflikte = planSitzung.planAuswertung(spieler)?.konflikte.orEmpty(),
             einigungen = planSitzung.einigungen.filter { spieler in it.beteiligte || it.spieler == spieler },
@@ -251,6 +302,9 @@ class SpielNetzwerkDienst(
             val zustand = gespeichert.aktuellerZustand()
             val aktion = anfrage.aktion.zuDomain()
             val akteur = pruefeAkteur(zustand, aktion, sitzung.spieler)
+            if (aktion.istWaffenstillstandsAntwort()) {
+                require(anfrage.expectedRevision != null) { "Die Antwort benötigt die aktuelle Spielrevision." }
+            }
             if (sitzung.spieler.size > 1 && aktion.brauchtGeteiltesGeraetPasswort()) {
                 val passwoerter = anfrage.spielerPasswoerter.toMutableMap().apply {
                     if (akteur.wert !in this && anfrage.spielerPasswort.isNotBlank()) {
@@ -273,7 +327,9 @@ class SpielNetzwerkDienst(
             require(aktion.istSofortigeVerhandlung() || aktion.istAnnahme() || akteur == zustand.aktiverSpieler) {
                 "Nur der aktive Spieler darf seine Phase planen oder abschließen."
             }
-            if (aktion is SpielAktion.ProzugAbschliessen || aktion == SpielAktion.ZugBeenden) {
+            if (aktion is SpielAktion.ProzugAbschliessen || aktion == SpielAktion.ZugBeenden ||
+                aktion is SpielAktion.StartaufstellungBestaetigen
+            ) {
                 require(anfrage.expectedRevision != null) { "Ein Phasenabschluss benötigt die aktuelle Spielrevision." }
             }
             val schritt = spielDienst.aktionAusfuehren(id, aktion).getOrThrow()
@@ -325,14 +381,17 @@ class SpielNetzwerkDienst(
         sitzungsSpieler: Set<SpielerId>,
     ): SpielerId {
         val akteur = when (aktion) {
+            is SpielAktion.LagerAktion -> aktion.spieler
             is SpielAktion.SpielerStilSetzen -> aktion.spieler
             is SpielAktion.HauptbahnhofPlatzieren -> aktion.spieler
+            is SpielAktion.StartaufstellungBestaetigen -> aktion.spieler
             is SpielAktion.EckGebaeudeBauen -> aktion.spieler
             is SpielAktion.EckGebaeudeAufwerten -> aktion.spieler
             is SpielAktion.SchieneBauen -> aktion.spieler
             is SpielAktion.AnlageErrichten -> aktion.spieler
             is SpielAktion.BelegungAbreissen -> aktion.spieler
             is SpielAktion.SeewegEinrichten -> aktion.spieler
+            is SpielAktion.Offshore -> aktion.spieler
             is SpielAktion.SeewegEntfernen -> aktion.spieler
             is SpielAktion.KriegsEinheitBauen -> aktion.spieler
             is SpielAktion.KriegsEinheitEinsetzen -> aktion.spieler
@@ -358,6 +417,8 @@ class SpielNetzwerkDienst(
             is SpielAktion.KriegsAllianzBeitreten -> aktion.spieler
             is SpielAktion.WaffenstillstandAnbieten -> aktion.spieler
             is SpielAktion.WaffenstillstandAnnehmen -> aktion.spieler
+            is SpielAktion.WaffenstillstandAblehnen -> aktion.spieler
+            is SpielAktion.WaffenstillstandZurueckziehen -> aktion.spieler
             is SpielAktion.KriegKapitulieren -> aktion.spieler
             is SpielAktion.FriedensvertragVorschlagen -> aktion.spieler
             is SpielAktion.FriedensvertragAnnehmen -> aktion.spieler
@@ -393,7 +454,7 @@ class SpielNetzwerkDienst(
         is SpielAktion.ProzugAbschliessen,
         is SpielAktion.HandelsangebotAnnehmen,
         is SpielAktion.AnleihenangebotAnnehmen -> true
-        else -> false
+        else -> istWaffenstillstandsAntwort()
     }
 
     private fun zugwechselSpieler(zustand: SpielZustand): List<de.teutonstudio.zentralbank.fachlogik.modell.Spieler> {

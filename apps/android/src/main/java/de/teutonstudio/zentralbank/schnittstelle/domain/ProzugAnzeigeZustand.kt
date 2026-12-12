@@ -73,7 +73,8 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
     val zug = requireNotNull(zugStatus)
     val prozug = zug.prozug
     val aktiver = spieler.first { it.id == plan.spieler }
-    val verwaltung = plan.verwaltungsVerpflichtungen.map { verpflichtung ->
+    val reichsverwaltung = plan.verwaltungsVerpflichtungen.filter { it.id.ecke !in prozug.abgetrennteStandorte }
+    val verwaltung = reichsverwaltung.map { verpflichtung ->
         val versorgung = buildList {
             if (verpflichtung.bedarf.isNotEmpty()) {
                 add("Spielerbedarf: ${verpflichtung.bedarf.mengenText()}")
@@ -121,7 +122,9 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
         abbauErtraege = plan.abbauErtraege.entries.map { (rohstoff, menge) ->
             "+$menge ${rohstoff.name.lowercase()} · bereits gutgeschrieben"
         },
-        produktion = plan.produktionsStandorte.map { standort ->
+        produktion = plan.produktionsStandorte.filter {
+            it.verwaltungsstandort !in prozug.abgetrennteStandorte
+        }.map { standort ->
             ProduktionsAnzeige(
                 feld = standort.standort.feld,
                 titel = "${standort.typ.anzeigeText} · ${standort.standort.feld}",
@@ -156,7 +159,7 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
                 entgangeneErtraege = variante.entgangeneErtraege.mengenText().ifBlank { "keine" },
                 restbestand = variante.restbestand.mengenText().ifBlank { "keine Rohstoffe" },
                 versorgteStandorte = variante.versorgteStandorte.size,
-                gesamtStandorte = plan.verwaltungsVerpflichtungen.size,
+                gesamtStandorte = reichsverwaltung.size,
                 fehlendeRohstoffe = variante.fehlendeRohstoffe,
                 zahlungen = buildString {
                     append(variante.pflichtzahlungen.zuMarkString())

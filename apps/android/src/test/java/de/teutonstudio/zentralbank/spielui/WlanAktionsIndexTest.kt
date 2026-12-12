@@ -7,6 +7,17 @@ import org.junit.Test
 import kotlin.system.measureNanoTime
 
 class WlanAktionsIndexTest {
+    @Test fun kompakteTruppenauswahlErhaeltAlteKartenentwuerfeOhneKonkreteBewegungslisten() {
+        val bereich = SpielEventArbeitsbereich(events = listOf(SpielEvent("bewegung",
+            SpielEventInhalt.Kartenentwurf("krieg:Einheit bewegen", ausgewaehlteTruppen = listOf("e-0", "e-9")))))
+        val erlaubt = WlanAktionsIndex(emptyList(), hatTruppenAuswahl = true).validieren(bereich, 1)
+        assertFalse(erlaubt.events.single().ungueltig)
+        assertEquals(listOf("e-0", "e-9"), (erlaubt.events.single().inhalt as SpielEventInhalt.Kartenentwurf).ausgewaehlteTruppen)
+        val entfernt = WlanAktionsIndex(emptyList()).validieren(erlaubt, 2)
+        assertTrue(entfernt.events.single().ungueltig)
+        assertEquals(erlaubt.events.single().inhalt, entfernt.events.single().inhalt)
+    }
+
     private val spieler = SpielerId("p0")
 
     @Test fun grosseAktionslisteValidiertAlleEntwuerfeWieDieBisherigeSuche() {

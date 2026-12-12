@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import android.content.Context
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
@@ -224,7 +225,7 @@ object WlanMehrspielerLaufzeit {
                     aktuellerClient.beobachten(sitzung.sessionToken, sitzung.spielerId)
                 }
                 val aktionen = async {
-                    aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId)
+                    aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId, bewegungenAlsAuswahl = true)
                 }
                 val arbeitsbereich = async {
                     arbeitsbereichSperre.withLock {
@@ -241,6 +242,27 @@ object WlanMehrspielerLaufzeit {
             if (it is CancellationException) throw it
             meldeClientFehler(aktuellerClient, sitzung, it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.")
         }
+    }
+
+    suspend fun bewegungsZiele(ids: Set<String>, revision: Long): List<de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion> {
+        val aktuellerClient = client ?: error("Keine WLAN-Verbindung.")
+        val sitzung = _zustand.value.sitzung ?: error("Keine WLAN-Sitzung.")
+        val antwort = aktuellerClient.bewegungsZiele(sitzung.sessionToken, sitzung.spielerId, ids, revision)
+        check(client === aktuellerClient && _zustand.value.sitzung?.spielerId == sitzung.spielerId &&
+            _zustand.value.beobachtung?.revision == revision && antwort.revision == revision &&
+            antwort.spielId == sitzung.spielId && antwort.spieler == sitzung.spielerId) { "Die Bewegungsprüfung gehört nicht mehr zum aktuellen Spielstand." }
+        return antwort.aktionen.map { it.zuDomain() }
+    }
+
+    suspend fun lagerbericht(aktion: SpielAktion.LagerAktion.Verlagern, revision: Long):
+        de.teutonstudio.zentralbank.fachlogik.auswertung.LagerVerlagerungsbericht {
+        val aktuellerClient = client ?: error("Keine WLAN-Verbindung.")
+        val sitzung = _zustand.value.sitzung ?: error("Keine WLAN-Sitzung.")
+        val bericht = aktuellerClient.lagerbericht(sitzung.sessionToken, sitzung.spielerId,
+            de.teutonstudio.zentralbank.protokoll.LagerberichtAnfrageDto(expectedRevision = revision, aktion = aktion))
+        check(client === aktuellerClient && _zustand.value.sitzung?.spielerId == sitzung.spielerId &&
+            _zustand.value.beobachtung?.revision == revision) { "Der Bericht gehört zu einem älteren Spielstand." }
+        return bericht
     }
 
     /** Trennt nur den lokalen Client; ein eventuell auf diesem Gerät laufender Host bleibt aktiv. */
@@ -261,10 +283,11 @@ object WlanMehrspielerLaufzeit {
         aktion: SpielAktionDto,
         spielerPasswort: String = "",
         spielerPasswoerter: Map<String, String> = emptyMap(),
+        erwarteteRevision: Long? = null,
     ): Boolean {
         val aktuellerClient = client ?: return false
         val sitzung = _zustand.value.sitzung ?: return false
-        val revision = _zustand.value.erlaubteAktionen?.revision
+        val revision = erwarteteRevision ?: _zustand.value.erlaubteAktionen?.revision
             ?: _zustand.value.beobachtung?.revision
             ?: sitzung.revision
         return runCatching {

@@ -135,6 +135,20 @@ internal object KonfliktRegelwerk {
         )
     }
 
+    fun waffenstillstandsangebotEntfernen(
+        zustand: SpielZustand,
+        kriegId: KriegId,
+        von: SpielerId,
+        an: SpielerId,
+    ): SpielZustand = zustand.aendereKrieg(kriegId) { krieg ->
+        require(krieg.waffenstillstandsAngebote.any { it.von == von && it.an == an }) {
+            "Dieses Waffenstillstandsangebot ist nicht mehr offen."
+        }
+        krieg.copy(waffenstillstandsAngebote = krieg.waffenstillstandsAngebote.filterNot {
+            it.von == von && it.an == an
+        })
+    }
+
     fun waffenstillstandSchliessen(
         zustand: SpielZustand,
         ereignis: SpielEreignis.WaffenstillstandGeschlossen,

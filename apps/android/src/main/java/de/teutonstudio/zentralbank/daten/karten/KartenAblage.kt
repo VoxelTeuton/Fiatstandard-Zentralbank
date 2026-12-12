@@ -8,6 +8,7 @@ import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
 import de.teutonstudio.zentralbank.fachlogik.generierung.stabilerKartenSeed
 import de.teutonstudio.zentralbank.fachlogik.modell.AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION
 import de.teutonstudio.zentralbank.fachlogik.modell.AKTUELLE_KARTEN_FORMAT_VERSION
+import de.teutonstudio.zentralbank.fachlogik.modell.KARTEN_FORMAT_VERSION_MIT_VORKOMMEN
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import java.io.File
 import java.io.FileOutputStream
@@ -73,24 +74,17 @@ class KartenAblage(context: Context) {
                     }
             }
 
-        (vorlagen + eigeneKarten).sortedWith(
-            compareBy<KartenEintrag>(KartenEintrag::quelle)
-                .thenBy { eintrag -> eintrag.vorlage.name.lowercase() },
-        )
+        vorlagen + eigeneKarten.sortedBy { eintrag -> eintrag.vorlage.name.lowercase() }
     }
 
     suspend fun eigeneKarteSpeichern(
         vorlage: KartenVorlage,
         referenz: KartenReferenz?,
     ): KartenVorlage = withContext(Dispatchers.IO) {
-        val gespeicherteVorlage = if (vorlage.id.startsWith(EIGENE_ID_PRAEFIX)) {
-            vorlage.copy(formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION)
-        } else {
-            vorlage.copy(
-                formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
-                id = "$EIGENE_ID_PRAEFIX${UUID.randomUUID()}",
-            )
-        }
+        val gespeicherteVorlage = vorlage.copy(
+            formatVersion = maxOf(vorlage.formatVersion, KARTEN_FORMAT_VERSION_MIT_VORKOMMEN),
+            id = if (vorlage.id.startsWith(EIGENE_ID_PRAEFIX)) vorlage.id else "$EIGENE_ID_PRAEFIX${UUID.randomUUID()}",
+        )
         require(eigeneKartenVerzeichnis.exists() || eigeneKartenVerzeichnis.mkdirs()) {
             "Verzeichnis für eigene Karten konnte nicht angelegt werden."
         }
@@ -242,7 +236,7 @@ class KartenAblage(context: Context) {
             "Nicht unterstützte Kartenformatversion: ${version ?: "nicht angegeben"}."
         }
         val geladen = json.decodeFromJsonElement(KartenVorlage.serializer(), this)
-        val vorlage = if (geladen.formatVersion < AKTUELLE_KARTEN_FORMAT_VERSION) {
+        val vorlage = if (geladen.formatVersion < KARTEN_FORMAT_VERSION_MIT_VORKOMMEN) {
             kartenGenerator.verteileVorkommenNeu(
                 vorlage = geladen,
                 seed = stabilerKartenSeed(

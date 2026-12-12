@@ -62,7 +62,12 @@ class BeobachtungsErreichbarkeitLastTest {
             assertEquals(ids.filter { anlage.position in erwartetFelder.getValue(it) }.sortedBy { it.wert }, anlage.kontrolliertVon)
         }
         assertEquals(beobachtung, Json.decodeFromString<SpielBeobachtung>(Json.encodeToString(beobachtung)))
-        assertEquals(beobachtung.copy(betrachtenderSpieler = ids.last()), BeobachtungsAuswertung.fuerSpieler(zustand, ids.last()))
+        val zweiterBetrachter = BeobachtungsAuswertung.fuerSpieler(zustand, ids.last())
+        assertEquals(beobachtung.copy(betrachtenderSpieler = ids.last(), wirtschaft = null),
+            zweiterBetrachter.copy(wirtschaft = null))
+        assertTrue(requireNotNull(zweiterBetrachter.wirtschaft).aktuell.zonen.all {
+            karte.belegung.eckenNachPosition[it.standort]?.besitzer == ids.last()
+        })
         // Erreichbarkeit und Produktionsanschluss werden je Spieler gemeinsam
         // aufgebaut; die übrige Bewertung darf nur wenige Listendurchläufe benötigen.
         assertTrue("Schienenliste wurde $messLesungen Mal gelesen", messLesungen <= 10 * schienen.size)

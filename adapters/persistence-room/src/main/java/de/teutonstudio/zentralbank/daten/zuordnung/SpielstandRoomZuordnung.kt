@@ -12,7 +12,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private const val AKTUELLE_ROOM_FORMAT_VERSION = 4
+private const val AKTUELLE_ROOM_FORMAT_VERSION = 5
 
 private val spielstandJson = Json {
     classDiscriminator = "art"
@@ -46,6 +46,7 @@ fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
     val planung = spielstandJson.decodeFromString<SpielPlanungsDatensatz>(planungJson)
     return GespeichertesSpiel(
         id = spielId,
+        engineVersion = if (formatVersion >= 5) de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION else "4.1.0-mk2",
         planungen = planung.planungen,
         einigungen = planung.einigungen,
         planungsRevision = planung.revision,

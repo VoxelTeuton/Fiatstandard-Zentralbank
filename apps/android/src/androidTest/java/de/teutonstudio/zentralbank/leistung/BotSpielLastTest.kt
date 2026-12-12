@@ -17,6 +17,7 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import de.teutonstudio.zentralbank.spielui.BotSpielLeiste
+import de.teutonstudio.zentralbank.spielui.collectAsReferenzState
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -26,9 +27,67 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class BotSpielLastTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun alteAngebotsaufbereitungBlockiertPauseUndNeueAntwortenNicht() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".uitest"))
+        val spieler = List(7) { index -> Spieler(SpielerId("p$index"), if (index == 0) "Bot" else "Mensch $index",
+            steuerung = if (index == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH) }
+        fun angebot(id: Long, menge: Int) = HandelsAngebot(HandelsAngebotId(id), spieler[0].id, spieler[1].id,
+            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to menge), geforderterGeldbetrag = Geld.mark(1),
+            erstelltInZug = 1, erstelltInRunde = 1)
+        val begonnen = CountDownLatch(1)
+        val weiter = CountDownLatch(1)
+        val fertigGelesen = CountDownLatch(1)
+        val gelesen = AtomicInteger()
+        val alteAngebote = object : AbstractList<HandelsAngebot>() {
+            override val size = 100000
+            override fun get(index: Int): HandelsAngebot {
+                gelesen.incrementAndGet()
+                begonnen.countDown()
+                try { check(weiter.await(30, TimeUnit.SECONDS)) } finally { fertigGelesen.countDown() }
+                return angebot(index + 1L, 7)
+            }
+        }
+        val basis = SpielZustand(spieler = spieler, handelsAngebote = alteAngebote)
+        var stand by mutableStateOf(basis, referentialEqualityPolicy())
+        var status by mutableStateOf(BotStatus())
+        val antworten = mutableListOf<SpielAktion>()
+        try {
+            compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
+                BotSpielLeiste(stand, status, beiPause = { status = status.copy(pausiert = it) },
+                    beiAntwort = { _, aktion -> antworten += aktion })
+            } }
+            assertTrue(begonnen.await(10, TimeUnit.SECONDS))
+            compose.onNodeWithText("Handelsangebote werden vorbereitet …").assertIsDisplayed()
+            compose.onAllNodesWithText("Annehmen").assertCountEquals(0)
+            UiBildzeiten().use { bilder ->
+                val start = SystemClock.elapsedRealtimeNanos()
+                compose.onNodeWithText("Pausieren").performClick()
+                compose.onNodeWithText("Fortsetzen").assertIsDisplayed()
+                Log.i("UI_LASTTEST", "bot_100000_angebote_blockierter_worker_pause_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
+                val neu = angebot(100001, 9000)
+                compose.runOnIdle { stand = basis.copy(handelsAngebote = listOf(neu)) }
+                antwortenBereit()
+                compose.onNodeWithText("An Mensch 1: 9000 holz gegen 1,00 ℳ").assertIsDisplayed()
+                assertEquals(1L, fertigGelesen.count)
+                compose.onNodeWithText("Annehmen").performClick()
+                compose.runOnIdle { assertEquals(listOf(SpielAktion.HandelsangebotAnnehmen(spieler[1].id, neu.id)), antworten) }
+                weiter.countDown()
+                assertTrue(fertigGelesen.await(10, TimeUnit.SECONDS))
+                compose.waitForIdle()
+                compose.onNodeWithText("An Mensch 1: 9000 holz gegen 1,00 ℳ").assertIsDisplayed()
+                compose.onAllNodesWithText("An Mensch 1: 7 holz gegen 1,00 ℳ").assertCountEquals(0)
+                assertEquals(1, gelesen.get())
+                bilder.protokolliere("bot_100000_angebote_worker_pause_snapshotwechsel")
+            }
+        } finally { weiter.countDown() }
+    }
 
     @Test
     fun sechstausendAntwortenBleibenBeiBotaktionenPauseUndWiederaufnahmeBedienbar() {
@@ -60,7 +119,7 @@ class BotSpielLastTest {
         val antworten = mutableListOf<Pair<SpielerId, SpielAktion>>()
         val start = SystemClock.elapsedRealtimeNanos()
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
-            val stand by sitzung.zustandsFluss.collectAsState()
+            val stand by sitzung.zustandsFluss.collectAsReferenzState()
             BotSpielLeiste(stand, status, beiPause = { pausiert ->
                 BotKoordinator(sitzung).pause(pausiert)
                 status = BotStatus(false, sitzung.botFortschritt.pausiert, sitzung.botFortschritt.meldung)
@@ -69,9 +128,11 @@ class BotSpielLastTest {
                 sitzung.aktionAnwenden(aktion).getOrThrow()
             })
         } }
+        antwortenBereit()
         compose.onNodeWithText("Pausieren").assertIsDisplayed()
         Log.i("UI_LASTTEST", "bot_angebote_1000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         val liste = compose.onNodeWithContentDescription("Handelsangebote der Bots")
+        antwortenBereit()
         liste.performScrollToIndex(5999)
         val letztes = "An Mensch 6: 1000 holz gegen 1,00 ℳ"
         compose.onNodeWithText(letztes).assertIsDisplayed()
@@ -86,6 +147,7 @@ class BotSpielLastTest {
             assertEquals(2001000, sitzung.zustand.spieler[6].rohstoffe[Rohstoff.HOLZ])
             assertEquals(Geld.mark(9999), sitzung.zustand.spieler[6].geldkonto)
         }
+        antwortenBereit()
         liste.performScrollToIndex(5994)
         val vorletztes = "An Mensch 6: 999 holz gegen 1,00 ℳ"
         compose.onNodeWithText(vorletztes).assertIsDisplayed()
@@ -103,6 +165,7 @@ class BotSpielLastTest {
         assertFalse(BotKoordinator(geladen).schritt())
         compose.runOnIdle { sitzung = geladen }
         compose.onNodeWithText("Fortsetzen").assertIsDisplayed()
+        antwortenBereit()
         liste.performScrollToIndex(5988)
         compose.onNodeWithText("An Mensch 6: 998 holz gegen 1,00 ℳ").assertIsDisplayed()
         compose.onNodeWithText("Fortsetzen").performClick()
@@ -131,6 +194,7 @@ class BotSpielLastTest {
                 compose.onNodeWithText("Fortsetzen").assertIsDisplayed()
                 Log.i("UI_LASTTEST", "bot_1000_angebote_pause_ms=${(SystemClock.elapsedRealtimeNanos() - pauseBeginn) / 1e6}")
                 arbeit.join(30000)
+                antwortenBereit()
                 assertFalse("Bot-Arbeit muss nach Pause enden", arbeit.isAlive)
                 fehler.get()?.let { throw it }
                 bilder.protokolliere("bot_1000_angebote_aktionen")
@@ -191,6 +255,7 @@ class BotSpielLastTest {
         }
         compose.onNodeWithText("Pausieren").assertIsDisplayed()
         val liste = compose.onNodeWithContentDescription("Handelsangebote der Bots")
+        antwortenBereit()
         liste.performScrollToIndex(6000)
         val text = "An Mensch 6: 1000 holz gegen 1,00 ℳ"
         compose.onNodeWithText(text).assertIsDisplayed()
@@ -204,6 +269,12 @@ class BotSpielLastTest {
         }
     }
 
+
+    private fun antwortenBereit() {
+        compose.waitUntil(30000) {
+            compose.onAllNodesWithText("Handelsangebote werden vorbereitet …").fetchSemanticsNodes().isEmpty()
+        }
+    }
 
     private fun bild(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

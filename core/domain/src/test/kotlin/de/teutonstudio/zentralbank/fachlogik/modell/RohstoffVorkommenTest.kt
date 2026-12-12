@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.modell
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BotPreisAuswertung
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -42,6 +43,29 @@ class RohstoffVorkommenTest {
         }
 
         assertTrue(fehler.message.orEmpty().contains("nur im Gebirge"))
+    }
+
+    @Test
+    fun formatFuenfErlaubtTieflandKohleInAbbauUndPreisfindung() {
+        val feld = KartenFeld(0, 0, DreieckHaelfte.UNTEN)
+        val karte = Spielkarte(
+            formatVersion = 5,
+            id = "kohlebecken",
+            name = "Kohlebecken",
+            gelaendefelder = listOf(GelaendeFeld(feld, GelaendeTyp.EBENE)),
+            vorkommen = listOf(RohstoffVorkommen(feld, VorkommensArt.KOHLE)),
+        )
+        val geladen = Json.decodeFromString<Spielkarte>(Json.encodeToString(karte))
+        assertEquals(karte, geladen)
+        assertEquals(1, BotPreisAuswertung.geeigneteFelder(geladen, Rohstoff.KOHLE))
+        assertEquals(0, BotPreisAuswertung.geeigneteFelder(geladen, Rohstoff.EISEN))
+        geladen.pruefeFeldAnlage(feld, FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE))
+        assertThrows(IllegalArgumentException::class.java) {
+            geladen.pruefeFeldAnlage(feld, FeldAnlage.Wirtschaftsregion(BauteilTyp.EISENMINE))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            geladen.copy(formatVersion = 4)
+        }
     }
 
     @Test

@@ -25,6 +25,92 @@ class PhasenPlanungTest {
     private fun weitergeben() = SpielAktion.RohstoffHandeln(bert, anna, Rohstoff.HOLZ, 1, Geld.mark(1))
 
     @Test
+    fun offeneWaffenstillstaendeBlockierenDenZugBisZurLetztenSofortigenEntscheidung() {
+        val clara = SpielerId("Clara")
+        val krieg = KriegId("krieg")
+        val basis = start().let { it.copy(
+            spieler = it.spieler + Spieler(clara, "Clara"),
+            konflikte = setOf(Konflikt(anna, bert, krieg, verteidiger = setOf(bert, clara))),
+        ) }
+        val alt = SpielSitzung(basis)
+        alt.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(anna, krieg, bert)).getOrThrow()
+        alt.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(clara, krieg, anna)).getOrThrow()
+        alt.planungsAktionAnwenden(kaufen()).getOrThrow()
+        val sitzung = Json.decodeFromString<GespeichertesSpiel>(
+            Json.encodeToString(alt.alsGespeichertesSpiel(1)),
+        ).sitzung()
+        val bisher = sitzung.zustand
+        val plan = sitzung.planFuer(anna)
+        val revision = sitzung.revision
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.ZugBeenden).isFailure)
+        assertTrue(sitzung.ereignisAnwenden(de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.ZugBeendet).isFailure)
+        assertEquals(bisher, sitzung.zustand)
+        assertEquals(plan, sitzung.planFuer(anna))
+        assertEquals(revision, sitzung.revision)
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAblehnen(clara, krieg, anna)).isFailure)
+
+        val ablehnen = SpielAktion.WaffenstillstandAblehnen(bert, krieg, anna)
+        assertEquals(1, sitzung.planungsAktionAnwenden(ablehnen).getOrThrow().ereignisse.size)
+        assertTrue(sitzung.planungsAktionAnwenden(ablehnen).isFailure)
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.ZugBeenden).isFailure)
+        assertFalse(SpielAktion.ZugBeenden in sitzung.erlaubteAktionen(anna))
+        sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandZurueckziehen(clara, krieg, anna)).getOrThrow()
+        sitzung.planungsAktionAnwenden(SpielAktion.ZugBeenden).getOrThrow()
+        assertEquals(bert, sitzung.zustand.aktiverSpieler)
+    }
+
+    @Test
+    fun einUnbeteiligterAktiverSpielerBlockiertAlteAngeboteNichtUndNeueWerdenAbgelehnt() {
+        val clara = SpielerId("Clara")
+        val krieg = KriegId("krieg")
+        val basis = start().let { it.copy(
+            spieler = it.spieler + Spieler(clara, "Clara"),
+            konflikte = setOf(Konflikt(bert, clara, krieg)),
+        ) }
+        val sitzung = SpielSitzung(basis)
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(bert, krieg, clara)).isFailure)
+
+        val historisch = listOf(de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
+            .WaffenstillstandAngeboten(krieg, bert, clara))
+        val alt = GespeichertesSpiel(1, basis, historisch, engineVersion = "4.1.0-mk2")
+        val aktuell = alt.fuerAktuelleWaffenstillstandsregeln()
+        assertEquals(AKTUELLE_ENGINE_VERSION, aktuell.engineVersion)
+        assertEquals(historisch, aktuell.ereignisse.take(1))
+        assertTrue(aktuell.aktuellerZustand().konflikte.single().waffenstillstandsAngebote.isEmpty())
+        assertEquals(aktuell, aktuell.fuerAktuelleWaffenstillstandsregeln())
+        aktuell.sitzung().planungsAktionAnwenden(SpielAktion.ZugBeenden).getOrThrow()
+    }
+
+    @Test
+    fun uebernommenesAngebotSperrtDenProzugabschlussNicht() {
+        val krieg = KriegId("krieg")
+        val basis = start(ZugPhase.Prozug).copy(konflikte = setOf(Konflikt(
+            anna, bert, krieg,
+            waffenstillstandsAngebote = listOf(WaffenstillstandsAngebot(bert, anna, 1)),
+        )))
+        val alt = GespeichertesSpiel(1, basis, engineVersion = "4.1.0-mk2")
+        val sitzung = alt.fuerAktuelleWaffenstillstandsregeln().sitzung()
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(anna, krieg, bert)).isFailure)
+        sitzung.planungsAktionAnwenden(SpielAktion.ProzugAbschliessen(1)).getOrThrow()
+        assertEquals(ZugPhase.Epizug, sitzung.zustand.zugStatus!!.phase)
+        assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.ZugBeenden).isFailure)
+        sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAblehnen(anna, krieg, bert)).getOrThrow()
+        sitzung.planungsAktionAnwenden(SpielAktion.ZugBeenden).getOrThrow()
+    }
+
+    @Test
+    fun antwortDesAktivenSpielersIstSofortVerbindlichUndBeendetDenKrieg() {
+        val krieg = KriegId("krieg")
+        val sitzung = SpielSitzung(start().copy(konflikte = setOf(Konflikt(anna, bert, krieg))))
+        sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(bert, krieg, anna)).getOrThrow()
+        val antwort = SpielAktion.WaffenstillstandAnnehmen(anna, krieg, bert)
+        assertEquals(1, sitzung.planungsAktionAnwenden(antwort).getOrThrow().ereignisse.size)
+        assertTrue(sitzung.zustand.konflikte.isEmpty())
+        assertTrue(sitzung.planFuer(anna)!!.eintraege.isEmpty())
+        assertTrue(sitzung.einigungen.isEmpty())
+    }
+
+    @Test
     fun prozugVorlageSchliesstDiePhaseNichtAb() {
         val sitzung = SpielSitzung(start(ZugPhase.Prozug))
         val variante = de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung.plan(sitzung.vorschauZustand)!!

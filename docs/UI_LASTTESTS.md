@@ -1,22 +1,22 @@
 # UI-Lasttests und verbleibende Abdeckung
 
 Stand: 13. November 2026. Das Gesamtziel ist **noch nicht nachgewiesen**.
-Ein erfolgreicher Funktionstest oder eine schnelle Datenberechnung belegt keine
-flüssige Darstellung einer gesamten Ansicht.
-Die unten beschriebenen neuen Speicheränderungen haben noch keinen abschließenden
-59er-Gesamtlauf: Nach dem erfolgreichen neuen Navigationslasttest ist das
-physische Tablet nicht mehr über adb erreichbar. Die letzten vollständigen
-58er-Nachweise stammen vor diesen Speicheränderungen.
-Zusätzlich ist ein neuer WLAN-Schuldenlasttest gebaut, aber noch nicht auf
-Android ausgeführt. Er erweitert den zuletzt dokumentierten App-Testumfang
-um einen weiteren Test.
-Auch die zwei ergänzten WLAN-HUD-Lasttests sind bislang nur gebaut.
-Der zusätzliche WLAN-Marktplatztest ist ebenfalls gebaut, aber noch nicht ausgeführt.
-Dasselbe gilt für den neuen Außenhandelsbilanz-Gestentest.
-Auch die überarbeitete Planungsansicht einschließlich 20.000-Konflikte-Test
-hat noch keinen aktuellen Gerätelauf.
-Der neue Regelwerk-Blätter-/Zoom-Lasttest ist ebenfalls gebaut, aber noch nicht ausgeführt.
-Der ergänzte Bildzeittest für wiederholte Anleihendialog-Eingaben ist ebenfalls noch nicht auf dem Gerät ausgeführt.
+Der letzte vollständige Gerätelauf auf dem SM-X920 besteht mit **94 von 94
+Instrumentierungstests**, ohne Fehler oder übersprungene Tests (266,6 s).
+Verwendet wurde die isolierte, nicht debuggable `lasttest`-App mit
+Release-Einstellungen. Zum damaligen Stand bestanden 600 JVM-/Server-Tests und die
+Architekturprüfung. Die folgende Runde-0-Korrektur ist im letzten Abschnitt
+gesondert dokumentiert. Die früher nur gebauten Erweiterungen sind nun im
+aktuellen Gesamtumfang ausgeführt; die historischen Abschnitte unten bleiben
+als Verlauf erhalten.
+
+Ein auf 64 Umrisse begrenzter Formcache reduziert die isolierte Zeichenzeit
+von 20.000 hohen, gepunkteten Säulen im direkten Vergleich um ungefähr den
+Faktor neun. Raster und Marker bleiben identisch. Der vollständige
+Emissions-UI-Fall mit 20.000 positiv verzinsten Anleihen erreicht p95 17,8 ms.
+Mehrere Ansichten überschreiten weiterhin das 120-Hz-Budget von 8,33 ms;
+ein allgemeiner Flüssigkeitsnachweis bleibt offen. Die aktuellen Einzelwerte,
+verworfenen Versuche und Vergleichsgrenzen stehen in den letzten Abschnitten.
 
 ## Reproduzieren
 
@@ -3535,3 +3535,1960 @@ Architekturprüfung sowie App- und Android-Test-APK-Build
 Abriss-Kandidatenfall bei rund 44 ms, Beitritt und Konfliktaktualisierung bei rund
 399 und 422 ms. Der übrige Simulationsaufwand und die native UI-Matrix bleiben
 offen.
+
+### Ausgehandelte Gzip-Kompression großer WLAN-Antworten (13.11.2026)
+
+Der Android-WLAN-Host übertrug die vollständige große Kartenbeobachtung bisher
+unkomprimiert. Er komprimiert Antworten ab 4.096 UTF-8-Bytes jetzt mit Gzip,
+wenn der Client ausdrücklich `gzip` mit positiver Qualität anbietet und das
+Ergebnis kleiner ist. `Content-Length` bezeichnet die tatsächlich übertragenen
+Bytes; `Content-Encoding: gzip` kennzeichnet komprimierte Antworten,
+`Vary: Accept-Encoding` die Aushandlung. Kleine Antworten, ältere Clients ohne
+Angebot und `gzip;q=0` behalten ihre unkomprimierte Antwort.
+
+Spiel- und Lobbyclient fordern Gzip explizit an und entpacken Erfolgs- und
+Fehlerantworten anhand des Antwort-Headers. Antworten älterer Hosts ohne
+Kompression bleiben lesbar. Das explizite Entpacken ist nötig, weil das eigene
+`Accept-Encoding` Androids automatische Dekompression deaktiviert (siehe
+[Android-API-Dokumentation](https://developer.android.com/reference/java/net/HttpURLConnection)).
+
+Der bestehende echte TCP-/HTTP-Lasttest mit Radius 32, 6.144 Landfeldern,
+1.000 Schienen, 600 Anlagen, sieben Spielern und 64 Panzern vergleicht jetzt
+zusätzlich rohe HTTP-Antworten. Ohne Aushandlung entstehen 2.767.684 Body-Bytes,
+mit Gzip 118.779 Bytes, rund 95,7 % weniger. Der entpackte Body ist bytegleich
+zur unkomprimierten Antwort und ergibt dieselbe vollständige Beobachtung.
+Der Test prüft außerdem die tatsächliche Content-Length, Groß-/Kleinschreibung
+und Qualität des Angebots, ein Gzip-Verbot trotz Wildcard sowie kleine
+Authentifizierungsfehler. Beide Clients und die Laufzeit bleiben über wiederholte
+Abrufe und den Revisionswechsel geprüft. Ein gezielter Lauf ergab etwa
+72–76 ms für einzelne Beobachtungen sowie 366 ms für Beitritt und 402 ms für
+Konfliktaktualisierung. Das sind JVM-/Loopback-Messungen mit Aufwärmeinflüssen,
+kein Nachweis schnellerer nativer Bildzeiten oder physischen WLANs.
+
+Zwei zusätzliche Tests prüfen Angebotsqualitäten einschließlich null,
+ungültiger Zahlen und nicht unterstützter Verfahren sowie komprimierte und
+unkomprimierte UTF-8-Fehlermeldungen über echte HTTP-Verbindungen für Spiel-
+und Lobbyclient. Die gezielten fünf WLAN-Tests bestehen. Für native Navigation,
+Rendering, Speicherlast und echtes WLAN ist weiterhin kein Android-Gerät
+verbunden (`adb devices -l`: leere Geräteliste).
+
+Die Gesamtprüfung besteht mit 550 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 233, Anwendung 43, Netzwerkadapter 12, Android-App 262),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-gzip-final.log`, 34 s). Der Gesamtlauf bestätigt dieselben
+Bytegrößen; Beitritt und Konfliktaktualisierung lagen bei rund 384 und 421 ms.
+
+### Lokaler Aufbau der Truppenbewegungskandidaten (13.11.2026)
+
+Der globale Aktionsabruf durchsuchte bislang für jede eigene Einheit und jeden
+Stapel erneut sämtliche aus Gelände abgeleiteten Kartenkanten. Im neuen
+Radius-32-Lastfall mit 6.144 Landfeldern und 256 verteilten Panzern dauerte der
+Kandidatenaufbau rund 300 ms. Der Test sammelt Kandidaten über die Vorauswahl
+und verwirft sie anschließend; diese Zeit enthält ausdrücklich keine
+Einzelsimulation aller Bewegungen.
+
+Der Aufbau untersucht nun nur die Gelände-Dreiecke an den beiden Endpunkten
+der jeweiligen Truppenposition. Ein lokaler Cache desselben Aufrufs verwendet
+die sortierten Nachbarkanten für weitere Einheiten und Gruppen an derselben
+Position erneut. Die Suche bleibt auf dieselben Gelände-Kanten wie bisher
+beschränkt. Einzelbewegungen und alle Gruppenteilmengen bleiben vorhanden;
+die anschließende Engineprüfung wird unverändert ausgeführt. Gibt es keine
+Zielkante, wird die Gruppenenumeration vollständig übersprungen. Dies vermeidet
+auch den exponentiellen Aufbau nutzloser Teilmengen eines großen Schiffsstapels
+auf einer reinen Wasserkarte, für den der bisherige Kandidatenraum keine
+Bewegungen enthielt. Das erweitert dessen bisherige Zielauswahl nicht.
+
+Drei neue Tests prüfen den großen Fall gegen die bisherige globale Kantensuche,
+die vollständige Kandidatenliste für jeden befahrbaren Truppenstandort auf
+vollen, lückenhaften und reinen Wasserkarten sowie kleine Gruppen gegen
+ungefilterte vollständige Engineprüfungen. Die Matrix enthält beide
+Einheitentypen, fremde Truppen, Frieden/Krieg, fehlenden und ausreichenden
+Treibstoff sowie wechselnde Karten-Snapshots. Ein reiner Wasserstapel mit
+256 Schiffen erzeugt keine nutzlosen Gruppenkandidaten. Der große Fall behält
+exakt 2.510 Einzelbewegungskandidaten; im gezielten Nachherlauf dauerte der
+Aufbau rund 35 ms, im aufgewärmten Gesamtlauf rund 4 ms. Das sind synthetische
+JVM-Messungen, keine nativen Bildzeitmessungen und kein Beleg einer regulär
+entstandenen Maximalpartie.
+
+Große Stapel mit tatsächlichen Zielkanten erzeugen weiterhin sämtliche
+Teilmengen und können deshalb exponentiell viele globale Aktionen besitzen.
+Die bereichsweise native Truppenauswahl verwendet bereits eine konkrete
+Auswahl von Einheiten; der globale Bot-/WLAN-Aktionsraum benötigt hierfür
+weiterhin eine gesonderte Lösung. Vollständige Navigation, Rendering,
+Speicherlast und physisches WLAN bleiben ebenfalls offen.
+
+Die Gesamtprüfung besteht mit 553 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 236, Anwendung 43, Netzwerkadapter 12, Android-App 262),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-bewegung-final.log`, 47 s).
+
+### Direkte Truppenauswahl und begrenzte Aktionsmenüliste (13.11.2026)
+
+Der bereichsweise Menüpfad materialisiert bereits keine Gruppenteilmengen.
+Seine Zielabfrage suchte aber jede ausgewählte ID durch erneutes Filtern aller
+Kriegseinheiten. Im neuen Lasttest mit 20.000 Einheiten an 1.000 Positionen
+gehören je zehn Einheiten eines Stapels dem aktiven Spieler und zehn einem
+anderen Spieler. Die vollständige Stapelliste enthält genau 1.000 Einträge und
+alle 10.000 eigenen IDs. Der Test ruft für jeden Stapel und eine echte
+Dreier-Teilgruppe dessen Ziele ab. Diese 2.000 Aufrufe lasen vorher insgesamt
+40.000.000 Einheiten-Listeneinträge.
+
+KartenBelegung stellt nun wie ihre bestehenden Positionsindizes einen erst bei
+Bedarf erzeugten ID-Index der Kriegseinheiten bereit. Die Zielabfrage schlägt
+nur die ausgewählten IDs nach. Fehlende IDs, fremde Besitzer, verschiedene
+Positionen oder Einheitentypen bleiben ausgeschlossen. Der Index gehört zur
+jeweiligen Belegung; es gibt keinen Zustand über mehrere Karten-Snapshots
+hinweg. Der große Test bestätigt alle Ziele anhand der vollständigen
+Hexagon-Kanten und zählt nachher exakt 20.000 Listenzugriffe für den einmaligen
+Indexaufbau. Die gesamte Testschleife einschließlich unabhängiger Referenz- und
+Assertionarbeit lag im gezielten Vorherlauf bei rund 414 ms und im Gesamtlauf
+nachher bei rund 155 ms; dies ist ausdrücklich keine isolierte UI-Latenz.
+Ein zweiter Test prüft fehlende, fremde und versetzte Einheiten, leere Auswahlen,
+neue Belegungen sowie die Prozug-Sperre.
+
+Das Aktionsmenü reserviert nun die verfügbare Höhe für seinen mittleren
+Inhaltsbereich. Die bisher ungewichtete LazyColumn konnte die verfügbare Höhe
+vollständig beanspruchen, bevor die nachfolgende Schließen-Schaltfläche
+vermessen wurde. Der gewichtete Inhaltsbereich lässt Platz für Kopf und
+Schließen und hält auch die KI-Liste innerhalb dieser Grenzen.
+
+Zwei neue native Tests verwenden einen begrenzten Bereich von 320 × 400 dp.
+Der erste prüft 10.000 Einträge mit wenigen gleichzeitig materialisierten
+Schaltflächen, Scrollgesten, Erreichen des ersten/letzten Eintrags,
+Auswahl der korrekten IDs, Bestätigung/Abbruch und weiterhin sichtbares
+Schließen. Er erfasst dabei echte FrameMetrics über UiBildzeiten. Der zweite
+prüft Laden, Fehler mit erneutem Versuch, leere Liste und KI-Stilauswahl mit
+Schließen. Diese Tests sind für die native Ausführung vorbereitet; ADB liefert
+weiterhin eine leere Geräteliste. Die tatsächliche Bedienbarkeit, Bildzeiten und
+Speicherlast sind damit noch nicht auf einem Gerät nachgewiesen. Globale
+Bot-/WLAN-Gruppenteilmengen mit vorhandenen Bewegungszielen bleiben separat
+offen.
+
+Die Gesamtprüfung besteht mit 555 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 238, Anwendung 43, Netzwerkadapter 12, Android-App 262),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-truppenmenue-final.log`, 47 s). Die zwei neuen nativen Tests
+sind damit erfolgreich kompiliert, aber nicht ausgeführt.
+
+### Bewegungsergebnis ohne doppelte Ereignisanwendung (13.11.2026)
+
+Die vollständige Engineausführung einer bestätigten Truppenbewegung berechnete
+bereits bei der Ereigniserzeugung den Folgezustand: Bewegung, aufeinanderfolgende
+Kämpfe und anschließende Belagerungsaktualisierungen. Anschließend wandte der
+allgemeine Enginepfad alle erzeugten Ereignisse ein zweites Mal auf den
+Ausgangszustand an. Damit wurden unter anderem die Einheitenlisten erneut
+kopiert und die neuen Kartenbelegungen erneut aufgebaut und validiert.
+
+Der Bewegungszweig liefert jetzt Ereignisliste und den bereits berechneten
+Folgezustand gemeinsam zurück. Die Engine verwendet dieses Ergebnis direkt
+und prüft weiterhin die abschließenden Zustandsinvarianten. Die öffentliche
+Ausführung prüft weiterhin auch den Eingangszustand. Für andere Aktionen bleibt
+die allgemeine Ereignisanwendung bestehen. Das Bewegungsregelwerk verwendet
+zusätzlich den bereits eingeführten ID-Index der jeweiligen KartenBelegung.
+Kosten-, Besitzer-, Nachbarschafts-, Kampf- und Belagerungsprüfungen bleiben
+aktiv; das Format und die Reihenfolge der gespeicherten Ereignisse ändern sich
+nicht.
+
+Vier neue Engine-Tests prüfen die Bewegung von 10.000 unter insgesamt 20.000
+Schiffen einschließlich unveränderter fremder Einheiten, Gruppenkosten,
+Originalzustand und Replay. Im gezielten Vorherlauf benötigte die gesamte
+Engineausführung rund 76 ms und 140.000 Zugriffe auf die Ausgangsliste; nachher
+rund 47 ms und 80.000 Zugriffe. Der aufgewärmte Gesamtlauf lag bei rund 14 ms
+mit denselben 80.000 Zugriffen. Diese JVM-Messungen hängen von Aufwärmung und
+Last ab und belegen keine native Bildzeit. Die Tests decken Einzelbewegungen,
+Kämpfe mit beiden möglichen Siegern und vollständiger Vernichtung,
+Belagerungsereignisse, zwei aufeinanderfolgende Gegner in stabiler Reihenfolge
+und beide Endstandorte ab. Sie vergleichen konkrete Ereignisfolgen und den
+vollständigen Ergebniszustand mit separat abgespielten Ereignissen. Fehler
+leerer/doppelter/fehlender IDs, fremder Besitzer und ungültiger Zielkanten werden
+auch über den gebundenen Aktionsprüfer geprüft. Der ursprüngliche Zustand und
+sein Treibstoff bleiben nach Ablehnung unverändert.
+
+Das Gesamtziel bleibt offen. Globale Gruppenteilmengen mit Bewegungszielen,
+native Navigation, Rendering, Speicherlast und physisches WLAN sind durch
+diese Engineprüfungen nicht erledigt.
+
+Die Gesamtprüfung besteht mit 559 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 242, Anwendung 43, Netzwerkadapter 12, Android-App 262),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-truppenengine-final.log`, 48 s).
+
+### Typbezogene Planalternativen trotz großer Truppenstapel (13.11.2026)
+
+Der Planeditor fordert für Alternativen eines ausgewählten Planschritts nur
+Aktionen derselben konkreten Klasse an. Bisher berechnete SpielSitzung hierfür
+zuerst den gesamten globalen Aktionsraum und filterte ihn erst danach. Bei
+Finanzaktionen wurden damit unnötig alle Gruppenbewegungen erzeugt. Für einen
+Stapel mit tausenden Einheiten und vorhandenen Zielkanten ist die vollständige
+Enumeration sämtlicher Teilmengen praktisch nicht möglich.
+
+Die Standard-Engine unterstützt jetzt über die optionale Fähigkeit
+TypisierteAktionsAuswahl einen gezielten Abruf derselben Aktionsklasse. Die
+Domainauswertung prüft und sortiert die passenden Kandidaten wie bisher;
+bei anderen Klassen überspringt sie Truppenbewegungen und bei nicht
+kartenbezogenen Klassen den gesamten Kartenkandidatenaufbau. Bei ausdrücklich
+angeforderten Einzelbewegungen werden keine Gruppenteilmengen erzeugt.
+Explizit angeforderte Gruppenbewegungen und der vollständige globale Abruf
+behalten ihre komplette bisherige Auswahl. Es gibt keine Mengenobergrenze und
+keinen stillen Austausch von Gruppenaktionen. SpielSitzung nutzt die Fähigkeit
+nur, wenn ihre konkrete Engine sie implementiert; sonst verwendet sie deren
+bisherige vollständige Auswahl und filtert anschließend. So bleiben angepasste
+Engines und ihre eigenen Alternativlisten wirksam.
+
+Ein neuer Domain-Test vergleicht den typbezogenen Abruf mit der vollständig
+berechneten und danach gefilterten Liste. Die Matrix enthält aktiven und
+inaktiven Spieler, Epizug, noch nicht begonnenen Prozug und Runde null sowie
+Kartenbau- und Bewegungsarten einschließlich echter Gruppenaktionen. Auch
+leere Klassen und ausgeschiedene Spieler werden geprüft. Die vorhandenen
+Planalternativen-Cachetests mit angepasster Engine, Planänderung,
+Basiswechsel, Undo/Redo und veralteten Hintergrundaufträgen bestehen weiterhin.
+
+Ein neuer Anwendungstest führt den tatsächlichen SpielSitzung-Abruf bei
+20.000 Schiffen einschließlich eines eigenen 10.000er-Stapels an einer Küste
+mit vorhandenen globalen Bewegungskandidaten aus. Der Rückkaufplan erhält genau
+seine unveränderte Rückkaufalternative; hundert weitere Abfragen verwenden
+denselben Cache. Plan und ursprüngliche Einheiten bleiben unverändert. Im
+gezielten JVM-Lauf dauerte der erste Alternativenabruf rund 9 ms. Für diesen
+großen Fall wurde keine vollständige Vorherenumeration gestartet; die Messung
+ist kein Vorher/Nachher-Latenzvergleich und keine native Bildzeitmessung.
+
+Globale Bot-, Debug- und WLAN-Aktionsabrufe mit großen Gruppen bleiben weiterhin
+offen. Der typbezogene Abruf beseitigt deren vollständige Enumeration gezielt
+aus dem Finanz-Planeditor, ersetzt aber noch keine allgemeine komprimierte
+Darstellung sämtlicher Gruppenentscheidungen. Native Navigation, Rendering,
+Speicherlast und physisches WLAN bleiben ebenfalls zu verifizieren.
+
+Die Gesamtprüfung besteht mit 561 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 243, Anwendung 44, Netzwerkadapter 12, Android-App 262),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-typisierte-aktionen-final.log`, 49 s). Der erste
+Alternativenabruf lag im Gesamtlauf bei rund 8 ms.
+
+### KI-Debug ohne synchrone globale Gruppenenumeration (13.11.2026)
+
+Die KI-Debugoberfläche berechnete beim Aufbau der Komposition synchron sowohl
+die vollständige Beobachtung als auch alle legalen Aktionen. Bei großen
+Truppenstapeln mit Bewegungszielen wurde dabei eine exponentielle Anzahl von
+Gruppenteilmengen materialisiert. Das betraf schon das Öffnen der Ansicht.
+
+Die Ansicht lädt Beobachtung und normale Aktionen nun über einen Worker auf
+Dispatchers.Default. Ein eigener Domainabruf erhält alle bisherigen Aktionen
+außer Truppenbewegungen, ohne deren Kandidaten überhaupt aufzubauen.
+Aktionsschlüssel werden im Worker einmal erzeugt und für Listenschlüssel und
+Darstellung wiederverwendet. Beim Wechsel des Zustands werden Daten, Auswahl
+und Zielprüfung mit neuem Compose-State zurückgesetzt; abgebrochene Coroutines
+liefern kein Ergebnis in den neuen Snapshot. Lade- und Fehlerzustände werden
+sichtbar dargestellt.
+
+Bewegungen sind vollständig über die konkrete Auswahl zugänglich: Stapel
+öffnen, alle/keine oder beliebige einzelne IDs wählen und Ziele prüfen. Die
+ID-Liste ist lazy. Für die konkrete Auswahl werden nur lokale Zielkanten
+gesucht und jede Aktion mit der autoritativen Standard-Engine geprüft. Eine
+ID erzeugt die Einzelbewegung; mehrere IDs erzeugen die Gruppenbewegung mit
+stabil sortierten IDs. Es gibt kein Limit für die ausgewählte Gruppengröße und
+keine Beschränkung auf ein Listenpräfix. Anzahl und Zielkante stehen kompakt
+am Aktionsknopf; sämtliche IDs bleiben in der Auswahlliste erreichbar. So muss
+kein langer JSON-Text mit zehntausenden IDs pro Ziel vermessen werden.
+Die konkrete Auswahl prüft auch Wasserziele, die die lokale Truppenauswahl
+bereits anbietet; die bisherige globale Enumerationssuche war auf Gelände-Kanten
+begrenzt. Die Engine bleibt in beiden Fällen autoritativ.
+
+Zwei neue JVM-Tests prüfen die tatsächlichen Debug-Worker mit 20.000 Einheiten,
+einem eigenen 10.000er-Stapel an einer Küste und vorhandenen Bewegungskandidaten.
+Die Beobachtung behält sämtliche Einheiten und die Stapelliste alle eigenen
+IDs. Der Test weist über gezählte Lesethreads nach, dass die Datenauswertung
+den Aufruferthread verlässt. Es werden sechs konkrete Ziele für die gesamte
+Gruppe geprüft; eine beliebige nicht zusammenhängende Dreiergruppe behält ihre
+exakten IDs und Ziele. Fehlende/fremde/leere Auswahlen bleiben ausgeschlossen.
+Für kleine Panzer- und Schiffsstapel werden alle Teilmengen mit unabhängigen
+vollständigen Engineprüfungen sämtlicher Kartenkanten verglichen, einschließlich
+fehlenden Treibstoffs, Prozug und ausgeschiedenen Spielers. Alle bisherigen
+Nichtbewegungsaktionen sind identisch, und sämtliche vorherigen globalen
+Bewegungskandidaten bleiben über die konkrete Auswahl erreichbar.
+
+Im gezielten JVM-Lauf lagen Laden und vollständige Bewegungsprüfung bei rund
+135 und 170 ms; im aufgewärmten Gesamtlauf bei rund 21 und 127 ms. Diese Zeiten
+hängen von Aufwärmung und Last ab und sind keine nativen Bildzeiten. Eine
+vollständige Vorherenumeration des 10.000er-Stapels wurde nicht gestartet.
+Der neue native Test öffnet die Ansicht mit 20.000 Einheiten, erreicht die
+letzte der 10.000 auswählbaren IDs, wählt die nicht zusammenhängenden IDs e-0
+und e-9999, prüft die korrekte Callback-Aktion und wechselt während einer
+weiteren Zielprüfung auf einen leeren Snapshot. Er erfasst FrameMetrics und
+prüft, dass keine alte Auswahl oder Bewegung im neuen Snapshot erscheint.
+Die native Ausführung bleibt offen: ADB liefert weiterhin keine Geräte.
+
+Der globale Bot-/WLAN-Aktionsraum kann bei vorhandenen Gruppenzielen weiterhin
+exponentiell groß sein. Die neue Debugbedienung vermeidet ihn vollständig,
+ändert aber dessen separate Verträge nicht. Native Navigation, Rendering,
+Speicherlast und physisches WLAN bleiben weiter zu verifizieren.
+
+Die Gesamtprüfung besteht mit 563 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 243, Anwendung 44, Netzwerkadapter 12, Android-App 264),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-kidebug-final.log`, 43 s). Der neue native KI-Debug-Test
+ist erfolgreich kompiliert, aber nicht auf einem Gerät ausgeführt.
+
+### Begrenzte Kartenaktionsliste und Auswahl ohne komplette Neuzuordnung (13.11.2026)
+
+Die gemeinsame lokale/WLAN-Kartendarstellung baute sämtliche Aktionsknöpfe
+für einen gewählten Ort über forEach in einer Column auf. Viele Alternativen
+am selben Ort erzeugten damit sofort entsprechend viele Compose-Knoten. Eine
+separat sichtbare globale Aktionsliste wurde ebenso vollständig aufgebaut.
+Beide Bereiche verwenden nun eine gemeinsame LazyColumn mit getrennten
+Überschriften. Ihre Höhe ist auf höchstens die halbe verfügbare Bretthöhe
+begrenzt. Alle Einträge einschließlich doppelter Alternativen bleiben in
+Host-Reihenfolge über Scrollen erreichbar. Positionsbezogene Listenschlüssel
+vermeiden zusätzliche Serialisierung großer Gruppenaktionen. Kartenkamera und
+Auswahlcallbacks bleiben unverändert.
+
+Bei jeder neuen Feld-/Eck-/Kantenauswahl erzeugte SpielUiBildschirm bislang auch
+das vollständige 3D-Modell erneut aus der unveränderten Beobachtung. Er behält
+jetzt ein Grundmodell je Karte und Spielerreihenfolge und ergänzt nur die
+jeweilige Auswahlmarkierung. Unveränderte Listen und Objektdaten werden
+wiederverwendet. Das Abwählen verwendet unmittelbar dasselbe Grundmodell.
+Die Modellkopie führt weiterhin ihre bestehenden Auflagenprüfungen durch;
+es wird kein konstanter Gesamtaufwand der Modellkopie behauptet.
+
+Ein neuer JVM-Test verwendet 6.144 Landfelder, 1.000 Schienen, 100 Gebäude,
+600 Anlagen und 20.000 Truppen an 1.000 Positionen. Er vergleicht 31 wechselnde
+Feld-, Eck-, Kanten- und Nullauswahlen mit der bisherigen vollständigen
+Zuordnung. Sämtliche Modellwerte sind gleich; Grundauflagen und jeweils
+unveränderte Objektlisten bleiben dieselben Instanzen. Vorher wurden bei diesen
+Wechseln 190.464 Beobachtungsfelder gelesen, nachher keine. Im gezielten Lauf
+lag die gesamte Zuordnungszeit bei rund 160 ms vorher und 26 ms nachher.
+Diese JVM-Zeiten hängen von Last und Aufwärmung ab; sie belegen keine nativen
+Filament-Bildzeiten oder Speicherlast.
+
+Der neue native Aktionslistentest enthält 10.000 unterschiedliche Alternativen
+am selben Kartenort, eine bewusst doppelte Alternative und 1.000 globale
+Aktionen. Er prüft wenige gleichzeitig materialisierte Knöpfe, Scrollgesten,
+Erreichen des letzten Kontext- und Globaleintrags, korrekte Callbacks und einen
+Wechsel auf eine kurze Liste ohne alte Globaleinträge. Eine Schaltfläche
+außerhalb der begrenzten Liste bleibt sichtbar und bedienbar. FrameMetrics
+werden über UiBildzeiten erfasst. Der Test ist erfolgreich gebaut, aber seine
+native Ausführung bleibt mangels verbundenem Android-Gerät offen.
+
+Globale Gruppenenumeration in Bot-/WLAN-Aktionsabrufen und die umfassende native
+Navigation, Rendering-, Speicher- und WLAN-Matrix bleiben weiter offen.
+
+Die Gesamtprüfung besteht mit 564 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 243, Anwendung 44, Netzwerkadapter 12, Android-App 265),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-kartenwahl-final.log`, 28 s). Im aufgewärmten Gesamtlauf
+lag die Auswahlzuordnung bei rund 119 ms vorher und 13 ms nachher.
+ADB liefert weiterhin eine leere Geräteliste.
+
+### Spielbrettmodell und Kartenaktionsindex auf Hintergrund-Threads (13.11.2026)
+
+SpielUiBildschirm erzeugte das Grundmodell der Kartenbeobachtung und den
+vollständigen Interaktionskatalog einschließlich Filter und Ortsindex bislang
+synchron in remember-Blöcken. Auch nach der Wiederverwendung des Grundmodells
+für Auswahlwechsel fiel dieser Aufwand bei der ersten Darstellung und bei
+geänderten Karten-/Aktionsdaten weiterhin im Compose-Aufbau an.
+
+Beide Vorbereitungen laufen jetzt getrennt auf Dispatchers.Default. Ein
+Filterwechsel oder eine reine Aktionsänderung berechnet deshalb nicht das
+3D-Grundmodell erneut. Gleichwertige neue Netzwerk-DTOs behalten ihren
+Auftragsschlüssel. Bereits gezeichnete Modelle bleiben während einer neuen
+Berechnung angezeigt; die Kamera wird nicht eigens zurückgesetzt. Bis Modell
+und Aktionsindex zum aktuellen Stand bereit sind, werden weder Kontext-/
+Globalaktionen noch neue Kartenaktionsauswahlen angeboten. Ein Lade- oder
+Fehlerhinweis macht diesen Zustand sichtbar. Auswahlmarkierungen werden nur
+auf einem freigegebenen Stand gezeigt; ein Geometriewechsel setzt die bisherige
+Auswahl unmittelbar zurück.
+
+LaunchedEffect bindet beide Aufträge an den jeweils aktuellen Schlüssel und
+bricht alte Aufträge ab. Die Worker prüfen ihre Coroutine auf Abbruch und
+reichen Ergebnisse über withContext zurück. Ein laufender synchroner Teil der
+Modellzuordnung kann dabei zunächst zu Ende rechnen; sein abgebrochenes
+Ergebnis wird aber nicht mehr übernommen. Es gibt keinen globalen Cache und
+keine gemeinsame mutable Datenquelle für mehrere Bildschirme.
+
+Drei neue JVM-Tests prüfen die tatsächlichen Worker mit 6.144 Landfeldern und
+30.002 Aktionen, darunter Kartenbewegungen, globale und absichtlich intern
+gehaltene Aktionen. Modell und gefilterter Orts-/Globalindex stimmen mit der
+bisherigen synchronen Zuordnung überein. Gezählt erfasste Lesethreads der
+Kartenfelder und Filteraufrufe verlassen den Aufruferthread. Die vorbereitete
+Auswahl erhält sämtliche 27.000 sichtbaren Kartenaktionen und die globale
+Aktion in ihrer bisherigen Reihenfolge. Im gezielten Lauf dauerte die
+Teststrecke einschließlich Vergleichsarbeit rund 33 ms; das ist keine native
+Bildzeitmessung oder ein Vorher/Nachher-Latenzvergleich.
+
+Zwei getrennte Verzögerungstore halten eine alte Modellvorbereitung bzw. einen
+alten Aktionsfilter tatsächlich im Worker an. Nach Abbruch wird ein neuer
+Auftrag fertiggestellt, erst dann der alte freigegeben und dessen Ende
+abgewartet. In beiden Fällen bleibt das frische Ergebnis erhalten. Doppelte
+Aktionsalternativen bleiben ebenfalls erhalten.
+
+Der neue native Test verwendet SpielUiBildschirm mit tatsächlichem Spielbrett
+und 10.000 absichtlich verzögerten alten Aktionen. Er prüft sichtbaren
+Ladestatus ohne alte Aktionsknöpfe, Wechsel auf einen neuen Stand während der
+Blockade, Ausführung des neuen Knopfs und das Ausbleiben alter Knöpfe nach
+Freigabe des alten Auftrags. UiBildzeiten erfasst FrameMetrics. Der Test ist
+für die native Ausführung vorbereitet; ADB meldet weiterhin kein verbundenes
+Gerät. Filament-Bildzeiten, Eingabeflüssigkeit und Speicherverhalten bleiben
+damit ungeprüft. Auch die globale Bot-/WLAN-Gruppenenumeration bleibt offen.
+
+Die Gesamtprüfung besteht mit 567 Unit-Tests ohne Fehler oder übersprungene
+Tests (Domain 243, Anwendung 44, Netzwerkadapter 12, Android-App 268),
+Architekturprüfung sowie App- und Android-Test-APK-Build
+(`/tmp/zentralbank-brettvorbereitung-final.log`, 29 s). Der neue native
+Vorbereitungstest ist erfolgreich kompiliert, aber nicht auf einem Gerät
+ausgeführt.
+
+### WLAN-Truppenbewegungen als ausgehandelte konkrete Auswahl (13.11.2026)
+
+Der normale Android-WLAN-Beitritt und jedes Polling forderten bisher den
+vollständigen globalen Aktionsraum an. Ein eigener großer Stapel mit
+Bewegungszielen erzeugte dabei exponentiell viele Gruppenteilmengen, bevor die
+Oberfläche überhaupt bedienbar wurde. Die Android-Laufzeit fordert nun mit
+`GET /api/v1/games/{id}/actions?bewegungen=auswahl` eine kompakte Darstellung an.
+Sie enthält sämtliche bisherigen Nichtbewegungsaktionen und alle eigenen
+Truppenstapel des aktiven Spielers mit Titel, Startkante und vollständigen IDs.
+Die Liste ist eine Auswahlmöglichkeit, keine pauschale Bewegungserlaubnis.
+
+Konkrete Ziele werden über `POST /api/v1/games/{id}/movement-options` für genau
+die ausgewählten IDs und eine verpflichtende expectedRevision angefragt. Die
+Sitzung bestimmt den berechtigten Spieler. Der Dienst lädt einen vollständigen
+Snapshot, prüft die Revision und wertet dessen private Planungsvorschau für den
+aktiven Spieler aus. Für jeden lokalen Zielkandidaten prüft die autoritative
+Engine sämtliche bisherigen Regeln; nur legale Aktionen werden zurückgegeben.
+Andere Spieler, fremde/fehlende IDs und ungültige Teilgruppen liefern keine
+Bewegungsaktionen. Veraltete Revisionen werden abgelehnt. Es werden weder
+andere Teilmengen aufgebaut noch Gruppengrößen künstlich begrenzt.
+
+Der neue Ablauf im WLAN-Aktionsmenü lautet: Stapel mit erkennbarem Standort
+öffnen, alle/keine oder beliebige einzelne IDs auswählen, Hostziele anfordern,
+Ziel wählen und Bewegung ausdrücklich übernehmen. Die ID-Liste ist lazy und
+der Schließen-Knopf bleibt außerhalb der Liste. Eine ID verwendet die bisherige
+Einzelaktion, mehrere IDs die Gruppenaktion mit sortierten IDs. Die Ausführung
+läuft weiterhin durch die bestehenden Passwort-, Revisions- und Planungswege.
+Bei Revision, Sitzung oder Auswahlwechsel werden alte Prüfungen verworfen.
+Eine verspätete Antwort nach Verlassen der Verbindung stellt keine Sitzung
+wieder her und liefert keine verwendbaren Aktionen.
+
+Bestehende gespeicherte Kartenentwürfe für Truppenbewegungen bleiben als
+Werkzeug gültig, solange eigene Stapel verfügbar sind. Ihre konkreten IDs
+werden in die passende Auswahl übernommen; sie werden nicht durch den gesamten
+Stapel ersetzt. Abbrechen minimiert den Entwurf und erhält seine Daten.
+Bestätigte IDs werden zusammen mit dem Minimieren in genau einem
+Arbeitsbereich-Update gespeichert. Dadurch entsteht kein verspäteter aktiver
+Zwischenstand, der einen bereits geschlossenen Dialog erneut öffnen könnte.
+
+Die Erweiterung ist ausgehandelt: Ohne den neuen Queryparameter bleibt der
+vollständige alte Aktionsabruf erhalten. Das neue optionale Antwortfeld
+bewegungsStapel wird in dieser Antwort vollständig weggelassen, auch bei
+encodeDefaults=true. Alte strikte Decoder erhalten damit keine unbekannten
+Felder. Fehlt das Feld bei einem älteren Host, behält der Client den bisherigen
+Ablauf. Die API-Version bleibt 3. Der gemeinsame Router wird sowohl vom
+Android-Spielhost als auch vom freigegebenen Lobbyhost und dem separaten
+HTTP-Server verwendet. Angepasste Engines behalten ihren eigenen Aktionsraum;
+nur Engines mit der optionalen Auswahlfähigkeit überspringen die globale
+Bewegungserzeugung direkt.
+
+Zwei zusätzliche echte TCP-/HTTP-Tests prüfen 20.000 Schiffe, einen eigenen
+10.000er-Stapel an einer Küste mit vorhandenen globalen Bewegungskandidaten,
+alle IDs und Startpositionen, vollständige und nicht zusammenhängende
+Teilgruppen, Fremdzugriff, ungültige Sitzung und veraltete Revisionen. Der echte
+UI-Laufzeitbeitritt verwendet den neuen Abruf. Eine echte Planungsaktion enthält
+genau die gewählten drei IDs; die private Vorschau teilt den eigenen Stapel in
+3 und 9.997 Einheiten, während die fremde Beobachtung weiterhin den tatsächlichen
+Ausgangsstand ohne diese private Planung sieht. Es wird damit keine sofortige
+Ausführung eines noch geplanten Phasenbefehls behauptet. Ein tatsächlich
+verzögerter Zielabruf wird erst nach Verlassen der Laufzeit freigegeben und
+korrekt verworfen.
+
+Der kleinere HTTP-Test vergleicht die Nichtbewegungsaktionen mit dem alten
+vollständigen Abruf und prüft jede nichtleere Teilmenge eines Dreierstapels
+gegen unabhängige Engineprüfungen aller Kartenkanten. Er prüft auch die rohe
+Legacy-JSON-Antwort ohne neues Feld. Zwei weitere UI-Projektionstests prüfen
+Wiederverwendung gleichwertiger Stapelmetadaten, Sitzungs-/Revisionszuordnung
+und Erhalt gespeicherter Werkzeugdaten. Die KI-Debugauswertung verwendet nun
+dieselbe Domainfunktion für konkrete legale Bewegungen.
+
+Im gezielten großen HTTP-Lauf dauerten kompakter Abruf, Prüfung des gesamten
+10.000er-Stapels und UI-Beitritt rund 35, 102 und 252 ms. Im Gesamtlauf lagen
+sie bei rund 37, 109 und 200 ms; es entstanden sechs konkrete Ziele.
+Jede Testabfrage lädt einen neu JSON-dekodierten Datensatz. Eine vollständige
+Vorherenumeration des 10.000er-Stapels wurde nicht gestartet. Diese Werte sind
+JVM-/Loopback-Messungen und keine nativen Bildzeit- oder physischen WLAN-Werte.
+
+Drei neue native Tests prüfen die lazy Auswahl unter 10.000 IDs, beliebige
+Teilgruppen, veraltete Hostantworten nach Revisionswechsel, Bestätigung und
+Abbruch, Wiederherstellung gespeicherter IDs und den tatsächlichen HUD-Weg mit
+genau einem Arbeitsbereich-Update. FrameMetrics werden im Auswahltest erfasst.
+Die Tests sind gebaut, aber nicht ausgeführt: ADB meldet weiterhin keine Geräte.
+Die native Navigation, Bildzeiten und Speicherlast bleiben damit offen.
+
+Der vollständige globale Abruf bleibt für ältere Clients, Bots und andere
+Aufrufer unverändert und kann weiterhin exponentiell groß sein. Die normale
+aktuelle Android-WLAN-Laufzeit benötigt ihn für Bewegungen nicht mehr. Andere
+teure, tatsächlich finanzierbare Aktionsfamilien und die umfassende native
+UI-/WLAN-Matrix bleiben weiter zu prüfen; das Gesamtziel ist nicht abgeschlossen.
+
+Die Gesamtprüfung besteht mit 578 Unit-/Server-Tests ohne Fehler oder
+übersprungene Tests (Domain 243, Anwendung 44, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5, Android-App 272), Architekturprüfung sowie App- und
+Android-Test-APK-Build (`/tmp/zentralbank-wlan-truppenauswahl-final.log`, 24 s).
+Nach dem Bündeln des Arbeitsbereich-Updates bestehen die vollständigen
+App-Tests und beide APK-Builds erneut
+(`/tmp/zentralbank-wlan-truppenauswahl-ui-final.log`, 27 s).
+Die ergänzten nativen HUD-Tests sind ebenfalls erfolgreich kompiliert
+(`/tmp/zentralbank-wlan-truppenauswahl-native.log`, 3 s).
+
+### Gemeinsame Einzelwegprüfung innerhalb einer Bot-Entscheidung (13.11.2026)
+
+Die militärische Bot-Bewertung speicherte bisher nur das gesamte Suchergebnis
+je Gegner-/Auswahlmenge. Überlappende Gruppenkandidaten suchten dadurch die
+Wege derselben einzelnen Einheiten immer wieder. BotMilitaerPlaner prüft
+innerhalb einer Auswahl jede Einheit unabhängig am identischen
+Ausgangssnapshot und wählt danach den günstigsten Einzelweg. Diese unabhängigen
+Einzelprüfungen lassen sich für weitere Auswahlen wiederverwenden.
+
+Eine entscheidungslokale Suche hält nun erreichbare und erfolglose Wege je
+konkreter Einheiten-ID. BotStrategie verwendet je Gegnergruppe dieselbe Suche
+für den festen Zustand und Spieler dieser Entscheidung. Es gibt keinen Cache
+über mehrere Entscheidungen oder Zustände hinweg. Die Quellenreihenfolge bei
+gleich teuren Wegen, Wegkosten, erste Zielkante, Engineprüfungen und bestehenden
+Suchgrenzen bleiben erhalten. Ohne gegnerisches Ziel wird weiterhin keine
+Einheitenliste für die Wegsuche benötigt. Die bisherige Kandidatenauswahl und
+Bewertungsformel ändern sich nicht. Angepasste Entscheidungsfunktionen erhalten
+weiterhin ihren bisherigen Aktionsraum.
+
+Drei neue Anwendungstests vergleichen 66 Auswahlen aus sechs Einheiten mit
+jeweils vollständig frischen Suchläufen. Sie enthalten sämtliche nichtleeren
+Teilmengen, leere/fehlende Auswahlen, die Gesamtauswahl, unerreichbare Wege und
+wiederholte Abfragen in umgekehrter Reihenfolge. Die echten Engine-Simulationen
+sinken im erreichbaren Fall von 19.800 auf 600, im vollständig abgewiesenen
+Referenzfall von 1.980 auf 60. Weitere Wiederholungen lösen keine Simulationen
+aus. Die Ergebnisse sind gleich. Im gezielten JVM-Lauf lagen frische und
+geteilte Suchserie bei rund 339 und 3 ms, im Gesamtlauf bei rund 320 und 7 ms.
+Aufwärmung und Last beeinflussen die Zeiten; die Simulationszahlen sind die
+belastbarere Arbeitsmengenmessung.
+
+Weitere Referenzfälle prüfen Gleichstände mit unterschiedlicher
+Quellenreihenfolge, neue Kraftstoffbestände und entfernte Gegnerziele.
+Ein zusätzlicher tatsächlicher Kampfpfad belegt, warum keine pauschale
+Zusammenfassung nach Startposition erfolgt: Zwei Einheiten an derselben Kante
+haben wegen der deterministischen ID-Verlustregel unterschiedliche Ergebnisse.
+Eine erreicht das Ziel nach zwei Schritten, die andere stirbt am Zwischenhalt
+und erreicht es nicht. Die gemeinsame Suche erhält beide Ergebnisse korrekt,
+auch nach Abfrage beider IDs zusammen. Die künstliche Belegung dieses
+Referenzfalls ist kein Nachweis einer regulär ausgespielten Maximalpartie.
+
+Die vollständigen bestehenden Bot-/Partie-Tests bestehen weiterhin. Es wird
+hierdurch keine native Bildzeit- oder Speicherverbesserung behauptet; ADB
+meldet weiterhin kein verbundenes Gerät. Die globale exponentielle Erzeugung
+sehr großer Bot-Gruppen ist unverändert und bleibt offen. Auch wiederholte
+Reserveberechnungen je Kandidatenbewertung und die umfassende native
+UI-/WLAN-Matrix bleiben weiter zu prüfen.
+
+Die Gesamtprüfung besteht mit 581 Unit-/Server-Tests ohne Fehler oder
+übersprungene Tests (Domain 243, Anwendung 47, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5, Android-App 272), Architekturprüfung sowie App- und
+Android-Test-APK-Build (`/tmp/zentralbank-botwege-final.log`, 44 s).
+
+
+## Bot-Reserve nur bei Bedarf und einmal je Entscheidung (13. November)
+
+`BotStrategie` berechnet die Rohstoffreserve jetzt innerhalb einer Entscheidung
+verzögert und höchstens einmal. Auch Bauplaner und Schienenprojekt werden nur
+angefordert, wenn die Kandidaten sie benötigen. Kandidatenraum, Bewertungen,
+Gleichstandsreihenfolge und öffentliche Reserveberechnung bleiben erhalten;
+zwischen unterschiedlichen Zuständen wird keine Reserve geteilt.
+
+Zwei neue Anwendungstests verwenden 6.144 Landfelder und 600 Anlagen. Bei
+1.000 Angebotsablehnungen sinken die Anlagenlesungen von 600.600 auf null
+(gezielter JVM-Lauf ungefähr 17,6 auf 2,1 ms). Bei 1.000 rohstoffabhängigen
+Angeboten werden die 600 Anlagen einmal statt für jeden Kandidaten gelesen.
+Die Referenz prüft die Entscheidung unabhängig mit einer frisch berechneten
+Reserve, mit und ohne ausgeschlossenen Spitzenkandidaten sowie nach Änderungen
+von Baubedarf und Vorrat. Die ursprünglichen Zustände bleiben unverändert.
+Diese Arbeitsmengenmessung belegt keine native Bildzeitverbesserung.
+
+Die vollständige Prüfung besteht mit 583 Tests ohne Fehler oder übersprungene
+Tests: Domain 243, Anwendung 49, Netzwerkadapter 12, JSON-Protokoll 2,
+Server 5, Android-App 272. Architekturprüfung, App- und Test-APK-Build sind
+erfolgreich (`/tmp/zentralbank-botreserve-final.log`, 33 s).
+
+## Wieder verfügbare native Testumgebung (13. November)
+
+Das physische SM-X920 wurde erneut verbunden; der Nutzer hat USB-Debugging
+bestätigt. Installiert wurden ausschließlich die Pakete
+`de.teutonstudio.zentralbank.uitest` und `.uitest.test` des nicht debuggbaren
+Buildtyps `lasttest`. Die reguläre Spielinstallation wird nicht verändert.
+
+Der erste gezielte Lauf umfasst acht neue Tests und liefert sechs erfolgreiche
+Prüfungen. Zwei Testbedingungen mussten korrigiert werden: Der gespeicherte
+WLAN-Arbeitsbereich benötigt das vorhandene Phasenereignis, damit beim Laden
+keine neue Phase den Entwurf verdrängt. Seine Prüfung sucht danach ausdrücklich
+das Bewegungsereignis. Der Test der asynchronen Spielbrettvorbereitung treibt
+die Compose-Uhr selbst, weil die echte 3D-Szene kontinuierlich Frames anfordert.
+Mit dieser Uhrsteuerung besteht der Vorbereitungsfall im Wiederholungslauf.
+Ein vollständiger Lauf aller 89 Instrumentierungstests wurde anschließend
+gestartet; Ergebnis und Bildzeiten werden nach Abschluss ausgewertet.
+
+
+### Erster vollständiger aktueller Gerätelauf
+
+Der Lauf `/tmp/zentralbank-native-gesamt-20261113.log` führte alle 89
+Instrumentierungstests aus: 85 erfolgreich, vier fehlgeschlagen. Die acht
+neu hinzugekommenen Tests zu WLAN-Truppenwahl, Aktionsmenü, Kartenaktionsliste,
+KI-Debug und Spielbrettvorbereitung bestehen in diesem Gesamtlauf vollständig.
+Die große 3D-Interaktion besteht ebenfalls: erster tatsächlicher Feldtreffer
+nach rund 2.010 ms, native Bildrate 99,3/s in Ruhe und 91,1/s beim Verschieben.
+Die Bildintervalle stammen aus der natürlichen Renderuhr, nicht FrameMetrics.
+Das Gerät meldete Thermalstatus 0, keinen Energiesparmodus und 100 % Akku.
+
+Die vier Fehler wurden getrennt untersucht:
+
+- Ein echter Absturz der Spielerübersicht entsteht bei einem Spieler ohne
+  Handelsbuchungen. Die Legacy-Saldoabfrage verlangt mit `!!` einen Eintrag,
+  obwohl das Handelsregister nur beteiligte Personen kennt. Saldo-, Kapital-
+  und Zinsschuldenabfragen liefern für diese fehlenden Personen jetzt null
+  Zahlungsmittel. Ungültige Rundenindizes bleiben Fehler. Ein neuer JVM-Test
+  prüft unbeteiligte Spieler neben einem aktiven Emittenten über zwei Runden,
+  dessen unveränderte Emissions-/Zinswerte sowie ein vollständig leeres Register.
+- Der Anleihenablauftest verlangt einen einzelnen Textknoten, obwohl derselbe
+  Zahlungspartner bei mehreren Buchungen erscheint. Er prüft jetzt den ersten
+  vorhandenen sichtbaren Treffer nach dem Sprung zum Listenende.
+- Die Messung des eigenständigen Emissionsdiagramms wischte im unteren
+  Bildschirmbereich statt im oben liegenden Diagramm und erfasste kein Bild.
+  Die Echtzeit-Gestenhilfe kann jetzt ausdrücklich horizontal innerhalb der
+  Semantikgrenzen des Diagramms wischen. Die bisherigen vertikalen Gesten
+  behalten ihre bisherigen Koordinaten.
+- Der WLAN-Arbeitsbereichstest erwartete einen kleingeschriebenen Werkzeugnamen;
+  der tatsächliche Katalog verwendet `krieg:Panzer bauen`. Die Erwartung folgt
+  jetzt dem bestehenden Katalogschlüssel.
+
+Nach diesen Änderungen bestehen alle 273 Android-Unit-Tests und die
+Architekturprüfung. Beide APKs wurden erfolgreich neu gebaut
+(`/tmp/zentralbank-native-regression-build.log`, 25 s). Zusammen mit den
+unveränderten übrigen Modulsuiten sind das 584 JVM-/Server-Tests. Die vier
+korrigierten nativen Klassen werden vor dem nächsten Gesamtlauf erneut geprüft.
+
+
+### Emissionsdiagramm: tatsächliche Messgeste deckt quadratische Zeichenarbeit auf
+
+Alle sieben Tests aus den vier zunächst fehlgeschlagenen Klassen bestehen nach
+den Korrekturen (`/tmp/zentralbank-native-regression.log`, 62,6 s). Die nun
+wirklich auf dem Diagramm ausgeführte horizontale Systemgeste zeigt allerdings
+einen erheblichen Produktengpass: Bei 20.000 Emissionen und 10.002
+Leitzinswerten erreicht FrameMetrics p95 3.980,3 ms und maximal 4.036,1 ms.
+Das längste Bild enthält rund 2.038 ms Zeichenarbeit; alle elf beobachteten
+Bilder überschreiten das 8,33-ms-Budget. Ein erfolgreicher Funktionstest war
+hier ausdrücklich kein Flüssigkeitsnachweis.
+
+Die lokal vorhandenen Vico-3.1.0-Quellen zeigen die Ursache:
+`ColumnCartesianLayer.getDrawingStart` summiert für jede Serie erneut die
+vorhergehenden Säulenbreiten und die Breite der gesamten Säulengruppe. Bei
+20.000 Einzelserien entsteht quadratische Arbeit. Der neue, ausschließlich
+für den bestehenden Anbieter gleichbreiter Emissionssäulen verwendete
+`GleichbreiteSaeulenLayer` überschreibt die geschützte Breitenberechnung durch
+`dicke * count`. Die übrige Zeichenlogik der Bibliothek bleibt erhalten.
+Alle 20.000 Einzelserien, X-/Y-Werte, Farben, Gruppierungsabstände und
+gepunkteten Prognosesäulen bleiben bestehen; keine Daten werden verdichtet.
+
+Dieselbe native Prüfung besteht danach in 4,2 s Gesamtzeit. Die horizontale
+Messgeste erfasst 153 Bilder mit p95 19,9 ms und maximal 24,2 ms statt der
+sekundenlangen Hänger. Zoom und Scrollposition bleiben beim Zeitpunktwechsel
+erhalten. Alle Bilder liegen weiterhin über dem 120-Hz-Budget; die lineare
+Zeichenarbeit bei 20.000 Einzelserien bleibt eine offene Optimierung.
+Vorher-/Nachher-Bildberichte werden fortlaufend in
+`/tmp/zentralbank-native-final-bildzeiten.log` gesichert; dadurch verdrängt
+der Android-Ringpuffer keine frühen Messwerte mehr. Der Testbericht liegt in
+`/tmp/zentralbank-emissionen-render-nachher.log`.
+
+Die 273 Android-Unit-Tests, Architekturprüfung und beide APK-Builds bestehen
+auch mit dieser Optimierung (`/tmp/zentralbank-emissionen-render-build.log`,
+33 s). Ein erneuter vollständiger 89er-Gerätelauf wurde gestartet.
+
+
+### Abschließender vollständiger Gerätelauf: 89/89 erfolgreich
+
+`/tmp/zentralbank-native-final-gesamt.log` endet mit `OK (89 tests)` nach
+253,687 s. Keine Prüfung wurde übersprungen. Damit sind auch die zuvor nur
+gebauten Lasttests zu Speicher/Navigation, WLAN-Schulden, HUD, Marktplatz,
+Außenhandel, Planung, Regelwerk, Dialogeingaben und die acht neuen
+Truppen-/Aktions-/Worker-Tests im aktuellen Release-Testbuild ausgeführt.
+Die reguläre Installation wurde nicht ersetzt. Alle bestehenden und neuen
+JVM-Tests bleiben erfolgreich: Domain 243, Anwendung 49, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5, Android 273; insgesamt 584.
+
+Der Vergleichslauf der großen 3D-Karte liefert 63,6 Bilder/s in Ruhe und
+88,9 beim Verschieben, gegenüber 99,3 bzw. 91,1 im ersten aktuellen Lauf.
+Diese Streuung wird nicht als Effekt der ausschließlich das Emissionsdiagramm
+betreffenden Änderung interpretiert. Der natürliche Renderintervall-Test und
+FrameMetrics messen unterschiedliche Dinge und sind nicht gegeneinander
+umzurechnen.
+
+Die folgenden FrameMetrics-Werte stammen ausschließlich aus dem abschließenden
+Prozess 7246, gesichert durch den laufenden Logcat-Mitschnitt. p95 und Maximum
+sind Millisekunden; das Displaybudget betrug 8,33 ms. Kurze Interaktionsfälle
+und asynchrone Worker-Wechsel haben wenige Bilder und sind keine langen
+Scrollmessungen. Funktionsprüfungen können daher bestehen, obwohl ihre
+Bildzeiten noch optimierbar sind.
+
+| Messfall | Bilder | p95 ms | Max ms | Über Budget |
+| --- | ---: | ---: | ---: | ---: |
+| `aktionsmenue_10000_eintraege_scroll_auswahl_bestaetigung` | 57 | 13.04 | 21.26 | 10 |
+| `anleiheablauf_2000_scrollen` | 264 | 9.28 | 18.24 | 26 |
+| `anleiheablauf_10000_buchungen_scrollen` | 273 | 8.77 | 13.09 | 21 |
+| `anleihen_2000_projektionsrunden_diagrammwechsel_scrollen` | 224 | 16.10 | 39.50 | 63 |
+| `anleihen_fachhistorie_100_runden_2000_anleihen_wechsel` | 210 | 8.49 | 15.90 | 12 |
+| `truppen_20000_details_menge_bewegung_recycling` | 98 | 6.10 | 12.98 | 2 |
+| `bilanz_10000_reihen_skala_scrollen` | 78 | 22.11 | 36.30 | 11 |
+| `bot_1000_angebote_aktionen` | 43 | 5.36 | 11.21 | 2 |
+| `anleihe_2000_wiederholte_eingaben` | 24 | 4.97 | 11.32 | 1 |
+| `emissionen_20000_zinsrunden_10002_zeitpunktwechsel` | 149 | 16.77 | 20.03 | 149 |
+| `kartenaktionen_10000_kontext_1000_global_scroll_revision` | 27 | 6.02 | 7.11 | 0 |
+| `karten_berechtigungen_40000_bestand_phase_spieler_wechsel` | 16 | 7.42 | 10.15 | 1 |
+| `karteneditor_6144_verschieben` | 289 | 9.78 | 12.05 | 67 |
+| `ki_debug_20000_einheiten_teilgruppe_scroll_snapshotwechsel` | 81 | 13.07 | 18.85 | 7 |
+| `koordinator_50000_bot_pause_speichern` | 130 | 15.22 | 20.31 | 69 |
+| `regelwerk_blaettern_zoom_300` | 198 | 8.97 | 17.65 | 15 |
+| `spielui_10000_aktionen_worker_abbruch_snapshotwechsel` | 8 | 5.51 | 7.63 | 0 |
+| `spielbrett_1024_metadaten` | 30 | 20.41 | 21.67 | 30 |
+| `spielerablauf_filter_20000_scrollen` | 255 | 9.09 | 11.11 | 21 |
+| `spielerablauf_2000_anleihen_10000_laufzeit_scrollen` | 203 | 8.33 | 13.61 | 11 |
+| `spielerablauf_5700_scrollen` | 267 | 8.69 | 12.17 | 22 |
+| `laden_10000_scrollen` | 208 | 5.91 | 7.01 | 0 |
+| `verwaltung_20000_anleihen_runden_spieler_wechsel` | 62 | 16.85 | 18.52 | 13 |
+| `aussenhandel_1000_scrollen` | 321 | 6.85 | 13.36 | 4 |
+| `aussenhandel_stueck_1000_scrollen` | 335 | 7.61 | 10.24 | 3 |
+| `markt_1000_scrollen` | 204 | 9.45 | 11.45 | 26 |
+| `markt_stueck_1000_scrollen` | 196 | 7.87 | 9.78 | 3 |
+| `wlan_truppen_10000_ids_teilgruppe_hostpruefung_revision_bestaetigung` | 91 | 6.81 | 13.35 | 3 |
+
+Offen bleiben insbesondere die lineare Zeichenarbeit des Emissionsdiagramms
+mit 20.000 Einzelserien, teure Einzelbilder bei Diagramm-/Metadatenwechseln,
+Bildzeitstreuung unter wiederholter Last, der reale Zwei-Geräte-WLAN-Test und
+die globale exponentielle Gruppen-Kandidatenerzeugung mit erreichbaren Zielen.
+Die kompakte Android-WLAN-Auswahl und KI-Debug umgehen diese globale Erzeugung;
+Bot-/Legacy-Aufrufer sind damit nicht allgemein gelöst. Das Gesamtziel bleibt
+aktiv und wird durch diesen erfolgreichen 89er-Funktionslauf nicht als
+abgeschlossen erklärt.
+
+
+## Emissionsdiagramm: Profil und Rasterprüfung des verbleibenden Aufwands
+
+Der vorherige vollständige 89er-Lauf war nachweislicher Fortschritt:
+Funktionstests und aktuelle Bildmessungen sind vorhanden, und der nächste
+Engpass ist anhand dieser Messungen eingegrenzt. Das physische SM-X920 bleibt
+verbunden und autorisiert. Die aktuellen Arbeiten verwenden weiter nur die
+isolierte, nicht debuggable `.uitest`-Installation.
+
+Die zunächst zusätzlich geprüfte Sichtbereichsprüfung der Säulen bewahrt zwar
+das Raster, verbessert diesen Lastfall aber nicht: p95 bleibt bei rund
+16,7 ms. Sie wurde wieder entfernt. Auch die versuchsweise Zusammenfassung
+waagerechter Teilstücke des dichten Linienpfads wurde entfernt: Ein echter
+Rastervergleich deckt bei rückwärts laufenden gepunkteten Linien eine
+veränderte Punktverteilung auf. Die Linienzeichnung bleibt unverändert.
+Die entsprechenden Tests prüfen nun gerade diese Darstellungsdetails.
+
+Das optionale bestehende `mitUiThreadProfil` sammelt während der tatsächlichen
+horizontalen Geste 619 Stichproben. Darunter finden sich 27 Proben mit
+Unterlistenverwaltung sowie erhebliche Arbeit in `LineCartesianLayer.Line.draw`
+und dessen nativem `drawPath`. Solche Profilaufnahmen verändern die Laufzeit;
+ihre Bildzeiten dienen nicht als unverfälschte Performancewerte.
+Die Profile liegen in `/tmp/zentralbank-emissionen-ui-profil.txt` und
+`/tmp/zentralbank-einzelsaeulen-ui-profil.txt`.
+
+Der frühere gleichbreite Layer heißt nun `EmissionsSaeulenLayer` und ist
+explizit auf das bestehende Modell mit einer Säule je Emissionsserie begrenzt.
+Diese Eigenschaft prüft er einmal je Modellinstanz. Er behält die direkte
+Breitenberechnung und zeichnet die Einzelserien ohne die sonst wiederholte
+Teilbereichssuche, Triple-Ergebnisse, Unterlisten und deren Iteratoren. Die
+Höhen-/Positionsberechnung, negative Werte, Farbzuordnung, Markerziele und
+Deckkraft bleiben erhalten. Es gibt weiterhin 20.000 einzelne Datenbalken.
+In 620 Vergleichsproben findet sich keine Unterlistenverwaltung mehr;
+Linienzeichnung und Achsenbeschriftung bleiben messbare Aufwandsschwerpunkte.
+Stichprobenzahlen sind keine exakten CPU-Zeitanteile oder Allokationszähler.
+
+Der neue `GleichbreiteSaeulenRenderTest` vergleicht den vollständigen Rasterinhalt
+pixelgenau mit dem unveränderten Vico-Layer: acht Kombinationen aus LTR/RTL,
+Zoom und Anfang/Ende des Scrollbereichs, 96 Einzelserien, drei Farben, normale
+und gepunktete Säulen, positive/negative Werte und 7,5-dp-Breite. Zusätzlich
+vergleicht er die tatsächlich erzeugten Marker mit Werten, Positionen und
+Farben. Ein weiterer Interpolationstest vergleicht bei 20.000 Punkten normale
+und gepunktete waagerechte Abschnitte in beiden Richtungen und drei
+Ausschnitten gegen den bisherigen Sharp-Pfad. Der bestehende Test erhält
+weiterhin alle alternierenden Stützpunkte und die gezoomte Kurve.
+
+Neun gezielte native Prüfungen bestehen einschließlich dieser Raster-/Marker-
+Referenzen, Emissionsdiagramm, Bilanzdiagramm mit 10.000 Runden und der großen
+Wirtschaftsansichten (`/tmp/zentralbank-einzelsaeulen-native.log`, 29,57 s).
+Die erste normale Emissionsmessung ergibt p95 15,74 ms und maximal 21,71 ms
+bei 154 Bildern, alle oberhalb des 8,33-ms-Budgets. Gegenüber den früheren
+16,8–19,9 ms ist das nur eine kleine Verbesserung mit weiterhin offenen
+Streuungsfragen, kein Nachweis gleichmäßiger 120 Hz.
+
+273 Android-Unit-Tests, Architekturprüfung und beide APK-Builds bestehen
+(`/tmp/zentralbank-einzelsaeulen-build2.log`, 28 s). Die übrigen unveränderten
+Modulsuiten ergeben zusammen weiter 584 erfolgreiche JVM-/Server-Tests.
+Die vollständige native Matrix umfasst jetzt 91 Tests; ihr Kontrolllauf wurde
+in `/tmp/zentralbank-einzelsaeulen-gesamt.log` gestartet.
+
+
+### Direkter Layervergleich verwirft die Einzelsäulen-Sonderbehandlung
+
+Der 91er-Gesamtlauf mit der versuchten Sonderbehandlung besteht zwar vollständig
+(`/tmp/zentralbank-einzelsaeulen-gesamt.log`, 254,442 s). Die reale
+Emissionsmessung schwankt jedoch auf p95 21,40 ms und maximal 36,20 ms.
+Der anschließend ergänzte direkte Vergleich ohne Achsen und Linien widerlegt
+einen relevanten Geschwindigkeitsvorteil dieser Sonderbehandlung: Bei 20.000
+hohen, gepunkteten Säulen liegen beide Varianten in zwei alternierenden
+Messpaaren bei etwa 135–145 ms reiner Layer-Zeichenzeit. Die Sonderbehandlung
+wurde deshalb wieder entfernt. Der endgültige Layer überschreibt weiterhin
+nur die bewährte konstante Säulenbreitensumme; sämtliche Zeichen- und
+Markerlogik stammt wieder unverändert aus Vico.
+
+Die Messhülle muss von `ColumnCartesianLayer` erben, weil Vico generische
+`CartesianLayer`-Delegaten trotz des Interfaces ablehnt. Der korrigierte Test
+reicht Dimensionen, Wertebereiche und Marker an den jeweiligen tatsächlichen
+Layer durch und misst ausschließlich dessen `draw`-Aufruf. Die Referenz
+enthält bereits die direkte Breitenberechnung und vergleicht dadurch nicht
+nochmals mit dem zuvor beseitigten quadratischen Engpass.
+
+### Begrenzter Cache für unveränderte gepunktete Säulenformen
+
+Bei den hohen Säulen erzeugt Vicos `DashedShape` bei jedem Aufruf einen neuen
+Umriss und sämtliche einzelnen Kreise. Die Emissionsdarstellung verwendet
+jetzt `DiagrammFormCache`, einen gemeinsamen LRU-Cache mit höchstens 64
+Umrissen für alle Farben. Schlüssel sind Größe, Schreibrichtung, Pixeldichte
+und Schriftmaßstab. Der bestehende Vico-Code kopiert den unveränderten Umriss
+in seinen Zeichenpfad; Farben, Datenwerte, Marker und Punktabstände bleiben
+unverändert. Andere Aufrufer des allgemeinen Säulenanbieters verwenden den
+bisherigen Anbieter ohne Cache. Keine globale oder spielübergreifende
+Speicherung entsteht.
+
+Der direkte reale Zeichenvergleich im selben Prozess liefert nach dieser
+Änderung:
+
+| Durchlauf | Referenz/Cache | Zeichenaufrufe | Median ms | p95 ms |
+| --- | --- | ---: | ---: | ---: |
+| 0 | Referenz | 15 | 135,30 | 140,84 |
+| 1 | Cache | 66 | 14,21 | 16,12 |
+| 2 | Referenz | 13 | 137,59 | 140,33 |
+| 3 | Cache | 69 | 14,40 | 19,36 |
+
+Das ist eine ungefähr neunfache Beschleunigung des isolierten Layer-Aufrufs
+in diesem Lastfall, keine neunfache Beschleunigung einer gesamten Ansicht.
+Beide Varianten bekommen identische 20.000 Säulen, dieselben positiven und
+negativen Höhen, Farben, Zoom-/Scrollzustände und Echtzeitgesten. Die geringe
+Bildzahl der Referenz entsteht durch deren lange Zeichenaufrufe; es werden
+keine künstlichen Bilder hinzugezählt. Die vollständige Emissionsansicht mit
+Leitzinslinie erreicht im selben Lauf weiterhin p95 22,90 ms; die lange
+gepunktete Linie bleibt ein Aufwandsschwerpunkt.
+
+Der neue native Cachetest prüft 1.000 Wiederverwendungen mit nur einer
+Berechnung, die LRU-Verdrängung bei einem Testlimit von drei Umrissen,
+verschiedene Größen und Ausrichtungen, Dichten und Schriftmaßstäbe sowie die
+unveränderten vollständigen Pfade nach Verdrängung. Raster- und Markerreferenz
+bestehen ebenfalls vollständig. Insgesamt bestehen neun gezielte native Tests
+(`/tmp/zentralbank-formcache-native.log`, 26,364 s), 273 Android-Unit-Tests,
+Architekturprüfung und beide APK-Builds (`/tmp/zentralbank-formcache-build.log`,
+62 s). Alle übrigen unveränderten Modulsuiten ergeben weiterhin insgesamt
+584 erfolgreiche JVM-/Server-Tests.
+
+Ein zweiter tatsächlicher Emissions-UI-Fall verwendet nun 20.000 durchgehend
+positiv verzinste Anleihen. Der alte Fall mit konstantem Kupon von zwei Mark
+hat für die meisten großen Nennwerte gerundet null Prozent und fordert damit
+nur wenige hohe Punkt-Säulen. Beide Fälle prüfen alle 20.000 Datenbalken,
+10.002 Leitzinswerte, tatsächlichen Zoom und Scrollen sowie den Erhalt der
+Ansicht beim Zeitpunktwechsel. Der neue Gesamtlauf umfasst 94 Tests und liegt
+in `/tmp/zentralbank-formcache-gesamt.log`.
+
+
+### Abschließender Formcache-Gesamtlauf: 94/94 erfolgreich
+
+`/tmp/zentralbank-formcache-gesamt.log` endet mit `OK (94 tests)` nach
+266,477 s. Alle 94 Prüfungen melden einen erfolgreichen Abschluss; keine
+Prüfung ist fehlgeschlagen oder übersprungen. Der Formcache, seine
+Schlüssel-/Verdrängungsprüfung, der Vergleich der Raster und Marker, die
+zusätzliche Prüfung gepunkteter Linien und beide realen 20.000-Emissionen-
+Ansichten sind damit im vollständigen aktuellen Gerätelauf enthalten.
+Die 584 JVM-/Server-Tests und die Architekturprüfung bleiben erfolgreich.
+
+Im vollständigen Prozess 28926 bestätigt sich der direkte CPU-Vergleich:
+
+| Durchlauf | Referenz/Cache | Zeichenaufrufe | Median ms | p95 ms |
+| --- | --- | ---: | ---: | ---: |
+| 0 | Referenz | 13 | 142,13 | 143,90 |
+| 1 | Cache | 65 | 15,49 | 18,69 |
+| 2 | Referenz | 11 | 171,62 | 174,72 |
+| 3 | Cache | 64 | 18,23 | 20,90 |
+
+Für die tatsächliche Emissionsansicht ergeben sich unabhängig davon:
+
+| Datenfall | Bilder | p95 ms | Max ms |
+| --- | ---: | ---: | ---: |
+| 20.000 Emissionen mit konstant zwei Mark Kupon | 152 | 17,16 | 23,98 |
+| 20.000 positiv verzinste Emissionen | 152 | 17,82 | 24,47 |
+
+Alle diese Bilder liegen weiterhin oberhalb des 8,33-ms-Budgets. Die
+gepunktete Leitzinslinie mit 10.002 Werten bleibt ein gemessener
+Aufwandsschwerpunkt. Der Cache ist deshalb eine belegte Verbesserung des
+schweren Säulenfalls, keine abschließende Lösung der gesamten Darstellung.
+Das native 3D-Szenario besteht ebenfalls, mit 59,8 Bildern/s in Ruhe und
+80,9 beim Verschieben in diesem Lauf. Die bekannten Schwankungen werden nicht
+der ausschließlich die Emissionssäulen betreffenden Änderung zugeschrieben.
+
+Der fortlaufende Mitschnitt liegt in
+`/tmp/zentralbank-einzelsaeulen-bildzeiten.log`; diese Datei enthält mehrere
+Prozesse und auch ausdrücklich markierte Profilaufnahmen. Für die obigen
+abschließenden Zahlen wurde ausschließlich Prozess 28926 ohne aktivierten
+Stichprobenprofiler ausgewertet.
+
+Der endgültige Produktstand enthält weder die verworfene Sichtbereichsprüfung
+noch die waagerechte Pfadvereinfachung noch die Einzelsäulen-Sonderzeichnung.
+Er enthält die ursprüngliche konstante Breitenberechnung und den begrenzten
+Umrisscache. Das Gesamtziel bleibt aktiv: lange gepunktete Linien,
+Diagrammwechsel, der Zwei-Geräte-WLAN-Nachweis und die globale exponentielle
+Gruppen-Kandidatenerzeugung sind weiterhin offen.
+
+
+## Treibstoffgrenzen vor der globalen Bewegungs-Teilmengenbildung
+
+Der vorherige 94er-Gerätelauf mit dem Formcache ist nachweislicher Fortschritt.
+Die anschließende Quellenprüfung bestätigt für gepunktete Linien, dass Vico
+auch den nicht sichtbaren Linienanfang verarbeitet, um die Punktphase beim
+Scrollen zu erhalten. An der Linienzeichnung wurde in diesem Abschnitt nichts
+geändert. Daneben bleibt der globale Truppen-Kandidatenaufbau ein erheblicher
+Engpass, insbesondere für den tatsächlichen Bot-Koordinator.
+
+Ein begrenzter Vorher-Test mit zwölf Schiffen und null Schweröl erzeugt
+8.166 Gruppenkandidaten und 24 Einzelkandidaten, obwohl keine Bewegung
+bezahlbar ist (`/tmp/zentralbank-treibstoff-vorher.log`, 46,26 ms im gezielten
+JVM-Lauf). Bei sehr großen Stapeln wächst dieser unnötige Raum exponentiell.
+Der neue Aufbau überspringt eigene Einheiten ohne ihren Bewegungsrohstoff.
+Für Gruppen werden außerdem nicht befahrbare Ziele entfernt und die exakt
+bezahlbare Größe aus der bestehenden Kostenformel abgeleitet:
+
+`gruppenKosten = n * grundkosten - (n - 1) = n * (grundkosten - 1) + 1`.
+
+Für Grundkosten größer als eins ist daher höchstens
+`(vorrat - 1) / (grundkosten - 1)` bezahlbar. Grundkosten eins erlauben bei
+einem Rohstoff weiterhin jede Gruppengröße. Die Grundkosten kommen aus
+derselben nun domain-intern zugänglichen Funktion des Kartenregelwerks;
+Schienen, zerstörte Schienen und Gebirge werden nicht durch eine zweite
+Kostenformel nachgebildet. Die übrigen Regeln prüft weiterhin die Engine.
+
+Die Teilmengen werden nur bis zur größten bezahlbaren Größe eines Zieles
+gebildet. Eine iterative Kombinationserzeugung ersetzt den rekursiven
+Durchlauf aller Ein-/Ausschlusskombinationen; die abschließende Sortierung
+nach Größe und IDs bleibt erhalten. Pro Ziel werden zu große Gruppen bereits
+vor der Engine-Prüfung ausgespart. Es gibt keine künstliche Obergrenze und
+keine Änderung der Bot-Bewertung oder Entscheidungsfunktion. Die öffentliche
+Vorfilterfunktion sieht dadurch weniger ohnehin unbezahlbare Kandidaten; die
+erlaubten Aktionen bleiben gleich.
+
+Vier neue Domain-Prüfungen belegen:
+
+- Zwölf Schiffe ohne Treibstoff erzeugen nun null Bewegungs-Kandidaten.
+- Der vollständige globale Aktionsaufruf mit 20.000 treibstofflosen Schiffen
+  erhält exakt dieselben übrigen erlaubten Aktionen wie der Zustand ohne
+  diese unbeweglichen Einheiten. Beide typisierten Bewegungsauswahlen sind
+  leer; Ursprungszustand und Vorrat bleiben unverändert.
+- Eine unabhängige vollständige Bitmasken-Referenz prüft alle Teilgruppen
+  von fünf Einheiten durch die echte Engine: beide Typen, Ebene/Gebirge,
+  Küsten/Wasserlücken, keine/intakte/zerstörte Schiene und neun Vorräte
+  einschließlich null, eins, Grenzwerten und `Int.MAX_VALUE`. Alle 108
+  Kombinationen liefern dieselben erlaubten Aktionen. Große Gruppen für
+  nur einen Rohstoff bleiben ausdrücklich enthalten.
+- 4.096 Panzer im Gebirge mit acht Diesel erzeugen keine Gruppenteilmenge;
+  eine einzelne Bewegung ist mit fünf Diesel weiterhin tatsächlich erlaubt.
+
+Die bisherigen Geometrie-Kandidatentests verwenden nun genügend Treibstoff,
+um unabhängig von der neuen Vorprüfung weiter sämtliche lokalen Ziele zu
+prüfen. Der reine Wasserstapel hat ebenfalls einen Rohstoff, damit sein
+leerer Kandidatenraum weiterhin die fehlenden Geländeziele prüft.
+
+Ein Anwendungstest führt den tatsächlichen Bot-Koordinator mit 20.000
+Schiffen ohne Schweröl bis zur Übergabe an den Menschen aus, jeweils mit der
+Standardstrategie und einer angepassten Entscheidungsfunktion. Beide erhalten
+keine Bewegungsaktion und beenden die Phase korrekt, ohne zu pausieren;
+Truppen und Ursprungszustand bleiben erhalten. Die kalte Standardvariante
+benötigt im Gesamtlauf rund 87,3 ms, die nachfolgende angepasste Variante
+6,6 ms. Dieser Unterschied ist kein Geschwindigkeitsvergleich der Strategien.
+
+Im vollständigen JVM-Lauf liegen der zwölf-Schiffe-Kandidatenaufbau bei
+0,27 ms, der gesamte Aktionsaufruf mit 20.000 Schiffen bei 1,37 ms und die
+4.096-Panzer-Gruppenabfrage bei 0,51 ms. Aufwärmung beeinflusst diese Zahlen;
+die erhaltenen Aktionen und entfallenen Kandidaten sind die belastbareren
+Arbeitsmengennachweise. Die Gesamtprüfung besteht mit **589** Tests ohne
+Fehler oder übersprungene Tests: Domain 247, Anwendung 50, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5, Android-App 273. Architekturprüfung, App- und
+Test-APK-Build bestehen (`/tmp/zentralbank-treibstoff-gesamt-build.log`, 59 s).
+
+Ein aktueller vollständiger 94er-Gerätelauf mit dieser Domain-Version wurde
+in `/tmp/zentralbank-treibstoff-native-gesamt.log` gestartet. Bildberichte
+werden fortlaufend in `/tmp/zentralbank-treibstoff-native-bildzeiten.log`
+gesichert. Die reguläre Spielinstallation bleibt unberührt.
+
+Die globale exponentielle Erzeugung ist ausdrücklich noch nicht allgemein
+gelöst: Wenn große Gruppen tatsächlich bezahlbar sind, insbesondere Konvois
+bei Grundkosten eins, bleibt ihr vollständiger Aktionsraum exponentiell.
+Die konkrete Android-/WLAN-Truppenauswahl vermeidet diesen Raum bereits;
+Bot-/Legacy-Aufrufer bleiben im bezahlbaren Fall weiter zu optimieren.
+Lange gepunktete Linien, Diagrammwechsel und der Zwei-Geräte-WLAN-Nachweis
+bleiben ebenfalls offen. Das Gesamtziel bleibt aktiv.
+
+
+### Abschließender Treibstoff-Gerätelauf: 94/94 erfolgreich
+
+`/tmp/zentralbank-treibstoff-native-gesamt.log` endet mit `OK (94 tests)` nach
+257,271 s. Alle 94 Prüfungen melden einen erfolgreichen Abschluss; keine
+Prüfung ist fehlgeschlagen oder übersprungen. Dieser vollständige Lauf enthält
+die neue Domain-Version in der isolierten, nicht debuggbaren Test-App.
+Die reguläre Installation wurde nicht ersetzt. Der fortlaufende Bildbericht
+liegt in `/tmp/zentralbank-treibstoff-native-bildzeiten.log`.
+
+Damit bestehen im aktuellen Stand 94 native Prüfungen, 589 JVM-/Server-Tests,
+Architekturprüfung und beide APK-Builds. Es wird keine native Bildzeitquote aus
+den JVM-Kandidatenzeiten abgeleitet. Die Änderung beseitigt nachgewiesene
+unmögliche Kandidaten und lässt den tatsächlichen Bot mit 20.000 unbeweglichen
+Schiffen korrekt fortfahren; sie ist kein allgemeiner Nachweis für große
+bezahlbare Gruppensuchen oder sämtliche Bildzeiten. Das Gesamtziel bleibt
+weiter aktiv.
+
+
+## Blockierte Ziele vor der globalen Bewegungs-Teilmengenbildung
+
+Der vorherige Treibstoff-Abschnitt ist nachgewiesener Fortschritt: 94 native
+und 589 JVM-/Server-Tests bestehen. Der nächste begrenzte Vorher-Fall enthält
+zwölf Schiffe mit einem Schweröl. Der einzige befahrbare Nachbar im bisherigen
+globalen Kandidatenraum ist durch eine fremde Einheit ohne Krieg blockiert.
+Trotzdem erzeugt der bisherige Aufbau 4.083 Gruppenkandidaten und 24
+Einzelkandidaten (`/tmp/zentralbank-blockierte-ziele-vorher.log`, 35,54 ms im
+gezielten JVM-Lauf). Bei großen solchen Stapeln bleibt dieser unnötige Aufbau
+exponentiell, obwohl keine der Bewegungen zulässig ist.
+
+Das Kartenregelwerk stellt seine bestehenden drei Zielprüfungen jetzt in einer
+gemeinsamen domain-internen Funktion bereit: Befahrbarkeit, fremde
+Handelslinien, gegnerische Einheiten. Die tatsächliche Bewegungsanwendung ruft
+dieselben Prüfungen in derselben Reihenfolge auf. Der Kandidatenaufbau nutzt
+diese Funktion ebenfalls, einmal je Typ/Startkante innerhalb desselben
+Zustands und Spielers. Er verwirft blockierte Einzelziele und Gruppenziele vor
+der Teilmengenbildung. Die endgültige Engine-Prüfung, Treibstoffgrenzen und
+alle übrigen erlaubten Aktionen bleiben erhalten. Keine pauschale Gruppen-
+Obergrenze und keine Änderung der Bot-Entscheidungsfunktion wird eingeführt.
+
+`KartenBelegung.kriegseinheitenNachPosition` ist ein verzögert aufgebauter
+Positionsindex. Die Zielprüfung sucht dadurch nur die Einheiten der konkreten
+Kante, statt für jedes Ziel die gesamte Truppenliste zu durchsuchen. Die Listen
+innerhalb des Index erhalten die bisherige Quellenreihenfolge, damit mehrere
+Gegner weiterhin in derselben Reihenfolge geprüft werden. Wie die vorhandenen
+Positions-/ID-Indizes gehört er zur unveränderlichen Belegung und wird bei
+einer neuen Belegung neu aufgebaut. Zielergebnisse hängen dagegen zusätzlich
+von Spieler und Konflikten ab und werden nur lokal pro Aktionsabfrage geteilt.
+
+Die Invariantenprüfung eines leeren Kandidatenraums entfällt ebenfalls: Wenn
+keine Kandidaten vorhanden sind, ist das Ergebnis wie bisher eine leere Liste.
+Abbruchausnahmen werden in der vorgezogenen Zielprüfung ausdrücklich
+weitergereicht und nicht als blockiertes Ziel behandelt.
+
+Fünf neue Domain-Prüfungen belegen:
+
+- Die zwölf blockierten Schiffe erzeugen nun keine Einzel- oder Gruppenziele.
+- 20.000 vollständig blockierte Schiffe mit Treibstoff behalten exakt die
+  übrigen erlaubten Aktionen. Die Gruppenabfrage bleibt leer; Truppen und
+  Originalzustand bleiben erhalten.
+- Eine unabhängige Bitmaskenerzeugung prüft sämtliche nichtleeren Teilgruppen
+  von fünf Einheiten durch die echte Engine. Sie enthält Frieden, Krieg,
+  Waffenstillstand, gegnerische Einheiten eines anderen Typs, eine tatsächlich
+  fremdkontrollierte Handelslinie und neue Belegungen ohne Blockierer.
+  Zusätzliche konkrete Erwartungen prüfen, wann Bewegungen fehlen und wann
+  sie zurückkehren. Wiederholte alte Zustände prüfen die Cache-Grenzen.
+- 3.000 verteilte Panzer ergeben dieselben 6.914 Einzelziele wie eine direkte
+  geometrische und besitzerbezogene Referenz. Der erste Aufruf liest die
+  instrumentierte Truppenquelle 9.000-mal, der wiederholte 6.000-mal. Die
+  Zugriffe bleiben damit linear und werden nicht pro Ziel vollständig
+  wiederholt.
+- Eine gezielt erst während des Zielindex-Aufbaus ausgelöste
+  `CancellationException` erreicht den Aufrufer unverändert.
+
+Die vorhandene Standorte-/Wasser-Geometriereferenz prüft jetzt die tatsächlich
+zulässigen Bewegungen ihrer kleinen Referenzzustände gegen die Engine, da
+nicht befahrbare Rohkandidaten nicht mehr vor die Vorfilterfunktion gelangen.
+Das erhält die Prüfung aller Standorte, Küsten, Wasserlücken und Typen.
+
+Der tatsächliche Bot-Koordinator ist nun zusätzlich mit 20.000 bezahlbaren,
+aber blockierten Schiffen geprüft. Standardstrategie und angepasste
+Entscheidungsfunktion erhalten keine illegale Bewegung, beenden die Phase
+und übergeben korrekt an den Menschen, ohne zu pausieren. Der Gesamtlauf
+misst dafür rund 14,5 und 7,9 ms. Unterschiedliche Aufwärmung macht daraus
+keinen Vergleich der beiden Strategievarianten. Der gesamte Domain-Aktions-
+aufruf mit 20.000 blockierten Schiffen benötigt rund 18,4 ms, der kleine
+Kandidatenfall rund 0,35 ms; entfallene Kandidaten und gleiche Ergebnisse
+sind belastbarere Nachweise als eine Quote aus diesen JVM-Zeiten.
+
+Die Gesamtprüfung besteht mit **595** Tests ohne Fehler oder übersprungene
+Tests: Domain 252, Anwendung 51, Netzwerkadapter 12, JSON-Protokoll 2,
+Server 5, Android-App 273. Architekturprüfung und beide APK-Builds bestehen
+(`/tmp/zentralbank-blockierte-ziele-gesamt-build.log`, 54 s).
+Ein aktueller vollständiger 94er-Gerätelauf wurde in
+`/tmp/zentralbank-blockierte-ziele-native-gesamt.log` gestartet; der
+fortlaufende Bildbericht liegt in
+`/tmp/zentralbank-blockierte-ziele-native-bildzeiten.log`.
+
+Tatsächlich befahrbare und bezahlbare große Gruppenauswahlen bleiben im
+globalen Bot-/Legacy-Aktionsraum exponentiell. Die konkrete Android-/WLAN-
+Auswahl umgeht diesen Raum bereits. Lange gepunktete Linien,
+Diagrammwechsel und der Zwei-Geräte-WLAN-Nachweis bleiben ebenfalls offen;
+das Gesamtziel bleibt aktiv.
+
+
+### Abschließender Zielprüfungs-Gerätelauf: 94/94 erfolgreich
+
+`/tmp/zentralbank-blockierte-ziele-native-gesamt.log` endet mit `OK (94 tests)`
+nach 255,306 s. Alle 94 Prüfungen melden erfolgreiche Abschlüsse; keine ist
+fehlgeschlagen oder übersprungen. Der Lauf prüft die aktuelle gemeinsame
+Zielregel und den Positionsindex in der isolierten, nicht debuggbaren
+`.uitest`-App. Die reguläre Installation bleibt unverändert.
+
+Damit bestehen im aktuellen Stand 94 native Prüfungen, 595 JVM-/Server-Tests,
+Architekturprüfung sowie App- und Test-APK-Build. Der fortlaufende Bildbericht
+liegt in `/tmp/zentralbank-blockierte-ziele-native-bildzeiten.log`.
+Der WLAN-Auswahlfall mit 10.000 IDs erfasst in diesem Lauf 91 Bilder bei
+p95 6,59 ms und maximal 10,90 ms; das ist eine aktuelle Bildmessung, kein
+Beweis einer durch diese Domain-Änderung verursachten Bildzeitverbesserung.
+
+Die neue Prüfung beseitigt nachweislich den unnötigen Aufbau blockierter
+Gruppen. Sie löst nicht den exponentiellen Raum tatsächlich zulässiger großer
+Gruppen und nicht sämtliche verbleibenden Zeichenzeiten. Das Gesamtziel
+bleibt aktiv.
+
+
+## Friedliche Bewegungen prüfen, ohne jede Zielkarte zu kopieren
+
+Der vorherige Zielprüfungs-Abschnitt ist verifizierter Fortschritt: 94 native
+und 595 JVM-/Server-Tests bestehen. Ein weiterer tatsächlicher Engpass liegt
+in der Prüfung konkreter Ziele, die Android und WLAN bereits statt des
+globalen Gruppenraums verwenden. `StandardSpielEngine.pruefe` führte bisher
+für jedes Ziel eine vollständige Anwendung aus und verwarf anschließend den
+berechneten Zustand. Im begrenzten Vorher-Test einer Auswahl von 10.000 aus
+20.000 Schiffen entstehen sechs identische legale Ziele, aber 240.000 Zugriffe
+auf den ursprünglichen Truppenbestand (`/tmp/zentralbank-bewegungspruefung-vorher.log`,
+137,91 ms im gezielten JVM-Lauf bei bereits aufgebauten Indizes).
+
+Das Kartenregelwerk trennt jetzt die vorhandene Vorbereitung einer Bewegung
+vom Umbau der Truppenliste. Dieselbe Vorbereitung prüft weiterhin Karte und
+Spielabschnitt, nichtleere/eindeutige IDs, Existenz und Besitzer, gemeinsamen
+Start und Typ, Wegnachbarschaft, die bestehenden Zielregeln sowie exakte
+Treibstoffkosten und Rohstoffbuchung. Die tatsächliche Anwendung benutzt
+diese Vorbereitung ebenfalls und erstellt anschließend unverändert die neue
+Truppenbelegung. Die Rohstoffbuchung arbeitet weiterhin auf einer kleinen
+Spieler-/Zustandskopie; der Originalzustand wird nicht verändert.
+
+Eine reine Zulässigkeitsprüfung darf nach vollständig geprüfter,
+unveränderlicher Ausgangslage die große Karten-/Truppenlisten-Kopie auslassen,
+wenn am Ziel keine fremde Einheit und an keinem seiner Endpunkte ein
+Eckgebäude steht. Dann entstehen weder Kampf- noch Belagerungsereignisse.
+Es ändern sich nur ein bereits geprüfter nichtnegativer Vorrat und die
+bereits geprüften legalen Positionen bekannter, eindeutiger Einheiten.
+Alle unveränderten Karten-/Spielerreferenzen behalten ihre Invarianten.
+Die Zug-/Phasenfreigabe kommt unverändert aus dem bisherigen Zugregelwerk.
+
+Bei einer fremden Einheit beliebigen Typs oder irgendeinem Eckgebäude bleibt
+die vollständige Simulation einschließlich der Ergebnisinvarianten aktiv.
+Bestätigte Aktionen verwenden weiterhin immer die vollständige Anwendung;
+die Optimierung betrifft ausschließlich die Zulässigkeitsabfrage.
+`AktionsMenueAuswertung.legaleBewegungen` verwendet für eine tatsächliche
+Standard-Engine außerdem einen gemeinsamen Ausgangsprüfer über alle Ziele.
+Angepasste Engine-Implementierungen werden weiterhin für jedes Ziel selbst
+befragt. Ein leerer Zielraum erzeugt keinen unnötigen Prüfer.
+
+Vier neue Domain-Tests prüfen unabhängig:
+
+- Die sechs Ergebnisse der großen konkreten Auswahl entsprechen jeweils der
+  tatsächlichen vollständigen Anwendung. Bei bereits aufgebauten Indizes
+  bleiben 20.000 statt 240.000 Quellzugriffe. Mit frischen ID-/Positionsindizes
+  bleiben es 60.000, ebenfalls ohne Gesamtkopie je Ziel. In der aufgewärmten
+  vollständigen Domain-Suite liegen die Fälle bei rund 7,29 bzw. 7,82 ms.
+  Frische Indizes sind nicht mit einem kalten JVM-Prozess gleichzusetzen;
+  der gezielte Nachher-Lauf lag zuvor bei rund 57–63 ms. Die Arbeitsmengen
+  sind belastbarere Nachweise als eine Zeitquote über unterschiedliche Läufe.
+- Einzel-/Gruppenaktionen erhalten dieselben Erfolge sowie Fehlerklassen und
+  Meldungen wie die tatsächliche Anwendung: fehlende/doppelte/leere IDs,
+  falscher Besitzer, gemischte Typen, unterschiedliche Startpositionen,
+  unbekannte Spielerverweise, fehlende Karte, Runde null, Prozug und fehlender
+  Treibstoff. Alle geometrischen Nachbarziele werden geprüft.
+- Echte Kampf- und Eckgebäude-Fälle erzeugen weiterhin ihre zusätzlichen
+  Ereignisse. Die Zulässigkeitsprüfung hat nach vorbereiteten Indizes exakt
+  dieselben Truppenquellenzugriffe wie die vollständige Anwendung; die
+  Simulation wird dort nicht übersprungen.
+- Eine angepasste Engine, die alle Ziele ablehnt, wird für sämtliche konkreten
+  Ziele befragt und bleibt vollständig maßgeblich.
+
+Ursprungszustand, Truppen und Vorräte bleiben nach den Abfragen unverändert.
+Die bestehenden Bewegungs-/Kampf- und Replay-Referenzen bestehen weiterhin.
+Die Gesamtprüfung besteht mit **599** Tests ohne Fehler oder übersprungene
+Tests: Domain 256, Anwendung 51, Netzwerkadapter 12, JSON-Protokoll 2,
+Server 5, Android-App 273. Architekturprüfung und beide APK-Builds bestehen
+(`/tmp/zentralbank-bewegungspruefung-gesamt-build.log`, 51 s).
+Nach Ergänzung der frischen Indizes besteht die gesamte Domain-Suite erneut
+(`/tmp/zentralbank-bewegungspruefung-kalt-warm.log`, 8 s); die Produktquellen
+sind dadurch nicht nochmals geändert worden.
+
+Der aktuelle native 94er-Kontrolllauf liegt in
+`/tmp/zentralbank-bewegungspruefung-native-gesamt.log`, die fortlaufenden
+Bildberichte in `/tmp/zentralbank-bewegungspruefung-native-bildzeiten.log`.
+Diese JVM-Berechnungszeiten sind kein Nachweis einer nativen Bildzeit oder
+eines vollständigen kalten Öffnungsablaufs. Der globale Raum tatsächlich
+zulässiger großer Gruppen bleibt exponentiell; lange gepunktete Linien,
+Diagrammwechsel und Zwei-Geräte-WLAN bleiben ebenfalls offen. Das Gesamtziel
+bleibt aktiv.
+
+
+### Abschließender Bewegungsprüfungs-Gerätelauf: 94/94 erfolgreich
+
+`/tmp/zentralbank-bewegungspruefung-native-gesamt.log` endet mit `OK (94 tests)`
+nach 252,239 s. Alle 94 Prüfungen melden erfolgreiche Abschlüsse; keine ist
+fehlgeschlagen oder übersprungen. Der aktuelle Produktstand ist damit auch
+vollständig in der isolierten, nicht debuggbaren `.uitest`-App geprüft.
+Die reguläre Installation wurde nicht ersetzt.
+
+Im aktuellen Stand bestehen 94 native Prüfungen, 599 JVM-/Server-Tests,
+Architekturprüfung sowie App- und Test-APK-Build. Die detaillierten
+Berechnungs- und Invariantenreferenzen stehen im vorigen Abschnitt.
+Der fortlaufende native Bildbericht liegt in
+`/tmp/zentralbank-bewegungspruefung-native-bildzeiten.log`.
+Die Verbesserung der Zulässigkeitsabfrage ist durch gleiche Ziele,
+Fehlerergebnisse und weniger Quellzugriffe belegt; daraus wird keine
+allgemeine native Bildzeitquote abgeleitet. Das Gesamtziel bleibt aktiv.
+
+
+## Dieselbe konkrete Truppenauswahl einmal je Anfrage vorbereiten
+
+Der vorherige Bewegungsprüfungs-Abschnitt ist verifizierter Fortschritt:
+94 native und 599 JVM-/Server-Tests bestehen. Danach wurde die verbleibende
+wiederholte Auswahlprüfung untersucht. Für sechs Ziele derselben großen
+Auswahl wurden bisher jeweils erneut IDs sortiert, Eindeutigkeit geprüft,
+Einheiten nachgeschlagen und gemeinsamer Besitzer, Start und Typ ermittelt.
+
+Das Kartenregelwerk trennt diese bestehende Auswahlprüfung jetzt von der
+zielabhängigen Weg-/Treibstoffprüfung. Die tatsächliche Anwendung verwendet
+weiterhin beide Teile. Die einmal erstellte eindeutige ID-Menge wird dabei
+wiederverwendet, statt sie nach der Prüfung ein weiteres Mal aufzubauen.
+
+Eine konkrete Standard-Engine-Anfrage kopiert und sortiert ihre IDs und bindet
+sie an genau ihren unveränderlichen Spielzustand und Spieler. Die Auswahl
+wird innerhalb dieser Anfrage verzögert einmal geprüft; auch ein Fehler
+gehört nur zu dieser Anfrage. Je Ziel bleiben Phasenfreigabe, Wegnachbarschaft,
+Zielregeln und Treibstoffbuchung aktiv. Kampf-/Eckgebäudeziele verwenden
+weiterhin die vollständige Anwendung. Angepasste Engine-Implementierungen
+werden weiterhin für jedes Ziel selbst befragt. Der allgemeine Prüfer für
+beliebige wechselnde Aktionen erhält ausdrücklich keinen Identitätscache
+für vom Aufrufer möglicherweise veränderte Aktionslisten.
+
+Der große Referenztest enthält weiterhin 20.000 Schiffe, eine Auswahl von
+10.000 IDs und dieselben sechs durch tatsächliche Anwendung bestätigten
+Ziele. Er erfasst zusätzlich, wenn die laufende JVM dies unterstützt, die im
+aufrufenden Thread allokierten Bytes. Die Messung ist optional und verändert
+keine JVM-Einstellung. Im begrenzten Vorher-/Nachher-Vergleich mit frischen
+Indizes ergeben sich rund 10.324.496 gegenüber 3.083.248 Bytes. Das misst
+kurzlebige Allokationen dieser synchronen JVM-Abfrage, weder behaltenen RAM
+noch eine native Android-Speicherspitze. Der erste Fall eines gezielten Laufs
+enthält zusätzlich Klassen-/Serialisierungsinitialisierung und eignet sich
+nicht als alleiniger Vergleich.
+
+Im vollständigen aufgewärmten Nachher-Lauf ergeben sich:
+
+| Indexzustand | Ziele | Truppenquellenzugriffe | Allokierte Bytes | Zeit ms |
+| --- | ---: | ---: | ---: | ---: |
+| Bereits aufgebaut | 6 | 20.000 | 2.305.368 | 4,89 |
+| Frische Indizes | 6 | 60.000 | 3.401.184 | 5,20 |
+
+Die Werte stammen aus der JVM und belegen keine native Bildzeitquote.
+Die Quellzugriffe sind unverändert linear; eingespart werden zusätzlich die
+wiederholten Auswahlmengen, ID-Listen, Nachschläge und Sortierungen je Ziel.
+
+Die erweiterte Fehlerreferenz teilt den konkreten Prüfer ebenfalls über
+mehrere Ziele und vergleicht alle Erfolge, Fehlerklassen und Meldungen mit
+der vollständigen Anwendung. Sie behält falsche Besitzer, doppelte/leere/
+fehlende IDs, gemischte Typen und Positionen, unbekannte Spielerverweise,
+Phase/Karte/Treibstofffehler sowie die vollständigen Kampf-/Eck-Fälle.
+Ein neuer Test verändert die ursprüngliche veränderliche ID-Liste nach dem
+Anlegen der Anfrage. Die feste Anfrage prüft weiterhin ihre kopierten IDs.
+Eine neue Anfrage mit denselben IDs, aber neuem Ressourcenstand wird dagegen
+neu geprüft und lehnt die Bewegung ab. Die alte Anfrage bleibt an ihren
+alten unveränderlichen Zustand gebunden. Originalzustand und Eingabeliste
+werden durch die Abfragen nicht verändert.
+
+Die Gesamtprüfung besteht mit **600** Tests ohne Fehler oder übersprungene
+Tests: Domain 257, Anwendung 51, Netzwerkadapter 12, JSON-Protokoll 2,
+Server 5, Android-App 273. Architekturprüfung und beide APK-Builds bestehen
+(`/tmp/zentralbank-auswahlvorbereitung-gesamt-build.log`, 51 s).
+Der aktuelle native Kontrolllauf endet nach 266,570 s mit `OK (94 tests)`.
+Alle 94 Prüfungen melden erfolgreiche Abschlüsse; keine ist fehlgeschlagen
+oder übersprungen. Der aktuelle Produktstand ist damit vollständig in der
+isolierten, nicht debuggbaren `.uitest`-App geprüft. Die reguläre Installation
+wurde nicht ersetzt. Das Ergebnis liegt in
+`/tmp/zentralbank-auswahlvorbereitung-native-gesamt.log`; der zugehörige
+Bildbericht in `/tmp/zentralbank-auswahlvorbereitung-native-bildzeiten.log`.
+
+Der globale Raum tatsächlich zulässiger großer Gruppen wird hierdurch nicht
+kleiner und bleibt exponentiell. Lange gepunktete Linien, Diagrammwechsel und
+der Zwei-Geräte-WLAN-Nachweis bleiben ebenfalls offen. Das Gesamtziel bleibt
+aktiv.
+
+## Bot pausiert in Runde 0 bei sechs vorgegebenen Wirtschaftsanlagen
+
+Die gemeldete Ausstattung aus Hauptbahnhof, Bahnhof, sechs Schienen sowie
+je einem Viehhof, einer Lehmmine, einem Förster, einem Bohrturm, einer
+Kohlemine und einer Eisenmine reproduzierte auf der Ressourcen-Regressionskarte
+die Meldung „Kein sicherer Fortschritt möglich; Bot pausiert“ bereits vor
+dem ersten Bauwerk. Die Startsuche verlangte, dass alle neutralen Anlagen
+am eigenen Netz angeschlossen sind. Diese zusätzliche Suchvorgabe ist keine
+Runde-0-Spielregel: Neutrale Anlagen dürfen auf anderen gültigen Feldern
+platziert werden. Bei weit auseinanderliegenden Vorkommen verwarf der Bot
+dadurch auch regelgültige vollständige Aufstellungen.
+
+Der Planer vergleicht weiterhin zuerst sämtliche bisher betrachteten
+Aufstellungen mit ausschließlich angeschlossenen Anlagen. Erst wenn dabei
+kein vollständiger Aufbau gelingt, untersucht er weitere neutrale Standorte.
+Anschlussstärke bleibt das erste Kriterium für die Standortauswahl. Jede
+Baufolge wird unverändert mit der vollständigen Engine simuliert;
+Standort-, Vorkommens-, Bestands-, Schienen- und Abstandsregeln bleiben aktiv.
+Die Bot-Aktionsvorauswahl erlaubt solche Anlagen ebenfalls nur in Runde 0.
+Im regulären Spiel bleibt ihre bisherige Anschlussprüfung erhalten.
+
+Der neue Regressionstest führt drei Bots mit genau dieser Ausstattung über
+alle 42 Bauaktionen bis zum regulären Spiel. Er prüft jeweils drei Anlagen
+aller sechs Typen, sechs Verwaltungsgebäude und 18 Schienen. Eine zweite
+Variante pausiert nach sieben Aktionen, speichert und lädt den Zustand,
+entfernt den Restbauplan wie bei einem älteren Speicherstand und setzt die
+Berechnung fort. Beide Varianten schließen ohne Bot-Pause ab. Die bisherigen
+Regressionsfälle mit drei und sieben Bots behalten ihre angeschlossenen
+Erträge für Nahrung, Holz und Lehm. Zusätzlich baut der erste Bot auf allen
+elf mitgelieferten Kartenvorlagen seine freie Standardausstattung vollständig
+und übergibt an den Menschen. Das ist kein Nachweis für beliebig viele
+Spieler und Startbauwerke auf jeder kleinen Karte.
+
+Die gezielte Aufbau-/Planungsprüfung besteht in 35 s
+(`/tmp/bot-runde-null-kontrolle.log`). Abschließend bestehen alle **603**
+JVM-/Server-Tests ohne Fehler oder übersprungene Tests: Domain 257,
+Anwendung 54, Netzwerkadapter 12, JSON-Protokoll 2, Server 5 und Android 273.
+Architekturprüfung sowie App- und Test-APK-Build bestehen ebenfalls
+(`/tmp/bot-runde-null-gesamt-final.log`, 69 s). Der vorherige native 94er-Lauf liegt
+vor dieser Korrektur; ein neuer nativer Gesamt- oder Zwei-Geräte-WLAN-Lauf
+wurde hierfür nicht ausgeführt.
+
+## Startplanung: dieselbe Bewertung einmal je Sortierkandidat berechnen
+
+Der vorherige Abschnitt dokumentiert verifizierten Fortschritt: Die gemeldete
+Runde-0-Pause ist mit der konkreten Ausstattung reproduziert und behoben;
+603 JVM-/Server-Tests und die Android-Testbuilds bestanden. Danach wurde
+die Rechenlast der tatsächlichen Startsuche mit Java Flight Recorder
+untersucht (`/tmp/zentralbank-bot-start-vorher.jfr`). Das Profil zeigt
+unter anderem wiederholte Geometrie- und Ertragsberechnung aus den
+Sortiervergleichsfunktionen. Die Stichprobenanteile sind kein exakter
+Zeitanteil, da tiefe Aufrufstapel teilweise abgeschnitten werden.
+
+Der Startplaner berechnet jetzt die Bewertung jedes Verwaltungsstandorts,
+jeder Wirtschaftsaufstellung und jeder verbleibenden Schienenkante einmal
+vor dem Sortieren. Das Hauptbahnhof-Einzugsgebiet wird bei der Bewertung
+der Verwaltungsrouten ebenfalls einmal bestimmt. Bewertungsformeln,
+Kandidaten, Reihenfolge bei Gleichstand, Auswahlgrenzen und vollständige
+Engine-Prüfung jeder simulierten Bauaktion bleiben erhalten. Es gibt keinen
+neuen Cache über Anfragen oder Spielzustände hinweg.
+
+Vor der Änderung wurden die vollständigen, geordneten Baufolgen für drei
+vorgegebene Anlagen, die sechs gemeldeten Anlagen und viele gleichwertige
+Standorte als SHA-256-Referenzen erfasst. Der neue Anwendungstest prüft
+jede Variante dreimal gegen diese Referenz, führt danach sämtliche
+Bauaktionen mit der vollständigen Engine aus, prüft den Spielerwechsel
+und unveränderte Eingabezustände. Damit wird nicht nur die erste Aktion
+oder die Anzahl der ausgeführten Aktionen verglichen.
+
+Für den kontrollierten Vergleich wurden die ursprünglichen
+Vergleichsfunktionen vorübergehend wiederhergestellt und anschließend
+derselbe Test mit der optimierten Fassung ausgeführt. Die folgenden Werte
+stammen jeweils aus der dritten Wiederholung beider JVM-Läufe:
+
+| Variante | Schritte | Vorher ms | Nachher ms | Vorher allokierte Bytes | Nachher allokierte Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Drei feste Anlagen | 11 | 210,90 | 118,54 | 1.212.708.160 | 542.868.504 |
+| Sechs feste Anlagen | 14 | 193,88 | 103,67 | 1.006.540.552 | 415.046.240 |
+| Gleichwertige Standorte | 11 | 264,46 | 144,65 | 1.678.339.368 | 796.194.216 |
+
+Das entspricht in diesen Fällen rund 53–59 % weniger im aufrufenden Thread
+allokierten Bytes. Erfasst werden kurzlebige JVM-Allokationen, kein
+behaltener Speicher und keine native Android-Speicherspitze. Die erste
+Wiederholung enthält zusätzliche Initialisierung und wird nicht als
+aufgewärmter Vergleich verwendet. Die Messungen stehen in
+`/tmp/zentralbank-startplan-sortierung-gepaart-vorher-messung.txt` und
+`/tmp/zentralbank-startplan-sortierung-gepaart-nachher-messung.txt`.
+
+Die abschließende Gesamtprüfung besteht mit **604** JVM-/Server-Tests ohne
+Fehler oder übersprungene Tests: Domain 257, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 273. Architekturprüfung sowie App- und
+Test-APK-Build bestehen ebenfalls
+(`/tmp/zentralbank-startplan-sortierung-gesamt.log`, 51 s).
+
+ADB meldete bei Beginn und am Ende dieser Fortsetzung kein angeschlossenes Gerät.
+Ein nativer Bildzeiten- oder Bedienbarkeitsnachweis für diese Änderung
+steht daher noch aus. Das Gesamtziel bleibt aktiv; insbesondere sind
+der globale Raum tatsächlich legaler Truppengruppen, lange gepunktete
+Diagrammlinien und der Zwei-Geräte-WLAN-Nachweis weiterhin offen.
+
+## Einzugsgebiete ohne Kanten-Zwischenobjekte und Rücksuche bestimmen
+
+Die gemeinsame Einzugsgebietsberechnung erzeugte für jedes Randfeld dessen
+drei Kanten und bestimmte darüber erneut die jeweils angrenzenden Felder.
+Das Ausgangsfeld wurde dabei mehrfach erzeugt und anschließend wieder
+ausgefiltert. Diese Arbeit fällt unter anderem bei Anschlussstärken,
+Transportwegen, Ertragsauswertung und Bot-Bauplanung an. Das zuvor erfasste
+Startplan-Profil zeigt entsprechend Geometrie- und Einzugsgebietsaufrufe.
+
+Die Erweiterung des Einzugsgebiets verwendet jetzt die drei direkten
+Kantennachbarn eines Dreiecksfelds. Ihre Reihenfolge entspricht weiterhin
+der bisherigen Kantenfolge; das Ergebnis bleibt eine Einfügereihenfolge
+erhaltende Menge. Land-/Wasserprüfung, Reichweite und die bisherigen
+Ergebnisse für Radius null oder negative Radien bleiben erhalten. Für
+extreme Koordinaten wird die ursprüngliche Topologie verwendet, um deren
+geprüfte Überlaufbehandlung beizubehalten. Es gibt keinen neuen Zustandscache.
+
+Der neue Domain-Test vergleicht 1.190 Abfragen auf vollständigen und
+gelochten Karten, getrennten Dreiecken, einem einzelnen Feld und einer
+leeren Karte mit der ursprünglichen Kantensuche. Geprüft wird jeweils die
+vollständige geordnete Feldliste, einschließlich Wasserpositionen und
+mehrerer Reichweiten. Weitere Referenzen decken stark verschobene Karten,
+den Übergang an den Grenzen des direkten Rechenwegs und identische
+Fehlerklassen/-meldungen an den Ganzzahlgrenzen ab. Die neun vollständigen
+Startplan-Referenzen aus dem vorherigen Abschnitt bleiben ebenfalls exakt
+gleich; sämtliche Bauaktionen werden anschließend mit der Engine ausgeführt.
+
+Ein Lasttest verwendet 20.184 Felder und 256 über die Karte verteilte
+Eckpositionen mit Radius drei. In jedem Durchlauf werden Referenz und neue
+Fassung auf derselben Karte ausgeführt; die Reihenfolge wechselt. Bei den
+gezielten, aufgewärmten Messungen ergeben sich:
+
+| Messung | Kantensuche ms | Direkt ms | Kantensuche Bytes | Direkt Bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Gezielter Lauf, dritte Wiederholung | 7,74 | 1,00 | 16.713.792 | 1.225.512 |
+| Erster Gesamtprüflauf, dritte Wiederholung | 4,28 | 0,78 | 17.162.464 | 1.163.240 |
+
+Erfasst werden die Abfragen mit aufgebautem Kartenindex und optional die
+im aufrufenden JVM-Thread allokierten Bytes. Dies belegt rund 93 % weniger
+kurzlebige Allokationen in diesem Abfrageszenario. Es misst weder den Aufbau
+des Kartenindex noch behaltenen Speicher oder native Android-Bildzeiten.
+Die Unterschiede zwischen den Läufen zeigen den Einfluss des JVM-Zustands;
+es wird daraus keine allgemeine UI-Beschleunigungsquote abgeleitet.
+
+Der gezielte Lauf einschließlich Aufbau- und Planungsregressionen besteht
+(`/tmp/zentralbank-einzug-nachher.log`, 15 s). Der erste Gesamtprüflauf
+einschließlich Android-Builds besteht ebenfalls
+(`/tmp/zentralbank-einzug-gesamt.log`, 55 s).
+Mit der endgültigen Grenzkoordinaten-Testfassung bestehen **607**
+JVM-/Server-Tests ohne Fehler oder übersprungene Tests: Domain 260,
+Anwendung 55, Netzwerkadapter 12, JSON-Protokoll 2, Server 5 und Android 273.
+Architekturprüfung und beide Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-einzug-gesamt-final.log`, 9 s).
+Die native Nachprüfung bleibt mangels verbundenem Tablet offen. Das
+Gesamtziel bleibt aktiv.
+
+## Bot-Handelsantworten im Hintergrund und ohne vollständige Zeilenexpansion
+
+`BotSpielLeiste` erzeugte bisher innerhalb von `remember` auf dem UI-Thread
+alle Kombinationen aus offenen Bot-Angeboten und zulässigen menschlichen
+Empfängern. Bei 100.000 Sammelangeboten für sechs Menschen entstanden so
+600.000 konkrete Antwortobjekte, bevor die Lazy-Liste ihre erste Zeile
+darstellen konnte. Änderungen der Spieler oder Angebote lösten diese
+Aufbereitung erneut aus.
+
+Die Aufbereitung läuft jetzt auf `Dispatchers.Default`. Ein kompakter
+Index speichert einen Block je relevantem Angebot und die kleine gemeinsame
+Empfängerliste. Eine konkrete Antwortzeile entsteht erst beim Zugriff auf
+ihren Listenplatz; eine binäre Suche ordnet den Platz seinem Angebot zu.
+Alle 600.000 logischen Plätze bleiben verfügbar. Reihenfolge, Empfänger,
+Filter für abgeschlossene Angebote, Namen und die bestätigten Annahme- und
+Ablehnungsaktionen bleiben erhalten.
+
+Der Auftragsschlüssel vergleicht die Referenzen der unveränderlichen
+Eingabelisten und -mengen. Das Bestimmen des Schlüssels durchläuft daher
+keine große Angebotshistorie. Bei einer neuen Quelle verschwinden die
+bisherigen Antworten sofort aus der aktuellen Darstellung; der alte Auftrag
+wird abgebrochen. Die neue Darstellung übernimmt ausschließlich ihr eigenes
+Ergebnis. Währenddessen bleiben Pause/Fortsetzen und die Statusmeldung
+unabhängig von der Angebotsaufbereitung bedienbar. Der tatsächliche native
+Bedienbarkeitsnachweis dafür steht noch aus.
+
+Vier neue JVM-Tests prüfen die Übereinstimmung mit der bisherigen
+vollständigen Expansion für offene und gezielte Angebote, sämtliche Status,
+unbekannte Empfänger, ausgeschiedene Spieler, umgekehrte Spielerreihenfolge,
+geänderte Namen und Quellen ohne Bots. 277 gemischte Angebote erzeugen
+unterschiedlich große Antwortblöcke; verglichen wird die vollständige
+geordnete Ergebnisliste. Der große Fall stellt 600.000 Antwortplätze bereit,
+liest die 100.000 Quelldatensätze genau einmal außerhalb des Aufruferthreads
+und prüft auch die letzten Listenplätze ohne erneutes Lesen der Quelle.
+Ein weiterer Test belegt, dass Schlüsselvergleich und Hashbildung keinen
+Angebotsdatensatz lesen. Eine absichtlich blockierte alte Quelle verhindert
+keinen neuen Auftrag; nach Abbruch und Freigabe endet die alte Berechnung
+mit genau einem Quellzugriff.
+
+Im abschließenden JVM-Lauf benötigt die bisherige Expansion **28.346.032**
+allokierte Bytes, der neue Index **5.282.048** Bytes für dieselben 600.000
+logischen Zeilen (`/tmp/zentralbank-bot-antworten-messung.txt`). Das sind rund
+81 % weniger kurzlebige Allokationen bei der Aufbereitung. Es handelt sich
+um optional erfasste Bytes im ausführenden JVM-Thread, nicht um behaltenen
+RAM, eine Android-Speicherspitze oder native Bildzeiten.
+
+Ein zusätzlicher nativer Komponententest hält die alte 100.000er-Aufbereitung
+gezielt fest, prüft den Pause-Knopf und eine neue, bedienbare Antwort vor
+Freigabe der alten Quelle. Anschließend darf das verspätete alte Ergebnis
+nicht erscheinen. Die bisherigen nativen Bot-Listenprüfungen warten jetzt
+auf das asynchrone Ergebnis, bevor sie bestimmte Listenplätze ansteuern.
+Diese Tests sind kompiliert; ADB erkennt weiterhin kein verbundenes Gerät,
+deshalb sind sie im aktuellen Stand noch nicht nativ ausgeführt.
+
+Abschließend bestehen **611** JVM-/Server-Tests ohne Fehler oder übersprungene
+Tests: Domain 260, Anwendung 55, Netzwerkadapter 12, JSON-Protokoll 2,
+Server 5 und Android 277. Architekturprüfung sowie App- und Test-APK-Build
+bestehen ebenfalls (`/tmp/zentralbank-bot-antworten-gesamt-final.log`, 18 s).
+Die frühere vollständige native Prüfung ist dadurch kein Nachweis für diese
+neue UI-Fassung. Das Gesamtziel bleibt aktiv.
+
+## Große Quellen vor der Compose-Schlüsselprüfung im Hintergrund vereinigen
+
+Der gemeinsame Spielbildschirm verwendete die gesamte Kartenbeobachtung,
+die erlaubte Aktionsliste und die öffentlichen Spielerdaten als
+`remember`-Schlüssel. Strukturelle Gleichheitsvergleiche dieser Werte können
+lange gleiche Präfixe einschließlich Kartenfeldern, Einheiten, Aktionen und
+Spielerhistorien im Hauptthread durchlaufen. Die asynchrone Modell- und
+Aktionsaufbereitung allein vermied diese vorausgehende Arbeit nicht.
+
+Ein Projektor je UI-Sitzung vergleicht nun die letzte Karte und, im lokalen
+Adapter, die letzte Aktionsliste bereits im Hintergrund. Inhaltlich gleiche
+Werte behalten ihre Referenz. Die WLAN-Projektion behielt gleiche
+Aktionslisten bereits bei und vereinigt jetzt zusätzlich gleiche Karten.
+Alle übrigen Beobachtungsdaten, einschließlich Namen und Runde, bleiben
+aus dem aktuellen Snapshot erhalten. Es werden nur die letzten Quellen
+gehalten, keine Historie von Karten oder Aktionen.
+
+Die Compose-Schlüssel vergleichen anschließend diese Referenzen. Für die
+Spielerreihenfolge werden lediglich die wenigen Spieler-IDs ausgelesen;
+die öffentlichen Spielerhistorien sind kein `remember`-Schlüssel mehr.
+Damit bleiben inhaltlich identische Netzwerk-Karten beim vorhandenen
+Modell, während eine tatsächlich geänderte Quelle einen neuen Auftrag
+auslöst. Reihenfolge und doppelte Aktionsalternativen bleiben erhalten.
+
+Ein neuer JVM-Test verwendet 6.144 Kartenfelder und 10.000 Aktionen. Die
+16.144 verfolgten Quellzugriffe beim Inhaltsvergleich erfolgen auf dem
+Hintergrundthread. 6.000 anschließende Schlüsselvergleiche/-hashprüfungen
+lesen keinen einzigen Listeneintrag
+(`/tmp/zentralbank-ui-quellen-messung.txt`). Geprüft werden auch Änderungen
+am Listenende, aktuelle Spielerdaten und Runde sowie leere und erneut
+geladene Quellen. Ein zusätzlicher Test durchläuft den tatsächlichen
+`WlanSpielUiSitzung`-Adapter: Eine neue, inhaltlich gleiche große Karte
+behält ihre Referenz über den Zustandsfluss; eine geänderte Kartenbezeichnung
+wird hingegen übernommen. Die bestehenden Sitzungs-, Spieler- und
+Revisionsprüfungen der WLAN-Projektion bestehen weiterhin.
+
+Der native Vorbereitungs-Test wurde verschärft: Alte und neue Quelle haben
+nun jeweils 10.000 Aktionen und einen gleichen Präfix von 9.999 Aktionen.
+Die alte Aufbereitung wird festgehalten, während die neue letzte Aktion
+bedient wird. Zusätzlich darf kein Zugriff auf die alte Aktionsliste im
+Android-Hauptthread stattfinden. Der Test ist kompiliert; seine Ausführung
+bleibt ohne angeschlossenes Tablet offen.
+
+Die Gesamtprüfung besteht mit **614** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 280. Architekturprüfung sowie App-
+und Test-APK-Build bestehen ebenfalls
+(`/tmp/zentralbank-ui-quellen-gesamt.log`, 31 s). Daraus folgt kein nativer
+Bildzeiten-Nachweis. Weitere große Modelllisten als Renderer-Schlüssel,
+lange gepunktete Diagrammlinien, tatsächlich legale Truppengruppen und
+der Zwei-Geräte-WLAN-Nachweis bleiben zu prüfen. Das Gesamtziel bleibt aktiv.
+
+## StateFlow-Snapshots ohne große Inhaltsvergleiche auf dem Compose-Thread abnehmen
+
+Die Spielnavigation und die WLAN-Ansicht übernahmen große Zustände mit
+`collectAsState`. Dabei findet neben der Gleichheitsprüfung des Herausgebers
+eine Inhaltskonflation im `StateFlow`-Collector und ein weiterer Vergleich
+beim Schreiben des Compose-State statt. Lange gleiche Listenpräfixe können
+deshalb trotz vollständig vorbereiteter Daten den Hauptthread beschäftigen.
+
+Die neue Abnahme sammelt den `StateFlow` auf `Dispatchers.Default` und
+übergibt unveränderliche Snapshots an einen Compose-State mit
+`referentialEqualityPolicy`. Die Gleichheitskonflation des `StateFlow`
+bleibt erhalten; sie läuft im Collector jedoch im Hintergrund. Compose
+vergleicht beim Übernehmen nur Referenzen. Der Auftragsschlüssel selbst
+vergleicht ebenfalls ausschließlich die Quellenreferenz. Beim Wechsel der
+Quelle wird der State sofort mit deren aktuellem Wert initialisiert, und
+der bisherige Collector wird abgemeldet. Beim Entfernen aus der Composition
+endet auch die Abnahme. Es gibt keine zusätzliche Verzögerung, Begrenzung
+oder Kopie der Nutzdaten.
+
+Die Abnahme ist an 17 Stellen der Spielnavigation und zwei Stellen der
+WLAN-Mehrspieleransicht eingebunden, einschließlich großer Spielzustände,
+Rundenhistorien, Arbeitsbereiche und Aktionsmenüs. Gewöhnliche Datenbank-
+Flows mit explizitem Anfangswert bleiben bei ihrer bisherigen Abnahme;
+die neue Funktion nimmt ausschließlich `StateFlow` entgegen. Der native
+Bot-Komponententest verwendet dieselbe Produktions-Abnahme.
+
+Drei neue JVM-Tests verwenden eine tatsächliche Compose-Composition mit
+Recomposer, FrameClock, Snapshot-Anwendung und SideEffects. Bei zwanzig
+einzeln sichtbaren Updates von Listen mit jeweils 20.000 Einträgen ergibt
+sich folgender Zugriffszähler:
+
+| Fassung | Zugriffe auf dem Test-Kompositionsthread | Zugriffe im Hintergrund |
+| --- | ---: | ---: |
+| Bisherige `collectAsState`-Abnahme | 1.560.000 | 800.000 |
+| Neue Abnahme | 0 | 1.560.000 |
+
+Die Eingaben unterscheiden sich jeweils erst am letzten Listeneintrag.
+Jeder sichtbare Snapshot muss exakt die veröffentlichte Instanz sein.
+Die Messungen stehen in `/tmp/zentralbank-state-abnahme-vorher-messung.txt`
+und `/tmp/zentralbank-state-abnahme-nachher-messung.txt`. Es handelt sich um
+Zugriffszähler einer JVM-Composition, keine Android-Bildzeiten. Ein lediglich
+referenzbasierter Compose-State genügte in der Zwischenprüfung nicht,
+weil die Collector-eigene Gleichheitsprüfung weiter im Aufrufer lief.
+
+Der Quellenwechseltest belegte vor der Korrektur außerdem eine erste
+Composition mit dem bisherigen Wert der alten Quelle. Nun muss schon die
+erste Composition der neuen Quelle deren aktuellen Snapshot zeigen;
+verspätete Änderungen der abgemeldeten Quelle dürfen nicht erscheinen.
+Ein weiterer Test prüft null als Anfangs- und Endwert sowie einen Burst
+von 200 Updates bis zum neuesten Snapshot. Alle Collector-Abmeldungen werden
+über die tatsächlichen `subscriptionCount`-Werte kontrolliert.
+
+Die Gesamtprüfung besteht mit **617** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 283. Architekturprüfung und beide
+Android-APK-Builds bestehen (`/tmp/zentralbank-state-abnahme-gesamt.log`, 34 s).
+Die abschließende Prüfung einschließlich des angepassten nativen
+Bot-Komponententests besteht ebenfalls
+(`/tmp/zentralbank-state-abnahme-gesamt-final.log`, 4 s).
+ADB erkennt weiterhin kein Gerät; native Bildzeiten und Bedienbarkeit der
+geänderten Navigation sind damit noch nicht nachgewiesen. Andere große
+Renderer-Vergleiche und gegebenenfalls auf dem Hauptthread veröffentlichte
+StateFlow-Inhaltsvergleiche sind hierdurch nicht generell beseitigt.
+Das Gesamtziel bleibt aktiv.
+
+## Unveränderte Teile asynchron vorbereiteter 3D-Modelle wiederverwenden
+
+Die Zuordnung einer Kartenbeobachtung erzeugte bei jeder Änderung auch neue
+Listen für unverändertes Gelände sowie unveränderte Eck-, Kanten- und
+Feldobjekte. Der Renderer konnte deren Werte zwar als gleich erkennen,
+musste dafür aber große gleiche Präfixe in seinen Compose-Schlüsseln erneut
+vergleichen. Gleichheit nur über Referenzen zu prüfen, ohne vorher die
+gleichen Listen zu vereinigen, würde dagegen unnötige Mesh-Neuaufbauten
+riskieren.
+
+Die asynchrone Spielbrett-Aufbereitung erhält nun das zuvor angezeigte
+Grundmodell. Die Zuordnung berechnet weiterhin alle aktuellen Modellwerte
+und vergleicht jede der vier vollständigen Ergebnislisten mit ihrem
+Vorgänger. Nur exakt wertgleiche Listen behalten dessen Referenz. Diese
+Vergleiche laufen in der bestehenden Worker-Aufbereitung. Der neue
+Modellkonstruktor wird unverändert ausgeführt; Feldgrenzen und doppelte
+Auflagen werden weiterhin geprüft. Ist danach das vollständige Modell
+wertgleich, wird ebenfalls dessen bisherige Referenz zurückgegeben.
+Es gibt keine neue globale Cache-Historie und keine ausgelassene
+Modellvalidierung.
+
+Drei neue Regressionstests prüfen die Wiederverwendung. Ein Fall mit
+6.144 Feldern und 20.000 Truppen bewegt die letzte Einheit auf eine neue
+Kante und vergleicht das vollständige Ergebnis mit der bisherigen
+Zuordnung ohne Wiederverwendung. Gelände, Eckobjekte und Feldobjekte
+behalten ihre Listenreferenz; die Truppen-/Kantendarstellung wird ersetzt.
+Alle 20.000 IDs bleiben enthalten, die bewegte ID steht am neuen Ort.
+Eine reine Änderung der nicht im Modell dargestellten Kartenmetadaten
+liefert anschließend dasselbe Modellobjekt.
+
+Ein Zugriffszähler auf der vorherigen Geländeliste erfasst 18.432 Zugriffe
+beim Vergleichen und Validieren auf dem Worker. 4.000 anschließende
+Vergleiche der vom Renderer verwendeten Listen lesen keinen einzigen
+Geländeeintrag (`/tmp/zentralbank-modell-teilen-messung.txt`). Das ist ein
+JVM-Nachweis der Schlüsselgleichheit, kein gemessener GPU-Mesh-Aufbau oder
+nativer Bildzeiten-Nachweis. Weitere Varianten vergleichen vollständige
+Modelle bei wechselnder Spieler-Farbreihenfolge, Rasteranzeige,
+Feld-/Eck-/Kantenmarkern und Routenhervorhebung. Geändertes Gelände darf
+seine alte Liste nicht behalten; doppelte Auflagen müssen weiterhin eine
+Ausnahme auslösen. Die bisherigen 31 Auswahlmodell-Referenzen bestehen.
+
+Die Gesamtprüfung besteht mit **620** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 286. Architekturprüfung und beide
+Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-modell-teilen-gesamt.log`, 23 s).
+
+ADB erkennt weiterhin kein angeschlossenes Gerät. Die native Kontrolle
+bleibt offen. Diese Änderung betrifft die asynchrone Zuordnung der
+Kartenbeobachtung im gemeinsamen Spielbildschirm. Der separate Legacy-
+Kartenbildschirm erzeugt sein `Spielkarte`-Modell weiterhin im `remember`-
+Block, und Auswahlkopien validieren weiterhin ihr vollständiges Modell.
+Diese verbleibenden Aufrufe sowie große tatsächlich legale Truppengruppen,
+Diagrammlinien und der Zwei-Geräte-WLAN-Nachweis bleiben zu bearbeiten.
+Das Gesamtziel bleibt aktiv.
+
+## Lokale Legacy-Karte außerhalb der Komposition vorbereiten
+
+Die lokale Kartenansicht führte ihre vollständige `Spielkarte.zu3DModell`-
+Zuordnung bisher im `remember`-Block aus. Damit lagen unter anderem
+Handelslinienkontrolle, Anlagen-/Konfliktauswertung, Geländelisten und
+Truppenaggregation trotz vorheriger Optimierungen noch im Kompositionsthread.
+
+Diese Ansicht verwendet nun einen abbrechbaren Compose-Producer mit
+`Dispatchers.Default`. Sein Schlüssel vergleicht Karten-, Routen- und
+Konfliktquellen nach Referenz sowie die wenigen Spieler-IDs und den
+ausgewählten Ort. Große Quellvergleiche und die vollständige Zuordnung
+finden im Hintergrund statt. Gleiche Eingabeinhalte behalten das vorhandene
+Modell ohne erneute Zuordnung. Auch ein neu berechnetes, vollständig
+wertgleiches Modell behält seine bisherige Referenz. Es gibt keinen
+neuen Cache über mehrere frühere Spielstände.
+
+Während ein tatsächlich neuer Karten-/Konfliktsnapshot vorbereitet wird,
+bleibt das bisherige Brett sichtbar. Kameraeingaben bleiben möglich;
+Karten-Treffer, Hover-Aufwertungen, Seeweg- und Truppenaktionen sowie
+Bau-Bestätigungen und Warenkorb-Buchungen werden bis zum passenden Modell
+gesperrt. Reine Änderungen von Auswahlmarkern und Routenhervorhebung
+verändern hingegen keine fachlichen Karten-Ziele: Weitere Klicks auf
+dieselbe aktuelle Karte bleiben möglich, während die neue Markierung
+vorbereitet wird. Damit werden schnelle Folgeauswahlen nicht unnötig
+unterdrückt. Initial erscheint eine Vorbereitungsanzeige, bei Fehlern
+bleibt das letzte Brett mit gesperrten Kartenaktionen erhalten.
+
+Drei neue JVM-Tests prüfen die vollständige lokale Zuordnung. Auf einer
+Karte mit 6.144 Feldern und 20.000 Truppen entsprechen die Daten exakt der
+bisherigen synchronen Funktion. Die 6.144 verfolgten Feldzugriffe erfolgen
+im Worker; 1.000 zusätzliche Quellen-/Hash-/Aktualitätsprüfungen lesen keine
+Felder im Aufrufer (`/tmp/zentralbank-lokale-modellvorbereitung-messung.txt`).
+Weitere Varianten prüfen Spieler-Farbreihenfolgen, Feld-/Eck-/Kantenauswahl,
+Routen, gleiche neue Snapshots und Metadatenänderungen gegen vollständige
+Referenzmodelle. Markierungsänderungen lassen die Kartenaktionen frei,
+ein neuer Kartensnapshot oder Modellfehler dagegen nicht.
+
+Ein Test mit tatsächlicher Compose-Composition hält die alte Zuordnung
+gezielt im Worker fest. Währenddessen kann die Composition ihren Marker
+ändern und zeigt weiterhin das zuvor fertige Modell, dessen Kartenaktionen
+für den neuen Snapshot gesperrt sind. Ein frischer Auftrag wird noch vor
+Freigabe der alten Quelle fertig. Der Test wartet danach auf die tatsächlich
+beendeten und abgebrochenen alten Effect-Jobs des Recomposers; eine feste
+Wartezeit allein dient nicht als Abbruchnachweis. Das verspätete alte
+Ergebnis darf den frischen Stand nicht ersetzen.
+
+Die Gesamtprüfung besteht mit **623** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 289. Architekturprüfung sowie App-
+und Test-APK-Build bestehen ebenfalls
+(`/tmp/zentralbank-lokale-modellvorbereitung-gesamt.log`, 27 s).
+ADB meldet weiterhin kein angeschlossenes Gerät. Native Bedienbarkeit,
+Bildzeiten, Bau-Dialoge und Gesten der geänderten lokalen Ansicht müssen
+deshalb noch auf dem Tablet kontrolliert werden.
+
+Die tatsächlich geänderten lokalen Modelle erzeugen weiterhin neue
+Teillisten; deren Renderer-Vergleiche sind damit nicht pauschal beseitigt.
+Auch weitere Bauplan-/Kostenprüfungen in der Komposition, Auswahlkopien
+anderer Ansichten, lange Diagrammlinien und der Zwei-Geräte-WLAN-Nachweis
+bleiben offen. Das Gesamtziel bleibt aktiv.
+
+## Unveränderte Modellteile auch bei lokalen Truppenbewegungen beibehalten
+
+Die lokale Zuordnung kann jetzt wie die Beobachtungszuordnung ein vorheriges
+3D-Modell berücksichtigen. Sie berechnet weiterhin alle aktuellen Werte,
+einschließlich Handelslinienkontrolle, Anlagen-/Konfliktauswertung und
+Truppenaggregation. Erst danach wird jede vollständige Ergebnisliste mit
+der entsprechenden bisherigen Liste verglichen. Nur bei vollständiger
+Wertgleichheit wird deren Referenz übernommen. Der Modellkonstruktor mit
+seinen Grenz- und Doppelbelegungsprüfungen wird weiterhin ausgeführt.
+
+Die lokale Hintergrund-Aufbereitung übergibt dazu ihr bisheriges Modell.
+Bei einer Änderung der Kantendarstellung können Gelände, Eckobjekte und
+Feldobjekte somit ihre Referenzen behalten. Die bestehenden Renderer-
+Schlüssel erkennen solche unveränderten Listen ohne erneuten Durchlauf.
+Tatsächlich geänderte Objektinformationen werden weiterhin übernommen;
+es wird nicht aus der Aktionsart abgeleitet, welche Modellteile angeblich
+unverändert sein müssten. Die Modell-Wiederverwendung bleibt auf das letzte
+bereitgestellte Modell begrenzt.
+
+Ein neuer Test verwendet 6.144 Felder und 20.000 Truppen. Die letzte Einheit
+wird im neuen Snapshot auf eine andere Kante gesetzt. Das vollständige
+Ergebnis entspricht der Zuordnung ohne Wiederverwendung; alle 20.000 IDs
+bleiben erhalten und die geänderte ID steht am neuen Ort. Die drei
+unveränderten Modelllisten behalten ihre Referenz, die Kantenliste nicht.
+Die bisherigen Farb-, Auswahl-, Routen- und Abbruchreferenzen bestehen
+weiterhin. Zusätzliche direkte Referenzen decken Rasteranzeige und
+Farbreihenfolge mit einem vorherigen Modell ab.
+
+Eine Vergleichsprobe stellt die alte vollständige Geländeliste der
+geteilten Fassung gegenüber. Bei jeweils 1.000 Listenvergleichen entstehen
+ohne Wiederverwendung **6.144.000** verfolgte Feldzugriffe, mit den
+geteilten Listen **0**. Zusammen mit den beiden weiteren unveränderten
+Listen werden 3.000 Vergleiche geprüft. Der tatsächliche Vergleich und die
+Validierung des neuen Modells verursachen zuvor 18.432 Feldzugriffe im
+Worker (`/tmp/zentralbank-lokale-modellteile-messung.txt`). Die Probe misst
+Listenvergleiche auf der JVM, keine 1.000 nativen Frames, keine GPU-Neuaufbauten
+und keine allgemeine Beschleunigungsquote.
+
+Die Gesamtprüfung besteht mit **624** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 290. Architekturprüfung und beide
+Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-lokale-modellteile-gesamt.log`, 32 s;
+`/tmp/zentralbank-lokale-modellteile-gesamt-final.log`, 19 s).
+ADB erkennt weiterhin kein angeschlossenes Gerät. Die native Kontrolle
+der zuletzt geänderten Navigation, lokalen Kartenansicht und Bot-Leiste
+bleibt erforderlich. Insbesondere Auswahlmodell-Kopien, weitere
+Bauplan-/Kostenprüfungen, lange Diagrammlinien und der Zwei-Geräte-WLAN-
+Nachweis bleiben offen. Das Gesamtziel bleibt aktiv.
+
+## Auswahlmodell-Kopien außerhalb des Kompositionsthreads vorbereiten
+
+Der gemeinsame Spielbildschirm erzeugte seine Auswahlmarkierung bisher
+mit `grundmodell.mitKartenAuswahl` innerhalb von `remember`. Obwohl dabei
+keine neue Karten-/Regelauswertung stattfindet, führt die Modellkopie ihren
+vollständigen Konstruktor aus. Auf 6.144 Feldern verursacht bereits eine
+Feldmarkierung 12.288 verfolgte Geländezugriffe für die vorhandene
+Grenz- und Doppelbelegungsprüfung im aufrufenden Thread.
+
+Diese Kopie wird jetzt durch einen abbrechbaren Compose-Producer auf
+`Dispatchers.Default` vorbereitet. Der Schlüssel prüft die Referenz des
+Grundmodells und den ausgewählten Ort, ohne das große Modell zu vergleichen
+oder zu hashen. Die Konstruktorvalidierung bleibt vollständig erhalten.
+Solange das aktuelle Auswahlmodell noch nicht bereitsteht, wird sofort
+das aktuelle unmarkierte Grundmodell angezeigt. Ein Ergebnis wird nur für
+genau dieselbe Basisreferenz und denselben Ort übernommen. Beim Löschen
+der Auswahl erscheint die aktuelle Basis sofort; ein vorheriges
+Auswahlmodell kann keine alte Markierung oder alte Karte einblenden.
+Die Aktionsauswahl bleibt unabhängig von dieser kosmetischen Aufbereitung.
+
+Zwei neue JVM-Tests prüfen alle drei Markierungstypen sowie null als Ort
+oder Basis. Ihre Daten entsprechen exakt der bisherigen Kopierfunktion;
+unveränderte Listen behalten ihre Referenzen. In der großen Zugriffsprobe
+fallen gegenüber 12.288 Zugriffen im bisherigen Feldmarkierungs-Aufruf
+keine Geländezugriffe im Test-UI-Thread an. Die Worker-Zähler im Bericht
+enthalten zusätzlich die vollständigen Referenzvergleiche und sind daher
+keine Produktionskosten pro Markierung
+(`/tmp/zentralbank-auswahl-vorbereitung-messung.txt`).
+
+Ein Test mit echter Compose-Composition blockiert eine alte Auswahlkopie
+gezielt während ihrer Validierung. Eine normale Zustandsänderung der
+Composition und eine neue Auswahl bleiben möglich. Der neue Ort wird
+bereits vor Freigabe der alten Quelle sichtbar. Danach wartet der Test
+auf die tatsächlich abgeschlossenen und abgebrochenen alten Effect-Jobs;
+deren Ergebnis darf die neue Auswahl weder ersetzen noch entfernen.
+Ein Wechsel des Grundmodells zeigt schon in der ersten Composition die
+neue Basis, und das Löschen der Auswahl blendet die Markierung sofort aus.
+Während dieses Ablaufs werden keine verfolgten Gelände-Einträge auf dem
+Kompositionsthread gelesen. Die bisherigen 31 Auswahlmodell-Referenzen
+mit 20.000 Truppen bestehen weiterhin.
+
+Die Gesamtprüfung besteht mit **626** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 292. Architekturprüfung und beide
+Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-auswahl-vorbereitung-gesamt.log`, 35 s).
+ADB erkennt weiterhin kein Gerät. Die Zugriffs- und Compositionstests
+belegen deshalb noch keine nativen Bildzeiten oder tatsächlichen
+Touch-Gesten. Bauplan-/Kostenprüfungen, weitere Renderer-Arbeit, lange
+Diagrammlinien und der Zwei-Geräte-WLAN-Nachweis bleiben offen.
+Das Gesamtziel bleibt aktiv.
+
+
+### Bauplan-Vorschau, Lager- und Finanzierungsprüfung im Hintergrund
+
+Die drei dauerhaften Bauplanprüfungen im lokalen `KartenSpielBildschirm`
+laufen für nichtleere Pläne gemeinsam auf `Dispatchers.Default`. Die
+Vorschau ergänzt fehlende Rohstoffe weiterhin pro Bauschritt; Lager- und
+Finanzierungsprüfung wenden unverändert dieselben Regelereignisse in
+Auftragsreihenfolge an. Kosten und Fehlmengen gehören zum selben geprüften
+Quellzustand. Leere Pläne stehen ohne Regelschritte sofort bereit.
+
+Während einer neuen Prüfung bleibt die bisherige Vorschau sichtbar.
+Karteneingaben und Buchungsaktionen werden erst für die passende aktuelle
+Quelle freigegeben. Der Warenkorb zeigt währenddessen „Bauplan wird
+geprüft …“ statt überholter Gesamtkosten. Die Compose-Schlüssel vergleichen
+Spielzustand und Auftragsliste ausschließlich nach Referenz, ohne große
+Karten- oder Truppenlisten auf dem Kompositionsthread zu durchlaufen.
+Ein Quellenwechsel bricht die alte Prüfung zwischen den Regelschritten ab;
+ein bereits laufender einzelner Regelschritt wird dabei nicht unterbrochen.
+
+Drei neue Tests vergleichen alle drei Ergebnisse mit unabhängigen
+Referenzen des bisherigen Ablaufs, einschließlich leerer Pläne,
+Rohstoffmangel, gedeckter Kosten und doppelter ungültiger Bauten. Der große
+Fall enthält 100 Bauaufträge und 20.000 Truppen. Die Vorbereitung liest
+8.000.000 verfolgte Truppeneinträge ausschließlich auf Worker-Threads;
+1.000 anschließende Schlüsselvergleiche verursachen keine weiteren
+Listenzugriffe. Das ist eine Thread-/Zugriffsprobe, keine native
+Bildzeitmessung.
+
+Ein Test mit echter Compose-Composition hält eine alte Prüfung gezielt
+fest. Die Composition reagiert weiter auf Zustandsänderungen; ein neuer
+Plan wird vor Freigabe des alten fertig. Anschließend werden die tatsächlich
+abgebrochenen Effect-Jobs abgewartet und ein verspätetes Überschreiben
+ausgeschlossen. Auch Spielerwechsel und die sofortige Rückkehr zum leeren
+Plan sind geprüft. Abbruchausnahmen werden nicht als fachlicher Baufehler
+verschluckt.
+
+Noch synchron sind einzelne Regelschritte beim Hinzufügen und Aufwerten,
+die Abhängigkeitsprüfung beim Entfernen eines Auftrags und Prüfungen in
+einzelnen Bestätigungsdialogen. Diese Änderung deckt die drei dauerhaften
+Plan-Auswertungen ab, nicht sämtliche Bauinteraktionen.
+
+Die Gesamtprüfung besteht mit **629** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 295. Architekturprüfung und beide
+Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-bauplan-async-gesamt.log`, 37 s).
+ADB erkennt weiterhin kein Gerät. Die nativen Lasttests und der Nachweis
+flüssiger Bildzeiten stehen deshalb aus. Weitere Bauinteraktionen,
+Renderer-Arbeit, lange Diagrammlinien und der Zwei-Geräte-WLAN-Nachweis
+bleiben offen. Das Gesamtziel bleibt aktiv.
+
+
+### Karten-Bestätigungsdialoge ohne Regelprüfung im Kompositionsthread
+
+Im lokalen `KartenSpielBildschirm` werden Ereigniserstellung, Regelprüfung,
+Fehlmengen und Finanzierungsprüfung des ausgewählten Kartenwerkzeugs jetzt
+auf `Dispatchers.Default` vorbereitet. Auch die Suche nach dem Truppentyp
+für den Treibstoffhinweis läuft dort. Die eigentliche Buchung verwendet
+weiterhin die bisherigen Callbacks und Regeln.
+
+Die Quelle enthält Spielzustand, Werkzeug, Ziel, Rohstoff, Seeweg-Start,
+Seeweg-ID, Truppenstart und gewählte Truppen-IDs. Zustands- und
+Truppenlistenvergleiche in Compose verwenden Referenzen. Bei einer
+geänderten Quelle liefert der Producer sofort keinen alten Prüfstand
+mehr. Der Dialog zeigt „Aktion wird geprüft …“; Bestätigung und Bauknöpfe
+bleiben bis zum passenden Ergebnis gesperrt. Abbrechen bleibt verfügbar.
+Quellenwechsel und Schließen des Dialogs brechen dessen Effect ab;
+Abbruch wird zwischen Ereigniserstellung, Lagerprüfung, Finanzierung und
+Hinweisermittlung geprüft. Ein laufender einzelner Regelschritt wird
+weiterhin erst an seinem Ende verlassen.
+
+Vier neue JVM-Tests decken Folgendes ab:
+
+- 264 Referenzfälle für sämtliche 33 Kartenwerkzeuge, Runde null und
+  reguläres Spiel, leeres und gedecktes Lager sowie vorhandenen Bahnhof
+  für Aufwertungen. Ereignisse, Fehlerklasse/-text, Bauteilzuordnung,
+  Fehlmengen und Finanzierungsresultat entsprechen dem alten Ablauf.
+  Diese Fälle enthalten erlaubte und abgelehnte Aktionen; sie sind kein
+  vollständiger Nachweis aller spielbaren Kartenkonstellationen.
+- Eine Karte mit 20.000 Truppen: Die Dialogvorbereitung liest 40.000
+  verfolgte Truppeneinträge ausschließlich im Worker. 1.000 Schlüssel-
+  und Hashvergleiche lesen keine weiteren Einträge. Die unveränderte
+  synchrone Referenz liefert dieselben Ereignisse und Fehler.
+- Eine Bewegung von 10.000 ausgewählten Schiffen unter 20.000 Einheiten:
+  Reihenfolge der IDs, Ziel und Treibstoffhinweis bleiben erhalten.
+  Der Ausgangsspielstand wird nicht verändert; die großen gewählten
+  ID-Listen werden bei Schlüsselvergleichen nicht durchlaufen.
+- Eine echte Compose-Composition mit absichtlich blockierter alter
+  Regelprüfung: Andere Zustandsänderungen und ein neuer Prüfstand bleiben
+  möglich. Spieler- und Zielwechsel blenden alte Resultate bereits in der
+  ersten Composition aus. Nach Freigabe werden die tatsächlichen alten
+  Effect-Jobs abgewartet; ein verspätetes Überschreiben ist ausgeschlossen.
+
+Die Testzähler belegen Threadzuordnung und Ergebnisgleichheit; sie messen
+keine nativen Bildzeiten. Einzelprüfungen beim Hinzufügen, Aufwerten und
+Entfernen von Bauplanaufträgen bleiben noch zu bearbeiten.
+
+Die Gesamtprüfung besteht mit **633** JVM-/Server-Tests ohne Fehler oder
+übersprungene Tests: Domain 260, Anwendung 55, Netzwerkadapter 12,
+JSON-Protokoll 2, Server 5 und Android 299. Architekturprüfung und beide
+Android-APK-Builds bestehen ebenfalls
+(`/tmp/zentralbank-dialog-async-gesamt.log`, 30 s).
+ADB meldet weiterhin kein angeschlossenes Gerät. Native Dialoggesten und
+Bildzeiten sowie der vollständige UI-Abdeckungsnachweis, weitere
+Renderer-Arbeit, lange Diagrammlinien und Zwei-Geräte-WLAN bleiben offen.
+Das Gesamtziel bleibt aktiv.

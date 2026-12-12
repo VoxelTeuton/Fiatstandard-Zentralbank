@@ -11,6 +11,7 @@ import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.daten.zuordnung.zuSpielZustand
 import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
+import de.teutonstudio.zentralbank.daten.zuordnung.alsSchnellstartSpiel
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
@@ -55,6 +56,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -84,8 +86,8 @@ class LegacySpielKoordinator(
     private val _spielDatenListe = MutableStateFlow<Map<SpielDaten,List<SpeicherDaten>>>(emptyMap())
     private val testSpielstandUebersicht = SpielstandUebersicht(
         id = -1,
-        spielerNamen = TestSpiel.spielerStringListe,
-        runde = TestSpiel.aktuelleRunde - 1,
+        spielerNamen = testSpielerNamen,
+        runde = TESTSPIEL_RUNDE,
     )
     private val _spielstaende = MutableStateFlow(listOf(testSpielstandUebersicht))
     private val _spielZustand = MutableStateFlow<SpielZustand?>(null)
@@ -108,6 +110,7 @@ class LegacySpielKoordinator(
     private var aktionsMenueBewegungsZiele = emptyMap<String, de.teutonstudio.zentralbank.fachlogik.modell.KartenKante>()
     private var ausstehendeAktionsMenueAktion: String? = null
     private var spielAblauf: SpielSitzung? = null
+    private var spielSeed: Long? = null
     private var botJob: Job? = null
     private val _botStatus = MutableStateFlow(de.teutonstudio.zentralbank.anwendung.BotStatus())
     val botStatus = _botStatus.asStateFlow()
@@ -167,14 +170,20 @@ class LegacySpielKoordinator(
         spiel: Spiel,
         daten: Pair<SpielDaten, List<SpeicherDaten>>,
         gespeichertesSpiel: GespeichertesSpiel? = null,
+        neuesSpiel: Boolean = false,
     ) {
         botJob?.cancel()
         aktuellesSpiel = spiel
+        spielSeed = gespeichertesSpiel?.seed
         aktuelleDaten = daten
         arbeitsbereiche = gespeichertesSpiel?.arbeitsbereiche.orEmpty()
         val ablauf = gespeichertesSpiel?.let { gespeichert ->
             gespeichert.sitzung()
-        } ?: SpielSitzung(spiel.zuSpielZustand())
+        } ?: SpielSitzung(spiel.zuSpielZustand().copy(
+            zonenwirtschaftAktiv = neuesSpiel,
+            bankUndOffshoreRegelnAktiv = neuesSpiel,
+            lagerwirtschaft = if (neuesSpiel) de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft() else null,
+        ))
         spielAblauf = ablauf
         _rundenwechselAnzeige.value = null
         arbeitsbereichSpieler = null
@@ -182,6 +191,8 @@ class LegacySpielKoordinator(
         starteProzugFallsNoetig()
         starteBotSteuerung(ablauf)
     }
+
+    fun bestaetigterProzug() = spielAblauf?.zustand?.zugStatus?.prozug
 
     fun aktionAnwenden(aktion: SpielAktion) = wendeAktionAn(aktion)
 
@@ -246,7 +257,7 @@ class LegacySpielKoordinator(
         return gueltig
     }
 
-    fun spielstandBeenden(nachBeenden: () -> Unit) {
+    fun spielstandBeenden(nachBeenden: () -> Unit, beiFehler: () -> Unit) {
         botJob?.cancel()
         val speicherauftrag = aktuellerSpielstandSpeicherauftrag()
         if (speicherauftrag == null) {
@@ -258,6 +269,7 @@ class LegacySpielKoordinator(
                 speichereSpielstand(speicherauftrag)
                 nachBeenden()
             } catch (throwable: Throwable) {
+                beiFehler()
                 _spielFehler.emit(
                     throwable.message ?: "Spielstand konnte nicht gespeichert werden.",
                 )
@@ -361,7 +373,9 @@ class LegacySpielKoordinator(
                 _spielFehler.tryEmit(fehler.message ?: "Der Bauplan enthält keine Spieleraktion.")
                 return false
             }
-        val ergebnis = ablauf.planungsAktionenAnwenden(aktionen)
+        val ergebnis = if (vorher.spielabschnitt == de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.RUNDE_NULL) {
+            ablauf.planungsAktionAnwenden(SpielAktion.StartaufstellungBestaetigen(requireNotNull(vorher.aktiverSpieler), aktionen))
+        } else ablauf.planungsAktionenAnwenden(aktionen)
         if (ergebnis.isFailure) {
             _spielFehler.tryEmit(
                 ergebnis.exceptionOrNull()?.message ?: "Der Bauplan wurde fachlich abgelehnt."
@@ -491,6 +505,8 @@ class LegacySpielKoordinator(
             is SpielAktion.AnleihenangebotAnnehmen -> aktion.spieler
             is SpielAktion.AnleihenangebotAblehnen -> aktion.spieler
             is SpielAktion.WaffenstillstandAnnehmen -> aktion.spieler
+            is SpielAktion.WaffenstillstandAblehnen -> aktion.spieler
+            is SpielAktion.WaffenstillstandZurueckziehen -> aktion.spieler
             is SpielAktion.FriedensvertragAnnehmen -> aktion.spieler
             else -> null
         }
@@ -1030,6 +1046,7 @@ class LegacySpielKoordinator(
         is SpielEreignis.HauptbahnhofPlatziert ->
             SpielAktion.HauptbahnhofPlatzieren(spieler, ecke)
         is SpielEreignis.EckGebaeudeGebaut -> SpielAktion.EckGebaeudeBauen(spieler, ecke, typ)
+        is SpielEreignis.VerwaltungsruineRepariert -> SpielAktion.VerwaltungsruineReparieren(spieler, ecke)
         is SpielEreignis.EckGebaeudeAufgewertet ->
             SpielAktion.EckGebaeudeAufwerten(spieler, ecke, zu)
         is SpielEreignis.SchieneGebaut -> SpielAktion.SchieneBauen(spieler, kante)
@@ -1073,7 +1090,7 @@ class LegacySpielKoordinator(
             SpielstandSpeicherauftrag(
                 spielId = spielId,
                 aenderungsNummer = nummer,
-                spielstand = sicherung.spielstand,
+                spielstand = sicherung.spielstand.copy(seed = spielSeed),
                 uebersicht = sicherung.uebersicht,
             )
         }
@@ -1145,25 +1162,34 @@ class LegacySpielKoordinator(
         }
     }
 
+    private val _schnellstartLaeuft = MutableStateFlow(false)
+    val schnellstartLaeuft: StateFlow<Boolean> = _schnellstartLaeuft.asStateFlow()
+
+    fun erstelleSchnellspiel(nachErstellen: () -> Unit) {
+        if (_schnellstartLaeuft.value) return
+        _schnellstartLaeuft.value = true
+        scope.launch {
+            try {
+                val seed = kotlin.random.Random.nextLong()
+                val (zustand, spiel) = withContext(Dispatchers.Default) {
+                    val zustand = de.teutonstudio.zentralbank.fachlogik.start.erstelleSchnellspiel(seed)
+                    zustand to zustand.alsSchnellstartSpiel()
+                }
+                legeSpielAn(spiel, nachErstellen, GespeichertesSpiel(id = 0L, startzustand = zustand, seed = seed))
+            } catch (abbruch: java.util.concurrent.CancellationException) {
+                throw abbruch
+            } catch (fehler: Exception) {
+                _spielFehler.emit("Schnellstart konnte nicht angelegt werden: ${fehler.message}")
+            } finally {
+                _schnellstartLaeuft.value = false
+            }
+        }
+    }
+
     fun erstelleSpiel(spiel: Spiel, nachErstellen: () -> Unit) {
         scope.launch {
             try {
-                val daten = spiel.zuSpeicherDaten()
-                datenbankBereit.await()
-                val gameID = withContext(Dispatchers.IO) {
-                    tabellenSpeicher.insertSpielSatz(daten)
-                }
-                if (gameID <= 0) {
-                    _spielFehler.emit("Spielstand konnte nicht angelegt werden.")
-                    return@launch
-                }
-
-                val gespeicherteDaten = daten.first.copy(spielID = gameID) to daten.second
-                setzeAktuellesSpiel(spiel, gespeicherteDaten)
-                aktuellerSpielstandSpeicherauftrag()?.let { speicherauftrag ->
-                    speichereSpielstand(speicherauftrag)
-                }
-                nachErstellen()
+                legeSpielAn(spiel, nachErstellen)
             } catch (throwable: Throwable) {
                 _spielFehler.emit(
                     throwable.message?.let { "Spielstand konnte nicht angelegt werden: $it" }
@@ -1171,6 +1197,24 @@ class LegacySpielKoordinator(
                 )
             }
         }
+    }
+
+    private suspend fun legeSpielAn(
+        spiel: Spiel,
+        nachErstellen: () -> Unit,
+        vorbereitet: GespeichertesSpiel? = null,
+    ) {
+        require(spiel.preisinflationswarenkorb.isNotEmpty()) {
+            "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
+        }
+        val daten = spiel.zuSpeicherDaten()
+        datenbankBereit.await()
+        val gameID = withContext(Dispatchers.IO) { tabellenSpeicher.insertSpielSatz(daten) }
+        check(gameID > 0) { "Spielstand konnte nicht angelegt werden." }
+        val gespeicherteDaten = daten.first.copy(spielID = gameID) to daten.second
+        setzeAktuellesSpiel(spiel, gespeicherteDaten, vorbereitet?.copy(id = gameID), neuesSpiel = true)
+        aktuellerSpielstandSpeicherauftrag()?.let { speichereSpielstand(it) }
+        nachErstellen()
     }
 
     val vernichteSpiel = { id: Long -> vernichteSpiel(id) }
@@ -1210,19 +1254,18 @@ class LegacySpielKoordinator(
     }
     private suspend fun ladeSpielDaten(id: Long) {
         if (id == -1L) {
-            val testDaten = TestSpiel.zuSpeicherDaten().let { (spiel, daten) ->
+            val (testSpiel, fachstand) = erstelleTestSpielstand()
+            val testDaten = testSpiel.zuSpeicherDaten().let { (spiel, daten) ->
                 spiel.copy(spielID = -1) to daten
             }
             setzeAktuellesSpiel(
-                spiel = testDaten.second.zuSpiel(
-                    daten = testDaten.first,
-                    karte = TestSpiel.karte,
-                ),
+                spiel = testSpiel,
                 daten = testDaten,
+                gespeichertesSpiel = fachstand,
             )
             return
         }
-        val gespeichertesSpiel = spielAblage.spielLaden(id)
+        val gespeichertesSpiel = spielAblage.spielLaden(id)?.fuerAktuelleRegeln()
             ?: error("Spielstand $id wurde nicht gefunden.")
         require(
             gespeichertesSpiel.schemaVersion == AKTUELLE_SPIELSTAND_SCHEMA_VERSION &&
@@ -1423,15 +1466,26 @@ class LegacySpielKoordinator(
     }
 
     private fun ladeBewegungsZiele(stapel: DomainAktionsEintrag) {
-        val zustand = _spielZustand.value ?: return
+        val anzeige = _spielZustand.value ?: return
+        val zustand = spielAblauf?.vorschauZustand ?: return
+        val spieler = zustand.aktiverSpieler ?: return
         val generation = ++aktionsMenueGeneration
         val beginn = System.nanoTime()
         aktionsMenueJob?.cancel()
         _aktionsMenueZustand.value = _aktionsMenueZustand.value?.copy(wirdGeladen = true, fehler = null)
         aktionsMenueJob = scope.launch(Dispatchers.Default) {
-            runCatching { AktionsMenueAuswertung.bewegungsZiele(zustand, stapel.einheitenIds.toSet()) }
+            runCatching {
+                AktionsMenueAuswertung.legaleBewegungen(zustand, spieler, stapel.einheitenIds.toSet(),
+                    abbruchPruefen = { ensureActive() }).map { bewegung ->
+                    when (bewegung) {
+                        is SpielAktion.KriegsEinheitBewegen -> bewegung.naechsteKante
+                        is SpielAktion.KriegsEinheitenBewegen -> bewegung.naechsteKante
+                        else -> error("Keine Bewegungsaktion.")
+                    }
+                }
+            }
                 .onSuccess { ziele ->
-                    if (generation == aktionsMenueGeneration && _spielZustand.value === zustand) {
+                    if (generation == aktionsMenueGeneration && _spielZustand.value === anzeige) {
                         val eintraege = ziele.mapIndexed { index, ziel ->
                             val id = "bewegung:${stapel.id}:$index"
                             id to stapel.copy(id = id, aktion = AktionsMenueAktion.TRUPPEN_BEWEGEN, titel = "Nach $ziel bewegen")

@@ -89,6 +89,7 @@ fun RegelwerkRahmen(
         Column(modifier.fillMaxSize()) {
             Surface(tonalElevation = 2.dp) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), horizontalArrangement = Arrangement.End) {
+                    KatalogSchaltflaeche()
                     RegelwerkSchaltflaeche(abschnitt)
                 }
             }

@@ -75,9 +75,10 @@ class IconZuordnungTest {
     @Test
     fun wirtschaftseinheitIconsSindAusschliesslichWirtschaftsregionenZugeordnet() {
         assertEquals(Wirtschaftsregionen.entries.size, wirtschaftseinheitZuordnungen.size)
+        val regionaleBauteile = BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION }.toSet()
         assertEquals(
-            BauteilTyp.entries.count { it.art == BauteilArt.WIRTSCHAFTSREGION },
-            wirtschaftseinheitZuordnungen.size,
+            regionaleBauteile,
+            wirtschaftseinheitZuordnungen.map { it.second }.toSet() + BauteilTyp.LAGER,
         )
 
         val iconPfade = wirtschaftseinheitZuordnungen.map { (alt, neu) ->
@@ -88,9 +89,12 @@ class IconZuordnungTest {
             }
         }
 
+        val lagerIcon = de.teutonstudio.zentralbank.R.drawable.wirtschaftseinheit_lager
+        assertEquals(lagerIcon, BauteilTyp.LAGER.wirtschaftseinheitIconPfadOderNull())
+        assertEquals(lagerIcon, BauteilTyp.LAGER.bauteilIconPfadOderNull())
         assertEquals(
-            wirtschaftseinheitZuordnungen.size - 1,
-            iconPfade.filterNot { it == de.teutonstudio.zentralbank.R.drawable.leer }.distinct().size,
+            regionaleBauteile.size - 1,
+            (iconPfade + lagerIcon).filterNot { it == de.teutonstudio.zentralbank.R.drawable.leer }.distinct().size,
         )
         assertEquals(
             de.teutonstudio.zentralbank.R.drawable.leer,

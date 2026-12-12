@@ -14,6 +14,61 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WlanSpielUiProjektionTest {
+    @Test fun gleicheGrosseKartenBehaltenIhreReferenzDurchDenEchtenHintergrundAdapter() = runBlocking {
+        val hex = KartenHexagon(radius = 32)
+        val beobachtung = BeobachtungsAuswertung.fuerSpieler(SpielZustand(spieler = spieler,
+            karte = Spielkarte(id = "karte-gross", name = "Groß", hexagon = hex,
+                gelaendefelder = hex.felder().map { GelaendeFeld(it, GelaendeTyp.EBENE) })), spieler[0].id)
+        val wlanBasis = basis().let { it.copy(beobachtung = it.beobachtung!!.copy(beobachtung = beobachtung)) }
+        val lesen = java.util.concurrent.atomic.AtomicInteger()
+        val threads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val karte = requireNotNull(beobachtung.karte)
+        val gleicheKarte = karte.copy(felder = object : AbstractList<de.teutonstudio.zentralbank.fachlogik.beobachtung.TopologieFeldBeobachtung>() {
+            override val size get() = karte.felder.size
+            override fun get(index: Int): de.teutonstudio.zentralbank.fachlogik.beobachtung.TopologieFeldBeobachtung {
+                lesen.incrementAndGet(); threads += Thread.currentThread().name
+                return karte.felder[index]
+            }
+        })
+        val aufrufer = Thread.currentThread().name
+        val job = SupervisorJob()
+        try {
+            val wlan = MutableStateFlow(wlanBasis)
+            val adapter = WlanSpielUiSitzung(CoroutineScope(job + Dispatchers.Default), wlan)
+            val alt = withTimeout(10000) { adapter.zustand.first { it.beobachtung?.karte != null } }
+            wlan.value = wlanBasis.copy(beobachtung = wlanBasis.beobachtung!!.copy(revision = 101,
+                beobachtung = beobachtung.copy(karte = gleicheKarte)),
+                erlaubteAktionen = wlanBasis.erlaubteAktionen!!.copy(revision = 101))
+            val neu = withTimeout(10000) { adapter.zustand.first { it.revision == 101L } }
+            assertSame(alt.beobachtung!!.karte, neu.beobachtung!!.karte)
+            assertEquals(SpielUiReferenz(alt.beobachtung.karte!!), SpielUiReferenz(neu.beobachtung.karte!!))
+            assertTrue(lesen.get() >= 6144)
+            assertFalse("Inhaltsvergleich auf dem Aufrufer: $threads", aufrufer in threads)
+            val geaendert = gleicheKarte.copy(name = "Neue Kartenbezeichnung")
+            wlan.value = wlan.value.copy(beobachtung = wlan.value.beobachtung!!.copy(revision = 102,
+                beobachtung = beobachtung.copy(karte = geaendert)),
+                erlaubteAktionen = wlan.value.erlaubteAktionen!!.copy(revision = 102))
+            val aktuell = withTimeout(10000) { adapter.zustand.first { it.revision == 102L } }
+            assertSame(geaendert, aktuell.beobachtung!!.karte)
+            assertNotEquals(SpielUiReferenz(alt.beobachtung.karte!!), SpielUiReferenz(aktuell.beobachtung.karte!!))
+        } finally { job.cancelAndJoin() }
+    }
+
+    @Test fun kompakteStapelWerdenWiederverwendetUndNurMitPassenderRevisionUndSitzungGezeigt() {
+        val quelle = basis()
+        val stapel = listOf(BewegungsStapelDto("Großer Stapel", List(10000) { "e-$it" }))
+        val wlan = quelle.copy(erlaubteAktionen = quelle.erlaubteAktionen!!.copy(bewegungsStapel = stapel))
+        val projektion = WlanSpielUiProjektion()
+        val zuerst = projektion.darstellen(wlan)
+        assertEquals(stapel.single().einheitenIds, zuerst.bewegungsStapel!!.single().einheitenIds)
+        val neu = wlan.copy(erlaubteAktionen = Json.decodeFromString<ErlaubteAktionenDto>(Json.encodeToString(wlan.erlaubteAktionen!!)))
+        assertSame(zuerst.bewegungsStapel, projektion.darstellen(neu).bewegungsStapel)
+        assertNull(projektion.darstellen(wlan.copy(erlaubteAktionen = wlan.erlaubteAktionen!!.copy(revision = 101))).bewegungsStapel)
+        assertNull(projektion.darstellen(wlan.copy(sitzung = null)).bewegungsStapel)
+        assertEquals(zuerst.bewegungsStapel, projektion.darstellen(wlan).bewegungsStapel)
+        assertNull(projektion.darstellen(quelle).bewegungsStapel)
+    }
+
     private val spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }
     private fun basis(aktionen: List<SpielAktion> = listOf(SpielAktion.ZugBeenden)): WlanMehrspielerZustand {
         val beobachtung = BeobachtungsAuswertung.fuerSpieler(SpielZustand(spieler = spieler), spieler[0].id)

@@ -18,20 +18,25 @@ object BotPreisAuswertung {
         when (rohstoff) {
             Rohstoff.NAHRUNG -> teich || feld.gelaende == GelaendeTyp.EBENE
             Rohstoff.HOLZ -> !teich && feld.gelaende == GelaendeTyp.WALD
-            Rohstoff.ROHOEL -> !teich && (karte.formatVersion < 4 || karte.vorkommenAn(feld.position) == VorkommensArt.ROHOEL)
-            Rohstoff.EISEN, Rohstoff.KOHLE, Rohstoff.LEHM -> !teich && (karte.formatVersion < 4 ||
-                feld.gelaende == GelaendeTyp.GEBIRGE && karte.vorkommenAn(feld.position) == when (rohstoff) {
-                    Rohstoff.EISEN -> VorkommensArt.EISENERZ
-                    Rohstoff.KOHLE -> VorkommensArt.KOHLE
-                    else -> VorkommensArt.LEHM
-                })
+            Rohstoff.ROHOEL -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.ROHOEL)
+            Rohstoff.EISEN -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.EISENERZ)
+            Rohstoff.KOHLE -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.KOHLE)
+            Rohstoff.LEHM -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.LEHM)
             else -> false
         }
     }
 
     fun fairerGesamtpreis(zustand: SpielZustand, spieler: SpielerId, rohstoff: Rohstoff, menge: Int): Geld? {
+        if(menge<=0) return null
+        return gesamtwert(zustand,zustand.spieler.single { it.id==spieler }.geldkonto,rohstoff,menge)
+    }
+
+    /** Gemeinsame Recheneinheit für reinen Warentausch; bucht und erzeugt kein Geld. */
+    fun tauschGesamtwert(zustand: SpielZustand, rohstoff: Rohstoff, menge: Int): Geld? =
+        gesamtwert(zustand,Geld.mark(100),rohstoff,menge)
+
+    private fun gesamtwert(zustand: SpielZustand, geld: Geld, rohstoff: Rohstoff, menge: Int): Geld? {
         if (menge <= 0) return null
-        val geld = zustand.spieler.single { it.id == spieler }.geldkonto
         fun preis(r: Rohstoff): Bruch? {
             zustand.marktpreise[r]?.takeIf { it > Geld.NULL }?.let { return Bruch(it.centWert, BigInteger.ONE) }
             if (geld <= Geld.NULL) return null

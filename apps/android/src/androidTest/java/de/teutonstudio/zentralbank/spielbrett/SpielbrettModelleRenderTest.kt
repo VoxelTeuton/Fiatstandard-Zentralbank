@@ -23,7 +23,7 @@ class SpielbrettModelleRenderTest {
     fun alleGlbsRendernMitGetrenntenSpielerfarbenNachDreiSzenenwechseln() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        assertEquals(34, context.assets.list("spielbrett")!!.size)
+        assertEquals(SpielbrettModellAsset.entries.size, context.assets.list("spielbrett")!!.size)
         val generation = mutableIntStateOf(0)
         val fertig = AtomicInteger(-1)
         val pool = AtomicReference<SpielbrettModelle>()
@@ -68,7 +68,7 @@ class SpielbrettModelleRenderTest {
                 if (nummer > 0) scenario.onActivity { generation.intValue = nummer }
                 val ende = SystemClock.uptimeMillis() + 20_000
                 while (fertig.get() != nummer && SystemClock.uptimeMillis() < ende) SystemClock.sleep(100)
-                assertEquals("Alle 34 Modelle in Szene $nummer", nummer, fertig.get())
+                assertEquals("Alle Modelle in Szene $nummer", nummer, fertig.get())
                 scenario.onActivity { activity ->
                     android.util.Log.i("SpielbrettRenderTest", "Szene $nummer: Native-Heap ${android.os.Debug.getNativeHeapAllocatedSize()}")
                     assertFalse(activity.isFinishing)

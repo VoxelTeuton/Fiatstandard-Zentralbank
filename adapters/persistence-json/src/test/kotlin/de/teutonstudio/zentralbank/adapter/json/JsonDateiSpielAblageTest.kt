@@ -1,18 +1,23 @@
 package de.teutonstudio.zentralbank.adapter.json
 
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.anwendung.SpielDienst
 import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import java.nio.file.Files
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JsonDateiSpielAblageTest {
@@ -76,6 +81,42 @@ class JsonDateiSpielAblageTest {
             original.aktuellerZustand(),
             neuGeoeffnet.spielLaden(19)?.aktuellerZustand(),
         )
+    }
+
+    @Test
+    fun festerInflationskorbUndRundenbasisBleibenBeiLeeremVergleichskorbErhalten() = runBlocking {
+        val verzeichnis = Files.createTempDirectory("warenkorb-roundtrip")
+        val ablage = JsonDateiSpielAblage(verzeichnis)
+        val start = SpielZustand(
+            spieler = listOf(Spieler(SpielerId("Anna"), "Anna")),
+            warenkorb = mapOf(Rohstoff.DIESEL to 2),
+        ).copy(marktpreise = mapOf(Rohstoff.DIESEL to Geld.mark(8)))
+        val aktuell = GespeichertesSpiel(20, start, listOf(SpielEreignis.WarenkorbGeaendert(emptyMap())))
+        ablage.spielSpeichern(aktuell)
+        val geladen = requireNotNull(SpielDienst(JsonDateiSpielAblage(verzeichnis)).zustandLaden(20))
+        assertTrue(geladen.warenkorb.isEmpty())
+        assertEquals(start.inflationsWarenkorb, geladen.inflationsWarenkorb)
+        assertTrue(geladen.rundenStartMarktpreise.isEmpty())
+        assertEquals(Geld.mark(8), geladen.marktpreise[Rohstoff.DIESEL])
+
+        val alt = aktuell.copy(
+            id = 21,
+            engineVersion = "4.0.0-mk2",
+            ereignisse = listOf(SpielEreignis.NeutraleAnlageErrichtet(
+                SpielerId("Anna"),
+                de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld(
+                    0, 0, de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte.UNTEN,
+                ),
+                de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage.Abbaueinheit(Rohstoff.DIESEL),
+            )),
+        )
+        ablage.spielSpeichern(alt)
+        val fehler = runCatching { SpielDienst(ablage).spielLaden(21) }.exceptionOrNull()
+        assertTrue(fehler?.message.orEmpty().contains("mk2 benötigt ${de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION}"))
+        assertEquals(alt, ablage.spielLaden(21))
+        val eintrag = ablage.spielstaendeBeobachten().first().single { it.id == 21L }
+        assertEquals(listOf("Anna"), eintrag.spielerNamen)
+        assertEquals(fehler?.message, eintrag.ladeFehler)
     }
 
     @Test

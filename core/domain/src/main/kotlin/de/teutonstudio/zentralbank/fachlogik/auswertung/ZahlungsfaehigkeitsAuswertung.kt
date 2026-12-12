@@ -35,7 +35,7 @@ object ZahlungsfaehigkeitsAuswertung {
             }
         val pflichten = zug?.takeIf { it.spieler == spielerId && it.phase == ZugPhase.Prozug }
             ?.prozug?.verwaltungsVerpflichtungen.orEmpty().filter {
-                it.id !in zug!!.prozug.versorgteStandorte
+                it.id !in zug!!.prozug.versorgteStandorte && it.id.ecke !in zug.prozug.abgetrennteStandorte
             }
         val bedarf = pflichten.flatMap { it.bedarf.entries }.groupBy({ it.key }, { it.value })
             .mapValues { it.value.sum() }
@@ -107,18 +107,18 @@ object ZahlungsfaehigkeitsAuswertung {
             if (gesehen.size > 256) { begrenzt = true; return false }
             val kandidaten = mutableListOf<de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion>()
             fun add(a: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion) { kandidaten += a }
-            zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte }
+            zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte && it.id.ecke !in zug.prozug.abgetrennteStandorte }
                 .forEach { add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerwaltungsstandortVersorgen(zug.zugId, it.id.ecke)) }
             zug.prozug.verbindlichkeiten.filter { it.id !in zug.prozug.beglicheneVerbindlichkeiten }
                 .forEach { add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerbindlichkeitBegleichen(zug.zugId, it.id)) }
-            plan.produktionsStandorte.filter { it.mitBestandMoeglicheLaeufe > 0 }.forEach {
+            plan.produktionsStandorte.filter { it.mitBestandMoeglicheLaeufe > 0 && it.verwaltungsstandort !in zug.prozug.abgetrennteStandorte }.forEach {
                 add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld))
             }
             s.handelsAngebote.filter { it.status == de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus.OFFEN &&
                 it.anbieter != id && (it.empfaenger == null || it.empfaenger == id) }.forEach {
                 add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.HandelsangebotAnnehmen(id, it.id))
             }
-            s.karte?.let { karte ->
+            s.karteMitHandelswegen()?.let { karte ->
                 if (KartenAuswertung.kannAussenhandelBetreiben(karte, id, s.konflikte)) {
                     de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.entries.forEach { r ->
                         if (s.marktpreise[r]?.let { it > Geld.NULL } != true) return@forEach
@@ -126,7 +126,7 @@ object ZahlungsfaehigkeitsAuswertung {
                             plan.produktionsStandorte.filter { it.verbleibendeLaeufe > 0 }.maxOfOrNull {
                                 (it.einsatzJeLauf.getOrDefault(r, 0) - p.rohstoffe.getOrDefault(r, 0)).coerceAtLeast(0)
                             } ?: 0)
-                        val pflicht = zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte }
+                        val pflicht = zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte && it.id.ecke !in zug.prozug.abgetrennteStandorte }
                             .sumOf { it.bedarf.getOrDefault(r, 0) }
                         val uebrig = (p.rohstoffe.getOrDefault(r, 0) - pflicht).coerceAtLeast(0)
                         listOf(de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.IMPORT to minOf(1, fehlt),

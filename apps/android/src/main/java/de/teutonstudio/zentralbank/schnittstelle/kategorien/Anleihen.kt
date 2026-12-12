@@ -114,6 +114,7 @@ import de.teutonstudio.zentralbank.schnittstelle.rememberAblaufSpaltenbreite
 import de.teutonstudio.zentralbank.schnittstelle.rememberLinienMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.rememberRundenachse
 import de.teutonstudio.zentralbank.schnittstelle.rememberSaeulenMitGepunkteterAktuellerRunde
+import de.teutonstudio.zentralbank.schnittstelle.rememberEmissionsSaeulenMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
@@ -647,11 +648,9 @@ internal fun LeitzinsEmissionenChart(
         )
     } else {
         rememberCartesianChart(
-            rememberColumnCartesianLayer(
-                columnProvider = rememberSaeulenMitGepunkteterAktuellerRunde(
-                    eintraege = saeulenLegende,
-                    prognoseAbX = zeitpunkt.prognoseAbX,
-                ),
+            rememberEmissionsSaeulenMitGepunkteterAktuellerRunde(
+                eintraege = saeulenLegende,
+                prognoseAbX = zeitpunkt.prognoseAbX,
             ),
             linienLayer,
             endAxis = endAchse,
@@ -983,6 +982,7 @@ fun AnleihenRegister(
     onDelete: (AnleiheAnzeige) -> Unit = {},
     onNew: (Anleihe) -> Unit = {},
     beiEmission: () -> Unit = {},
+    neuverschuldung: (@Composable () -> Unit)? = null,
 ) {
     val anleihen = spiel.anleihen
     val finanzverlauf = if (rundenZustaende.size > 1 || spiel.aktuelleRunde <= 1) {
@@ -1055,6 +1055,9 @@ fun AnleihenRegister(
                     geoeffneteAnleihe = null
                 },
             ) {}
+        }
+        neuverschuldung?.let { inhalt ->
+            item(key = "neuverschuldung", span = { GridItemSpan(maxLineSpan) }) { inhalt() }
         }
         if (zeigeVerwaltung) {
             item(key = "verwaltung", span = { GridItemSpan(maxLineSpan) }) {

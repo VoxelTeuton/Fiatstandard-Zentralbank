@@ -1,0 +1,10 @@
+Absatzpruefungen: {'tests': '7', 'failures': '0', 'errors': '0', 'skipped': '0'}
+BOT_ABSATZ profil=VORSICHTIG schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=WIRTSCHAFTSORIENTIERT schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=AGGRESSIV schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=VORSICHTIG schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+BOT_ABSATZ profil=WIRTSCHAFTSORIENTIERT schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+BOT_ABSATZ profil=AGGRESSIV schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+
+Aenderung zum akzeptierten Drei-Zyklen-Stand: ('generiert-wirtschaft-5', '1', 'spieler-2', {'neuKontoCent': ('8500', '10000'), 'neuLagerwertCent': ('41500', '29000'), 'neuSachwertCent': ('12500', '10000')})
+Gesamtlauf: 260 Domaenen-, 202 Anwendungs-, 34 Simulationstests = 496; keine Fehler oder uebersprungenen Tests.

@@ -17,7 +17,7 @@ object AussenhandelsAuswertung {
         art: AussenhandelsArt,
     ): Geld {
         require(menge > 0) { "Außenhandelsmenge muss positiv sein." }
-        val karte = requireNotNull(zustand.karte) { "Außenhandel benötigt eine Spielkarte." }
+        val karte = requireNotNull(zustand.karteMitHandelswegen()) { "Außenhandel benötigt eine Spielkarte." }
         val hafenpunkte = KartenAuswertung.aussenhandelsHafenpunkte(
             karte,
             spieler,

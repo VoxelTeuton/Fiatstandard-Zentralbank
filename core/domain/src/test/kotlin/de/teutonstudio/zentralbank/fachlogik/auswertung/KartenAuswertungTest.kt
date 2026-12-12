@@ -268,6 +268,11 @@ class KartenAuswertungTest {
         )
         for (snapshot in listOf(karte, gegenDieFrachtrichtung)) {
             for (konflikte in listOf(emptySet(), setOf(Konflikt(anna, bert)))) {
+                val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(snapshot, anna, konflikte)
+                for (feld in snapshot.landNachPosition.keys) {
+                    assertEquals(KartenAuswertung.transportWeg(snapshot, feld, anna, konflikte)?.anschlussStaerke ?: 0,
+                        staerken.getOrDefault(feld, 0))
+                }
                 val auswertung = KartenAuswertung.feldAnlagenAuswertung(snapshot, konflikte).getValue(quellFeld)
                 assertEquals(KartenAuswertung.anschlussStaerke(snapshot, quellFeld, konflikte), auswertung.anschlussStaerken)
                 assertEquals(KartenAuswertung.effektiverZustand(snapshot, snapshot.belegung.felder.single(), konflikte), auswertung.zustand)

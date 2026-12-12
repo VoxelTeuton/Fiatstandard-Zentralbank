@@ -1,7 +1,7 @@
 # Prozedurale Spielbrett-Modelle mit Geometry Nodes
 
-44 bewusst einfache Modelle aus Quadern, Dreiecksprismen, Kegeln, Zylindern und
-facettierten Icosphären: 34 Spielbrett-Objekte und zehn Rohstoff-Motive.
+48 Modelle aus Quadern, Dreiecksprismen, Kegeln, Zylindern und
+facettierten Icosphären: 38 Spielbrett-Objekte und zehn Rohstoff-Motive.
 Alle Modelle entstehen vollständig in echten Geometry-Nodes-Bäumen aus leeren
 Träger-Meshes. Flache Flächen, einfache Materialfarben, keine Texturen.
 Erstellt mit Blender 5.2.2; die Dreieckszahlen stehen im Manifest.
@@ -111,16 +111,27 @@ blender --factory-startup --background --python tools/blender/pruefe_modelle.py
 ```
 
 Die Prüfung kontrolliert die vollständige Abdeckung der zehn Rohstoffe und bei
-allen 44 Modellen geschlossene Körper, nach außen
+allen 48 Modellen geschlossene Körper, nach außen
 gerichtete Normalen, nicht entartete Dreiecke, Bodenausrichtung, Skalierung,
 Drehung und GLB-Geometrie. Die beiden Dachgruppen werden zusätzlich mit
 verschiedenen rechteckigen Grundrissen auf exakte Maße, Zentrierung und Volumen geprüft.
 
-Die Android-Karte verwendet die 34 Spielbrett-GLBs über SceneView/Filament in Spiel,
-Editor und interaktiven Vorschauen. Gradle übernimmt ausschließlich diese GLBs als
+Die Android-Karte verwendet die Spielbrett-GLBs über SceneView/Filament in Spiel,
+Editor und interaktiven Vorschauen. Gradle übernimmt die Laufzeitmodelle als
 `spielbrett/*.glb` in die App. Der typisierte Katalog `SpielbrettModellAsset` enthält
 Exportmaße und Typzuordnungen; seine Tests gleichen ihn mit diesem Manifest ab.
 Nach einem geänderten Export gegebenenfalls die Katalogmaße aktualisieren.
+
+Die Zentralbank hat auf dem 3D-Spielbrett einen eigenen Sockel am Südrand.
+Geschäftsbanken wachsen über vier visuelle Stufen. Die Stufen entsprechen
+0, 1, 2 und ab 3 gehaltenen Anleihen. Pro Emittent wird der gemeinsame
+Bankbestand für die Darstellung gleichmäßig auf seine aktiven Geschäftsbanken
+verteilt. Der folgende Befehl erneuert die Bankmodelle im bestehenden Katalog
+und die zugehörigen GLBs.
+
+```bash
+blender --factory-startup --background --python tools/blender/spielbrett_modelle.py -- --nur-banken
+```
 
 Gelände ersetzt die früheren Oberflächen und Bergpyramiden. Ein Sockel schließt die
 Landseiten unterhalb der dünnen GLB-Böden. Bebaute Felder erhalten einen ebenen
@@ -157,3 +168,13 @@ den oben beschriebenen Modellskripten exportieren, anschließend die Icons erzeu
 
 Kosten-Cards verwenden dieselben Bilder: Jede positive Kosteneinheit wird durch
 ein 28-dp-Modellbild dargestellt. Die Reihen umbrechen; die Textangaben bleiben erhalten.
+
+## Gelände im Spiel
+
+Die fünf `spiel_gelaende_*.glb` werden mit
+`blender --background --factory-startup --python tools/blender/spiel_gelaende_modelle.py`
+aus den vorhandenen Gelände-GLBs erzeugt. Nach einem neuen Modellkatalog diesen
+Schritt erneut ausführen. Die Spielvarianten behalten Dekoration, Farben und Höhe;
+ihr Boden erhält dieselbe Abschrägung wie das Ersatz-Mesh (0,24 Weltmeter breit, 0,10 tief).
+`spiel_gelaende_manifest.json` beschreibt diese zusätzlichen Laufzeitmodelle.
+Der Editor verwendet die ursprünglichen GLBs und den Geometry-Nodes-Katalog.

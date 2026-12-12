@@ -19,7 +19,10 @@ OUT = ROOT / "assets/3d/spielbrett"
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "glb").mkdir(exist_ok=True)
 LIBRARY_ONLY = globals().get("LIBRARY_ONLY", False)
-if not LIBRARY_ONLY:
+NUR_BANKEN = not LIBRARY_ONLY and "--nur-banken" in sys.argv
+if NUR_BANKEN:
+    bpy.ops.wm.open_mainfile(filepath=str(OUT / "spielbrett_geometry_nodes.blend"))
+elif not LIBRARY_ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = "METRIC"
@@ -467,16 +470,97 @@ def ship(war=False):
             box((x, 0, .37), (.27, .28, .20), mat)
 
 
-def bank():
-    box((0, 0, .06), (1.1, .85, .12))
-    body = house(w=.70, d=.47, h=.52, mat="Spielerfarbe", base=.12, roof_material="Papier")
-    body.parameters["roof_enabled"] = False
-    for y in [-.33, .33]:
-        for x in [-.43, .43]:
-            cyl((x, y, .38), .045, .52, "Papier", 6)
-    # Ein umlaufender Architrav trägt ein breites Dach, auch an der Rückseite.
-    box((0, 0, .66), (1.0, .76, .06), "Papier")
-    roof(0, 0, .69, 1.0, .76, .23, "Papier")
+def bank_materialien():
+    for name, color in {
+        "Bank_Kalkstein": (.76, .82, .79),
+        "Bank_Glas": (.025, .24, .24),
+        "Bank_Gold": (.94, .53, .13),
+        "Bank_Mint": (.16, .83, .39),
+        "Bank_Banderole": (.98, .93, .66),
+        "Zentralbank_Lapis": (.05, .13, .32),
+        "Zentralbank_Sockel": (.23, .32, .39),
+    }.items():
+        M[name] = bpy.data.materials.get(name) or material(name, color)
+
+
+def bank_medaillon(x, y, z, radius):
+    sign = cyl((x, y, z), radius, .033, "Bank_Gold", 8)
+    sign.rotation_euler.x = math.pi / 2
+
+
+def geldbuendel(x, y, basis, lagen, winkel):
+    hoehe = .071 * lagen
+    z = basis + hoehe / 2
+    box((x, y, z), (.21, .134, hoehe), "Bank_Mint", winkel)
+    box((x, y, z), (.054, .142, hoehe + .004), "Bank_Banderole", winkel)
+    if lagen == 3:
+        box((x, y, basis + .071), (.209, .135, .009), "Bank_Glas", winkel)
+
+
+def bank(fuellstand=0):
+    bank_materialien()
+    stein, glas, gold = "Bank_Kalkstein", "Bank_Glas", "Bank_Gold"
+    box((0, 0, .055), (1.34, 1.07, .11), "Metall")
+    box((0, 0, .133), (1.25, 1.00, .046), stein)
+    box((0, 0, .44), (1.05, .72, .57), glas)
+    box((0, 0, .75), (1.22, .90, .08), stein)
+    box((0, 0, .805), (1.16, .86, .032), gold)
+    box((0, 0, 1.015), (.57, .47, .39), glas)
+    box((0, 0, 1.245), (.65, .56, .07), stein)
+    box((0, 0, 1.306), (.50, .40, .052), "Spielerfarbe")
+    for y in (-.356, .356):
+        for x in (-.49, -.28, .28, .49):
+            box((x, y, .44), (.058, .104, .57), stein)
+        bank_medaillon(0, y * .72, 1.05, .102)
+    for x in (-.525, .525):
+        box((x, 0, .48), (.026, .74, .040), gold)
+    for x in (-.288, .288):
+        box((x, 0, 1.02), (.04, .48, .39), "Spielerfarbe")
+
+    # Zuerst die beiden Dachterrassen, danach Stapel an den Eingängen.
+    stapel = [
+        (-.42, -.15, .821, 2, -.19), (.42, .15, .821, 2, -.19),
+        (.40, -.21, .821, 3, .18), (-.40, .21, .821, 3, .18),
+        (-.25, -.435, .156, 2, .14), (.25, .435, .156, 2, .14),
+        (.33, -.44, .156, 3, -.20), (-.33, .44, .156, 3, -.20),
+        (.04, -.344, .821, 2, -.09), (-.04, .344, .821, 2, -.09),
+    ]
+    for eintrag in stapel[:(0, 2, 4, 10)[fuellstand]]:
+        geldbuendel(*eintrag)
+
+
+def zentralbank():
+    bank_materialien()
+    stein, blau, gold = "Bank_Kalkstein", "Zentralbank_Lapis", "Bank_Gold"
+    sockel = "Zentralbank_Sockel"
+    box((0, 0, .07), (1.94, 1.53, .14), sockel)
+    box((0, 0, .18), (1.82, 1.42, .08), stein)
+    box((0, 0, .46), (1.42, .93, .48), blau)
+    box((0, 0, .72), (1.63, 1.19, .10), stein)
+    box((0, 0, .79), (1.57, 1.14, .04), gold)
+    box((0, 0, 1.02), (.97, .80, .42), stein)
+    box((0, 0, 1.25), (1.06, .87, .07), sockel)
+    cyl((0, 0, 1.36), .40, .16, gold, 8)
+    cone((0, 0, 1.58), .40, .185, .29, blau, 8)
+    cyl((0, 0, 1.73), .188, .048, gold, 8)
+    cone((0, 0, 1.825), .055, .0, .14, gold, 8)
+    for x in (-.61, .61):
+        box((x, 0, .91), (.34, .86, .20), blau)
+        box((x, 0, 1.02), (.38, .90, .038), stein)
+    for y in (-.51, .51):
+        for x in (-.64, -.42, .42, .64):
+            box((x, y, .46), (.083, .117, .48), stein)
+        bank_medaillon(0, y * .80, 1.04, .17)
+        box((0, y * 1.09, .27), (.46, .22, .10), sockel)
+        box((0, y * 1.14, .235), (.53, .25, .054), stein)
+
+
+BANK_VARIANTEN = [
+    ("GESCHAEFTSBANK_EINE_ANLEIHE", "Geschäftsbank · Stufe 2", lambda: bank(1)),
+    ("GESCHAEFTSBANK_ZWEI_ANLEIHEN", "Geschäftsbank · Stufe 3", lambda: bank(2)),
+    ("GESCHAEFTSBANK_VIELE_ANLEIHEN", "Geschäftsbank · Stufe 4", lambda: bank(3)),
+    ("ZENTRALBANK", "Zentralbank", zentralbank),
+]
 
 
 def farm():
@@ -658,7 +742,7 @@ def add(identifier, label, category, build, parent=None, position=None):
     assert all(n == 2 for n in uses.values()), (identifier, "offene Geometrie")
     evaluated.to_mesh_clear()
     bpy.ops.export_scene.gltf(filepath=str(OUT / "glb" / (identifier.lower()+".glb")),
-                              export_format="GLB", use_selection=True, export_yup=True,
+                              export_format="GLB", use_selection=True, use_active_scene=True, export_yup=True,
                               export_cameras=False, export_lights=False, export_apply=True)
     assets.append({"id": identifier, "name": label, "category": category,
                    "file": "glb/"+identifier.lower()+".glb",
@@ -705,6 +789,8 @@ def build_catalog():
         add("GELAENDE_"+kind, label, "GelaendeTyp" if kind != "WASSER" else "Wasser", lambda k=kind: terrain(k))
     for kind, label in [("ROHOEL", "Rohöl"), ("EISENERZ", "Eisenerz"), ("KOHLE", "Kohle"), ("LEHM", "Lehm")]:
         add("VORKOMMEN_"+kind, label+" · Vorkommen", "VorkommensArt", lambda k=kind: deposit(k))
+    for identifier, label, build in BANK_VARIANTEN:
+        add(identifier, label, "BankDarstellung", build)
 
     # Abgleich mit den tatsächlichen Domänen-Enums statt einer zweiten Typenliste.
     for filename, enum, category, prefix in [
@@ -751,6 +837,7 @@ def build_catalog():
         label.data.materials.append(ink)
         bpy.ops.object.text_add(location=(x, y-1.43, .015))
         stat = present(bpy.context.object)
+        stat.name = "Stats_"+asset["id"]
         stat.data.body = str(asset["triangles"])+" Dreiecke"
         stat.data.size = .105
         stat.data.align_x = "CENTER"
@@ -827,5 +914,50 @@ def build_catalog():
     print("FERTIG:", len(assets), "Modelle, maximal", max(a["triangles"] for a in assets), "Dreiecke.")
 
 
-if not LIBRARY_ONLY:
+def aktualisiere_banken():
+    manifest_path = OUT / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    bankmodelle = [("GESCHAEFTSBANK", "Geschäftsbank", bank), *BANK_VARIANTEN]
+    alte_asset_daten = {asset["id"]: asset for asset in manifest["assets"]}
+    presentation = bpy.data.collections["PRAESENTATION_nicht_exportieren"]
+    for index, (identifier, label, build) in enumerate(bankmodelle):
+        alt = bpy.data.objects.get(identifier)
+        position = alt.location.copy() if alt else ((index - 2.5) * 2.5, -21.6, 0)
+        if alt:
+            collection = alt.users_collection[0]
+            group = alt.modifiers[0].node_group
+            mesh = alt.data
+            bpy.data.objects.remove(alt, do_unlink=True)
+            bpy.data.collections.remove(collection)
+            bpy.data.node_groups.remove(group)
+            bpy.data.meshes.remove(mesh)
+        category = "BauteilTyp" if index == 0 else "BankDarstellung"
+        asset = add(identifier, label, category, build, position=position)
+        alte_asset_daten[identifier] = asset
+        bpy.data.objects[identifier].rotation_euler.z = math.radians(35)
+        for prefix, text, y, size in [
+            ("Label_", label, -1.20, .145),
+            ("Stats_", f"{asset['triangles']} Dreiecke", -1.43, .105),
+        ]:
+            name = prefix + identifier
+            obj = bpy.data.objects.get(name)
+            label_position = Vector((position[0], position[1] + y, .015))
+            if obj is None and prefix == "Stats_":
+                obj = next((o for o in presentation.objects if o.type == "FONT"
+                            and (o.location - label_position).length < .001), None)
+            if obj is None:
+                obj = bpy.data.objects.new(name, bpy.data.curves.new(name, "FONT"))
+                presentation.objects.link(obj)
+                obj.data.materials.append(bpy.data.materials["Beschriftung"])
+            obj.name = name
+            obj.location = label_position
+            obj.data.body, obj.data.align_x, obj.data.size = text, "CENTER", size
+    manifest["assets"] = list(alte_asset_daten.values())
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "spielbrett_geometry_nodes.blend"))
+
+
+if NUR_BANKEN:
+    aktualisiere_banken()
+elif not LIBRARY_ONLY:
     build_catalog()

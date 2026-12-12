@@ -213,8 +213,9 @@ private fun WlanSpielErstellenBildschirm(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column {
-                                Text("Warenkorb", style = MaterialTheme.typography.titleMedium)
-                                Text("${warenkorb.count { it.value > 0 }} Rohstoffe ausgewählt")
+                                Text("Inflationswarenkorb", style = MaterialTheme.typography.titleMedium)
+                                val anzahl = warenkorb.count { it.value > 0 }
+                                Text(if (anzahl == 0) "Mindestens einen Rohstoff auswählen" else "$anzahl Rohstoffe ausgewählt")
                             }
                             OutlinedButton(onClick = { warenkorbDialogOffen = true }) {
                                 Text("Bearbeiten")
@@ -251,7 +252,11 @@ private fun WlanSpielErstellenBildschirm(
             if (seite < 4) {
                 Button(
                     onClick = { seite++ },
-                    enabled = seite != 2 || karte != null,
+                    enabled = when (seite) {
+                        2 -> karte != null
+                        3 -> warenkorb.values.any { it > 0 }
+                        else -> true
+                    },
                 ) { Text("Weiter") }
             } else {
                 Button(onClick = {
@@ -284,7 +289,7 @@ private fun WlanSpielErstellenBildschirm(
                             }
                         }
                     }
-                }) { Text("Lobby öffnen") }
+                }, enabled = warenkorb.values.any { it > 0 }) { Text("Lobby öffnen") }
             }
         }
     }

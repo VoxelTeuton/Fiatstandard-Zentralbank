@@ -79,7 +79,12 @@ body = re.search(r"enum class Rohstoff\s*\{([^}]+)", source).group(1)
 expected_resources = {"ROHSTOFF_"+name for name in re.findall(r"^    ([A-Z][A-Z_]+),", body, re.M)}
 actual_resources = {a["id"] for a in manifest["assets"] if a["category"] == "Rohstoff"}
 assert actual_resources == expected_resources
-assert len(manifest["assets"]) == 34+len(expected_resources)
+bank_varianten = {asset["id"] for asset in manifest["assets"] if asset["category"] == "BankDarstellung"}
+assert bank_varianten == {
+    "GESCHAEFTSBANK_EINE_ANLEIHE", "GESCHAEFTSBANK_ZWEI_ANLEIHEN",
+    "GESCHAEFTSBANK_VIELE_ANLEIHEN", "ZENTRALBANK",
+}
+assert len(manifest["assets"]) == 34 + len(expected_resources) + len(bank_varianten)
 for asset in manifest["assets"]:
     identifier = asset["id"]
     obj = bpy.data.objects[identifier]

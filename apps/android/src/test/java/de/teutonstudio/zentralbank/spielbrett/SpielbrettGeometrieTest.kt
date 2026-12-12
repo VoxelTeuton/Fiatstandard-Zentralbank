@@ -15,6 +15,23 @@ import org.junit.Test
 
 class SpielbrettGeometrieTest {
     @Test
+    fun `Zentralbank waehlt das naechste freie Landfeld bei Wasser in der Kartenmitte`() {
+        val geometrie = berechneSpielbrettGeometrie(KartenHexagon(radius = 3))
+        val felder = geometrie.dreiecke.sortedBy { it.mittelpunkt.let { p -> p.x * p.x + p.z * p.z } }
+        val land = DreieckTyp("Land", Color.Green)
+        val auflagen = listOf(
+            DreieckAuflage(felder[0].position, land, AuflagenEbene.SPEZIAL),
+            DreieckAuflage(felder[6].position, land),
+            DreieckAuflage(felder[10].position, land),
+            DreieckAuflage(felder.last().position, land),
+        )
+
+        assertEquals(felder[6], zentralbankStandort(geometrie, auflagen, emptySet()))
+        assertEquals(felder[10], zentralbankStandort(geometrie, auflagen, setOf(felder[6].position)))
+        assertNull(zentralbankStandort(geometrie, auflagen.take(1), emptySet()))
+    }
+
+    @Test
     fun `Hexagonradius zwei erzeugt vierundzwanzig Grunddreiecke`() {
         val geometrie = berechneSpielbrettGeometrie(KartenHexagon(radius = 2))
 

@@ -6,6 +6,8 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 
 internal object AnleihenRegelwerk {
@@ -70,9 +72,23 @@ internal object AnleihenRegelwerk {
             anleihen = ohneAlt.anleihen + (neu.id to neu),
             naechsteAnleiheNummer = ohneAlt.naechsteAnleiheNummer + 1L,
         )
-        val mitBesitz = anleiheZuKontoHinzufuegen(mitNeu, neu.id, ereignis.glaeubiger)
+        val mitBesitz = anleiheZuKontoHinzufuegen(
+            mitNeu, neu.id, ereignis.glaeubiger,
+            bankstandort = zustand.anleiheBankstandorte[alt.id], brauchtBankplatz = false,
+        )
+        val zug = mitBesitz.zugStatus
+        val abgeloest = if (zustand.bankUndOffshoreRegelnAktiv && ereignis.glaeubiger == KontoId.Bank) {
+            zug?.prozug?.verbindlichkeiten.orEmpty().firstOrNull {
+                it.id.anleihe == alt.id && it.id.art == VerbindlichkeitArt.RUECKKAUF && it.empfaenger == KontoId.Bank
+            }
+        } else null
+        val nachAbloesung = if (zug != null && abgeloest != null) {
+            mitBesitz.copy(zugStatus = zug.copy(prozug = zug.prozug.copy(
+                beglicheneVerbindlichkeiten = zug.prozug.beglicheneVerbindlichkeiten + abgeloest.id,
+            )))
+        } else mitBesitz
         return when (ereignis.glaeubiger) {
-            KontoId.Bank -> SpielerRegelwerk.aendereSpieler(mitBesitz, neu.emittent) { spieler ->
+            KontoId.Bank -> SpielerRegelwerk.aendereSpieler(nachAbloesung, neu.emittent) { spieler ->
                 spieler.copy(geldkonto = spieler.geldkonto + ereignis.liquiditaetsDifferenz)
             }
             is KontoId.Spieler -> FinanzRegelwerk.geldUebertragen(
@@ -195,7 +211,8 @@ internal object AnleihenRegelwerk {
             require(anleihe in zustand.bankAnleihen) {
                 "Bank besitzt Anleihe ${anleihe.wert} nicht."
             }
-            zustand.copy(bankAnleihen = zustand.bankAnleihen - anleihe)
+            zustand.copy(bankAnleihen = zustand.bankAnleihen - anleihe,
+                anleiheBankstandorte = zustand.anleiheBankstandorte - anleihe)
         }
         KontoId.Ausland -> error("Das Ausland hält keine Anleihen.")
         is KontoId.Spieler -> SpielerRegelwerk.aendereSpieler(zustand, konto.id) { spieler ->
@@ -210,12 +227,26 @@ internal object AnleihenRegelwerk {
         zustand: SpielZustand,
         anleihe: AnleiheId,
         konto: KontoId,
+        bankstandort: KartenFeld? = null,
+        brauchtBankplatz: Boolean = true,
     ): SpielZustand {
         require(AnleihenAuswertung.besitzer(zustand, anleihe) == null) {
             "Anleihe ${anleihe.wert} hat bereits einen Besitzer."
         }
         return when (konto) {
-            KontoId.Bank -> zustand.copy(bankAnleihen = zustand.bankAnleihen + anleihe)
+            KontoId.Bank -> {
+                val standort = if (zustand.bankUndOffshoreRegelnAktiv && brauchtBankplatz) {
+                    requireNotNull(AnleihenAuswertung.freieBankstandorte(zustand,
+                        zustand.anleihen.getValue(anleihe).emittent).firstOrNull()) {
+                        "Für diese Bankanleihe ist kein Geschäftsbankplatz frei."
+                    }
+                } else bankstandort
+                zustand.copy(
+                    bankAnleihen = zustand.bankAnleihen + anleihe,
+                    anleiheBankstandorte = if (standort == null) zustand.anleiheBankstandorte
+                        else zustand.anleiheBankstandorte + (anleihe to standort),
+                )
+            }
             KontoId.Ausland -> error("Das Ausland hält keine Anleihen.")
             is KontoId.Spieler -> SpielerRegelwerk.aendereSpieler(zustand, konto.id) { spieler ->
                 spieler.copy(anleihen = spieler.anleihen + anleihe)
@@ -228,6 +259,7 @@ internal object AnleihenRegelwerk {
         anleihe: AnleiheId,
     ): SpielZustand = zustand.copy(
         bankAnleihen = zustand.bankAnleihen - anleihe,
+        anleiheBankstandorte = zustand.anleiheBankstandorte - anleihe,
         spieler = zustand.spieler.map { spieler ->
             spieler.copy(anleihen = spieler.anleihen - anleihe)
         },

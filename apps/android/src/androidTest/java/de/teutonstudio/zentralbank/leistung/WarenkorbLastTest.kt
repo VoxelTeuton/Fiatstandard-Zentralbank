@@ -7,6 +7,9 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import de.teutonstudio.zentralbank.datenbank.*
+import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.WarenkorbStatus
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.MarktDiagrammKorbpreise
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.zeigeMarktplatz
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
@@ -16,6 +19,22 @@ import org.junit.Test
 
 class WarenkorbLastTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun geldpolitikUndBeideKoerbeSindGetrenntBeschriftet() {
+        compose.setContent {
+            WarenkorbStatus(
+                inflationsWarenkorb = mapOf(Rohstoff.DIESEL to 2),
+                vergleichsWarenkorb = emptyMap(),
+                leitzins = Basispunkte.prozent(4),
+                preisinflation = Basispunkte(250),
+            )
+        }
+        compose.onNodeWithText("Inflationswarenkorb (fest)", substring = true).assertExists()
+        compose.onNodeWithText("Vergleichskorb · leer").assertExists()
+        compose.onNodeWithText("Preisinflation · 2,50 %").assertExists()
+        compose.onNodeWithText("Leitzins · 4,00 %").assertExists()
+    }
 
     @Test
     fun aenderungBerechnetTausendChartwerteNeuUndAbbruchBehaeltGespeicherteMengen() {
@@ -37,7 +56,7 @@ class WarenkorbLastTest {
         val vorher = kurven()
         assertEquals(2, vorher.size)
         assertEquals(1000, vorher.last().size)
-        compose.onNodeWithText("Warenkorb bearbeiten").performScrollTo().performClick()
+        compose.onNodeWithText("Vergleichskorb bearbeiten").performScrollTo().performClick()
         compose.onNodeWithContentDescription("nahrung aus dem Warenkorb entnehmen").performScrollTo().performClick()
         repeat(2) { compose.onNodeWithContentDescription("holz dem Warenkorb hinzufügen").performScrollTo().performClick() }
         val letzter = Rohstoffe.entries.last()
@@ -58,7 +77,7 @@ class WarenkorbLastTest {
         assertEquals(vorher.first(), nachher.first())
         assertNotEquals(vorher.last(), nachher.last())
         assertEquals(spiel.marktpreise.map { preise -> erwartet.entries.sumOf { (r, n) -> requireNotNull(preise[r]?.toIntOderNull()) * n } }, nachher.last())
-        compose.onNodeWithText("Warenkorb bearbeiten").performScrollTo().performClick()
+        compose.onNodeWithText("Vergleichskorb bearbeiten").performScrollTo().performClick()
         compose.onNodeWithContentDescription("nahrung aus dem Warenkorb entnehmen").assertIsNotEnabled()
         compose.onNodeWithContentDescription("holz aus dem Warenkorb entnehmen").performScrollTo().performClick()
         compose.onNodeWithText("Abbrechen").performClick()

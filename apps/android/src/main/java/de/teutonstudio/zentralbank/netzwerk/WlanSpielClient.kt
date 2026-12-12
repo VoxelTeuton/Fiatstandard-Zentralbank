@@ -64,8 +64,21 @@ class WlanSpielClient(
         get("/api/v1/games/${endpunkt.spielId}/observation${spielerQuery(spieler)}", token)
     }
 
-    suspend fun erlaubteAktionen(token: String, spieler: String? = null): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
-        get("/api/v1/games/${endpunkt.spielId}/actions${spielerQuery(spieler)}", token)
+    suspend fun erlaubteAktionen(token: String, spieler: String? = null, bewegungenAlsAuswahl: Boolean = false): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
+        val query = spielerQuery(spieler)
+        val auswahl = if (bewegungenAlsAuswahl) (if (query.isEmpty()) "?" else "&") + "bewegungen=auswahl" else ""
+        get("/api/v1/games/${endpunkt.spielId}/actions$query$auswahl", token)
+    }
+
+    suspend fun bewegungsZiele(token: String, spieler: String?, ids: Set<String>, revision: Long): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
+        post("/api/v1/games/${endpunkt.spielId}/movement-options${spielerQuery(spieler)}",
+            json.encodeToString(de.teutonstudio.zentralbank.protokoll.BewegungsZieleAnfrageDto(einheitenIds = ids.sorted(), expectedRevision = revision)), token)
+    }
+
+    suspend fun lagerbericht(
+        token: String, spieler: String?, anfrage: de.teutonstudio.zentralbank.protokoll.LagerberichtAnfrageDto,
+    ): de.teutonstudio.zentralbank.fachlogik.auswertung.LagerVerlagerungsbericht = withContext(Dispatchers.IO) {
+        post("/api/v1/games/${endpunkt.spielId}/warehouse-quote${spielerQuery(spieler)}", json.encodeToString(anfrage), token)
     }
 
     suspend fun arbeitsbereichLaden(token: String, spieler: String? = null): ArbeitsbereichAntwortDto =
@@ -130,6 +143,7 @@ class WlanSpielClient(
             readTimeout = 8_000
             useCaches = false
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "gzip")
             token?.let { setRequestProperty("Authorization", "Bearer $it") }
             if (inhalt.isNotEmpty()) {
                 doOutput = true
@@ -139,8 +153,7 @@ class WlanSpielClient(
         }
         try {
             val status = verbindung.responseCode
-            val strom = if (status in 200..299) verbindung.inputStream else verbindung.errorStream
-            val text = strom?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val text = verbindung.leseWlanAntwort(status)
             if (status !in 200..299) {
                 val fehler = runCatching { json.decodeFromString<FehlerAntwortDto>(text) }.getOrNull()
                 throw IOException(fehler?.meldung ?: "WLAN-Anfrage wurde mit HTTP $status abgelehnt.")

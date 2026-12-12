@@ -24,6 +24,8 @@ fun PhasenPlanUebersicht(
     beiAlternativen: (String, (List<SpielAktion>) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     beiLegacyPreisAendern: (String, de.teutonstudio.zentralbank.fachlogik.modell.Geld) -> Unit = { _, _ -> },
+    abschlussSperre: String? = null,
+    eingebettet: Boolean = false,
 ) {
     var offen by remember(plan.spieler, plan.zugId, plan.phase) { mutableStateOf(false) }
     var bearbeiten by remember(plan.spieler, plan.zugId, plan.phase) { mutableStateOf<String?>(null) }
@@ -35,50 +37,58 @@ fun PhasenPlanUebersicht(
     val phase = if (plan.phase == ZugPhase.Prozug) "Prozug" else "Epizug"
     Column(modifier = modifier.padding(8.dp)) {
         Text("$phase · Planungsvorschau", style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = { offen = true }) {
-            Text("Planung ansehen (${plan.eintraege.size})" + if (konflikte.isEmpty()) "" else " · Konflikte")
+        TextButton(onClick = { offen = !offen }) {
+            val beschriftung = if (offen && eingebettet) "Planung einklappen" else "Planung ansehen"
+            Text("$beschriftung (${plan.eintraege.size})" + if (konflikte.isEmpty()) "" else " · Konflikte")
         }
     }
     if (offen) {
         val zeilen = remember(plan.eintraege, konflikte) { planUebersichtZeilen(plan.eintraege, konflikte) }
-        AlertDialog(
-            onDismissRequest = { offen = false },
-            title = { Text("$phase planen") },
-            text = {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("phasenplanung_liste"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item(key = "hinweis") {
-                        Text("Die Vorschau wird erst beim Beenden verbindlich. Einzelne Ideen kannst du jederzeit ändern oder verwerfen.")
-                        if (plan.phase == ZugPhase.Prozug) Text("Automatischer Abbau und Pflichtberechnungen sind Teil der Vorschau.")
-                        if (plan.eintraege.isEmpty()) Text("Noch keine Aktionen geplant.")
-                    }
-                    items(zeilen, key = { it.schluessel }, contentType = { it::class }) { zeile ->
-                        when (zeile) {
-                            is PlanUebersichtZeile.Schritt -> Column {
-                                val eintrag = zeile.eintrag
-                                HorizontalDivider()
-                                Text("${zeile.nummer}. ${eintrag.aktion?.let(::planAktionsText) ?: "Anleihe handeln"}")
-                                if (eintrag.einigungId != null) Text("Einigung · Ausführung beim Phasenabschluss")
-                            }
-                            is PlanUebersichtZeile.Konflikt -> Text(zeile.konflikt.meldung, color = MaterialTheme.colorScheme.error)
-                            is PlanUebersichtZeile.Aktionen -> Row(Modifier.testTag("plan_aktionen:${zeile.eintrag.id}")) {
-                                val eintrag = zeile.eintrag
-                                if (eintrag.einigungId == null) TextButton(onClick = {
-                                    bearbeiten = eintrag.id
-                                }) { Text("Bearbeiten") }
-                                TextButton(onClick = { beiAendern(eintrag.id, null) }) {
-                                    Text(if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben")
-                                }
+        val inhalt: @Composable () -> Unit = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (eingebettet) 145.dp else 480.dp)
+                .testTag("phasenplanung_liste"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "hinweis") {
+                    Text("Die Vorschau wird erst beim Beenden verbindlich. Einzelne Ideen kannst du jederzeit ändern oder verwerfen.")
+                    if (plan.phase == ZugPhase.Prozug) Text("Automatischer Abbau und Pflichtberechnungen sind Teil der Vorschau.")
+                    if (plan.eintraege.isEmpty()) Text("Noch keine Aktionen geplant.")
+                    abschlussSperre?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                items(zeilen, key = { it.schluessel }, contentType = { it::class }) { zeile ->
+                    when (zeile) {
+                        is PlanUebersichtZeile.Schritt -> Column {
+                            val eintrag = zeile.eintrag
+                            HorizontalDivider()
+                            Text("${zeile.nummer}. ${eintrag.aktion?.let(::planAktionsText) ?: "Anleihe handeln"}")
+                            if (eintrag.einigungId != null) Text("Einigung · Ausführung beim Phasenabschluss")
+                        }
+                        is PlanUebersichtZeile.Konflikt -> Text(zeile.konflikt.meldung, color = MaterialTheme.colorScheme.error)
+                        is PlanUebersichtZeile.Aktionen -> Row(Modifier.testTag("plan_aktionen:${zeile.eintrag.id}")) {
+                            val eintrag = zeile.eintrag
+                            if (eintrag.einigungId == null) TextButton(onClick = {
+                                bearbeiten = eintrag.id
+                            }) { Text("Bearbeiten") }
+                            TextButton(onClick = { beiAendern(eintrag.id, null) }) {
+                                Text(if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben")
                             }
                         }
                     }
-                    item(key = "zuruecksetzen") {
-                        TextButton(onClick = beiZuruecksetzen, enabled = plan.eintraege.isNotEmpty()) { Text("Gesamte Planung verwerfen") }
-                    }
                 }
-            },
-            confirmButton = {
-                Button(enabled = konflikte.isEmpty(), onClick = beiAbschluss) { Text("$phase beenden") }
-            },
+                item(key = "zuruecksetzen") {
+                    TextButton(onClick = beiZuruecksetzen, enabled = plan.eintraege.isNotEmpty()) { Text("Gesamte Planung verwerfen") }
+                }
+            }
+        }
+        val beenden: @Composable () -> Unit = {
+            Button(enabled = konflikte.isEmpty() && abschlussSperre == null, onClick = beiAbschluss) { Text("$phase beenden") }
+        }
+        if (eingebettet) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            inhalt()
+            beenden()
+        } else AlertDialog(
+            onDismissRequest = { offen = false },
+            title = { Text("$phase planen") },
+            text = inhalt,
+            confirmButton = beenden,
             dismissButton = { TextButton(onClick = { offen = false }) { Text("Weiterplanen") } },
         )
     }
@@ -135,6 +145,11 @@ internal fun planAktionsText(aktion: SpielAktion): String {
         is SpielAktion.MitAuslandHandeln -> " · ${aktion.menge} ${aktion.rohstoff.name.lowercase()} · ${aktion.preis}"
         is SpielAktion.VerarbeitungAusfuehren -> " · ${aktion.laeufe} Durchläufe"
         is SpielAktion.AnleiheEmittieren -> " · ${aktion.nennwert}"
+        is SpielAktion.LagerAktion.Verlagern -> " · ${aktion.mengen.values.sum()} Einheiten" +
+            aktion.erwarteteGebuehr?.let { " · ${it.zuMarkString()} Gebühr" }.orEmpty()
+        is SpielAktion.LagerAktion.UeberschussBehandeln ->
+            " · ${aktion.exportieren.values.sum()} exportieren · ${aktion.entsorgen.values.sum()} entsorgen"
+        is SpielAktion.LagerAktion.Pluendern -> " · ${aktion.mengen.values.sum()} Einheiten · +1 Runde"
         else -> ""
     }
     return interaktion.beschriftung + ort + details

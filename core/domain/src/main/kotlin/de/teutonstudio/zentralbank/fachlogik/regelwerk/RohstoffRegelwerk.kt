@@ -50,6 +50,8 @@ internal object RohstoffRegelwerk {
             "Rohstoffmengen muessen positiv sein."
         }
 
+        if (zustand.lagerwirtschaft != null) return LagerRegelwerk.bucheReich(zustand, spieler, mengen, faktor)
+
         return SpielerRegelwerk.aendereSpieler(zustand, spieler) { bestand ->
             val neueRohstoffe = bestand.rohstoffe.toMutableMap()
             mengen.forEach { (rohstoff, menge) ->

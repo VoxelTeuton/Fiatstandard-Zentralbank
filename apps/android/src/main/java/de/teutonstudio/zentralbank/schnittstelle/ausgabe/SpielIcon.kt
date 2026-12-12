@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import android.util.TypedValue
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 
 /** Nur Raster-Spielicons; Größenklassen verhindern Kopien je Karteninstanz. */
@@ -42,6 +44,13 @@ internal object SpielIconCache {
 internal fun rememberSpielIcon(@DrawableRes id: Int, groesse: Dp): Painter {
     val ressourcen = LocalResources.current
     val konfiguration = ressourcen.configuration.hashCode()
+    val istXml = remember(ressourcen, konfiguration, id) {
+        val wert = TypedValue()
+        ressourcen.getValue(id, wert, true)
+        wert.string?.endsWith(".xml") == true
+    }
+    if (istXml) return painterResource(id)
+
     val pixel = with(LocalDensity.current) { groesse.roundToPx() }
     val bitmap = remember(ressourcen, konfiguration, id, pixel) { SpielIconCache.laden(ressourcen, id, pixel) }
     return remember(bitmap) { BitmapPainter(bitmap.asImageBitmap()) }

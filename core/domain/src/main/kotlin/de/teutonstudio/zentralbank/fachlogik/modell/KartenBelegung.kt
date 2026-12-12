@@ -45,12 +45,17 @@ sealed interface KartenOrt {
 }
 
 @Serializable
-enum class EckGebaeudeTyp {
-    HAUPTBAHNHOF,
-    BAHNHOF,
-    GROSSBAHNHOF,
-    HAFEN,
-    GROSSHAFEN,
+enum class EckGebaeudeTyp(
+    val einzugsRadius: Int,
+    val maximaleSchienenrichtungen: Int,
+    val frachterLiegeplaetze: Int,
+    val belagerungsRunden: Int,
+) {
+    HAUPTBAHNHOF(einzugsRadius = 3, maximaleSchienenrichtungen = 6, frachterLiegeplaetze = 0, belagerungsRunden = 7),
+    BAHNHOF(einzugsRadius = 1, maximaleSchienenrichtungen = 3, frachterLiegeplaetze = 0, belagerungsRunden = 3),
+    GROSSBAHNHOF(einzugsRadius = 2, maximaleSchienenrichtungen = 4, frachterLiegeplaetze = 0, belagerungsRunden = 5),
+    HAFEN(einzugsRadius = 1, maximaleSchienenrichtungen = 2, frachterLiegeplaetze = 1, belagerungsRunden = 3),
+    GROSSHAFEN(einzugsRadius = 2, maximaleSchienenrichtungen = 2, frachterLiegeplaetze = 2, belagerungsRunden = 5),
 }
 
 @Serializable
@@ -165,7 +170,16 @@ enum class KriegsEinheitTyp(
     val bewegungsRohstoff: Rohstoff,
 ) {
     PANZER(Rohstoff.DIESEL),
-    KRIEGSSCHIFF(Rohstoff.SCHWEROEL),
+    KRIEGSSCHIFF(Rohstoff.SCHWEROEL);
+
+    fun grundkostenJeKante(intakteSchiene: Boolean = false, amGebirge: Boolean = false): Int = when (this) {
+        KRIEGSSCHIFF -> 1
+        PANZER -> when {
+            intakteSchiene -> 1
+            amGebirge -> 5
+            else -> 2
+        }
+    }
 }
 
 fun KriegsEinheitTyp.bauKosten(): Map<Rohstoff, Int> =
@@ -212,6 +226,8 @@ data class KartenBelegung(
     val eckenNachPosition: Map<KartenEcke, EckBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { ecken.associateBy(EckBelegung::position) }
     val kantenNachPosition: Map<KartenKante, KantenBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { kanten.associateBy(KantenBelegung::position) }
     val felderNachPosition: Map<KartenFeld, FeldBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { felder.associateBy(FeldBelegung::position) }
+    val kriegseinheitenNachId: Map<String, KriegsEinheitBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { kriegseinheiten.associateBy(KriegsEinheitBelegung::id) }
+    val kriegseinheitenNachPosition: Map<KartenKante, List<KriegsEinheitBelegung>> by lazy(LazyThreadSafetyMode.PUBLICATION) { kriegseinheiten.groupBy(KriegsEinheitBelegung::position) }
 
     internal fun pruefeFuer(karte: Spielkarte) {
         require(ecken.size == ecken.map(EckBelegung::position).toSet().size) {
@@ -264,7 +280,7 @@ data class KartenBelegung(
                     it.besitzer == hafen.besitzer &&
                         (it.hafenA == hafen.position || it.hafenB == hafen.position)
                 }
-                val kapazitaet = if (hafen.typ == EckGebaeudeTyp.GROSSHAFEN) 2 else 1
+                val kapazitaet = hafen.typ.frachterLiegeplaetze
                 require(belegt <= kapazitaet) {
                     "Die Frachtschiffkapazität des Hafens ${hafen.position} ist überschritten."
                 }
@@ -280,31 +296,7 @@ data class KartenBelegung(
             }
         }
 
-        felder.forEach { belegung ->
-            require(belegung.position in karte.landNachPosition) {
-                "Eine Feldanlage darf nur auf Gelände stehen: ${belegung.position}."
-            }
-            val istAngler = (belegung.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ==
-                BauteilTyp.ANGLER
-            require(istAngler == karte.istTeichfeld(belegung.position)) {
-                if (istAngler) {
-                    "Ein Angler darf nur auf einem Teichfeld stehen: ${belegung.position}."
-                } else {
-                    "Auf einem Teichfeld darf nur ein Angler stehen: ${belegung.position}."
-                }
-            }
-            val wirtschaftsregion = belegung.anlage as? FeldAnlage.Wirtschaftsregion
-            if (wirtschaftsregion?.bauteil == BauteilTyp.FOERSTER) {
-                require(karte.landNachPosition[belegung.position] == GelaendeTyp.WALD) {
-                    "Ein Förster darf nur auf einem Waldgebiet gebaut werden: ${belegung.position}."
-                }
-            }
-            if (wirtschaftsregion?.bauteil == BauteilTyp.VIEHHOF) {
-                require(karte.landNachPosition[belegung.position] == GelaendeTyp.EBENE) {
-                    "Ein Viehhof darf nur auf einer Ebene gebaut werden: ${belegung.position}."
-                }
-            }
-        }
+        felder.forEach { belegung -> karte.pruefeFeldAnlage(belegung.position, belegung.anlage) }
         ecken.forEach { belegung ->
             require(karte.liegtImBearbeitungsUmfeld(belegung.position)) {
                 "Eckbelegung liegt außerhalb der Karte: ${belegung.position}."

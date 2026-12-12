@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.fachlogik.ereignis
 
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Anleihe
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
@@ -36,6 +37,10 @@ import kotlinx.serialization.SerialName
 
 @Serializable
 sealed interface SpielEreignis {
+    @Serializable
+    @SerialName("lagerAktionAusgefuehrt")
+    data class LagerAktionAusgefuehrt(val aktion: SpielAktion.LagerAktion) : SpielEreignis
+
     @Serializable
     data class SpielerStilGesetzt(
         val spieler: SpielerId,
@@ -98,6 +103,9 @@ sealed interface SpielEreignis {
 
     @Serializable
     data class PartieBeendet(val ergebnis: SpielErgebnis) : SpielEreignis
+
+    @Serializable
+    data object BankUndOffshoreRegelnAktiviert : SpielEreignis
 
     @Serializable
     data class ProzugBegonnen(
@@ -301,6 +309,9 @@ sealed interface SpielEreignis {
     ) : SpielEreignis
 
     @Serializable
+    data class OffshoreAusgefuehrt(val aktion: SpielAktion.Offshore) : SpielEreignis
+
+    @Serializable
     data class KriegsEinheitEingesetzt(
         val id: String,
         val spieler: SpielerId,
@@ -380,6 +391,27 @@ sealed interface SpielEreignis {
         val krieg: KriegId,
         val paar: SpielerPaar,
         val angenommenVon: SpielerId,
+    ) : SpielEreignis
+
+    @Serializable
+    data class WaffenstillstandAbgelehnt(
+        val krieg: KriegId,
+        val von: SpielerId,
+        val an: SpielerId,
+    ) : SpielEreignis
+
+    @Serializable
+    data class WaffenstillstandZurueckgezogen(
+        val krieg: KriegId,
+        val von: SpielerId,
+        val an: SpielerId,
+    ) : SpielEreignis
+
+    @Serializable
+    data class WaffenstillstandsangebotAufgehoben(
+        val krieg: KriegId,
+        val von: SpielerId,
+        val an: SpielerId,
     ) : SpielEreignis
 
     @Serializable

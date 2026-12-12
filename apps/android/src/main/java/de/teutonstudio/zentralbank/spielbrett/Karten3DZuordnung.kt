@@ -3,20 +3,25 @@ package de.teutonstudio.zentralbank.spielbrett
 import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 
 import androidx.compose.ui.graphics.Color
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.KartenBeobachtung
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.fachlogik.modell.Konflikt
+import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
@@ -41,6 +46,7 @@ private val GelaendeDarstellung = mapOf(
 ).mapValues { (typ, darstellung) -> darstellung.copy(modellAsset = SpielbrettModellAsset.fuerGelaende(typ)) }
 
 private val VorkommensDarstellung = mapOf(
+    VorkommensArt.WASSEROEL to Color(0xFF376B87),
     VorkommensArt.ROHOEL to Color(0xFF151515),
     VorkommensArt.EISENERZ to Color(0xFFB65D3A),
     VorkommensArt.KOHLE to Color(0xFF4C4C4C),
@@ -60,8 +66,105 @@ private val SpielerPalette = listOf(
 private val NeutralFarbe = Color(0xFF37474F)
 private val ZerstoertFarbe = Color(0xFF616161)
 private val AuswahlFarbe = Color(0xFFFFD600)
+
+/** Auf ein Grundmodell ohne Auswahl anwenden; alle übrigen Objekte bleiben erhalten. */
+internal fun Spielbrett3DModell.mitKartenAuswahl(ort: KartenOrt?): Spielbrett3DModell = when (ort) {
+    null -> this
+    is KartenOrt.Ecke -> copy(eckObjekte = eckObjekte + EckObjektAuflage(ort.position,
+        SpielObjektTyp("Ausgewählte Ecke", AuswahlFarbe, SpielObjektForm.MARKIERUNG, ObjektDarstellungsZustand.AUSGEWAEHLT)))
+    is KartenOrt.Kante -> copy(kantenObjekte = kantenObjekte + KantenObjektAuflage(ort.position,
+        SpielObjektTyp("Ausgewählte Kante", AuswahlFarbe, SpielObjektForm.MARKIERUNG, ObjektDarstellungsZustand.AUSGEWAEHLT)))
+    is KartenOrt.Feld -> copy(feldObjekte = feldObjekte + FeldObjektAuflage(ort.position.zu3DPosition(),
+        SpielObjektTyp("Ausgewähltes Feld", AuswahlFarbe, SpielObjektForm.MARKIERUNG, ObjektDarstellungsZustand.AUSGEWAEHLT)))
+}
 private val TeichFarbe = Color(0xFF1565A8)
 private val RoutenFarbe = Color(0xFF00E5FF)
+
+internal fun SpielZustand.bankZinsenJeAnleihe(): Map<SpielerId, List<Geld>> = bankAnleihen.asSequence()
+    .mapNotNull(anleihen::get)
+    .sortedBy { it.id.wert }
+    .groupBy({ it.emittent }) { anleihe ->
+        AnleihenAuswertung.zinszahlungInRunde(rundenzähler, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+            AnleihenAuswertung.zinszahlung(anleihe))
+    }
+
+internal fun SpielBeobachtung.bankZinsenJeAnleihe(): Map<SpielerId, List<Geld>> = buildMap {
+    spieler.forEach { emittent ->
+        val zinsen = emittent.offeneEigeneAnleihen.asSequence()
+            .filter { it.glaeubiger == KontoId.Bank }
+            .sortedBy { it.id.wert }
+            .map { anleihe ->
+                AnleihenAuswertung.zinszahlungInRunde(runde, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+                    anleihe.zinsbetrag ?: AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte))
+            }.toList()
+        if (zinsen.isNotEmpty()) put(emittent.id, zinsen)
+    }
+}
+
+internal fun SpielZustand.bankBestaendeNachStandort(): Map<KartenFeld, GeschaeftsbankBestand> =
+    anleiheBankstandorte.entries.associate { (id, standort) ->
+        val anleihe = anleihen.getValue(id)
+        standort to bankBestand(rundenzähler, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+            AnleihenAuswertung.zinszahlung(anleihe))
+    }
+
+internal fun SpielBeobachtung.bankBestaendeNachStandort(): Map<KartenFeld, GeschaeftsbankBestand> = buildMap {
+    spieler.forEach { emittent ->
+        emittent.offeneEigeneAnleihen.forEach anleihen@{ anleihe ->
+            val standort = anleihe.bankstandort ?: return@anleihen
+            if (anleihe.glaeubiger == KontoId.Bank) {
+                put(standort, bankBestand(runde, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+                    anleihe.zinsbetrag ?: AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte)))
+            }
+        }
+    }
+}
+
+private fun bankBestand(runde: Int, emission: Int, faelligkeit: Int, zins: Geld) = GeschaeftsbankBestand(
+    anleihen = 1,
+    rundenzinsen = AnleihenAuswertung.zinszahlungInRunde(runde, emission, faelligkeit, zins),
+    modellstufe = AnleihenAuswertung.bankModellstufe(runde, emission, faelligkeit),
+)
+
+/** Verteilt die Bestände aus dem gemeinsamen Bankkonto für die Kartendarstellung. */
+private fun geschaeftsbankBestaende(
+    zinsenJeEmittent: Map<SpielerId, List<Geld>>,
+    banken: Map<KartenFeld, Collection<SpielerId>>,
+): Map<KartenFeld, GeschaeftsbankBestand> {
+    val filialen = banken.entries.sortedWith(compareBy({ it.key.zeile }, { it.key.spalte }, { it.key.haelfte }))
+    return buildMap {
+        zinsenJeEmittent.forEach { (spieler, zinsen) ->
+            val standorte = filialen.filter { spieler in it.value }
+            if (standorte.isEmpty()) return@forEach
+            zinsen.forEachIndexed { index, betrag ->
+                val feld = standorte[index % standorte.size].key
+                val bestand = get(feld) ?: GeschaeftsbankBestand.LEER
+                put(feld, GeschaeftsbankBestand(bestand.anleihen + 1, bestand.rundenzinsen + betrag))
+            }
+        }
+    }
+}
+
+private fun SpielObjektTyp.mitBankBestand(bestand: GeschaeftsbankBestand, festZugeordnet: Boolean): SpielObjektTyp {
+    if (form != SpielObjektForm.GESCHAEFTSBANK) return this
+    val modellstufe = if (festZugeordnet) bestand.modellstufe else bestand.anleihen.coerceIn(0, 3)
+    val stufe = if (festZugeordnet) modellstufe else modellstufe + 1
+    val asset = when (modellstufe) {
+        1 -> SpielbrettModellAsset.GESCHAEFTSBANK_EINE_ANLEIHE
+        2 -> SpielbrettModellAsset.GESCHAEFTSBANK_ZWEI_ANLEIHEN
+        3 -> SpielbrettModellAsset.GESCHAEFTSBANK_VIELE_ANLEIHEN
+        else -> SpielbrettModellAsset.GESCHAEFTSBANK
+    }
+    return copy(
+        modellAsset = asset,
+        bankStufe = stufe,
+        bankBestand = bestand,
+        infos = infos + listOf(
+            SpielObjektInfoEintrag("Stufe", stufe.toString()),
+            SpielObjektInfoEintrag("Gehaltene Anleihen", bestand.anleihen.toString()),
+        ),
+    )
+}
 
 private data class TruppenStapelSchluessel(
     val position: KartenKante,
@@ -86,6 +189,9 @@ fun KartenBeobachtung.zu3DModell(
     spielerReihenfolge: List<SpielerId> = emptyList(),
     hervorhebung: KartenOrt? = null,
     routenHervorhebung: Set<KartenKante> = emptySet(),
+    vorherigesModell: Spielbrett3DModell? = null,
+    bankZinsenJeAnleihe: Map<SpielerId, List<Geld>> = emptyMap(),
+    festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
 ): Spielbrett3DModell {
     val farben = spielerReihenfolge.mapIndexed { index, spieler ->
         spieler to SpielerPalette.getOrElse(index) { Color(0xFF707070) }
@@ -99,16 +205,22 @@ fun KartenBeobachtung.zu3DModell(
         AnlagenZustand.VERLASSEN -> ObjektDarstellungsZustand.VERLASSEN
         AnlagenZustand.ZERSTOERT -> ObjektDarstellungsZustand.ZERSTOERT
     }
+    val bankBestaende = festeBankBestaende ?: if (bankZinsenJeAnleihe.isEmpty()) emptyMap() else geschaeftsbankBestaende(
+        bankZinsenJeAnleihe,
+        feldAnlagen.filter { AnleihenAuswertung.istGeschaeftsbank(it.anlage) && it.zustand == AnlagenZustand.AKTIV }
+            .associate { it.position to it.kontrolliertVon },
+    )
 
     return Spielbrett3DModell(
         hexagon = hexagon,
+        himmelsausrichtung = ausrichtung,
         zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
         zeigeWasserFlaeche = !zeigeBearbeitungsRaster,
         unbegrenztesBearbeitungsRaster = zeigeBearbeitungsRaster,
         auflagen = felder.mapNotNull { feld -> feld.gelaende?.let { gelaende ->
             DreieckAuflage(feld.position.zu3DPosition(), GelaendeDarstellung.getValue(gelaende))
-        } },
-        eckObjekte = spezialfelder.map { spezialfeld ->
+        } }.gleicheListeBehalten(vorherigesModell?.auflagen),
+        eckObjekte = (spezialfelder.map { spezialfeld ->
             EckObjektAuflage(
                 spezialfeld.mittelpunkt,
                 SpielObjektTyp("Teich", TeichFarbe, SpielObjektForm.TEICH),
@@ -143,8 +255,8 @@ fun KartenBeobachtung.zu3DModell(
                 "Ausgewählte Ecke", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
                 ObjektDarstellungsZustand.AUSGEWAEHLT,
             ))
-        }.let(::listOfNotNull),
-        kantenObjekte = handelslinien.map { eintrag ->
+        }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.eckObjekte),
+        kantenObjekte = (handelslinien.map { eintrag ->
             val objektZustand = zustand(eintrag.zustand)
             KantenObjektAuflage(
                 eintrag.position,
@@ -214,8 +326,8 @@ fun KartenBeobachtung.zu3DModell(
                     "Frachtschiffroute", RoutenFarbe, SpielObjektForm.MARKIERUNG,
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ))
-            },
-        feldObjekte = vorkommen.map { eintrag ->
+            }).gleicheListeBehalten(vorherigesModell?.kantenObjekte),
+        feldObjekte = (vorkommen.map { eintrag ->
             FeldObjektAuflage(
                 eintrag.position.zu3DPosition(),
                 SpielObjektTyp(
@@ -244,7 +356,7 @@ fun KartenBeobachtung.zu3DModell(
                     modellAsset = bauteil?.let(SpielbrettModellAsset::fuerBauteil) ?: SpielbrettModellAsset.ABBAUEINHEIT,
                     farbe = if (objektZustand == ObjektDarstellungsZustand.ZERSTOERT) ZerstoertFarbe
                     else spielerFarbe(eintrag.kontrolliertVon.firstOrNull()),
-                    form = if (eintrag.anlage == FeldAnlage.Geschaeftsbank) SpielObjektForm.GESCHAEFTSBANK else SpielObjektForm.ABBAUEINHEIT,
+                    form = if (bauteil == BauteilTyp.GESCHAEFTSBANK) SpielObjektForm.GESCHAEFTSBANK else SpielObjektForm.ABBAUEINHEIT,
                     zustand = objektZustand,
                     infos = bauwerkInfos(
                         spieler = eintrag.kontrolliertVon.map(SpielerId::wert).toSet().anzeigeTextOderNeutral(),
@@ -254,16 +366,21 @@ fun KartenBeobachtung.zu3DModell(
                         zustand = objektZustand,
                     ),
                     spieler = eintrag.kontrolliertVon.mapTo(mutableSetOf(), SpielerId::wert),
-                ),
+                ).mitBankBestand(bankBestaende[eintrag.position] ?: GeschaeftsbankBestand.LEER, festeBankBestaende != null),
             )
         } + (hervorhebung as? KartenOrt.Feld)?.let { markierung ->
             FeldObjektAuflage(markierung.position.zu3DPosition(), SpielObjektTyp(
                 "Ausgewähltes Feld", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
                 ObjektDarstellungsZustand.AUSGEWAEHLT,
             ))
-        }.let(::listOfNotNull),
-    )
+        }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.feldObjekte),
+    ).let { modell -> vorherigesModell?.takeIf { modell == it } ?: modell }
 }
+
+/** Nur vollständige Wertgleichheit erlaubt die Wiederverwendung. Die
+ * asynchrone Spielbrett-Aufbereitung führt diese Vergleiche auf dem Worker aus. */
+private fun <T> List<T>.gleicheListeBehalten(vorher: List<T>?): List<T> =
+    if (vorher != null && this == vorher) vorher else this
 
 fun Spielkarte.zu3DModell(
     zeigeBearbeitungsRaster: Boolean = false,
@@ -271,6 +388,9 @@ fun Spielkarte.zu3DModell(
     hervorhebung: KartenOrt? = null,
     routenHervorhebung: Set<KartenKante> = emptySet(),
     konflikte: Set<Konflikt> = emptySet(),
+    vorherigesModell: Spielbrett3DModell? = null,
+    bankZinsenJeAnleihe: Map<SpielerId, List<Geld>> = emptyMap(),
+    festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
 ): Spielbrett3DModell {
     val farben = spielerReihenfolge.mapIndexed { index, spieler ->
         spieler to SpielerPalette.getOrElse(index) { Color(0xFF707070) }
@@ -281,9 +401,17 @@ fun Spielkarte.zu3DModell(
 
     val handelslinienKontrolle = KartenAuswertung.handelslinienKontrolle(this)
     val feldAnlagenAuswertung = KartenAuswertung.feldAnlagenAuswertung(this, konflikte)
+    val bankBestaende = festeBankBestaende ?: if (bankZinsenJeAnleihe.isEmpty()) emptyMap() else geschaeftsbankBestaende(
+        bankZinsenJeAnleihe,
+        belegung.felder.asSequence().filter { AnleihenAuswertung.istGeschaeftsbank(it.anlage) }
+            .map { it.position to feldAnlagenAuswertung.getValue(it.position) }
+            .filter { (_, bank) -> bank.zustand == AnlagenZustand.AKTIV }
+            .associate { (position, bank) -> position to bank.anschlussStaerken.keys },
+    )
 
     return Spielbrett3DModell(
         hexagon = hexagon,
+        himmelsausrichtung = ausrichtung,
         zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
         zeigeWasserFlaeche = !zeigeBearbeitungsRaster,
         unbegrenztesBearbeitungsRaster = zeigeBearbeitungsRaster,
@@ -293,8 +421,8 @@ fun Spielkarte.zu3DModell(
                 typ = GelaendeDarstellung.getValue(landfeld.gelaende),
                 ebene = AuflagenEbene.LAND,
             )
-        },
-        eckObjekte = spezialfelder.map { spezialfeld ->
+        }.gleicheListeBehalten(vorherigesModell?.auflagen),
+        eckObjekte = (spezialfelder.map { spezialfeld ->
             EckObjektAuflage(
                 position = spezialfeld.mittelpunkt,
                 typ = SpielObjektTyp(
@@ -339,8 +467,8 @@ fun Spielkarte.zu3DModell(
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ),
             )
-        }.let(::listOfNotNull),
-        kantenObjekte = belegung.kanten.map { eintrag ->
+        }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.eckObjekte),
+        kantenObjekte = (belegung.kanten.map { eintrag ->
             val zustand = eintrag.zustand.zuDarstellungsZustand()
             val kontrolle = handelslinienKontrolle.getValue(eintrag.position)
             val gewalthaber = kontrolle.gewalthaber
@@ -469,8 +597,8 @@ fun Spielkarte.zu3DModell(
                     zustand = ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ),
             )
-        },
-        feldObjekte = vorkommen.map { eintrag ->
+        }).gleicheListeBehalten(vorherigesModell?.kantenObjekte),
+        feldObjekte = (vorkommen.map { eintrag ->
             FeldObjektAuflage(
                 position = eintrag.position.zu3DPosition(),
                 typ = SpielObjektTyp(
@@ -527,11 +655,7 @@ fun Spielkarte.zu3DModell(
                             kontrollierenderSpieler?.let(::spielerFarbe) ?: NeutralFarbe
                         AnlagenZustand.ZERSTOERT -> ZerstoertFarbe
                     },
-                    form = when (eintrag.anlage) {
-                        FeldAnlage.Geschaeftsbank -> SpielObjektForm.GESCHAEFTSBANK
-                        is FeldAnlage.Abbaueinheit -> SpielObjektForm.ABBAUEINHEIT
-                        is FeldAnlage.Wirtschaftsregion -> SpielObjektForm.ABBAUEINHEIT
-                    },
+                    form = if (bauteil == BauteilTyp.GESCHAEFTSBANK) SpielObjektForm.GESCHAEFTSBANK else SpielObjektForm.ABBAUEINHEIT,
                     zustand = zustand,
                     infos = bauwerkInfos(
                         spieler = angeschlosseneSpieler.anzeigeTextOderNeutral(),
@@ -542,7 +666,7 @@ fun Spielkarte.zu3DModell(
                         zustand = zustand,
                     ),
                     spieler = angeschlosseneSpieler,
-                ),
+                ).mitBankBestand(bankBestaende[eintrag.position] ?: GeschaeftsbankBestand.LEER, festeBankBestaende != null),
             )
         } + (hervorhebung as? KartenOrt.Feld)?.let { markierung ->
             FeldObjektAuflage(
@@ -554,8 +678,8 @@ fun Spielkarte.zu3DModell(
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ),
             )
-        }.let(::listOfNotNull),
-    )
+        }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.feldObjekte),
+    ).let { modell -> vorherigesModell?.takeIf { modell == it } ?: modell }
 }
 
 internal fun KartenFeld.zu3DPosition(): DreieckPosition = DreieckPosition(

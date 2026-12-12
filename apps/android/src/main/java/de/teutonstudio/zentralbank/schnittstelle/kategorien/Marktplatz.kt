@@ -1,5 +1,9 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.alsDomainRohstoffKosten
 
@@ -239,8 +243,11 @@ fun zeigeMarktplatz(
     listenZustand: LazyGridState = rememberLazyGridState(
         cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) },
     ),
+    fachzustand: SpielZustand? = null,
 ) {
     val marktpreise = spiel.marktpreise
+    val inflationsWarenkorb = fachzustand?.inflationsWarenkorb?.mapKeys { it.key.zuRohstoffe() }
+        ?: spiel.preisinflationswarenkorb
     val bauwerkMarktpreise = remember(marktpreise) { spiel.bauwerkMarktpreise }
     var marktpreisKategorie by remember { mutableStateOf(MarktpreisKategorie.HANDELSGUETER) }
     var handelsdifferenzEinheit by remember {
@@ -268,11 +275,11 @@ fun zeigeMarktplatz(
     val warenkorbpreise = remember(
         marktpreise,
         spiel.warenkorb,
-        spiel.preisinflationswarenkorb,
+        inflationsWarenkorb,
     ) {
         marktpreise.zuWarenkorbpreisen(
             warenkorb = spiel.warenkorb,
-            preisinflationswarenkorb = spiel.preisinflationswarenkorb,
+            preisinflationswarenkorb = inflationsWarenkorb,
         )
     }
     val rohstoffLegende = rohstoffe.map { rohstoff ->
@@ -292,12 +299,12 @@ fun zeigeMarktplatz(
     val warenkorbLegende = listOf(
         DiagrammLegendenEintrag(
             id = "preisinflationswarenkorb",
-            bezeichnung = "Preisinflationswarenkorb",
+            bezeichnung = "Inflationswarenkorb",
             farbe = preisinflationswarenkorbFarbe,
         ),
         DiagrammLegendenEintrag(
             id = "warenkorb",
-            bezeichnung = "Warenkorb",
+            bezeichnung = "Vergleichskorb",
             farbe = warenkorbMarktfarbe,
         ),
     )
@@ -423,6 +430,17 @@ fun zeigeMarktplatz(
         state = listenZustand,
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (fachzustand != null) {
+            item(key = "geldpolitik", span = { GridItemSpan(maxLineSpan) }) {
+                WarenkorbStatus(
+                    fachzustand.inflationsWarenkorb,
+                    fachzustand.warenkorb,
+                    fachzustand.leitzins,
+                    fachzustand.rundenwerte.lastOrNull()?.preisinflation,
+                    Modifier.padding(12.dp),
+                )
+            }
+        }
         item(key = "diagramm", span = { GridItemSpan(maxLineSpan) }, contentType = "diagramm") {
             if (marktpreise.isNotEmpty()) {
                 Card(
@@ -557,7 +575,7 @@ fun zeigeMarktplatz(
                                     )
                                     if (istWarenkorbGruppe) {
                                         TextButton(onClick = { warenkorbDialogOffen = true }) {
-                                            Text("Warenkorb bearbeiten")
+                                            Text("Vergleichskorb bearbeiten")
                                         }
                                     }
                                     Switch(
@@ -744,12 +762,33 @@ fun zeigeMarktplatz(
     if (warenkorbDialogOffen) {
         WarenkorbBearbeitenDialog(
             warenkorb = spiel.warenkorb,
+            titel = "Vergleichskorb bearbeiten",
             beiAbbruch = { warenkorbDialogOffen = false },
             beiSpeichern = { neuerWarenkorb ->
                 onWarenkorbAendern(neuerWarenkorb)
                 warenkorbDialogOffen = false
             },
         )
+    }
+}
+
+@Composable
+internal fun WarenkorbStatus(
+    inflationsWarenkorb: Map<Rohstoff, Int>,
+    vergleichsWarenkorb: Map<Rohstoff, Int>,
+    leitzins: Basispunkte,
+    preisinflation: Basispunkte?,
+    modifier: Modifier = Modifier,
+) {
+    fun inhalt(korb: Map<Rohstoff, Int>) = korb.entries.sortedBy { it.key }.joinToString(", ") {
+        "${it.value} × ${it.key.zuRohstoffe().str}"
+    }.ifEmpty { "leer" }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Inflationswarenkorb (fest) · ${inhalt(inflationsWarenkorb)}")
+        Text("Vergleichskorb · ${inhalt(vergleichsWarenkorb)}")
+        Text("Preisinflation · ${preisinflation?.zuProzentString() ?: "noch nicht festgestellt"}")
+        Text("Leitzins · ${leitzins.zuProzentString()}")
     }
 }
 

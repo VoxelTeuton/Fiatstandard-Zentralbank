@@ -16,8 +16,8 @@ android {
         applicationId = "de.teutonstudio.zentralbank"
         minSdk = 33
         targetSdk = 33
-        versionCode = 3
-        versionName = "3.0.0-mk2"
+        versionCode = 4
+        versionName = "3.1.0-mk2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -119,7 +119,6 @@ abstract class SpielbrettAssetsTask : Sync() {
 val spielbrettAssets = tasks.register<SpielbrettAssetsTask>("spielbrettAssets") {
     from(rootProject.file("assets/3d/spielbrett/glb")) {
         include("*.glb")
-        exclude("rohstoff_*.glb")
         into("spielbrett")
     }
     ausgabe.set(layout.buildDirectory.dir("generated/spielbrettAssets"))

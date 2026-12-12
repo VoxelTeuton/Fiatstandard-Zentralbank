@@ -61,6 +61,20 @@ class SpielAblageVertragTest {
     }
 
     @Test
+    fun mk2SpielstandErhaeltEinmalEinUmstellungsereignis() = runBlocking {
+        val ablage = ArbeitsspeicherSpielAblage()
+        val alt = spiel.copy(engineVersion = "4.3.0-mk2",
+            startzustand = spiel.startzustand.copy(bankUndOffshoreRegelnAktiv = false))
+        ablage.spielSpeichern(alt)
+        val altzustand = alt.aktuellerZustand()
+        val geladen = requireNotNull(SpielDienst(ablage).spielLaden(alt.id))
+        assertEquals(alt.ereignisse, geladen.ereignisse.dropLast(1))
+        assertEquals(SpielEreignis.BankUndOffshoreRegelnAktiviert, geladen.ereignisse.last())
+        assertEquals(altzustand.copy(bankUndOffshoreRegelnAktiv = true), geladen.aktuellerZustand())
+        assertEquals(geladen, geladen.fuerAktuelleRegeln())
+    }
+
+    @Test
     fun alterSpielstandBleibtGespeichertWirdAberNichtAlsMk2Geladen() = runBlocking {
         val ablage = ArbeitsspeicherSpielAblage()
         val alt = spiel.copy(schemaVersion = 2, engineVersion = "2.0.0")

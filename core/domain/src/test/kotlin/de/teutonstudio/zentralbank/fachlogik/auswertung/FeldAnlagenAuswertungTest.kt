@@ -17,6 +17,11 @@ class FeldAnlagenAuswertungTest {
             mapOf(Rohstoff.HOLZ to Geld.mark(7), Rohstoff.ZIEGEL to Geld.NULL, Rohstoff.STAHL to Geld.cent(-1)),
         )
         for (spieler in listOf(anna, bernd)) {
+            val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(karte, spieler, konflikte)
+            for (feld in karte.landNachPosition.keys) {
+                assertEquals("Baufläche $feld für $spieler", KartenAuswertung.transportWeg(karte, feld, spieler, konflikte)
+                    ?.anschlussStaerke ?: 0, staerken.getOrDefault(feld, 0))
+            }
             val ertrag = KartenAuswertung.anlagenErtrag(karte, spieler, ergebnis)
             assertEquals(KartenAuswertung.abbauErtrag(karte, spieler, konflikte), ertrag.abbau)
             val verarbeitung = KartenAuswertung.verarbeitungsStandorte(karte, spieler, konflikte)

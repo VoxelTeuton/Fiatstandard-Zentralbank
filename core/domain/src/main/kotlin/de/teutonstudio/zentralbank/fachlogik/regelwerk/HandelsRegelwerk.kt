@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.karteMitHandelswegen
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
 
 internal object HandelsRegelwerk {
@@ -77,7 +78,7 @@ internal object HandelsRegelwerk {
     ): SpielZustand {
         require(ereignis.menge > 0) { "Außenhandelsmenge muss positiv sein." }
         require(ereignis.preis > Geld.NULL) { "Außenhandelspreis muss positiv sein." }
-        val karte = requireNotNull(zustand.karte) { "Außenhandel benötigt eine Spielkarte." }
+        val karte = requireNotNull(zustand.karteMitHandelswegen()) { "Außenhandel benötigt eine Spielkarte." }
         require(
             KartenAuswertung.kannAussenhandelBetreiben(
                 karte,
@@ -137,8 +138,11 @@ internal object HandelsRegelwerk {
         menge: Int,
     ): SpielZustand {
         val einzelpreis = Geld.cent(gesamtpreis.centWert / menge.toBigInteger())
+        if (einzelpreis <= Geld.NULL) return this
         return copy(
-            marktpreise = if (rohstoff !in marktpreise) marktpreise + (rohstoff to einzelpreis) else marktpreise,
+            marktpreise = if (marktpreise.getOrDefault(rohstoff, Geld.NULL) <= Geld.NULL) {
+                marktpreise + (rohstoff to einzelpreis)
+            } else marktpreise,
             marktpreisBeobachtungen = marktpreisBeobachtungen +
                 (rohstoff to (marktpreisBeobachtungen[rohstoff].orEmpty() + einzelpreis)),
         )

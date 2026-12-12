@@ -3,6 +3,13 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ZonenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.ZonenAbbauertrag
+import de.teutonstudio.zentralbank.fachlogik.modell.ZonenLager
+import de.teutonstudio.zentralbank.fachlogik.modell.zonenBestand
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
@@ -18,65 +25,71 @@ import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 
 internal object ProzugRegelwerk {
     fun beginnen(
-        zustand: SpielZustand,
+        ausgang: SpielZustand,
         ereignis: SpielEreignis.ProzugBegonnen,
     ): SpielZustand {
-        val zug = pruefeProzug(zustand, ereignis.zugId, begonnen = false)
-        require(zustand.spielabschnitt == Spielabschnitt.REGULAER) {
+        val beginn = pruefeProzug(ausgang, ereignis.zugId, begonnen = false)
+        require(ausgang.spielabschnitt == Spielabschnitt.REGULAER) {
             "Prozug und Epizug beginnen erst nach Runde 0."
         }
+        val spieler = beginn.spieler
+        var zustand = if (ausgang.zonenwirtschaftAktiv) OffshoreRegelwerk.prozugVorbereiten(ausgang, spieler) else ausgang
+        val zonen = if (zustand.zonenwirtschaftAktiv) ZonenAuswertung.ermittle(zustand, spieler) else emptyList()
+        val intakteZonen = zonen.filter { it.standort.zustand == BauwerkZustand.INTAKT }
+        val verbunden = intakteZonen.filter { it.angeschlossen }.mapTo(hashSetOf()) { it.standort.position }
+        val getrennt = intakteZonen.mapNotNullTo(linkedSetOf()) {
+            it.standort.position.takeUnless(verbunden::contains)
+        }
+        val zug = requireNotNull(zustand.zugStatus)
+        val uebertraege = zustand.zonenLager.filter { it.spieler == spieler && it.standort in verbunden }
+        if (uebertraege.isNotEmpty()) {
+            zustand = zustand.copy(zonenLager = zustand.zonenLager - uebertraege.toSet())
+            zustand = bucheRohstoffe(zustand, spieler, null, rohstoffeSummieren(uebertraege.map { it.bestand }), 1)
+        }
+        zug.prozug.oelabholungen.forEach { abholung ->
+            val hafen = abholung.auftrag.hafen
+            zustand = bucheRohstoffe(zustand, spieler, hafen.takeIf(getrennt::contains), mapOf(Rohstoff.ROHOEL to abholung.menge), 1)
+        }
+
         val karte = zustand.karte
-        val ertraegeNachVerwaltungsstandort = karte?.let {
-            KartenAuswertung.abbauErtragNachVerwaltungsstandort(
-                it,
-                zug.spieler,
-                zustand.konflikte,
-            )
+        val eigenproduktion = if (zustand.lagerwirtschaft == null) emptyMap() else
+            intakteZonen.associate { it.standort.position to ZonenAuswertung.eigenproduktion(it) }
+        val ertraegeNachVerwaltungsstandort = if (zustand.zonenwirtschaftAktiv) {
+            intakteZonen.associate { it.standort.position to
+                (eigenproduktion[it.standort.position]?.first ?: it.bruttoErtrag) }
+        } else karte?.let {
+            KartenAuswertung.abbauErtragNachVerwaltungsstandort(it, spieler, zustand.konflikte)
         }.orEmpty()
-        val verwaltung = karte?.let {
-            KartenAuswertung.verwaltungsStandorte(it, zug.spieler)
-        }.orEmpty().map { standort ->
-            versorgungsverpflichtung(
-                id = VerwaltungsVerpflichtungId(zug.zugId, standort.ecke),
-                typ = standort.typ,
-                bedarf = standort.bedarf,
-                bruttoErtrag = ertraegeNachVerwaltungsstandort[standort.ecke].orEmpty(),
-            )
+        val verwaltung = karte?.let { KartenAuswertung.verwaltungsStandorte(it, spieler) }.orEmpty()
+            .map { standort ->
+                versorgungsverpflichtung(
+                    id = VerwaltungsVerpflichtungId(zug.zugId, standort.ecke),
+                    typ = standort.typ,
+                    bedarf = standort.bedarf,
+                    bruttoErtrag = ertraegeNachVerwaltungsstandort[standort.ecke].orEmpty(),
+                )
+            }
+        val automatischVersorgt = verwaltung.filter { it.bedarf.isEmpty() }
+        val reichsertrag = rohstoffeSummieren(automatischVersorgt.filterNot { it.id.ecke in getrennt }
+            .map(VerwaltungsVerpflichtung::auszahlbarerErtrag))
+        automatischVersorgt.filter { it.id.ecke in getrennt }.forEach { pflicht ->
+            zustand = bucheRohstoffe(zustand, spieler, pflicht.id.ecke, pflicht.auszahlbarerErtrag, 1)
         }
-        val automatischVersorgt = verwaltung
-            .filter { verpflichtung -> verpflichtung.bedarf.isEmpty() }
-            .mapTo(mutableSetOf(), VerwaltungsVerpflichtung::id)
-        val automatischeErtraege = rohstoffeSummieren(
-            verwaltung
-                .filter { verpflichtung -> verpflichtung.id in automatischVersorgt }
-                .map(VerwaltungsVerpflichtung::auszahlbarerErtrag),
-        )
-        val verbindlichkeiten = AnleihenAuswertung.faelligeVerbindlichkeiten(
-            zustand = zustand,
-            schuldner = zug.spieler,
-            zugId = zug.zugId,
-        )
-        val mitSnapshot = zustand.copy(
-            zugStatus = zug.copy(
-                prozug = zug.prozug.copy(
-                    begonnen = true,
-                    abbauErtraege = automatischeErtraege,
-                    verwaltungsVerpflichtungen = verwaltung,
-                    verbindlichkeiten = verbindlichkeiten,
-                    versorgteStandorte = automatischVersorgt,
-                ),
-            ),
-        )
-        return if (automatischeErtraege.isEmpty()) {
-            mitSnapshot
-        } else {
-            RohstoffRegelwerk.rohstoffeBuchen(
-                zustand = mitSnapshot,
-                spieler = zug.spieler,
-                mengen = automatischeErtraege,
-                faktor = 1,
-            )
-        }
+        val verbindlichkeiten = AnleihenAuswertung.faelligeVerbindlichkeiten(zustand, spieler, zug.zugId)
+        val mitSnapshot = zustand.copy(zugStatus = zug.copy(prozug = zug.prozug.copy(
+            begonnen = true,
+            abbauErtraege = reichsertrag,
+            produktionsBuchungen = eigenproduktion.values.flatMap { it.second },
+            verwaltungsVerpflichtungen = verwaltung,
+            verbindlichkeiten = verbindlichkeiten,
+            versorgteStandorte = automatischVersorgt.mapTo(linkedSetOf(), VerwaltungsVerpflichtung::id),
+            abgetrennteStandorte = getrennt,
+            uebertrageneZonenlager = uebertraege,
+            zonenAbbauertraege = intakteZonen.flatMap { zone ->
+                zone.abbau.map { (feld, mengen) -> ZonenAbbauertrag(feld, zone.standort.position, mengen) }
+            },
+        )))
+        return bucheRohstoffe(mitSnapshot, spieler, null, reichsertrag, 1)
     }
 
     fun verarbeiten(
@@ -87,12 +100,7 @@ internal object ProzugRegelwerk {
         require(ereignis.laeufe > 0) {
             "Die Zahl der Verarbeitungsläufe muss positiv sein."
         }
-        val karte = requireNotNull(zustand.karte) { "Der Spielstand besitzt keine Spielkarte." }
-        val standort = KartenAuswertung.verarbeitungsStandorte(
-            karte,
-            zug.spieler,
-            zustand.konflikte,
-        )
+        val standort = ZonenAuswertung.verarbeitung(zustand, zug.spieler)
             .firstOrNull { it.feld == ereignis.feld }
             ?: error("Der Verarbeitungsstandort ist für den aktiven Spieler nicht nutzbar.")
         val verwaltungsstandort = VerwaltungsVerpflichtungId(
@@ -111,18 +119,9 @@ internal object ProzugRegelwerk {
         }
         val einsatz = standort.einsatzJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
         val ertrag = standort.ertragJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
-        val nachEinsatz = RohstoffRegelwerk.rohstoffeBuchen(
-            zustand = zustand,
-            spieler = zug.spieler,
-            mengen = einsatz,
-            faktor = -1,
-        )
-        val nachErtrag = RohstoffRegelwerk.rohstoffeBuchen(
-            zustand = nachEinsatz,
-            spieler = zug.spieler,
-            mengen = ertrag,
-            faktor = 1,
-        )
+        val lager = standort.verwaltungsstandort.takeIf { it in zug.prozug.abgetrennteStandorte }
+        val nachEinsatz = bucheRohstoffe(zustand, zug.spieler, lager, einsatz, -1)
+        val nachErtrag = bucheRohstoffe(nachEinsatz, zug.spieler, lager, ertrag, 1)
         return nachErtrag.copy(
             zugStatus = zug.copy(
                 prozug = zug.prozug.copy(
@@ -144,31 +143,14 @@ internal object ProzugRegelwerk {
         require(id !in zug.prozug.versorgteStandorte) {
             "Der Verwaltungsstandort wurde bereits versorgt."
         }
-        val nachVerbrauch = if (verpflichtung.bedarf.isEmpty()) {
-            zustand
-        } else {
-            RohstoffRegelwerk.rohstoffeBuchen(
-                zustand = zustand,
-                spieler = zug.spieler,
-                mengen = verpflichtung.bedarf,
-                faktor = -1,
-            )
-        }
-        val nachErtrag = if (verpflichtung.auszahlbarerErtrag.isEmpty()) {
-            nachVerbrauch
-        } else {
-            RohstoffRegelwerk.rohstoffeBuchen(
-                zustand = nachVerbrauch,
-                spieler = zug.spieler,
-                mengen = verpflichtung.auszahlbarerErtrag,
-                faktor = 1,
-            )
-        }
+        val lager = id.ecke.takeIf { it in zug.prozug.abgetrennteStandorte }
+        val nachVerbrauch = bucheRohstoffe(zustand, zug.spieler, lager, verpflichtung.bedarf, -1)
+        val nachErtrag = bucheRohstoffe(nachVerbrauch, zug.spieler, lager, verpflichtung.auszahlbarerErtrag, 1)
         return nachErtrag.copy(
             zugStatus = zug.copy(
                 prozug = zug.prozug.copy(
                     versorgteStandorte = zug.prozug.versorgteStandorte + id,
-                    abbauErtraege = rohstoffeSummieren(
+                    abbauErtraege = if (lager != null) zug.prozug.abbauErtraege else rohstoffeSummieren(
                         listOf(zug.prozug.abbauErtraege, verpflichtung.auszahlbarerErtrag),
                     ),
                 ),
@@ -220,16 +202,36 @@ internal object ProzugRegelwerk {
         ereignis: SpielEreignis.ProzugErfolgreichAbgeschlossen,
     ): SpielZustand {
         val zug = pruefeProzug(zustand, ereignis.zugId)
-        val plan = requireNotNull(ProzugAuswertung.plan(zustand))
+        val plan = requireNotNull(ProzugAuswertung.plan(zustand, mitVarianten = false))
         require(plan.kannErfolgreichAbschliessen) {
             plan.sperrgruende.joinToString(" ").ifBlank { "Der Prozug ist noch nicht erfüllt." }
         }
-        return zustand.copy(
+        return LagerRegelwerk.abschliessen(zustand, zug.spieler).copy(
             zugStatus = zug.copy(
                 phase = ZugPhase.Epizug,
                 prozug = zug.prozug.copy(erfolgreichAbgeschlossen = true),
             ),
         )
+    }
+
+    private fun bucheRohstoffe(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        lager: KartenEcke?,
+        mengen: Map<Rohstoff, Int>,
+        faktor: Int,
+    ): SpielZustand {
+        if (mengen.isEmpty()) return zustand
+        if (lager == null) return RohstoffRegelwerk.rohstoffeBuchen(zustand, spieler, mengen, faktor)
+        if (zustand.lagerwirtschaft != null) return LagerRegelwerk.bucheLokal(zustand, spieler, lager, mengen, faktor)
+        val bestand = zustand.zonenBestand(spieler, lager).toMutableMap()
+        mengen.forEach { (rohstoff, menge) ->
+            val wert = Math.addExact(bestand.getOrDefault(rohstoff, 0), menge * faktor)
+            require(wert >= 0) { "Im Zonenlager fehlt ${rohstoff.name.lowercase()}." }
+            if (wert == 0) bestand.remove(rohstoff) else bestand[rohstoff] = wert
+        }
+        val andere = zustand.zonenLager.filterNot { it.spieler == spieler && it.standort == lager }
+        return zustand.copy(zonenLager = if (bestand.isEmpty()) andere else andere + ZonenLager(spieler, lager, bestand))
     }
 
     private fun pruefeProzug(

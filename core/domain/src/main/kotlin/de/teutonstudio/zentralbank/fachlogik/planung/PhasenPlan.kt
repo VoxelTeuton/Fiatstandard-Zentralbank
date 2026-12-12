@@ -80,14 +80,19 @@ fun SpielAktion.istPhasenSteuerung(): Boolean = this is SpielAktion.ProzugBeginn
     this is SpielAktion.ProzugAbschliessen || this is SpielAktion.ProzugVarianteAnwenden || this == SpielAktion.ZugBeenden
 
 fun SpielAktion.istAnnahme(): Boolean = this is SpielAktion.HandelsangebotAnnehmen ||
-    this is SpielAktion.AnleihenangebotAnnehmen || this is SpielAktion.FriedensvertragAnnehmen ||
-    this is SpielAktion.WaffenstillstandAnnehmen
+    this is SpielAktion.AnleihenangebotAnnehmen || this is SpielAktion.FriedensvertragAnnehmen
 
 fun SpielAktion.istSofortigeVerhandlung(): Boolean = when (this) {
     is SpielAktion.HandelsangebotErstellen, is SpielAktion.HandelsangebotAblehnen,
     is SpielAktion.HandelsangebotZurueckziehen, is SpielAktion.AnleihenangebotErstellen,
     is SpielAktion.AnleihenangebotAblehnen, is SpielAktion.AnleihenangebotZurueckziehen,
     is SpielAktion.FriedensvertragVorschlagen, is SpielAktion.WaffenstillstandAnbieten -> true
+    else -> istWaffenstillstandsAntwort()
+}
+
+fun SpielAktion.istWaffenstillstandsAntwort(): Boolean = when (this) {
+    is SpielAktion.WaffenstillstandAnnehmen, is SpielAktion.WaffenstillstandAblehnen,
+    is SpielAktion.WaffenstillstandZurueckziehen -> true
     else -> false
 }
 

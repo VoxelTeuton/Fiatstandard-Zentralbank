@@ -1,5 +1,5 @@
 {
-  "pruefsumme": "d2648d57874a402eec82b2ec27d1aff17b2efba7602dbe87117ae5bcbbbc9a39",
+  "pruefsumme": "9c8857ef00534074876cfa24c92dc32da142a9c44b8c0b087472bdbc1c05a573",
   "abschnitte": [
     {
       "kennung": "inhalt",
@@ -65,13 +65,13 @@
       "kennung": "art:rundenull",
       "titel": "Artikel 9: Platzierung in Runde null",
       "seite": 8,
-      "hoehe": 0.424065
+      "hoehe": 0.441446
     },
     {
       "kennung": "art:spielfeld",
       "titel": "Artikel 10: Dreiecksfelder, Ecken und Kanten",
       "seite": 8,
-      "hoehe": 0.626961
+      "hoehe": 0.644342
     },
     {
       "kennung": "art:bauabstand",
@@ -185,7 +185,7 @@
       "kennung": "art:leitzins",
       "titel": "Artikel 29: Zielbandsteuerung des Leitzinses",
       "seite": 20,
-      "hoehe": 0.329643
+      "hoehe": 0.382748
     },
     {
       "kennung": "art:bankanleihe",
@@ -287,13 +287,13 @@
       "kennung": "art:frieden",
       "titel": "Artikel 46: Friedensvertrag und Kapitulation",
       "seite": 30,
-      "hoehe": 0.286302
+      "hoehe": 0.381255
     },
     {
       "kennung": "art:kriegsschuld",
       "titel": "Artikel 47: Verteilung der Kriegsschuld",
       "seite": 30,
-      "hoehe": 0.56677
+      "hoehe": 0.661723
     },
     {
       "kennung": "art:nachweis",
@@ -455,7 +455,7 @@
           "hoehe": 0.013812968440057445,
           "ziel": {
             "seite": 8,
-            "hoehe": 0.424065
+            "hoehe": 0.441446
           }
         },
         {
@@ -465,7 +465,7 @@
           "hoehe": 0.013812968440057445,
           "ziel": {
             "seite": 8,
-            "hoehe": 0.626961
+            "hoehe": 0.644342
           }
         },
         {
@@ -685,7 +685,7 @@
           "hoehe": 0.013812968440057478,
           "ziel": {
             "seite": 20,
-            "hoehe": 0.329643
+            "hoehe": 0.382748
           }
         },
         {
@@ -900,7 +900,7 @@
           "hoehe": 0.013812968440057445,
           "ziel": {
             "seite": 30,
-            "hoehe": 0.286302
+            "hoehe": 0.381255
           }
         },
         {
@@ -910,7 +910,7 @@
           "hoehe": 0.013811780636425236,
           "ziel": {
             "seite": 30,
-            "hoehe": 0.56677
+            "hoehe": 0.661723
           }
         },
         {
@@ -1027,7 +1027,18 @@
     },
     {
       "verhaeltnis": 1.4142851383223918,
-      "verweise": []
+      "verweise": [
+        {
+          "links": 0.5866203240177666,
+          "oben": 0.5657710627279099,
+          "breite": 0.021673979800966255,
+          "hoehe": 0.01381178063642517,
+          "ziel": {
+            "seite": 13,
+            "hoehe": 0.645904
+          }
+        }
+      ]
     },
     {
       "verhaeltnis": 1.4142851383223918,
@@ -1220,7 +1231,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 8,
-            "hoehe": 0.424065
+            "hoehe": 0.441446
           }
         },
         {
@@ -1400,7 +1411,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 30,
-            "hoehe": 0.56677
+            "hoehe": 0.661723
           }
         },
         {
@@ -1555,7 +1566,7 @@
           "hoehe": 0.02357196308306307,
           "ziel": {
             "seite": 30,
-            "hoehe": 0.286302
+            "hoehe": 0.381255
           }
         },
         {
@@ -1565,7 +1576,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 20,
-            "hoehe": 0.329643
+            "hoehe": 0.382748
           }
         },
         {
@@ -1615,7 +1626,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 30,
-            "hoehe": 0.56677
+            "hoehe": 0.661723
           }
         },
         {

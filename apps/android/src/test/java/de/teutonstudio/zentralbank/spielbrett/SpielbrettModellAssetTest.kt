@@ -18,10 +18,14 @@ class SpielbrettModellAssetTest {
     @Test
     fun katalogDecktAlleExportiertenKartentypenMitPassendenMassenAb() {
         val manifest = Json.parseToJsonElement(File(sammlung, "manifest.json").readText()).jsonObject
-        val kartenAssets = manifest.getValue("assets").jsonArray.filter {
-            it.jsonObject.getValue("category").jsonPrimitive.content != "Rohstoff"
-        }
-        assertEquals(34, SpielbrettModellAsset.entries.size)
+        val spielManifest = Json.parseToJsonElement(File(sammlung, "spiel_gelaende_manifest.json").readText()).jsonObject
+        val offshoreManifest = Json.parseToJsonElement(File(sammlung, "offshore_manifest.json").readText()).jsonObject
+        val lagerManifest = Json.parseToJsonElement(File(sammlung, "lager_manifest.json").readText()).jsonObject
+        val katalogManifest = Json.parseToJsonElement(File(sammlung, "katalog_manifest.json").readText()).jsonObject
+        val kartenAssets = manifest.getValue("assets").jsonArray + spielManifest.getValue("assets").jsonArray +
+            offshoreManifest.getValue("assets").jsonArray + lagerManifest.getValue("assets").jsonArray +
+            katalogManifest.getValue("assets").jsonArray
+        assertEquals(kartenAssets.size, SpielbrettModellAsset.entries.size)
         assertEquals(kartenAssets.map { it.jsonObject.getValue("id").jsonPrimitive.content }.toSet(),
             SpielbrettModellAsset.entries.map { it.name }.toSet())
         kartenAssets.forEach { eintrag ->
@@ -34,6 +38,7 @@ class SpielbrettModellAssetTest {
             }
         }
         BauteilTyp.entries.forEach { assertEquals(it.name, SpielbrettModellAsset.fuerBauteil(it).name) }
+        Rohstoff.entries.forEach { assertEquals("ROHSTOFF_${it.name}", SpielbrettModellAsset.fuerRohstoff(it).name) }
         GelaendeTyp.entries.forEach { assertEquals("GELAENDE_${it.name}", SpielbrettModellAsset.fuerGelaende(it).name) }
         VorkommensArt.entries.forEach { assertEquals("VORKOMMEN_${it.name}", SpielbrettModellAsset.fuerVorkommen(it).name) }
         SpielObjektForm.entries.forEach { assertNotNull(SpielbrettModellAsset.fuerForm(it)) }
@@ -80,6 +85,80 @@ class SpielbrettModellAssetTest {
         assertEquals(unterkante + 0.001f, mesh.ecken.maxOf { it.position.y }, 0.00001f)
         assertTrue(mesh.ecken.all { it.position.y < OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE })
         assertTrue(mesh.ecken.all { it.normale.x.isFinite() && it.normale.y.isFinite() && it.normale.z.isFinite() })
+    }
+
+    @Test
+    fun spielGlbsUndErsatzgeometrieHabenExaktDasselbeWasserfugenProfil() {
+        val geometrie = berechneSpielbrettGeometrie(KartenHexagon(radius = 2))
+        for (gelaende in GelaendeTyp.entries) {
+            val original = SpielbrettModellAsset.fuerGelaende(gelaende)
+            val spiel = original.fuerDarstellung(true)
+            assertNotEquals(original, spiel)
+            assertEquals(original, original.fuerDarstellung(false))
+            val glb = GlbLeser(File(sammlung, "glb/${spiel.datei}"))
+            val boden = glb.meshes.single { it.getValue("name").jsonPrimitive.content == "Wasserfugen_Boden" }
+            val primitive = boden.getValue("primitives").jsonArray.single().jsonObject
+            val attribute = primitive.getValue("attributes").jsonObject
+            val positionen = glb.vektoren(attribute.getValue("POSITION").jsonPrimitive.int)
+            val normalen = glb.vektoren(attribute.getValue("NORMAL").jsonPrimitive.int)
+            val oberflaeche = positionen.filterIndexed { index, _ -> normalen[index].y > 0f }
+            for (ausrichtung in DreieckAusrichtung.entries) {
+                val dreieck = geometrie.dreiecke.first { it.position.ausrichtung == ausrichtung }
+                val winkel = Math.toRadians(gelaendeModellDrehung(ausrichtung).toDouble())
+                val transformiert = oberflaeche.map { p -> GelaendeMeshVektor(
+                    dreieck.mittelpunkt.x + (p.x * cos(winkel) + p.z * sin(winkel)).toFloat() * gelaendeModellSkalierung,
+                    OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE + (p.y - MODELL_BODEN_DICKE) * gelaendeModellSkalierung,
+                    dreieck.mittelpunkt.z + (-p.x * sin(winkel) + p.z * cos(winkel)).toFloat() * gelaendeModellSkalierung,
+                ) }
+                val typ = DreieckTyp("Test", androidx.compose.ui.graphics.Color.Green)
+                val ersatz = erstelleAbgeschraegteGelaendeMeshes(geometrie,
+                    listOf(DreieckAuflage(dreieck.position, typ))).getValue(typ).ecken.filter { it.normale.y > 0f }.map { it.position }
+                fun gleich(a: GelaendeMeshVektor, b: GelaendeMeshVektor) =
+                    abs(a.x - b.x) < .00001f && abs(a.y - b.y) < .00001f && abs(a.z - b.z) < .00001f
+                assertTrue("$spiel $ausrichtung: GLB passt zur Ersatzoberfläche", transformiert.all { a -> ersatz.any { gleich(a, it) } })
+                assertTrue("$spiel $ausrichtung: Ersatzoberfläche passt zum GLB", ersatz.all { a -> transformiert.any { gleich(a, it) } })
+            }
+        }
+    }
+
+    @Test
+    fun spielVariantenErhaltenAlleDekorationspunkteUndMaterialfarben() {
+        fun schluessel(p: GelaendeMeshVektor) = listOf(p.x, p.y, p.z).map { Math.round(it * 100000f) }
+        for (gelaende in GelaendeTyp.entries) {
+            val original = SpielbrettModellAsset.fuerGelaende(gelaende)
+            val vorher = GlbLeser(File(sammlung, "glb/${original.datei}"))
+            val nachher = GlbLeser(File(sammlung, "glb/${original.fuerDarstellung(true).datei}"))
+            fun punkte(glb: GlbLeser, spiel: Boolean) = glb.meshes
+                .filter { !spiel || it.getValue("name").jsonPrimitive.content != "Wasserfugen_Boden" }
+                .flatMap { mesh -> mesh.getValue("primitives").jsonArray.flatMap { primitive ->
+                    glb.vektoren(primitive.jsonObject.getValue("attributes").jsonObject.getValue("POSITION").jsonPrimitive.int)
+                } }.filter { spiel || abs(kotlin.math.hypot(it.x, it.z) - .86f) > .00001f || it.y > .08001f }
+                .map(::schluessel).toSet()
+            assertEquals(original.name, punkte(vorher, false), punkte(nachher, true))
+            fun farben(glb: GlbLeser) = glb.json.getValue("materials").jsonArray.associate {
+                it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject.getValue("pbrMetallicRoughness")
+            }
+            assertEquals(original.name, farben(vorher), farben(nachher))
+        }
+    }
+
+    private class GlbLeser(datei: File) {
+        private val bytes = datei.readBytes()
+        private val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        private val jsonLaenge = buffer.getInt(12)
+        val json = Json.parseToJsonElement(bytes.copyOfRange(20, 20 + jsonLaenge).decodeToString()).jsonObject
+        val meshes = json.getValue("meshes").jsonArray.map { it.jsonObject }
+        fun vektoren(index: Int): List<GelaendeMeshVektor> {
+            val accessor = json.getValue("accessors").jsonArray[index].jsonObject
+            val view = json.getValue("bufferViews").jsonArray[accessor.getValue("bufferView").jsonPrimitive.int].jsonObject
+            val offset = 28 + jsonLaenge + (view["byteOffset"]?.jsonPrimitive?.int ?: 0) +
+                (accessor["byteOffset"]?.jsonPrimitive?.int ?: 0)
+            val schritt = view["byteStride"]?.jsonPrimitive?.int ?: 12
+            return (0 until accessor.getValue("count").jsonPrimitive.int).map { vertex ->
+                val start = offset + vertex * schritt
+                GelaendeMeshVektor(buffer.getFloat(start), buffer.getFloat(start + 4), buffer.getFloat(start + 8))
+            }
+        }
     }
 
     @Test

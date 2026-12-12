@@ -98,6 +98,7 @@ class WlanLobbyClient(
             readTimeout = 8_000
             useCaches = false
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "gzip")
             token?.let { setRequestProperty("Authorization", "Bearer $it") }
             if (inhalt.isNotEmpty()) {
                 doOutput = true
@@ -107,8 +108,7 @@ class WlanLobbyClient(
         }
         try {
             val status = verbindung.responseCode
-            val strom = if (status in 200..299) verbindung.inputStream else verbindung.errorStream
-            val text = strom?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val text = verbindung.leseWlanAntwort(status)
             if (status !in 200..299) {
                 val fehler = runCatching { json.decodeFromString<FehlerAntwortDto>(text) }.getOrNull()
                 throw IOException(fehler?.meldung ?: "WLAN-Lobbyanfrage wurde mit HTTP $status abgelehnt.")

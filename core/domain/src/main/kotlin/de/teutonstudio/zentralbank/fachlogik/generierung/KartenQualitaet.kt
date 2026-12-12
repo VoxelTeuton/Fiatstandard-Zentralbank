@@ -40,7 +40,8 @@ object KartenQualitaetsPruefung {
             }
         }
 
-        VorkommensArt.entries.forEach { art ->
+        val landVorkommen = VorkommensArt.entries.filterNot { it == VorkommensArt.WASSEROEL }
+        landVorkommen.forEach { art ->
             if (vorlage.vorkommen.any { vorkommen -> vorkommen.art == art }) {
                 punkte += 10
             } else {
@@ -69,7 +70,7 @@ object KartenQualitaetsPruefung {
         val hatEbene = vorlage.gelaendefelder.any { it.gelaende == GelaendeTyp.EBENE }
         val hatWald = vorlage.gelaendefelder.any { it.gelaende == GelaendeTyp.WALD }
         val hatGebirge = vorlage.gelaendefelder.any { it.gelaende == GelaendeTyp.GEBIRGE }
-        val alleVorkommen = VorkommensArt.entries.all { art ->
+        val alleVorkommen = landVorkommen.all { art ->
             vorlage.vorkommen.any { eintrag -> eintrag.art == art }
         }
         val spielbar = hatEbene && hatWald && hatGebirge && alleVorkommen

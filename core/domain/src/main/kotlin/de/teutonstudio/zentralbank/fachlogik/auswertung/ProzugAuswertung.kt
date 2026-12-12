@@ -11,6 +11,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.VerwaltungsVerpflichtung
 import de.teutonstudio.zentralbank.fachlogik.modell.VerwaltungsVerpflichtungId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.modell.zonenBestand
 
 data class ProduktionsStandortPlan(
     val standort: ProduktionsStandortId,
@@ -64,7 +65,7 @@ object ProzugAuswertung {
         val spieler = zustand.spieler.firstOrNull { it.id == zug.spieler } ?: return null
         val prozug = zug.prozug
         val offeneVerwaltung = prozug.verwaltungsVerpflichtungen.filter {
-            it.id !in prozug.versorgteStandorte
+            it.id !in prozug.versorgteStandorte && it.id.ecke !in prozug.abgetrennteStandorte
         }
         val offeneVerbindlichkeiten = prozug.verbindlichkeiten.filter {
             it.id !in prozug.beglicheneVerbindlichkeiten
@@ -85,15 +86,7 @@ object ProzugAuswertung {
         } else {
             Geld.NULL
         }
-        val produktionsStandorte = zustand.karte
-            ?.let { karte ->
-                KartenAuswertung.verarbeitungsStandorte(
-                    karte,
-                    zug.spieler,
-                    zustand.konflikte,
-                )
-            }
-            .orEmpty()
+        val produktionsStandorte = ZonenAuswertung.verarbeitung(zustand, zug.spieler)
             .map { standort ->
                 val id = ProduktionsStandortId(standort.feld)
                 val gebucht = prozug.produktionsBuchungen
@@ -105,8 +98,11 @@ object ProzugAuswertung {
                     ecke = standort.verwaltungsstandort,
                 ) in prozug.versorgteStandorte
                 val mitBestand = if (verwaltungsstandortVersorgt) {
+                    val bestand = if (standort.verwaltungsstandort in prozug.abgetrennteStandorte) {
+                        zustand.zonenBestand(zug.spieler, standort.verwaltungsstandort)
+                    } else spieler.rohstoffe
                     standort.einsatzJeLauf.entries.minOfOrNull { (rohstoff, menge) ->
-                        spieler.rohstoffe.getOrDefault(rohstoff, 0) / menge
+                        bestand.getOrDefault(rohstoff, 0) / menge
                     } ?: verbleibend
                 } else {
                     0
@@ -124,9 +120,11 @@ object ProzugAuswertung {
                     ertragJeLauf = standort.ertragJeLauf,
                 )
             }
-        val kannAbschliessen = prozug.begonnen &&
+        val ueberschuesse = LagerAuswertung.ueberschuesse(zustand, zug.spieler)
+        val kannAbschliessen = prozug.begonnen && ueberschuesse.isEmpty() &&
             offeneVerwaltung.isEmpty() && offeneVerbindlichkeiten.isEmpty()
         val sperrgruende = buildList {
+            if (ueberschuesse.isNotEmpty()) add("Lagerüberschuss zuordnen oder ein Lager bauen.")
             if (!prozug.begonnen) add("Der Prozug wurde noch nicht begonnen.")
             if (offeneVerwaltung.isNotEmpty()) {
                 add("Es sind noch Verwaltungsstandorte unversorgt.")
@@ -177,10 +175,12 @@ object ProzugAuswertung {
         val zug = requireNotNull(zustand.zugStatus)
         if (!zug.prozug.begonnen) return emptyList()
         val spieler = zustand.spieler.first { it.id == zug.spieler }
-        val offen = zug.prozug.verwaltungsVerpflichtungen
-            .filter { it.id !in zug.prozug.versorgteStandorte }
+        val reichsverwaltung = zug.prozug.verwaltungsVerpflichtungen.filter {
+            it.id.ecke !in zug.prozug.abgetrennteStandorte
+        }
+        val offen = reichsverwaltung.filter { it.id !in zug.prozug.versorgteStandorte }
             .sortedWith(compareBy({ it.id.ecke.x }, { it.id.ecke.y }))
-        val verfuegbareProduktion = produktion.filter { it.verbleibendeLaeufe > 0 }
+        val verfuegbareProduktion = produktion.filter { it.verbleibendeLaeufe > 0 && it.verwaltungsstandort !in zug.prozug.abgetrennteStandorte }
             .sortedWith(compareBy({ it.standort.feld.zeile }, { it.standort.feld.spalte }, { it.standort.feld.haelfte.name }))
         val start = SuchZustand(
             bestand = spieler.rohstoffe,
@@ -241,9 +241,9 @@ object ProzugAuswertung {
         val hauptbahnhofIds = offen.map { it.id }
         fun gueltig(s: SuchZustand) = hauptbahnhofIds.all { it in s.versorgt }
         val kandidaten = enden.filter(::gueltig).ifEmpty { listOf(start) }
-        val alleIds = zug.prozug.verwaltungsVerpflichtungen.map { it.id }.toSet()
+        val alleIds = reichsverwaltung.map { it.id }.toSet()
         fun entgangeneErtraege(s: SuchZustand): Map<Rohstoff, Int> =
-            zug.prozug.verwaltungsVerpflichtungen
+            reichsverwaltung
                 .filter { it.id !in s.versorgt }
                 .flatMap { it.auszahlbarerErtrag.entries }
                 .groupBy({ it.key }, { it.value })

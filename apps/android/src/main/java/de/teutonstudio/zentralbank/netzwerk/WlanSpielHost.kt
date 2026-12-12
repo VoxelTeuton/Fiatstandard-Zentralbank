@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPOutputStream
 
 /** Sehr kleiner HTTP/1.1-Transport für einen Spiel- oder Lobbyhost direkt auf Android. */
 class WlanSpielHost private constructor(
@@ -119,12 +120,23 @@ class WlanSpielHost private constructor(
                 inhalt = inhalt,
             ),
         )
-        val antwortBytes = antwort.inhalt.toByteArray(StandardCharsets.UTF_8)
+        val originalBytes = antwort.inhalt.toByteArray(StandardCharsets.UTF_8)
+        val acceptEncoding = kopfzeilen.entries.filter { it.key.equals("Accept-Encoding", true) }
+            .joinToString(",") { it.value }
+        val komprimiert = if (originalBytes.size >= 4096 && erlaubtWlanGzip(acceptEncoding)) {
+            ByteArrayOutputStream().use { puffer ->
+                GZIPOutputStream(puffer).use { it.write(originalBytes) }
+                puffer.toByteArray().takeIf { it.size < originalBytes.size }
+            }
+        } else null
+        val antwortBytes = komprimiert ?: originalBytes
         val ausgabe = socket.getOutputStream()
         val kopf = buildString {
             append("HTTP/1.1 ${antwort.status} ${statusText(antwort.status)}\r\n")
             append("Content-Type: ${antwort.inhaltstyp}\r\n")
             append("Content-Length: ${antwortBytes.size}\r\n")
+            append("Vary: Accept-Encoding\r\n")
+            if (komprimiert != null) append("Content-Encoding: gzip\r\n")
             append("Connection: close\r\n")
             append("Cache-Control: no-store\r\n")
             append("\r\n")

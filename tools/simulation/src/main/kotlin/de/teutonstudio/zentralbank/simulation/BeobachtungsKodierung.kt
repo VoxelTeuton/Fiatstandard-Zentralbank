@@ -167,11 +167,21 @@ object BeobachtungsKodierung {
         is SpielAktion.KriegsAllianzBeitreten -> 37
         is SpielAktion.WaffenstillstandAnbieten -> 38
         is SpielAktion.WaffenstillstandAnnehmen -> 39
+        is SpielAktion.WaffenstillstandAblehnen -> 47
+        is SpielAktion.WaffenstillstandZurueckziehen -> 48
         is SpielAktion.KriegKapitulieren -> 40
         is SpielAktion.FriedensvertragVorschlagen -> 41
         is SpielAktion.FriedensvertragAnnehmen -> 42
         is SpielAktion.UnabhaengigenFriedenSchliessen -> 43
         is SpielAktion.RessourcenUebertragen -> 44
+        is SpielAktion.Offshore.BohrinselBauen -> 49
+        is SpielAktion.Offshore.OelauftragSetzen -> 50
+        is SpielAktion.Offshore.OelauftragEntfernen -> 51
+        is SpielAktion.Offshore.BohrinselUeberfallen -> 52
+        is SpielAktion.StartaufstellungBestaetigen -> 53
+        is SpielAktion.LagerAktion.Verlagern -> 54
+        is SpielAktion.LagerAktion.UeberschussBehandeln -> 55
+        is SpielAktion.LagerAktion.Pluendern -> 56
     }
 
     private fun numerischeMerkmale(aktion: SpielAktion): FloatArray = when (aktion) {

@@ -36,6 +36,39 @@ import kotlinx.serialization.SerialName
 sealed interface SpielAktion {
     /** Persistente Spielerkonfiguration; kein lokaler UI-Schalter. */
     @Serializable
+    sealed interface LagerAktion : SpielAktion {
+        val spieler: SpielerId
+
+        @Serializable
+        @SerialName("lagerVerlagern")
+        data class Verlagern(
+            override val spieler: SpielerId,
+            val von: KartenOrt,
+            val nach: KartenOrt,
+            val mengen: Map<Rohstoff, Int>,
+            val erwarteteGebuehr: Geld? = null,
+        ) : LagerAktion
+
+        @Serializable
+        @SerialName("lagerUeberschuss")
+        data class UeberschussBehandeln(
+            override val spieler: SpielerId,
+            val standort: KartenEcke?,
+            val exportieren: Map<Rohstoff, Int>,
+            val entsorgen: Map<Rohstoff, Int>,
+        ) : LagerAktion
+
+        @Serializable
+        @SerialName("lagerPluendern")
+        data class Pluendern(
+            override val spieler: SpielerId,
+            val standort: KartenEcke,
+            val lager: KartenOrt,
+            val mengen: Map<Rohstoff, Int>,
+        ) : LagerAktion
+    }
+
+    @Serializable
     data class SpielerStilSetzen(
         val spieler: SpielerId,
         val stil: SpielerStil,
@@ -45,6 +78,12 @@ sealed interface SpielAktion {
     data class HauptbahnhofPlatzieren(
         val spieler: SpielerId,
         val ecke: KartenEcke,
+    ) : SpielAktion
+
+    @Serializable
+    data class StartaufstellungBestaetigen(
+        val spieler: SpielerId,
+        val platzierungen: List<SpielAktion>,
     ) : SpielAktion
 
     @Serializable
@@ -94,6 +133,36 @@ sealed interface SpielAktion {
         val spieler: SpielerId,
         val id: String,
     ) : SpielAktion
+
+    @Serializable
+    sealed interface Offshore : SpielAktion {
+        val spieler: SpielerId
+        val feld: KartenFeld
+
+        @Serializable
+        data class BohrinselBauen(override val spieler: SpielerId, override val feld: KartenFeld) : Offshore
+
+        @Serializable
+        data class OelauftragSetzen(
+            override val spieler: SpielerId,
+            override val feld: KartenFeld,
+            val hafen: KartenEcke,
+            val vorhandenerFrachter: String? = null,
+        ) : Offshore
+
+        @Serializable
+        data class OelauftragEntfernen(
+            override val spieler: SpielerId,
+            override val feld: KartenFeld,
+        ) : Offshore
+
+        @Serializable
+        data class BohrinselUeberfallen(
+            override val spieler: SpielerId,
+            override val feld: KartenFeld,
+            val kriegsschiff: String,
+        ) : Offshore
+    }
 
     /** Die Kennung wird vom Spielkern vergeben. */
     @Serializable
@@ -325,6 +394,20 @@ sealed interface SpielAktion {
         val spieler: SpielerId,
         val krieg: KriegId,
         val von: SpielerId,
+    ) : SpielAktion
+
+    @Serializable
+    data class WaffenstillstandAblehnen(
+        val spieler: SpielerId,
+        val krieg: KriegId,
+        val von: SpielerId,
+    ) : SpielAktion
+
+    @Serializable
+    data class WaffenstillstandZurueckziehen(
+        val spieler: SpielerId,
+        val krieg: KriegId,
+        val an: SpielerId,
     ) : SpielAktion
 
     @Serializable

@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import de.teutonstudio.zentralbank.spielui.collectAsReferenzState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import de.teutonstudio.zentralbank.protokoll.zuDto
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.planung.istWaffenstillstandsAntwort
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
@@ -56,7 +58,7 @@ class WlanMehrspielerActivity : AppCompatActivity() {
         WlanMehrspielerLaufzeit.initialisieren(applicationContext)
         setContent {
             CZBOracleRechnerTheme {
-                val zustand by WlanMehrspielerLaufzeit.zustand.collectAsState()
+                val zustand by WlanMehrspielerLaufzeit.zustand.collectAsReferenzState()
                 val spielstaende by remember(applicationContext) {
                     WlanMehrspielerLaufzeit.spielstaende(applicationContext)
                 }.collectAsState(initial = emptyList())
@@ -82,7 +84,7 @@ private fun WlanMehrspielerBildschirm(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spielUiSitzung = remember { WlanSpielUiSitzung(scope) }
-    val spielUiZustand by spielUiSitzung.zustand.collectAsState()
+    val spielUiZustand by spielUiSitzung.zustand.collectAsReferenzState()
     var spielerName by remember { mutableStateOf("") }
     var passwort by remember { mutableStateOf("") }
     var manuellerHost by remember { mutableStateOf("") }
@@ -90,6 +92,7 @@ private fun WlanMehrspielerBildschirm(
     var manuelleSpielId by remember { mutableStateOf("") }
     var berechtigungsFehler by remember { mutableStateOf<String?>(null) }
     var nachBerechtigung by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var passwortRevision by remember { mutableStateOf<Long?>(null) }
     var passwortAktion by remember { mutableStateOf<SpielAktion?>(null) }
     var passwortSpieler by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var aktionsPasswoerter by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -154,6 +157,7 @@ private fun WlanMehrspielerBildschirm(
         passwortSpieler = beteiligte
         aktionsPasswoerter = beteiligte.associate { (id, _) -> id to "" }
         passwortAktion = aktion
+        passwortRevision = spielUiZustand.revision.takeIf { aktion.istWaffenstillstandsAntwort() }
         passwortErgebnis = ergebnis
     }
 
@@ -161,6 +165,7 @@ private fun WlanMehrspielerBildschirm(
         passwortErgebnis?.invoke(erfolgreich)
         passwortErgebnis = null
         passwortAktion = null
+        passwortRevision = null
         passwortSpieler = emptyList()
         aktionsPasswoerter = emptyMap()
     }
@@ -203,10 +208,12 @@ private fun WlanMehrspielerBildschirm(
                         onClick = {
                         val aktion = requireNotNull(passwortAktion)
                         val eingaben = aktionsPasswoerter
+                        val gespeicherteRevision = passwortRevision
                         scope.launch {
                             val erfolgreich = WlanMehrspielerLaufzeit.aktionAusfuehren(
                                 aktion = aktion.zuDto(),
                                 spielerPasswoerter = eingaben,
+                                erwarteteRevision = gespeicherteRevision,
                             )
                             passwortFreigabeSchliessen(erfolgreich)
                         }
@@ -226,6 +233,11 @@ private fun WlanMehrspielerBildschirm(
             beiAktion = { interaktion ->
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
                     passwortFreigabeStarten(interaktion.aktion)
+                } else if (interaktion.aktion.istWaffenstillstandsAntwort()) {
+                    val revision = spielUiZustand.revision
+                    scope.launch {
+                        WlanMehrspielerLaufzeit.aktionAusfuehren(interaktion.aktion.zuDto(), erwarteteRevision = revision)
+                    }
                 } else {
                     scope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
                 }
@@ -240,6 +252,8 @@ private fun WlanMehrspielerBildschirm(
             beiPlanAendern = { id, ersatz -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, ersatz) } },
             beiLegacyPreisAendern = { id, preis -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, legacyPreis = preis) } },
             beiPlanAlternativen = { id, ergebnis -> scope.launch { ergebnis(WlanMehrspielerLaufzeit.planAlternativen(id)) } },
+            beiLagerbericht = { aktion, revision -> WlanMehrspielerLaufzeit.lagerbericht(aktion, revision) },
+            beiBewegungsZiele = { ids, revision -> WlanMehrspielerLaufzeit.bewegungsZiele(ids, revision) },
             beiArbeitsbereichAenderung = { arbeitsbereich ->
                 scope.launch {
                     WlanMehrspielerLaufzeit.arbeitsbereichSpeichern(
@@ -253,7 +267,12 @@ private fun WlanMehrspielerBildschirm(
                     passwortFreigabeStarten(interaktion.aktion, ergebnis)
                 } else {
                     scope.launch {
-                        ergebnis(WlanMehrspielerLaufzeit.aktionAusfuehren(interaktion.aktion.zuDto()))
+                        val revision = spielUiZustand.revision.takeIf {
+                            interaktion.aktion is SpielAktion.StartaufstellungBestaetigen
+                        }
+                        ergebnis(WlanMehrspielerLaufzeit.aktionAusfuehren(
+                            interaktion.aktion.zuDto(), erwarteteRevision = revision,
+                        ))
                     }
                 }
             },
@@ -477,7 +496,7 @@ private fun SpielAktion.brauchtPasswort(): Boolean = when (this) {
     is SpielAktion.ProzugAbschliessen,
     is SpielAktion.HandelsangebotAnnehmen,
     is SpielAktion.AnleihenangebotAnnehmen -> true
-    else -> false
+    else -> istWaffenstillstandsAntwort()
 }
 
 private fun SpielAktionDto.bezeichnung(): String = javaClass.simpleName

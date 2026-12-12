@@ -23,6 +23,16 @@ class AnleihenAuswertungTest {
     )
 
     @Test
+    fun bankmodellWechseltInDrittelnUndBleibtBisZurTilgungSichtbar() {
+        assertEquals(listOf(3, 3, 2, 1, 1), (10..14).map {
+            AnleihenAuswertung.bankModellstufe(it, 10, 14)
+        })
+        assertEquals(listOf(3, 3, 3, 2, 2, 1, 1, 1), (10..17).map {
+            AnleihenAuswertung.bankModellstufe(it, 10, 17)
+        })
+    }
+
+    @Test
     fun berechnetZinszahlungUndGesamtschuldCentgenau() {
         assertEquals(Geld.mark(5), AnleihenAuswertung.zinszahlung(anleihe))
         assertEquals(Geld.mark(120), AnleihenAuswertung.gesamtschuld(anleihe))

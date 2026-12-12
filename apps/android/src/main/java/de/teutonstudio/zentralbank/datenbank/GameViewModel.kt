@@ -41,6 +41,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val aktionsMenueZustand: StateFlow<AktionsMenueZustand?> = koordinator.aktionsMenueZustand
     val aktionsMenueNavigation: StateFlow<AktionsMenueNavigationZiel?> = koordinator.aktionsMenueNavigation
     val botStatus = koordinator.botStatus
+    val schnellstartLaeuft = koordinator.schnellstartLaeuft
+    fun erstelleSchnellspiel(nachErstellen: () -> Unit) = koordinator.erstelleSchnellspiel(nachErstellen)
     fun botPause(pausiert: Boolean) = koordinator.botPause(pausiert)
 
     val phasenPlan = koordinator.phasenPlan
@@ -58,6 +60,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun spielUiSitzung(uiScope: CoroutineScope): SpielUiSitzung = koordinator.spielUiSitzung(uiScope)
 
+    fun bestaetigterProzug() = koordinator.bestaetigterProzug()
+
     fun aktionAnwenden(aktion: SpielAktion) = koordinator.aktionAnwenden(aktion)
     fun kartenEreignisAnwenden(ereignis: SpielEreignis) =
         koordinator.kartenEreignisAnwenden(ereignis)
@@ -66,7 +70,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         koordinator.passwortGeschuetzteSpieler(namen)
     fun pruefeSpielerPasswoerter(passwoerter: Map<String, String>): Boolean =
         koordinator.pruefeSpielerPasswoerter(passwoerter)
-    fun spielstandBeenden(nachBeenden: () -> Unit) = koordinator.spielstandBeenden(nachBeenden)
+    fun spielstandBeenden(nachBeenden: () -> Unit, beiFehler: () -> Unit = {}) =
+        koordinator.spielstandBeenden(nachBeenden, beiFehler)
 
     fun aktionsMenueOeffnen() = koordinator.aktionsMenueOeffnen()
     fun aktionsMenueSchliessen() = koordinator.aktionsMenueSchliessen()

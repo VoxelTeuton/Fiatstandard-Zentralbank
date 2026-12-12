@@ -152,7 +152,8 @@ Hauptbahnhof, neun Eisenbahnlinien, drei frei wählbare Wirtschaftseinheiten,
 sechs Einheiten Nahrung und sechs Einheiten Kohle.
 \absatz{2}Der anfängliche Leitzins beträgt zwei Prozent. Rohstoffmarktpreise
 sind zu Beginn noch nicht festgestellt. Der gewöhnliche Warenkorb enthält jeden
-der zehn Rohstoffe einmal.
+der zehn Rohstoffe einmal. Er enthält mindestens einen Rohstoff mit positiver
+Menge und wird bei der Gründung verbindlich festgelegt.
 \absatz{3}Soweit die Partie vor ihrem Beginn eine ausdrücklich angezeigte
 abweichende Ausgangsausstattung oder Geldpolitik vereinbart, gilt diese für die
 betreffende Partie. Die Bau-, Transport- und Vertragsregeln bleiben unberührt.
@@ -216,7 +217,8 @@ der für die danach freie Ecke geltenden Richtungszahl beseitigt werden.
 \artikel{art:baukosten}{Baukosten und Aufwertung}
 \absatz{1}Die Errichtung außerhalb Runde null setzt die vollständige Verfügbarkeit
 und Abgabe der Baurohstoffe voraus. Geld ersetzt keine Baurohstoffe; es kann
-zu deren Erwerb dienen.
+zu deren Erwerb dienen. Wirtschaftseinheiten werden als konkrete Anlagentypen
+gemäß \verweis{art:produktion} errichtet.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{Xrrrr}
 \toprule Gegenstand & Holz & Ziegel & Stahl & Treibstoff\\\midrule
@@ -479,9 +481,12 @@ keine darauf gestützte Bankfinanzierung begründen.
 \artikel{art:inflation}{Warenkorb und Preisinflation}
 \absatz{1}Der Warenkorb ist die für die Partie bestimmte Zusammenstellung von
 Rohstoffmengen. Sein Preis ist die Summe aus den einzelnen Mengen,
-jeweils vervielfacht mit dem zugehörigen Marktpreis.
+jeweils vervielfacht mit dem zugehörigen Marktpreis. Die Gründungszusammensetzung
+gilt bis zum Partieende. Ein bearbeitbarer Vergleichskorb dient der Anzeige.
 \absatz{2}Preisinflation ist die relative Veränderung zwischen zwei
-vollständig bepreisten Warenkörben gleicher Zusammensetzung:
+vollständig bepreisten Warenkörben gleicher Zusammensetzung. Für die Rate
+werden der zu Rundenbeginn festgehaltene Preisstand und die neuen Rundenpreise
+verglichen:
 \[
  \pi=\frac{W_{\mathrm{neu}}-W_{\mathrm{alt}}}{W_{\mathrm{alt}}}\cdot100\,\%.
 \]
@@ -715,11 +720,14 @@ Eigentumsübertragung noch den Schuldenstrich des betroffenen Spielers.
 \artikel{art:belagerung}{Vollständige Einschließung und Belagerungsbestand}
 \absatz{1}Eine Verwaltungsbelagerung setzt voraus, dass sämtliche
 angeschlossenen Handelslinien durch feindliche Panzer besetzt sind.
-Eine freie Linie hebt die vollständige Einschließung auf; Fortschritt
-und angesammelter Belagerungsbestand entfallen.
+Eine freie Linie hebt die Einschließung sofort auf. Fortschritt und
+angesammelter Belagerungsbestand entfallen mit demselben Vorgang.
 \absatz{2}Ein Bahnhof oder Hafen fällt nach drei, ein Großbahnhof
 oder Großhafen nach fünf, ein Hauptbahnhof nach sieben vollen
-Belagerungsrunden.
+Belagerungsrunden. Beginnt die Einschließung während einer Runde, endet
+mit dem nächsten Rundenwechsel nur der begonnene Abschnitt. Die erste volle
+Belagerungsrunde endet mit dem darauffolgenden Rundenwechsel, sofern die
+Einschließung ununterbrochen bestanden hat.
 \absatz{3}Für jede volle Runde wird der theoretische gewöhnliche
 Standortertrag im Belagerungsbestand gesammelt. Er wird dem Verteidiger
 nicht zugleich als regulärer Ertrag ausgezahlt und nicht nochmals
@@ -752,6 +760,12 @@ nicht ohne Weiteres für sämtliche Mitglieder beider Kriegsseiten.
 \absatz{2}Besteht zwischen jedem Angreifer und jedem Verteidiger
 Waffenstillstand, endet der Krieg unentschieden. Aus einem solchen
 Ende entsteht keine Schuldübertragung.
+\absatz{3}Ein Angebot ist nur im Epizug zulässig. Der aktive Spieler muss
+Absender oder Empfänger sein. Der Empfänger kann annehmen oder ablehnen,
+der Absender kann zurückziehen. Solange mindestens ein gültiges Angebot
+offen ist, darf der laufende Zug nicht beendet werden. Der Abschluss des
+Prozugs ist kein Zugende. Mit dem Ende des Kriegs oder dem Ausscheiden eines
+Beteiligten werden die dadurch gegenstandslos gewordenen Angebote geschlossen.
 
 \artikel{art:frieden}{Friedensvertrag und Kapitulation}
 \absatz{1}Ein Friedensvertrag bestimmt seine Beteiligten und ordnet

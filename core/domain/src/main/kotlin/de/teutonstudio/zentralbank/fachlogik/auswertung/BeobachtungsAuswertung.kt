@@ -4,11 +4,18 @@ import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 object BeobachtungsAuswertung {
-    fun fuerSpieler(zustand: SpielZustand, spieler: SpielerId): SpielBeobachtung {
+    fun fuerSpieler(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        bestaetigterProzug: ProzugStatus? = null,
+    ): SpielBeobachtung {
         require(zustand.spieler.any { it.id == spieler }) { "Unbekannter Spieler: ${spieler.wert}." }
         val karte = zustand.karte
-        val erreichbarkeit = karte?.let { kartenErreichbarkeit(zustand, it) }
-        val anlagen = karte?.let { KartenAuswertung.feldAnlagenAuswertung(it, zustand.konflikte) }.orEmpty()
+        val netzKarte = zustand.karteMitHandelswegen()
+        val handelslinien = karte?.belegung?.kanten.orEmpty().sortedWith(compareBy({ it.position.anfang }, { it.position.ende }))
+        val wirtschaft = WirtschaftsAuswertung.fuerSpieler(zustand, spieler, bestaetigterProzug, handelslinien)
+        val erreichbarkeit = netzKarte?.let { kartenErreichbarkeit(zustand, it) }
+        val anlagen = netzKarte?.let { KartenAuswertung.feldAnlagenAuswertung(it, zustand.konflikte) }.orEmpty()
         val spielerBeobachtungen = zustand.spieler.mapIndexed { index, eintrag ->
             spielerBeobachtung(zustand, eintrag, index, erreichbarkeit, anlagen)
         }
@@ -32,6 +39,9 @@ object BeobachtungsAuswertung {
                 leitzinsBasispunkte = zustand.leitzins.wert,
                 bankkonto = zustand.bankkonto,
                 auslandskonto = zustand.auslandskonto,
+                inflationsWarenkorb = zustand.inflationsWarenkorb,
+                vergleichsWarenkorb = zustand.warenkorb,
+                preisinflation = zustand.rundenwerte.lastOrNull()?.preisinflation,
             ),
             preisHistorie = zustand.preisHistorie.map { snapshot ->
                 PreisSnapshotBeobachtung(
@@ -58,7 +68,7 @@ object BeobachtungsAuswertung {
                     InflationswertBeobachtung(werte.runde, inflation)
                 }
             },
-            karte = karte?.let { kartenBeobachtung(zustand, it, requireNotNull(erreichbarkeit)) },
+            karte = karte?.let { kartenBeobachtung(zustand, it, requireNotNull(erreichbarkeit), spieler, wirtschaft, handelslinien) },
             angebote = alleAngebote(zustand),
             kriege = zustand.konflikte.sortedBy { it.id.wert },
             friedensvertraege = zustand.friedensvertraege.sortedBy { it.id.wert },
@@ -66,6 +76,13 @@ object BeobachtungsAuswertung {
             schuldenstriche = zustand.schuldenstriche,
             zentralbankGeldschoepfungen = zustand.zentralbankGeldschoepfungen,
             ergebnis = zustand.ergebnis,
+            wirtschaft = wirtschaft,
+            lager = LagerAuswertung.beobachtung(zustand, spieler),
+            startaufstellung = if (karte != null && zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL &&
+                zustand.aktiverSpieler == spieler
+            ) StartaufstellungBeobachtung(
+                zustand.rundeNullRestbestand, zustand.rundeNullFreieWirtschaftseinheiten, karte.formatVersion,
+            ) else null,
         )
     }
 
@@ -113,6 +130,10 @@ object BeobachtungsAuswertung {
                     emissionsRunde = anleihe.emissionsRunde,
                     faelligkeitsRunde = anleihe.faelligkeitsRunde,
                     geleisteteZinszahlungen = anleihe.geleisteteZinszahlungen,
+                    bankstandort = zustand.anleiheBankstandorte[anleihe.id],
+                    zinsbetrag = anleihe.zinsbetrag?.takeUnless {
+                        it == AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte)
+                    },
                 )
             }
         val handel = buildList {
@@ -211,6 +232,9 @@ object BeobachtungsAuswertung {
         zustand: SpielZustand,
         karte: Spielkarte,
         erreichbarkeit: KartenErreichbarkeit,
+        betrachtenderSpieler: SpielerId,
+        wirtschaft: WirtschaftsBeobachtung?,
+        handelslinien: List<KantenBelegung>,
     ): KartenBeobachtung {
         val aktiveSpieler = zustand.spieler.map { it.id }.filterNot { it in zustand.ausgeschiedeneSpieler }
         val alleFelder = karte.hexagon.felder()
@@ -218,10 +242,20 @@ object BeobachtungsAuswertung {
         val alleKanten = alleFelder.flatMap { it.kanten() }.distinct().sortedWith(
             compareBy({ it.anfang }, { it.ende }),
         )
+        val lokaleFelder = if (zustand.zonenwirtschaftAktiv) wirtschaft?.aktuell?.zonen.orEmpty()
+            .filter { it.zustand == ZonenVerbindung.ABGETRENNT }
+            .flatMap { it.gebaeude }.mapNotNullTo(hashSetOf()) { (it.ort as? KartenOrt.Feld)?.position }
+            else emptySet()
         val kontrollen = karte.belegung.felder.associate { feld ->
-            feld.position to aktiveSpieler.filter { feld.position in erreichbarkeit.felder.getValue(it) }
+            feld.position to aktiveSpieler.filter {
+                feld.position in erreichbarkeit.felder.getValue(it) ||
+                    (it == betrachtenderSpieler && feld.position in lokaleFelder)
+            }
                 .sortedBy { it.wert }
         }
+        val bankAuswertung = if (karte.belegung.felder.any { AnleihenAuswertung.istGeschaeftsbank(it.anlage) }) {
+            KartenAuswertung.feldAnlagenAuswertung(karte, zustand.konflikte)
+        } else emptyMap()
         // Auch inaktive Seewege fremder/ehemaliger Besitzer bleiben in der
         // Beobachtung. Deshalb alle Seewegbesitzer erfassen, nicht nur aktive Spieler.
         val hafenBetrieb = karte.belegung.seewege.asSequence().map { it.besitzer }.distinct().associateWith { besitzer ->
@@ -251,6 +285,7 @@ object BeobachtungsAuswertung {
             id = karte.id,
             name = karte.name,
             hexagon = karte.hexagon,
+            ausrichtung = karte.ausrichtung,
             felder = alleFelder.map { feld ->
                 val gelaende = karte.landNachPosition[feld]
                 TopologieFeldBeobachtung(
@@ -281,12 +316,18 @@ object BeobachtungsAuswertung {
             eckBauwerke = karte.belegung.ecken.sortedBy { it.position }.map {
                 EckBauwerkBeobachtung(it.position, it.typ, it.besitzer, it.zustand)
             },
-            handelslinien = karte.belegung.kanten.sortedWith(
-                compareBy({ it.position.anfang }, { it.position.ende }),
-            ).map { HandelslinieBeobachtung(it.position, it.erbautVon, it.zustand) },
+            handelslinien = handelslinien.map { HandelslinieBeobachtung(it.position, it.erbautVon, it.zustand) },
             feldAnlagen = karte.belegung.felder.sortedWith(
                 compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte.name }),
-            ).map { FeldAnlageBeobachtung(it.position, it.anlage, it.zustand, kontrollen[it.position].orEmpty()) },
+            ).map {
+                if (AnleihenAuswertung.istGeschaeftsbank(it.anlage)) {
+                    val bank = bankAuswertung.getValue(it.position)
+                    FeldAnlageBeobachtung(it.position, it.anlage, bank.zustand,
+                        bank.anschlussStaerken.keys.sortedBy { spieler -> spieler.wert })
+                } else {
+                    FeldAnlageBeobachtung(it.position, it.anlage, it.zustand, kontrollen[it.position].orEmpty())
+                }
+            },
             seewege = karte.belegung.seewege.sortedBy { it.id }.map { seeweg ->
                 val betrieb = hafenBetrieb.getValue(seeweg.besitzer)
                 val eigeneIntakteHaefen = betrieb.eigeneIntakteHaefen
@@ -297,7 +338,9 @@ object BeobachtungsAuswertung {
                     seeweg.hafenB,
                     seeweg.besitzer,
                     seeweg.richtung,
-                    aktiv = seeweg.hafenA in eigeneIntakteHaefen &&
+                    frachtschiffVorhanden = zustand.zugStatus?.prozug?.oelabholungen.orEmpty().none { it.auftrag.schiff == seeweg.id },
+                    aktiv = zustand.zugStatus?.prozug?.oelabholungen.orEmpty().none { it.auftrag.schiff == seeweg.id } &&
+                        seeweg.hafenA in eigeneIntakteHaefen &&
                         seeweg.hafenB in eigeneIntakteHaefen &&
                         seeweg.hafenA !in blockierte && seeweg.hafenB !in blockierte,
                     route = karte.kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB).orEmpty(),

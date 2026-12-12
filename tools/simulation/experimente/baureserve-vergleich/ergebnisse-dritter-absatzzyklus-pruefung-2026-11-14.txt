@@ -1,0 +1,12 @@
+Absatzregressionen: {'tests': '6', 'failures': '0', 'errors': '0', 'skipped': '0'}
+BOT_ABSATZ profil=VORSICHTIG schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=WIRTSCHAFTSORIENTIERT schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=AGGRESSIV schritte=15 alterVorrat=0 nahrung=6 erloes=30 baukosten=25
+BOT_ABSATZ profil=VORSICHTIG schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+BOT_ABSATZ profil=WIRTSCHAFTSORIENTIERT schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+BOT_ABSATZ profil=AGGRESSIV schritte=20 alterVorrat=3 nahrung=9 erloes=45 baukosten=25
+
+BOT_KONTO_BILANZ seed=2 sitz=spieler-2 lagerAlt=Geld(centWert=38000) lagerNeu=Geld(centWert=39500) sachwert=Geld(centWert=12500) nominalschuld=Geld(centWert=0)
+BOT_KONTO_BILANZ seed=4 sitz=spieler-1 lagerAlt=Geld(centWert=47000) lagerNeu=Geld(centWert=48500) sachwert=Geld(centWert=15000) nominalschuld=Geld(centWert=0)
+Vergleich zum akzeptierten Zwei-Zyklen-Stand: ('generiert-wirtschaft-5', '4', 'spieler-1', {'neuKontoCent': ('18500', '20000')})
+Gesamtlauf: 260 Domaenen-, 201 Anwendungs-, 34 Simulationstests = 495; keine Fehler oder uebersprungenen Tests.

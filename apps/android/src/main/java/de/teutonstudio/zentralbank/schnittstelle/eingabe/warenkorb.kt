@@ -93,6 +93,7 @@ fun WarenkorbBearbeitenDialog(
     warenkorb: Map<Rohstoffe, Int>,
     beiAbbruch: () -> Unit,
     beiSpeichern: (Map<Rohstoffe, Int>) -> Unit,
+    titel: String = "Inflationswarenkorb bearbeiten",
 ) {
     val inhalt = remember(warenkorb) {
         mutableStateMapOf<Rohstoffe, Int>().apply {
@@ -104,7 +105,7 @@ fun WarenkorbBearbeitenDialog(
 
     AlertDialog(
         onDismissRequest = beiAbbruch,
-        title = { RegelwerkDialogTitel("Warenkorb bearbeiten", RegelwerkAbschnitt.PREISE_UND_LEITZINS) },
+        title = { RegelwerkDialogTitel(titel, RegelwerkAbschnitt.PREISE_UND_LEITZINS) },
         text = {
             LazyColumn(modifier = Modifier.heightIn(max = 560.dp)) {
                 items(

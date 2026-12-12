@@ -5,10 +5,13 @@ import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerZustand
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.protokoll.zuDomain
 
-/** Je UI-Sitzung sequenziell verwendet; hält nur die zuletzt sichtbare Aktionsliste. */
+/** Je UI-Sitzung im Hintergrund sequenziell verwendet; hält nur die letzten Quellen. */
 internal class WlanSpielUiProjektion {
+    private val quellen = SpielUiQuellen()
     private var letzteDtos: List<SpielAktionDto>? = null
     private var letzteAktionen: List<SpielAktion> = emptyList()
+    private var letzteStapelDtos: List<de.teutonstudio.zentralbank.protokoll.BewegungsStapelDto>? = null
+    private var letzteStapel: List<TruppenStapelAuswahl>? = null
 
     fun darstellen(wlan: WlanMehrspielerZustand): SpielUiZustand {
         val sitzung = wlan.sitzung
@@ -28,10 +31,16 @@ internal class WlanSpielUiProjektion {
             letzteAktionen = dtos.map { it.zuDomain() }
             letzteDtos = dtos
         }
+        val stapelDtos = aktionsAntwort?.bewegungsStapel
+        if (stapelDtos != letzteStapelDtos) {
+            letzteStapel = stapelDtos?.map { TruppenStapelAuswahl(it.titel, it.einheitenIds, it.position) }
+            letzteStapelDtos = stapelDtos
+        }
         return SpielUiZustand(
-            beobachtung = antwort?.beobachtung,
+            beobachtung = quellen.beobachtung(antwort?.beobachtung),
             revision = antwort?.revision ?: sitzung?.revision ?: 0L,
             erlaubteAktionen = letzteAktionen,
+            bewegungsStapel = letzteStapel,
             verbindung = when {
                 wlan.fehler != null -> VerbindungsZustand.FEHLER
                 antwort != null -> VerbindungsZustand.AKTUALISIERT

@@ -27,8 +27,8 @@ data class BetrachtungsTransformation(
     val fokusZ: Float = 0f,
 ) {
     init {
-        require(zoom.isFinite() && zoom in MIN_ZOOM..MAX_ZOOM) {
-            "zoom muss zwischen $MIN_ZOOM und $MAX_ZOOM liegen."
+        require(zoom.isFinite() && zoom >= MIN_ZOOM) {
+            "zoom muss endlich und mindestens $MIN_ZOOM sein."
         }
         require(azimutGrad.isFinite()) { "azimutGrad muss endlich sein." }
         require(neigungGrad.isFinite() && neigungGrad in MIN_NEIGUNG_GRAD..MAX_NEIGUNG_GRAD) {
@@ -82,11 +82,11 @@ class BetrachtungsTransformationsStatus(
         )
 
     /** Multipliziert den aktuellen Zoom; ein Faktor groesser als 1 zoomt hinein. */
-    fun zoome(faktor: Float) {
+    fun zoome(faktor: Float, maximalerZoom: Float = BetrachtungsTransformation.MAX_ZOOM) {
         require(faktor.isFinite() && faktor > 0f) { "Der Zoomfaktor muss positiv und endlich sein." }
         zoom = (zoom * faktor).coerceIn(
             BetrachtungsTransformation.MIN_ZOOM,
-            BetrachtungsTransformation.MAX_ZOOM,
+            maximalerZoom,
         )
     }
 

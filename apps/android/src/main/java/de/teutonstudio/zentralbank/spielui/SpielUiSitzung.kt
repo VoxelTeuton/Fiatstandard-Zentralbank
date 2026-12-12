@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 enum class VerbindungsZustand { LOKAL, VERBINDEN, VERBUNDEN, AKTUALISIERT, FEHLER }
+data class TruppenStapelAuswahl(val titel: String, val einheitenIds: List<String>, val position: de.teutonstudio.zentralbank.fachlogik.modell.KartenKante? = null)
 
 /** Die einzige Eingabe-/Darstellungsverbindung der Spieloberfläche. */
 data class SpielUiZustand(
@@ -28,6 +29,7 @@ data class SpielUiZustand(
     val verbindung: VerbindungsZustand = VerbindungsZustand.VERBINDEN,
     val ausstehendeAktionen: Set<String> = emptySet(),
     val meldung: String? = null,
+    val bewegungsStapel: List<TruppenStapelAuswahl>? = null,
 )
 
 interface SpielUiSitzung {
@@ -48,10 +50,11 @@ class LokaleSpielUiSitzung(
 
     init {
         scope.launch(Dispatchers.Default) {
+            val quellen = SpielUiQuellen()
             sitzung.zustandsFluss.collectLatest { domain ->
                 val betrachtenderSpieler = domain.aktiverSpieler ?: spieler
-                val beobachtung = BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler)
-                val aktionen = sitzung.erlaubteAktionen(domain, betrachtenderSpieler)
+                val beobachtung = quellen.beobachtung(BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler))
+                val aktionen = quellen.aktionen(sitzung.erlaubteAktionen(domain, betrachtenderSpieler))
                 _zustand.update { vorher -> vorher.copy(
                     beobachtung = beobachtung,
                     revision = vorher.revision + 1L,

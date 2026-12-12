@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val API_VERSION = 3
+const val API_VERSION = 4
 
 @Serializable
 data class LobbyKonfigurationDto(
@@ -230,6 +230,19 @@ data class ErlaubteAktionenDto(
     val spieler: String,
     val aktionen: List<SpielAktionDto>,
     val revision: Long = 0,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bewegungsStapel: List<BewegungsStapelDto>? = null,
+)
+
+@Serializable
+data class BewegungsStapelDto(val titel: String, val einheitenIds: List<String>, val position: de.teutonstudio.zentralbank.fachlogik.modell.KartenKante? = null)
+
+@Serializable
+data class BewegungsZieleAnfrageDto(
+    val version: Int = API_VERSION,
+    val einheitenIds: List<String>,
+    val expectedRevision: Long,
 )
 
 @Serializable
@@ -302,4 +315,11 @@ data class SimulationsschrittDto(
     val gewinner: String? = null,
     @SerialName("events")
     val ereignisse: List<SpielEreignisDto>,
+)
+
+@Serializable
+data class LagerberichtAnfrageDto(
+    val version: Int = API_VERSION,
+    val expectedRevision: Long,
+    val aktion: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.LagerAktion.Verlagern,
 )

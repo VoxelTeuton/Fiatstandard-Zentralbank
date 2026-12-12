@@ -167,6 +167,8 @@ data class Belagerung(
     val fuehrenderBelagerer: SpielerId,
     val fuehrungsBeginnRunde: Int = begonnenInRunde,
     val gespeicherterErtrag: Map<Rohstoff, Int> = emptyMap(),
+    val zusatzRunden: Int = 0,
+    val letztePluenderungsrunde: Int? = null,
 ) {
     init {
         require(beteiligteBelagerer.isNotEmpty()) { "Eine Belagerung braucht Belagerer." }

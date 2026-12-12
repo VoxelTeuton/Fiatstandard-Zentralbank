@@ -1,0 +1,22 @@
+{
+  "assets": [
+    {
+      "id": "KATALOG_MARK",
+      "file": "katalog_mark.glb",
+      "dimensions_blender": [
+        0.21,
+        0.142,
+        0.217
+      ]
+    },
+    {
+      "id": "KATALOG_ANLEIHE",
+      "file": "katalog_anleihe.glb",
+      "dimensions_blender": [
+        0.82,
+        1.1,
+        0.0835
+      ]
+    }
+  ]
+}

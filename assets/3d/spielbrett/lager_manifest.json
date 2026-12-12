@@ -1,0 +1,13 @@
+{
+  "assets": [
+    {
+      "id": "LAGER",
+      "category": "Wirtschaftsregion",
+      "dimensions_blender": [
+        1.36,
+        1.02,
+        0.712
+      ]
+    }
+  ]
+}

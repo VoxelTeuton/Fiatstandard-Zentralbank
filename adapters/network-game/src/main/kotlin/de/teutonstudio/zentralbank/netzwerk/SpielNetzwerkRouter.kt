@@ -68,8 +68,25 @@ class SpielNetzwerkRouter(
                 teile.take(3) == listOf("api", "v1", "games") && teile[4] == "actions" -> runBlocking {
                 val id = freigegebeneSpielId(teile[3])
                 jsonAntwort(200, json.encodeToString(
-                    dienst.erlaubteAktionen(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                    dienst.erlaubteAktionen(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"),
+                        bewegungenAlsAuswahl = queryParameter(anfrage.pfad, "bewegungen") == "auswahl"),
                 ))
+            }
+
+            methode == "POST" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "movement-options" -> runBlocking {
+                val id = freigegebeneSpielId(teile[3])
+                val dto = json.decodeFromString<de.teutonstudio.zentralbank.protokoll.BewegungsZieleAnfrageDto>(anfrage.inhalt)
+                jsonAntwort(200, json.encodeToString(dienst.bewegungsZiele(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto)))
+            }
+
+            methode == "POST" && teile.size == 5 &&
+                teile.take(3) == listOf("api", "v1", "games") && teile[4] == "warehouse-quote" -> runBlocking {
+                val id = freigegebeneSpielId(teile[3])
+                val dto = json.decodeFromString<de.teutonstudio.zentralbank.protokoll.LagerberichtAnfrageDto>(anfrage.inhalt)
+                jsonAntwort(200, json.encodeToString(dienst.lagerbericht(
+                    id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto,
+                )))
             }
 
             methode == "GET" && teile.size == 5 &&

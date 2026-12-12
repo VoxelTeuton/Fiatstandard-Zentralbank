@@ -122,7 +122,11 @@ data class SpielZustand(
     val bankkonto: Geld = Geld.NULL,
     val auslandskonto: Geld = Geld.NULL,
     val bankAnleihen: List<AnleiheId> = emptyList(),
+    /** Bearbeitbarer Vergleichskorb für die Anzeige. */
     val warenkorb: Map<Rohstoff, Int> = emptyMap(),
+    /** Bei der Gründung festgelegte Gewichte für Inflation und Geldpolitik. */
+    val inflationsWarenkorb: Map<Rohstoff, Int> = warenkorb.filterValues { it > 0 }
+        .ifEmpty { Rohstoff.entries.associateWith { 1 } },
     val anleihen: Map<AnleiheId, Anleihe> = emptyMap(),
     val konflikte: Set<Konflikt> = emptySet(),
     val friedensvertraege: List<Friedensvertrag> = emptyList(),
@@ -130,6 +134,8 @@ data class SpielZustand(
     val zentralbankGeldschoepfungen: List<ZentralbankGeldschoepfung> = emptyList(),
     val schuldenstriche: List<Schuldenstrich> = emptyList(),
     val marktpreise: Map<Rohstoff, Geld> = emptyMap(),
+    /** Preisstand vor dem ersten Geschäft der laufenden Runde. */
+    val rundenStartMarktpreise: Map<Rohstoff, Geld> = marktpreise,
     val leitzins: Basispunkte = Basispunkte.NULL,
     /** Einzelpreise der laufenden Runde; daraus entstehen die Preise der Folgerunde. */
     val marktpreisBeobachtungen: Map<Rohstoff, List<Geld>> = emptyMap(),
@@ -159,6 +165,27 @@ data class SpielZustand(
     val zugStatus: ZugStatus? = aktiverSpieler?.let {
         ZugStatus(zugId = 1L, spieler = it, phase = ZugPhase.Prozug)
     },
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zonenwirtschaftAktiv: Boolean = false,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zonenLager: List<ZonenLager> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lagerwirtschaft: Lagerwirtschaft? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bohrinseln: List<Bohrinsel> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val oelauftraege: List<Oelauftrag> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bankUndOffshoreRegelnAktiv: Boolean = false,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val anleiheBankstandorte: Map<AnleiheId, KartenFeld> = emptyMap(),
 )
 
 /**

@@ -8,8 +8,11 @@ object KartenRessourcen {
     val vorlagenDateien: List<String> = KartenKatalog.familien
         .flatMap { familie -> familie.aufloesungen.map { it.dateiname } }
 
+    fun hatVorlage(dateiname: String): Boolean =
+        dateiname in vorlagenDateien || dateiname in KartenKatalog.historischeDateien
+
     fun text(dateiname: String): String {
-        require(dateiname in vorlagenDateien) { "Unbekannte Kartenvorlage: $dateiname" }
+        require(hatVorlage(dateiname)) { "Unbekannte Kartenvorlage: $dateiname" }
         val pfad = "/karten/vorlagen/$dateiname"
         return requireNotNull(KartenRessourcen::class.java.getResourceAsStream(pfad)) {
             "Kartenvorlage fehlt im gemeinsamen Domain-Ressourcenbestand: $pfad"
@@ -17,7 +20,7 @@ object KartenRessourcen {
     }
 
     fun vorlage(dateiname: String): KartenVorlage {
-        val geladen = Json { ignoreUnknownKeys = false }.decodeFromString<KartenVorlage>(text(dateiname))
+        val geladen = Json.decodeFromString<KartenVorlage>(text(dateiname))
         if (geladen.vorkommen.isNotEmpty()) return geladen
         val seed = stabilerKartenSeed(
             buildString {

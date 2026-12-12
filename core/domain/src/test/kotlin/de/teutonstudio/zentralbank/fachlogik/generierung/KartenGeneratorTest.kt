@@ -60,13 +60,13 @@ class KartenGeneratorTest {
             ),
         ).vorlage
 
-        karte.vorkommen
-            .filter { it.art != VorkommensArt.ROHOEL }
-            .forEach { vorkommen ->
-                assertEquals(GelaendeTyp.GEBIRGE, karte.landNachPosition[vorkommen.position])
-            }
         karte.vorkommen.forEach { vorkommen ->
-            assertTrue(vorkommen.position in karte.landNachPosition)
+            val gelaende = karte.landNachPosition[vorkommen.position]
+            when (vorkommen.art) {
+                VorkommensArt.WASSEROEL -> assertEquals(null, gelaende)
+                VorkommensArt.ROHOEL -> assertTrue(gelaende != null)
+                else -> assertEquals(GelaendeTyp.GEBIRGE, gelaende)
+            }
         }
     }
 

@@ -31,6 +31,19 @@ internal data class GrundDreieck(
     )
 }
 
+internal fun zentralbankStandort(
+    geometrie: SpielbrettGeometrie,
+    auflagen: List<DreieckAuflage>,
+    belegteFelder: Set<DreieckPosition>,
+): GrundDreieck? = auflagen.asSequence()
+    .filter { it.ebene == AuflagenEbene.LAND }
+    .map { auflage -> auflage to geometrie.dreieck(auflage.position) }
+    .minWithOrNull(compareBy(
+        { (auflage, _) -> auflage.position in belegteFelder },
+        { (auflage, _) -> auflage.typ.relief == DreieckRelief.GEBIRGE },
+        { (_, dreieck) -> dreieck.mittelpunkt.let { it.x * it.x + it.z * it.z } },
+    ))?.second
+
 internal data class SpielbrettGeometrie(
     val dreiecke: List<GrundDreieck>,
     val breite: Float,

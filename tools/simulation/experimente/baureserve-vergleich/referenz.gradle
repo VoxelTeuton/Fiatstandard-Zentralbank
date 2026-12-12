@@ -1,0 +1,5 @@
+gradle.projectsEvaluated {
+    def p = rootProject.project(':tools:simulation')
+    p.kotlin.sourceSets.test.kotlin.srcDir(p.layout.buildDirectory.dir('bot-gegnervergleich/src'))
+    p.dependencies.add('testImplementation', p.files(rootProject.project(':core:application').configurations.compileClasspath))
+}

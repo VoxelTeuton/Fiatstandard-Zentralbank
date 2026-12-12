@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.leistung
 
+import androidx.compose.foundation.layout.PaddingValues
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.material3.Text
@@ -43,7 +44,10 @@ class PlanUebernahmeLastTest {
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             val aktuellerPlan = remember(revision) { sitzung.planFuer(anna) }
             val auswertung = remember(revision) { sitzung.planAuswertung(anna) }
-            SpielEventHost(bereich, { bereich = it }, spielbrett = { Text("Spielbrett") }) { event, _ ->
+            SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
+                Text("Spielbrett")
+                fenster(PaddingValues())
+            }) { event, _ ->
                 if (event.id == "handel") HandelDialog(legacy, {}, { handel ->
                     val start = SystemClock.elapsedRealtimeNanos()
                     sitzung.planungsAktionAnwenden(SpielAktion.RohstoffHandeln(

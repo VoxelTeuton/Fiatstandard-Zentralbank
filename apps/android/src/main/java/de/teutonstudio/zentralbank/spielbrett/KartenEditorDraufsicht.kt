@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -299,6 +301,15 @@ internal fun KartenEditorDraufsicht(
                 val teichRandBreite = 2.dp.toPx()
                 val vorkommensRandBreite = 1.5.dp.toPx()
                 val referenzRahmenBreite = 2.dp.toPx()
+                val himmelsAnker = himmelsAnker(karte.ausrichtung, geometrie.ursprung,
+                    karte.hexagon.radius * GRUNDDREIECK_SEITENLAENGE,
+                    karte.hexagon.radius * GRUNDDREIECK_HOEHE)
+                val richtungsSchrift = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 13.dp.toPx()
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    setShadowLayer(2.dp.toPx(), 0f, 1f, android.graphics.Color.BLACK)
+                }
 
                 onDrawBehind {
                     drawRect(DraufsichtHintergrund)
@@ -412,6 +423,13 @@ internal fun KartenEditorDraufsicht(
                                     )
                                 }
                             }
+                        }
+                    }
+                    drawIntoCanvas { canvas ->
+                        himmelsAnker.forEach { (text, welt) ->
+                            val x = ansichtsMitte.x + (welt.x - transformation.fokusX) * massstab
+                            val y = ansichtsMitte.y + (welt.z - transformation.fokusZ) * massstab
+                            canvas.nativeCanvas.drawText(text, x, y, richtungsSchrift)
                         }
                     }
                 }

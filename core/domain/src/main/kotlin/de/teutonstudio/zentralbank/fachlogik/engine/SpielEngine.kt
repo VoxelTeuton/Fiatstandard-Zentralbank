@@ -4,6 +4,7 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import kotlin.reflect.KClass
 
 interface SpielEngine {
     fun pruefe(
@@ -20,6 +21,12 @@ interface SpielEngine {
         zustand: SpielZustand,
         spieler: SpielerId,
     ): List<SpielAktion>
+}
+
+/** Optionale Fähigkeit; angepasste Engines behalten ihre eigene vollständige Auswahl. */
+interface TypisierteAktionsAuswahl {
+    fun erlaubteAktionenVomTyp(zustand: SpielZustand, spieler: SpielerId, typ: KClass<out SpielAktion>): List<SpielAktion>
+    fun erlaubteAktionenOhneTruppenbewegungen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion>
 }
 
 data class SpielSchrittErgebnis(

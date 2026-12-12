@@ -609,14 +609,14 @@ class KartenRegelwerkTest {
         val start = zustand()
         val feld = KartenFeld(2, 2, DreieckHaelfte.UNTEN)
         val ereignis = SpielEreignis.NeutraleAnlageErrichtet(
-            anna,
-            feld,
-            FeldAnlage.Abbaueinheit(Rohstoff.NAHRUNG),
+            anna, feld, FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF),
         )
         val danach = SpielRegelwerk.wendeAn(start, ereignis).getOrThrow()
 
         assertEquals(1, danach.karte?.belegung?.felder?.size)
         assertTrue(SpielRegelwerk.wendeAn(danach, ereignis).isFailure)
+        val gratisDiesel = ereignis.copy(anlage = FeldAnlage.Abbaueinheit(Rohstoff.DIESEL))
+        assertTrue(SpielRegelwerk.wendeAn(start, gratisDiesel).isFailure)
     }
 
     @Test

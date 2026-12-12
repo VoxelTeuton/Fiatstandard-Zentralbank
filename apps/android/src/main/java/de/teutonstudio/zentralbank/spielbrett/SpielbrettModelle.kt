@@ -31,10 +31,11 @@ internal class SpielbrettModelle(
     private val materialLoader: MaterialLoader,
 ) {
     private val modelle = mutableStateMapOf<SpielbrettModellAsset, FilamentAsset?>()
+    private val instanzen = mutableListOf<ModellNode>()
     private val frei = mutableMapOf<SpielbrettModellAsset, MutableList<ModellNode>>()
     private val gemeinsameMaterialien = mutableMapOf<SpielbrettModellAsset,
         List<List<MaterialInstance>>>()
-    private val bodenPaletten = mutableMapOf<Color, List<List<MaterialInstance>>>()
+    private val bodenPaletten = mutableMapOf<Pair<SpielbrettModellAsset, Color>, List<List<MaterialInstance>>>()
     private val spielerPaletten = mutableMapOf<Pair<SpielbrettModellAsset, Color>, List<List<MaterialInstance>>>()
 
     private fun spielerMaterialien(asset: SpielbrettModellAsset, farbe: Color): List<List<MaterialInstance>> =
@@ -47,19 +48,44 @@ internal class SpielbrettModelle(
             }
         }
 
-    private fun bodenMaterialien(farbe: Color): List<List<MaterialInstance>> = bodenPaletten.getOrPut(farbe) {
+    private fun bodenMaterialien(asset: SpielbrettModellAsset, farbe: Color): List<List<MaterialInstance>> = bodenPaletten.getOrPut(asset to farbe) {
         // Gleiche Shaderparameter wie bei den bisherigen einzelnen Bodenmaterialien.
         // Nach dem Erzeugen wird dieses Material nicht mehr umgefärbt.
         val material = materialLoader.createColorInstance(Color.White, metallic = 0.05f, roughness = 0.7f)
             .apply { setColor(farbe) }
-        gemeinsameMaterialien.getValue(SpielbrettModellAsset.GELAENDE_EBENE).map { gruppe ->
+        gemeinsameMaterialien.getValue(asset).map { gruppe ->
             gruppe.map { material }
         }
     }
 
     fun verfuegbar(asset: SpielbrettModellAsset?) = asset != null && modelle[asset] != null
 
-    suspend fun laden(context: Context, assets: Set<SpielbrettModellAsset>) {
+    fun verarbeitet(asset: SpielbrettModellAsset?) = asset == null || modelle.containsKey(asset)
+
+    fun vorAssetFreigabeAufraeumen() {
+        if (modelle.values.none { it != null }) return
+        val renderables = loader.engine.renderableManager
+        // Every GLB primitive releases its asset-owned binding before the first asset is destroyed.
+        // This neutral material belongs to the separate loader, which outlives the model loader.
+        val ersatz = materialLoader.createColorInstance(Color.White)
+        val entities = buildSet {
+            instanzen.forEach { node -> node.renderableNodes.forEach { add(it.entity) } }
+            modelle.values.filterNotNull().forEach { asset -> asset.renderableEntities.forEach { add(it) } }
+        }
+        entities.forEach { entity ->
+            if (renderables.hasComponent(entity)) {
+                val instanz = renderables.getInstance(entity)
+                repeat(renderables.getPrimitiveCount(instanz)) { primitive ->
+                    renderables.setMaterialInstanceAt(instanz, primitive, ersatz)
+                }
+            }
+        }
+        instanzen.clear()
+        frei.clear()
+    }
+
+    // Filament darf Modelle nur auf dem Thread seines Renderers anlegen.
+    suspend fun laden(context: Context, assets: Set<SpielbrettModellAsset>) = withContext(Dispatchers.Main.immediate) {
         for (asset in assets) {
             if (modelle.containsKey(asset)) continue
             val bytes = try {
@@ -85,19 +111,23 @@ internal class SpielbrettModelle(
         val model = modelle[asset] ?: return null
         val instance = loader.createInstance(model) ?: return null
         val bodenPalette: ((Color) -> List<List<MaterialInstance>>)? =
-            if (asset == SpielbrettModellAsset.GELAENDE_EBENE) ::bodenMaterialien else null
+            if (asset == SpielbrettModellAsset.GELAENDE_EBENE || asset == SpielbrettModellAsset.SPIEL_GELAENDE_EBENE) {
+                { farbe -> bodenMaterialien(asset, farbe) }
+            } else null
         return ModellNode(instance, { loader.progress >= 1f }, bodenPalette,
             { farbe -> spielerMaterialien(asset, farbe) }).apply {
             // gltfio erzeugt je Instanz eigene Materialien, auch für unveränderte
             // Flächen. Geteilte feste Materialien ermöglichen natives Instancing.
             // Asset/Instanzen bleiben bis zum Abbau dieses Loaders am Leben.
-            festeMaterialien = gemeinsameMaterialien.getOrPut(asset) { materialInstances }
+            festeMaterialien = gemeinsameMaterialien.getOrPut(asset) { originalMaterialien }
+            instanzen.add(this)
             // aktualisieren() bindet beim ersten Aufruf direkt die benötigte Matrix.
             // Keine zusätzliche Zwischenbindung der Originale je neuem Knoten.
         }
     }
 
     fun zurueck(asset: SpielbrettModellAsset, node: ModellNode) {
+        node.originalMaterialienWiederherstellen()
         frei.getOrPut(asset) { mutableListOf() }.add(node)
     }
 
@@ -116,6 +146,7 @@ internal class SpielbrettModelle(
         }
         private val hatAnimationen = animator.animationCount > 0
         private var statischesModellAktualisiert = false
+        val originalMaterialien = materialInstances
         var festeMaterialien: List<List<MaterialInstance>> = emptyList()
         private var letzteFarbe: Color? = null
         private var letzteBodenFarbe: Color? = null
@@ -146,7 +177,14 @@ internal class SpielbrettModelle(
             }
         }
 
-        override fun destroy() = Unit // Asset und Materialien gehören den SceneView-Loadern.
+        fun originalMaterialienWiederherstellen() {
+            if (!materialienGesetzt) return
+            materialInstances = originalMaterialien
+            materialienGesetzt = false
+        }
+
+        // NodeLifecycle hängt vor dem Aufruf aus. Die Entity bleibt bis zum Asset-Abbau erhalten.
+        override fun destroy() = originalMaterialienWiederherstellen()
     }
 }
 

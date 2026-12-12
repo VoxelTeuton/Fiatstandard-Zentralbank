@@ -5,11 +5,12 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 
 object SpielRegelwerk {
     fun wendeAn(
-        zustand: SpielZustand,
+        ausgang: SpielZustand,
         ereignis: SpielEreignis,
     ): Result<SpielZustand> = runCatching {
+        val zustand = LagerRegelwerk.initialisiere(ausgang)
         ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
-        when (ereignis) {
+        val neu = when (ereignis) {
             is SpielEreignis.SpielerStilGesetzt -> {
                 require(zustand.spieler.any { it.id == ereignis.spieler }) {
                     "Der Spieler für den KI-Stil existiert nicht."
@@ -39,6 +40,8 @@ object SpielRegelwerk {
             is SpielEreignis.SpielerAusgeschieden ->
                 PartieRegelwerk.spielerAusscheiden(zustand, ereignis)
             is SpielEreignis.PartieBeendet -> PartieRegelwerk.partieBeenden(zustand, ereignis)
+            SpielEreignis.BankUndOffshoreRegelnAktiviert ->
+                de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung.bankstandorteUebernehmen(zustand)
             is SpielEreignis.ProzugBegonnen ->
                 ProzugRegelwerk.beginnen(zustand, ereignis)
             is SpielEreignis.VerarbeitungAusgefuehrt ->
@@ -91,6 +94,8 @@ object SpielRegelwerk {
                 KartenRegelwerk.bauwerkZustandAendern(zustand, ereignis)
             is SpielEreignis.FeldAnlagenZustandGeaendert ->
                 KartenRegelwerk.anlagenZustandAendern(zustand, ereignis)
+            is SpielEreignis.LagerAktionAusgefuehrt -> LagerRegelwerk.ausfuehren(zustand, ereignis.aktion)
+            is SpielEreignis.OffshoreAusgefuehrt -> OffshoreRegelwerk.ausfuehren(zustand, ereignis.aktion)
             is SpielEreignis.SeewegEingerichtet ->
                 KartenRegelwerk.seewegEinrichten(zustand, ereignis)
             is SpielEreignis.SeewegEntfernt ->
@@ -117,6 +122,12 @@ object SpielRegelwerk {
                 KonfliktRegelwerk.waffenstillstandAnbieten(zustand, ereignis)
             is SpielEreignis.WaffenstillstandGeschlossen ->
                 KonfliktRegelwerk.waffenstillstandSchliessen(zustand, ereignis)
+            is SpielEreignis.WaffenstillstandAbgelehnt ->
+                KonfliktRegelwerk.waffenstillstandsangebotEntfernen(zustand, ereignis.krieg, ereignis.von, ereignis.an)
+            is SpielEreignis.WaffenstillstandZurueckgezogen ->
+                KonfliktRegelwerk.waffenstillstandsangebotEntfernen(zustand, ereignis.krieg, ereignis.von, ereignis.an)
+            is SpielEreignis.WaffenstillstandsangebotAufgehoben ->
+                KonfliktRegelwerk.waffenstillstandsangebotEntfernen(zustand, ereignis.krieg, ereignis.von, ereignis.an)
             is SpielEreignis.KriegKapituliert ->
                 KonfliktRegelwerk.kapitulieren(zustand, ereignis)
             is SpielEreignis.FriedensvertragVorgeschlagen ->
@@ -139,6 +150,7 @@ object SpielRegelwerk {
                 HandelsRegelwerk.ressourcenUebertragen(zustand, ereignis)
             is SpielEreignis.RundenwerteAktualisiert -> zustand.copy(
                 marktpreise = ereignis.marktpreise,
+                rundenStartMarktpreise = ereignis.marktpreise,
                 leitzins = ereignis.leitzins,
             )
             is SpielEreignis.PreisstandNachZugGespeichert -> {
@@ -159,6 +171,7 @@ object SpielRegelwerk {
                 }
                 zustand.copy(
                     marktpreise = ereignis.marktpreise,
+                    rundenStartMarktpreise = ereignis.marktpreise,
                     leitzins = ereignis.leitzins,
                     marktpreisBeobachtungen = emptyMap(),
                     rundenwerte = zustand.rundenwerte +
@@ -172,5 +185,17 @@ object SpielRegelwerk {
             }
             SpielEreignis.ZugBeendet -> ZugRegelwerk.zugBeenden(zustand)
         }
+        LagerRegelwerk.netzAbgleichen(zustand, neu.bereinigeZonenwirtschaft())
+    }
+
+    private fun SpielZustand.bereinigeZonenwirtschaft(): SpielZustand {
+        if (zonenLager.isEmpty() && bohrinseln.isEmpty() && oelauftraege.isEmpty()) return this
+        val ecken = karte?.belegung?.eckenNachPosition.orEmpty()
+        val lager = zonenLager.filter { ecken[it.standort]?.besitzer == it.spieler }
+        val inseln = bohrinseln.filterNot { it.besitzer in ausgeschiedeneSpieler }
+        val auftraege = oelauftraege.filterNot { it.spieler in ausgeschiedeneSpieler }
+        return if (lager.size == zonenLager.size && inseln.size == bohrinseln.size &&
+            auftraege.size == oelauftraege.size) this
+        else copy(zonenLager = lager, bohrinseln = inseln, oelauftraege = auftraege)
     }
 }

@@ -1,0 +1,7 @@
+Bisheriger Bot: eigene Siege auf ['spieler-4', 'spieler-5']
+Verworfener Prototyp: eigene Siege auf ['spieler-4']
+Referenzkontrollzeile in allen Feldern identisch.
+Wiederholter neuer Endspieltest: sechs Zeilen identisch zum bisherigen Bot; beide bisherigen Gewinne erhalten.
+Produktionsdateien bytegleich zum vor der Schleife gesicherten akzeptierten Stand.
+Endgueltige Normalpruefung: 260 Domaenen-, 202 Anwendungs-, 34 Simulationstests = 496; keine Fehler oder uebersprungenen Tests.
+108 Streuungs-/Europa-, 16 Szenario-, 75 Industrie- und 10 Langzeit-Zusammenfassungszeilen identisch zum zuvor akzeptierten Kundeneigenbau-Stand.

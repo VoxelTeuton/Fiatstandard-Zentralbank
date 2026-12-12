@@ -99,7 +99,7 @@ class WirtschaftLastTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.onNodeWithText("Spieler 6").performScrollTo().performClick()
         compose.onNodeWithText("Preishistorie").performScrollTo().performClick()
-        compose.onNodeWithText("Warenkorb bearbeiten").performScrollTo().performClick()
+        compose.onNodeWithText("Vergleichskorb bearbeiten").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").assertIsDisplayed()
         compose.onNodeWithText("Speichern").performClick()
         compose.runOnIdle { assertEquals(spiel.warenkorb, warenkorb) }

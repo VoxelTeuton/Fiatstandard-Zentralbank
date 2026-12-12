@@ -205,6 +205,8 @@ class MehrspielerLobbyDienst(
             val konfiguration = lobby.konfiguration
             val startBauteile = konfiguration.startBauteile.zuBauteile()
             val startzustand = SpielZustand(
+                zonenwirtschaftAktiv = true,
+                lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
                 spieler = lobby.spieler.map { lobbySpieler ->
                     Spieler(
                         id = lobbySpieler.id,
@@ -280,7 +282,9 @@ class MehrspielerLobbyDienst(
             "Starke Inflationsabweichung muss mindestens so groß wie die normale sein."
         }
         require(konfiguration.leitzinsSchrittBasispunkte >= 0) { "Leitzinsschritt darf nicht negativ sein." }
-        konfiguration.warenkorb.zuRohstoffe()
+        require(konfiguration.warenkorb.zuRohstoffe().isNotEmpty()) {
+            "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
+        }
         konfiguration.startRohstoffe.zuRohstoffe()
         konfiguration.startBauteile.zuBauteile()
     }

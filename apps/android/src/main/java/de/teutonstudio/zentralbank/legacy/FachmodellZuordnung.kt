@@ -162,6 +162,9 @@ fun Spiel.zuSpielZustand(): SpielZustand {
         warenkorb = warenkorb
             .mapKeys { (rohstoff, _) -> rohstoff.zuRohstoff() }
             .filterValues { it != 0 },
+        inflationsWarenkorb = preisinflationswarenkorb
+            .mapKeys { (rohstoff, _) -> rohstoff.zuRohstoff() }
+            .ifEmpty { Rohstoff.entries.associateWith { 1 } },
         anleihen = anleihen.mapNotNull { anzeige ->
             val id = anleiheIds[anzeige] ?: return@mapNotNull null
             val emittentId = spielerIds.entries

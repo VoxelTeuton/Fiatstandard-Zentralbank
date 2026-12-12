@@ -262,7 +262,7 @@ enum class AnleiheStatus {
 open class Spiel(
     private val runden: MutableList<Runde>,
     private val spieler: List<Spieler>, // Zu beginn des Spiels definiert
-    warenkorb: Map<Rohstoffe, Int> = emptyMap(), // Zu beginn des Spiels definiert
+    warenkorb: Map<Rohstoffe, Int> = Rohstoffe.entries.associateWith { 1 }, // Bei Spielgründung definiert
     private val inflationsziel: Triple<Float,Float,Float>, // Zielwert, ein schritt, zwei schritte
     private val handel: Handelsregister, // Handelsdaten während des Spiels
     private val konflikt: Kriegsregister,
@@ -1024,13 +1024,13 @@ data class Handelsregister(
         runde: Int,
     ): EnumMap<Rohstoffe, Int> = aussenhandelsmengenbilanz[runde]
 
-    public fun erhalteSpielerSaldoZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = liquidität[runde][spieler]!!
+    public fun erhalteSpielerSaldoZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = liquidität[runde][spieler] ?: Zahlungsmittel()
     public fun erhalteSaldoZurRunde(runde: Int): Map<JuristischePerson,Zahlungsmittel> = liquidität[runde]
 
-    public fun erhalteSpielerSchuldenZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = schulden[runde][spieler]!!
+    public fun erhalteSpielerSchuldenZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = schulden[runde][spieler] ?: Zahlungsmittel()
     public fun erhalteSchuldenZurRunde(runde: Int): Map<JuristischePerson,Zahlungsmittel> = schulden[runde]
 
-    public fun erhalteSpielerZinsschuldenZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = zinsschulden[runde][spieler]!!
+    public fun erhalteSpielerZinsschuldenZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel = zinsschulden[runde][spieler] ?: Zahlungsmittel()
     public fun erhalteZinsschuldenZurRunde(runde: Int): Map<JuristischePerson,Zahlungsmittel> = zinsschulden[runde]
 
     public fun erhalteSpielerKombinierteSchuldenZurRunde(runde: Int, spieler: Spieler): Zahlungsmittel =

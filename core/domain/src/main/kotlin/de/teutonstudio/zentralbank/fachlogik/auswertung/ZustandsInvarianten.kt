@@ -5,6 +5,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 
 /**
  * Prüft Beziehungen, die nicht sinnvoll in den Konstruktoren einzelner Wertobjekte liegen.
@@ -27,6 +28,9 @@ object ZustandsInvarianten {
         }) {
             "Rohstoff- und Bauteilbestände dürfen nicht negativ sein."
         }
+        require(zustand.inflationsWarenkorb.isNotEmpty() && zustand.inflationsWarenkorb.values.all { it > 0 }) {
+            "Der Inflationswarenkorb benötigt mindestens eine Ware und positive Mengen."
+        }
         require(zustand.warenkorb.values.all { menge -> menge >= 0 }) {
             "Der Warenkorb darf keine negativen Mengen enthalten."
         }
@@ -42,6 +46,7 @@ object ZustandsInvarianten {
             "Deterministische Objektzähler müssen positiv sein."
         }
 
+        pruefeZonenwirtschaft(zustand, bekannteSpieler)
         pruefeAktivenZug(zustand, bekannteSpieler)
         pruefeAusscheidenUndErgebnis(zustand, bekannteSpieler)
         pruefeAnleihen(zustand, bekannteSpieler)
@@ -64,6 +69,45 @@ object ZustandsInvarianten {
         require(zustand.belagerungen.map { it.standort }.distinct().size ==
             zustand.belagerungen.size
         ) { "Je Verwaltungsstandort darf höchstens eine Belagerung laufen." }
+    }
+
+    private fun pruefeZonenwirtschaft(zustand: SpielZustand, bekannteSpieler: Set<SpielerId>) {
+        val karte = zustand.karte
+        require(zustand.zonenLager.all { lager ->
+            lager.spieler in bekannteSpieler && lager.bestand.values.all { it > 0 } &&
+                karte?.belegung?.eckenNachPosition?.get(lager.standort)?.besitzer == lager.spieler
+        } && zustand.zonenLager.distinctBy { it.spieler to it.standort }.size == zustand.zonenLager.size) {
+            "Ein Zonenlager braucht einen gültigen Standort und positive Rohstoffbestände."
+        }
+        zustand.lagerwirtschaft?.let { wirtschaft ->
+            require(wirtschaft.hauptbestaende.keys.all { it in bekannteSpieler } &&
+                wirtschaft.hauptbestaende.values.all { bestand -> bestand.values.all { it > 0 } }) {
+                "Hauptlager brauchen gültige Eigentümer und positive Mengen."
+            }
+            require(wirtschaft.gebaeude.distinctBy { it.feld }.size == wirtschaft.gebaeude.size &&
+                wirtschaft.gebaeude.all { depot ->
+                    (depot.besitzer == null || depot.besitzer in bekannteSpieler) &&
+                        depot.bestand.values.all { it > 0 } && depot.bestand.values.sumOf { it.toLong() } <=
+                        de.teutonstudio.zentralbank.fachlogik.modell.LAGER_KAPAZITAET &&
+                        karte?.belegung?.felderNachPosition?.get(depot.feld)?.anlage ==
+                            de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage.Wirtschaftsregion(
+                                de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp.LAGER)
+                }) { "Ein Lagergebäude braucht ein eindeutiges Feld und darf seine Kapazität nicht überschreiten." }
+            require(wirtschaft.eroberteFeldanlagen.distinctBy { it.feld }.size == wirtschaft.eroberteFeldanlagen.size &&
+                wirtschaft.eroberteFeldanlagen.all {
+                    it.feld in karte?.belegung?.felderNachPosition.orEmpty() &&
+                        it.standort in karte?.belegung?.eckenNachPosition.orEmpty()
+                }) { "Eine eroberte Feldanlage braucht ein eindeutiges Feld und einen bestehenden Verwaltungsstandort." }
+        }
+        val inseln = zustand.bohrinseln.associateBy { it.feld }
+        require(inseln.size == zustand.bohrinseln.size && inseln.values.all {
+            it.besitzer in bekannteSpieler && it.rohoel >= 0 && karte?.vorkommenAn(it.feld) == VorkommensArt.WASSEROEL
+        }) { "Bohrinseln brauchen eigene Wasserölvorkommen und gültige Lagerbestände." }
+        require(zustand.oelauftraege.distinctBy { it.schiff }.size == zustand.oelauftraege.size &&
+            zustand.oelauftraege.distinctBy { it.insel }.size == zustand.oelauftraege.size &&
+            zustand.oelauftraege.all { inseln[it.insel]?.besitzer == it.spieler }) {
+            "Ein Ölauftrag muss einer eigenen Insel eindeutig einen Frachter zuordnen."
+        }
     }
 
     private fun pruefeAktivenZug(zustand: SpielZustand, bekannteSpieler: Set<SpielerId>) {
@@ -135,6 +179,10 @@ object ZustandsInvarianten {
         }
         require(alleBestandsIds.all { it in zustand.anleihen }) {
             "Ein Anleihebestand verweist auf eine unbekannte Anleihe."
+        }
+        require(zustand.anleiheBankstandorte.keys.all { it in zustand.bankAnleihen } &&
+            zustand.anleiheBankstandorte.values.toSet().size == zustand.anleiheBankstandorte.size) {
+            "Ein Geschäftsbankplatz darf höchstens einer Bankanleihe zugeordnet sein."
         }
         require(alleBestandsIds.size == alleBestandsIds.toSet().size) {
             "Jede Anleihe darf höchstens einen Gläubiger besitzen."

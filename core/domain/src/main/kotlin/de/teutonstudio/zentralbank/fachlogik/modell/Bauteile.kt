@@ -131,13 +131,14 @@ enum class BauteilTyp(
         ertrag = rohstoffe(Rohstoff.EISEN to 1),
         produktionsArt = ProduktionsArt.ABBAU,
     ),
+    LAGER(BauteilArt.WIRTSCHAFTSREGION, wirtschaftsstandortBaukosten()),
 }
 
 /** Bauteile, die in Runde 0 genau einer Ecke, Kante oder einem Dreieck zugeordnet werden. */
 val BauteilTyp.istInRundeNullPlatzierbar: Boolean
     get() = this != BauteilTyp.FRACHTSCHIFF &&
         this != BauteilTyp.GROSSBAHNHOF &&
-        this != BauteilTyp.GROSSHAFEN
+        this != BauteilTyp.GROSSHAFEN && this != BauteilTyp.LAGER
 
 private fun wirtschaftsstandortBaukosten(): Map<Rohstoff, Int> =
     rohstoffe(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2)

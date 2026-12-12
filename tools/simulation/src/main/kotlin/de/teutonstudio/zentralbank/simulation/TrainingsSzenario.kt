@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.simulation
 
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -121,11 +122,23 @@ class KleineWirtschaftsBaseline(
             val typIndex = Math.floorMod(seed + index, GelaendeTyp.entries.size.toLong()).toInt()
             GelaendeFeld(feld, GelaendeTyp.entries[typIndex])
         }
+        // Format 4 erlaubt Bergbau nur auf ausgewiesenen Vorkommen. Die
+        // kompakten Karten brauchen dieselben Metadaten wie echte Vorlagen.
+        val berge = gelaende.filter { it.gelaende == GelaendeTyp.GEBIRGE }
+        val kohle = startEcken.mapNotNull { ecke ->
+            berge.firstOrNull { it.position in angrenzendeFelder(ecke) }?.position
+        }.toSet()
+        val vorkommen = berge.mapIndexed { index, feld ->
+            RohstoffVorkommen(feld.position, if (feld.position in kohle) VorkommensArt.KOHLE
+                else if (index % 2 == 0) VorkommensArt.LEHM else VorkommensArt.EISENERZ)
+        } + gelaende.filter { it.gelaende == GelaendeTyp.WUESTE }
+            .map { RohstoffVorkommen(it.position, VorkommensArt.ROHOEL) }
         return Spielkarte(
             id = id,
             name = "Kompakte Trainingskarte",
             hexagon = hexagon,
             gelaendefelder = gelaende,
+            vorkommen = vorkommen,
             belegung = KartenBelegung(
                 ecken = if (rundeNull) emptyList() else startEcken.mapIndexed { index, ecke ->
                     EckBelegung(ecke, EckGebaeudeTyp.HAUPTBAHNHOF, ids[index], gebautInRunde = 0)
@@ -142,8 +155,7 @@ class VorlagenSzenario(
     override val id: String = "vorlage-${ressourcenName.substringBeforeLast('.')}"
 
     override fun startzustand(seed: Long): SpielZustand {
-        val vorlage = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
-            .vorlage(ressourcenName)
+        val vorlage = KartenRessourcen.vorlage(ressourcenName)
         val ids = (1..optionen.spielerAnzahl).map { SpielerId("spieler-$it") }
         val alleKandidaten = vorlage.gelaendefelder.flatMap { it.position.ecken() }.distinct().sorted()
         // Vollständig von Land umschlossene Ecken bleiben bevorzugt. Kleine Inselkarten
@@ -190,7 +202,7 @@ class VorlagenSzenario(
 }
 
 object SzenarioKatalog {
-    val echteKarten = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlagenDateien
+    val echteKarten = KartenRessourcen.vorlagenDateien
 
     fun szenario(id: String): TrainingsSzenario {
         if (id == "kleine-wirtschaft-v1" || id == "kleine-wirtschaft-v2") {
@@ -221,12 +233,9 @@ object SzenarioKatalog {
                 ),
             )
         }
-        val datei = echteKarten.firstOrNull { datei ->
-            val basis = "vorlage-${datei.substringBeforeLast('.')}"
-            id == basis || id.matches(Regex("${Regex.escape(basis)}-[3-7]"))
-        }
-            ?: error("Unbekanntes Szenario: $id")
         val anzahl = id.substringAfterLast('-').toIntOrNull()?.takeIf { it in 3..7 } ?: 3
+        val datei = id.removePrefix("vorlage-").replace(Regex("-[3-7]$"), "") + ".json"
+        require(id.startsWith("vorlage-") && KartenRessourcen.hatVorlage(datei)) { "Unbekanntes Szenario: $id" }
         return VorlagenSzenario(datei, SzenarioOptionen(spielerAnzahl = anzahl))
     }
 }

@@ -1,8 +1,8 @@
 # Regelwerk und gemeinsame Engine
 
-Stand: 12. November 2026. Maßgeblich ist `verfassung-artikel.tex` mit den dort
-vereinbarten Bot-Ergänzungen. Regelversion `4.0.0-mk2` schützt bestehende Replays
-vor einer stillen Neuauslegung. Bot-Policy, Technik und Grenzen beschreibt
+Stand: 5. Dezember 2026. Maßgeblich ist `verfassung-artikel.tex` mit den dort
+vereinbarten Bot-Ergänzungen. Regelversion `4.2.0-mk2` wendet die Zugendsperre
+auf die Fortsetzung an und rekonstruiert abgeschlossene Züge aus ihren Ereignissen. Bot-Policy, Technik und Grenzen beschreibt
 [BOT_SPIELER.md](BOT_SPIELER.md).
 
 ## Aufgelöste Abweichungen
@@ -58,7 +58,7 @@ Abnahmen verwendbar.
 | 25 Außenhandel | Bepreiste Ware, freier eigener Hafen | Zugang bei jedem Geschäft neu geprüft | Blockierter einziger Hafen verhindert Import. |
 | 26 Außenpreis | Positive nutzbare Hafenzahl | Gesamtbetrag mit Auf-/Abschlag und Cent-Rundung | 3 Einheiten à 10 über einen Hafen: Import 39, Export 21. |
 | 27 Marktwert | Gebaute intakte bewertbare Sachwerte | Grundbau plus Aufwertung, neutrale Werte anteilig | Fehlender Stahlpreis erlaubt keine Teilbeleihung eines Bahnhofs. |
-| 28 Inflation | Zwei vollständige gleiche Warenkörbe | Relative Preisänderung beim Rundenabschluss | Fehlender Warenkorbpreis ergibt keine Inflationsrate. |
+| 28 Inflation | Zwei vollständige gleiche Warenkörbe | Relative Preisänderung beim Rundenabschluss | Fehlender Preis zu Rundenbeginn ergibt keine Rate. Änderungen am Vergleichskorb ändern den festgelegten Inflationswarenkorb nicht. |
 | 29 Leitzins | Berechenbare Inflation und Zielband | Ein/zwei Schritte, Untergrenze null | Alte Vertragszinsen ändern sich nicht rückwirkend. |
 | 30 Bankanleihe | Freier Platz, positive Einzelgrenze, Mindestzins | Neue Emission schafft Geld | Leeres Bankkonto verhindert zulässige Emission nicht. |
 | 31 Spieleranleihe | Vereinbarung und Mittel des Erwerbers | Bestehendes Geld geht an den Emittenten | Niemand kann einen Bot als Geldgeber stellvertretend bestätigen. |
@@ -73,9 +73,9 @@ Abnahmen verwendbar.
 | 40 Streitkräfte | Zulässiger Bau/Bewegung und Treibstoff | Kosten je Kante; gemeinsame Panzerbewegung rabattiert | Zwei Panzer auf Gelände benötigen 3 Diesel. |
 | 41 Kampf | Gegeneinander kämpfende Einheiten | Deterministische symmetrische Verluste | 4 gegen 2 lässt 3 Einheiten der stärkeren Seite bestehen. |
 | 42 Blockade | Feindlich besetzte Verbindung | Sofortige Wegunterbrechung | Freie Alternative erhält Versorgung und Außenhandel. |
-| 43 Belagerung | Sämtliche angeschlossenen Linien feindlich besetzt | Bestand über volle Runden; später Ruine | Eine freie Linie löscht Fortschritt und Bestand. |
+| 43 Belagerung | Sämtliche angeschlossenen Linien feindlich besetzt | Bestand über volle Runden; später Ruine | Eine freie Linie löscht Fortschritt und Bestand sofort. Der erste Wechsel nach Beginn zählt noch keine volle Runde. |
 | 44 Ruinen | Erreichbare nicht voll blockierte Ruine | Reparatur gegen 3 Ziegel/2 Kohle überträgt Gebäude | Ungedeckte Reparatur verändert nichts. |
-| 45 Waffenstillstand | Angebot und Annahme | Paarweise; alle gegnerischen Paare beenden Krieg unentschieden | Ein einzelnes Paar beendet keinen Mehrparteienkrieg. |
+| 45 Waffenstillstand | Angebot im Epizug mit Beteiligung des aktiven Spielers | Offene Angebote sperren das Zugende bis zur Annahme, Ablehnung oder Rücknahme | Eine Gegenpartei kann sofort antworten. Waffenstillstand zwischen allen gegnerischen Paaren beendet den Krieg unentschieden. |
 | 46 Frieden | Eindeutige Rollen und erforderliche Zustimmungen | Vertrag vollzogen erst nach Annahmen | Kapitulation beendet Kriegsbeteiligung, nicht automatisch Partie. |
 | 47 Kriegsschuld | Nicht unentschiedener Frieden | Anteil nach Marktwert, Restcent stabil; gleiche Gläubiger | 100,01 Mark bleiben nach Verteilung insgesamt 100,01. |
 | 48 Nachweis | Berechtigter konkreter Vorgang | Replays reproduzieren; doppelte Vorgänge übertragen nicht erneut | Wiederaufnahme führt eine Handelsannahme nicht nochmals aus. |

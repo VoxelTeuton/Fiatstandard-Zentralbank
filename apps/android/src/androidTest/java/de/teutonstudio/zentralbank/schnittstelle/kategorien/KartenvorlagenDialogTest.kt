@@ -33,12 +33,12 @@ class KartenvorlagenDialogTest {
                 }
             }
         }
-        compose.onNodeWithText("Europa / Eurasien").assertIsDisplayed()
+        compose.onNodeWithText("Globus").assertIsDisplayed()
         compose.onNodeWithText("Kompakt").assertDoesNotExist()
-        compose.onNodeWithText("Westeros").performClick()
+        compose.onNodeWithText("Amerikanischer Doppelkontinent").performClick()
         compose.onNodeWithText("Empfohlen: 3–4 Spieler").assertIsDisplayed()
         compose.onNodeWithText("Mittel").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals("vorlage-westeros-3-mittel", ausgewaehlt) }
-        compose.onNodeWithText("Westeros · Auflösung").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("vorlage-amerika-3-mittel", ausgewaehlt) }
+        compose.onNodeWithText("Amerikanischer Doppelkontinent · Auflösung").assertDoesNotExist()
     }
 }

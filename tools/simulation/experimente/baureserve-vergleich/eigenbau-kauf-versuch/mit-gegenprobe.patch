@@ -1,0 +1,58 @@
+--- a/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotStrategie.kt
++++ b/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotStrategie.kt
+@@ -64,8 +64,54 @@
+                 ?.let { (punkte, grund) -> Triple(a, punkte, grund) }
+         }.sortedWith(compareByDescending<Triple<SpielAktion, Int, String>> { it.second }
+             .thenBy { AktionsAuswertung.aktionsSchluessel(it.first) })
+-        for((aktion,_,grund) in bewertet) {
++        for((aktion,punkte,grund) in bewertet) {
+             if(aktion is SpielAktion.HandelsangebotErstellen && !BotHandelsVorschau.wirdAngenommen(zustand,aktion,this)) continue
++            // Erst mit schon vorhandenem Material selbst versorgen, dann den
++            // verbleibenden Vorratsbedarf neu bestimmen. Bewiesene Beschaffungs-
++            // und Industrieprojekte behalten ihre hoehere eigene Prioritaet.
++            val karte=zustand.karte
++            val freiwilligerImport=aktion is SpielAktion.MitAuslandHandeln && aktion.art==AussenhandelsArt.IMPORT
++            if((punkte<6200 || freiwilligerImport) && zustand.aktiverSpieler==id && zustand.zugStatus?.phase==ZugPhase.Epizug && karte!=null) {
++                val gekauft=when {
++                    aktion is SpielAktion.HandelsangebotErstellen && aktion.angeboteneRohstoffe.isEmpty() &&
++                        aktion.angebotenerGeldbetrag>Geld.NULL && aktion.geforderterGeldbetrag==Geld.NULL -> aktion.geforderteRohstoffe.keys
++                    aktion is SpielAktion.MitAuslandHandeln && aktion.art==AussenhandelsArt.IMPORT -> setOf(aktion.rohstoff)
++                    else -> emptySet()
++                }
++                if(gekauft.isNotEmpty()) {
++                    val bedarf=KartenAuswertung.verwaltungsStandorte(karte,id).flatMap { it.bedarf.entries }
++                        .groupBy({it.key},{it.value}).mapValues { it.value.sum() }
++                    val ertrag=KartenAuswertung.abbauErtrag(karte,id,zustand.konflikte)
++                    val bauAktion=bewertet.firstOrNull { (a,_,_) ->
++                        val typ=((a as? SpielAktion.AnlageErrichten)?.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
++                        typ?.produktionsArt==ProduktionsArt.ABBAU && typ.ertrag.keys.any { r ->
++                            r in gekauft && ertrag.getOrDefault(r,0)<bedarf.getOrDefault(r,0)
++                        }
++                    }
++                    if(bauAktion!=null) {
++                        val engine=StandardSpielEngine(false)
++                        val nachKauf=when(aktion) {
++                            is SpielAktion.MitAuslandHandeln -> engine.anwenden(zustand,aktion).getOrNull()?.zustand
++                            is SpielAktion.HandelsangebotErstellen -> {
++                                val partner=aktion.empfaenger?.takeIf { wer -> zustand.spieler.any { it.id==wer && it.steuerung==SpielerSteuerung.BOT } }
++                                val angebot=partner?.let { engine.anwenden(zustand,aktion).getOrNull()?.zustand }
++                                if(angebot==null) null else engine.anwenden(angebot,SpielAktion.HandelsangebotAnnehmen(
++                                    partner,HandelsAngebotId(zustand.naechsteAngebotsNummer))).getOrNull()?.zustand
++                            }
++                            else -> null
++                        }
++                        // Ein Kauf kann erst eine wichtigere andere Bauwahl
++                        // ermoeglichen. Nur dieselbe regelgerecht gepruefte
++                        // Bauentscheidung darf vorgezogen werden. Ohne Handels-
++                        // kandidaten endet diese Gegenprobe ohne weitere Kaufpruefung.
++                        val bauten=kandidaten.filter { it is SpielAktion.AnlageErrichten || it is SpielAktion.SchieneBauen ||
++                            it is SpielAktion.EckGebaeudeBauen || it is SpielAktion.EckGebaeudeAufwerten || it is SpielAktion.VerwaltungsruineReparieren }
++                        if(nachKauf!=null && entscheiden(nachKauf,id,bauten,ausgeschlossen)?.aktion==bauAktion.first)
++                            return BotEntscheidung(bauAktion.first,bauAktion.third+
++                                " Eigenbau bleibt auch nach geplantem Kauf beste Bauwahl; zuerst vorhandenes Material nutzen und Restbedarf neu bestimmen.")
++                    }
++                }
++            }
+             // Die Prioritaet bestimmt, ob jetzt beschafft wird. Fuer denselben
+             // nachgewiesenen Bau entscheidet danach der reale Geldvorsprung,
+             // nicht der Aktionstyp (Annahme, Anfrage oder Auslandsimport).

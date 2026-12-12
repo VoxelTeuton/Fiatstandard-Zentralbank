@@ -2,17 +2,14 @@ package de.teutonstudio.zentralbank.fachlogik.auswertung
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
-import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsSeite
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
-import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
-import de.teutonstudio.zentralbank.fachlogik.modell.enthaeltFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteKartenkanten
 import de.teutonstudio.zentralbank.fachlogik.modell.istBefahrbar
-import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 
 /**
  * Leichtgewichtige, bereichsweise Auswertung für die normale Android-Oberfläche.
@@ -21,6 +18,29 @@ import de.teutonstudio.zentralbank.fachlogik.modell.kanten
  * autoritative Prüfung einer konkret bestätigten Aktion bleibt bei der Spiel-Engine.
  */
 object AktionsMenueAuswertung {
+    /** Vollständige legale Ziele einer konkreten Auswahl, ohne andere Teilmengen aufzubauen. */
+    fun legaleBewegungen(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        ids: Set<String>,
+        engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(),
+        abbruchPruefen: () -> Unit = {},
+    ): List<SpielAktion> {
+        if (zustand.aktiverSpieler != spieler || spieler in zustand.ausgeschiedeneSpieler || zustand.ergebnis != null) return emptyList()
+        val sortiert = ids.sorted()
+        val ziele = bewegungsZiele(zustand, ids)
+        if (ziele.isEmpty()) return emptyList()
+        val pruefeAuswahl = (engine as? de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine)
+            ?.bewegungsPruefer(zustand, spieler, sortiert)
+        return ziele.mapNotNull { ziel ->
+            abbruchPruefen()
+            val aktion = if (sortiert.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, sortiert.single(), ziel)
+                else SpielAktion.KriegsEinheitenBewegen(spieler, sortiert, ziel)
+            val ergebnis = if (pruefeAuswahl != null) pruefeAuswahl(ziel) else engine.pruefe(zustand, aktion)
+            aktion.takeIf { ergebnis.isSuccess }
+        }.let { AktionsAuswertung.sortierteKandidaten(it) }
+    }
+
     fun uebersicht(zustand: SpielZustand): AktionsMenueUebersicht? {
         val spieler = zustand.aktiverSpieler ?: return null
         if (spieler in zustand.ausgeschiedeneSpieler || zustand.ergebnis != null) return null
@@ -63,19 +83,13 @@ object AktionsMenueAuswertung {
         val spieler = zustand.aktiverSpieler ?: return emptyList()
         val karte = zustand.karte ?: return emptyList()
         if (zustand.zugStatus?.phase != ZugPhase.Epizug || ids.isEmpty()) return emptyList()
-        val einheiten = karte.belegung.kriegseinheiten.filter { it.id in ids }
-        if (einheiten.size != ids.size || einheiten.any { it.besitzer != spieler }) return emptyList()
-        val start = einheiten.map { it.position }.distinct().singleOrNull() ?: return emptyList()
-        val typ = einheiten.map { it.typ }.distinct().singleOrNull() ?: return emptyList()
-        return sequenceOf(start.anfang, start.ende)
-            .flatMap { ecke -> angrenzendeFelder(ecke).asSequence() }
-            .filter(karte::enthaeltFeld)
-            .flatMap { feld -> feld.kanten().asSequence() }
-            .filter { it != start && (it.anfang == start.anfang || it.anfang == start.ende || it.ende == start.anfang || it.ende == start.ende) }
-            .distinct()
-            .filter { ziel -> karte.istBefahrbar(typ, ziel) }
-            .sortedWith(compareBy({ it.anfang.y }, { it.anfang.x }, { it.ende.y }, { it.ende.x }))
-            .toList()
+        val einheiten = karte.belegung.kriegseinheitenNachId
+        val erste = einheiten[ids.first()] ?: return emptyList()
+        for (id in ids) {
+            val einheit = einheiten[id] ?: return emptyList()
+            if (einheit.besitzer != spieler || einheit.typ != erste.typ || einheit.position != erste.position) return emptyList()
+        }
+        return karte.benachbarteKartenkanten(erste.position).filter { ziel -> karte.istBefahrbar(erste.typ, ziel) }
     }
 
     private fun konfliktEintraege(zustand: SpielZustand, spieler: SpielerId, phase: ZugPhase) = buildList {
@@ -129,7 +143,11 @@ object AktionsMenueAuswertung {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler) return emptyList()
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return emptyList()
-        if (zug.phase == ZugPhase.Epizug) return listOf(AktionsMenueEintrag("zug-ende", AktionsMenueAktion.ZUG_BEENDEN, "Zug beenden"))
+        if (zug.phase == ZugPhase.Epizug) {
+            return if (ZugAuswertung.kannZugBeenden(zustand)) {
+                listOf(AktionsMenueEintrag("zug-ende", AktionsMenueAktion.ZUG_BEENDEN, "Zug beenden"))
+            } else emptyList()
+        }
         if (!zug.prozug.begonnen) return listOf(AktionsMenueEintrag("prozug-beginn", AktionsMenueAktion.PROZUG_BEGINNEN, "Prozug beginnen"))
         return buildList {
             ProzugAuswertung.plan(zustand)?.produktionsStandorte.orEmpty()

@@ -47,8 +47,45 @@ class BotKoordinator(
         val snapshot = synchronized(sitzung) { Triple(sitzung.zustand, sitzung.revision, sitzung.botFortschritt) }
         val (basis, revision, fort) = snapshot
         if (fort.pausiert || basis.ergebnis != null) return false
+        val offene = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung.offeneAngebote(basis)
+        val antwort = offene.firstOrNull { angebot ->
+            basis.spieler.any { it.id == angebot.an && it.steuerung == SpielerSteuerung.BOT }
+        }
+        if (antwort != null) {
+            val auswahl = if (basis.zugStatus?.phase == ZugPhase.Epizug) {
+                listOf(antwort.annehmen(), antwort.ablehnen())
+            } else listOf(antwort.ablehnen())
+            val vorzug = entscheide(basis.copy(spieler = basis.spieler.map { it.copy(passwortHash = "") }),
+                antwort.an, auswahl, emptySet())
+            val entscheidung = vorzug?.aktion?.takeIf { it in auswahl } ?: antwort.ablehnen()
+            return synchronized(sitzung) {
+                if (revision != sitzung.revision || fort != sitzung.botFortschritt) return true
+                sitzung.aktionAnwenden(entscheidung).getOrThrow()
+                sitzung.botFortschritt = fort.copy(
+                    meldung = vorzug?.begruendung ?: "Der Bot lehnt das Waffenstillstandsangebot ab.",
+                )
+                true
+            }
+        }
+        if (offene.isNotEmpty() && basis.spieler.any { it.id == basis.aktiverSpieler && it.steuerung == SpielerSteuerung.BOT }) {
+            return synchronized(sitzung) {
+                if (revision != sitzung.revision || fort != sitzung.botFortschritt) return true
+                sitzung.botFortschritt = fort.copy(
+                    pausiert = true,
+                    wartetAufMenschen = true,
+                    meldung = "Der Bot wartet auf die Antwort auf ein Waffenstillstandsangebot.",
+                )
+                false
+            }
+        }
+        fun offeneAntwort(bot: Spieler): Boolean = bot.id!=basis.aktiverSpieler && basis.handelsAngebote.any { angebot ->
+            angebot.status==HandelsAngebotStatus.OFFEN && angebot.anbieter==basis.aktiverSpieler &&
+                (angebot.empfaenger==null || angebot.empfaenger==bot.id) &&
+                listOf(SpielAktion.HandelsangebotAnnehmen(bot.id,angebot.id),SpielAktion.HandelsangebotAblehnen(bot.id,angebot.id))
+                    .none { "${bot.id}:${AktionsAuswertung.aktionsSchluessel(it)}" in fort.reaktionen }
+        }
         val bots = basis.spieler.filter { it.steuerung == SpielerSteuerung.BOT && it.id !in basis.ausgeschiedeneSpieler }
-            .sortedWith(compareBy<Spieler> { it.id != basis.aktiverSpieler }.thenBy { it.id.wert })
+            .sortedWith(compareBy<Spieler> { if(offeneAntwort(it)) 0 else if(it.id==basis.aktiverSpieler) 1 else 2 }.thenBy { it.id.wert })
         for (bot in bots) {
             if (bot.botStrategieVersion != 1) {
                 return synchronized(sitzung) {
@@ -84,7 +121,16 @@ class BotKoordinator(
                 it is SpielAktion.AnleihenangebotAnnehmen || it is SpielAktion.AnleihenangebotAblehnen ||
                 it is SpielAktion.FriedensvertragAnnehmen || it is SpielAktion.WaffenstillstandAnnehmen }
                 .filter { "${bot.id}:${AktionsAuswertung.aktionsSchluessel(it)}" !in aktuell.reaktionen }
+            val lagerEntscheidung = if (eigen && stand.zugStatus?.phase == ZugPhase.Prozug &&
+                stand.zugStatus?.prozug?.let { prozug ->
+                    prozug.verwaltungsVerpflichtungen.none { it.id !in prozug.versorgteStandorte &&
+                        it.id.ecke !in prozug.abgetrennteStandorte }
+                } == true && aktionen.any { it is SpielAktion.LagerAktion.UeberschussBehandeln }
+            ) aktionen.firstOrNull {
+                it is SpielAktion.AnlageErrichten && it.anlage == FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)
+            } ?: aktionen.firstOrNull { it is SpielAktion.LagerAktion.UeberschussBehandeln } else null
             val entscheidung = if (phaseBeendet) BotEntscheidung(aktionen.single(), "Abgewickelte Phase einschließlich Insolvenz verbindlich abschließen.")
+            else if (lagerEntscheidung != null) BotEntscheidung(lagerEntscheidung, "Lagerüberschuss auflösen.")
             else if (eigen && aktuell.schritte >= 64) {
                 aktionen.firstOrNull { it is SpielAktion.ProzugAbschliessen || it == SpielAktion.ZugBeenden }
                     ?.let { BotEntscheidung(it, "Aktionsgrenze erreicht; Phase regelgerecht abschließen.") }

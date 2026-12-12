@@ -121,6 +121,7 @@ fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
     BauteilTyp.KOHLEMINE -> R.drawable.wirtschaftseinheit_kohlemine
     BauteilTyp.STAHLFABRIK -> R.drawable.wirtschaftseinheit_stahlfabrik
     BauteilTyp.EISENMINE -> R.drawable.wirtschaftseinheit_eisenmine
+    BauteilTyp.LAGER -> R.drawable.wirtschaftseinheit_lager
     else -> null
 }
 

@@ -52,16 +52,19 @@ import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGenerator
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGeneratorKonfiguration
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGeneratorProfil
 import de.teutonstudio.zentralbank.fachlogik.generierung.VorkommensDichte
-import de.teutonstudio.zentralbank.fachlogik.modell.AKTUELLE_KARTEN_FORMAT_VERSION
+import de.teutonstudio.zentralbank.fachlogik.modell.KARTEN_FORMAT_VERSION_MIT_VORKOMMEN
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenAusrichtung
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenHimmelsmodus
 import de.teutonstudio.zentralbank.fachlogik.modell.RohstoffVorkommen
 import de.teutonstudio.zentralbank.fachlogik.modell.Spezialfeld
 import de.teutonstudio.zentralbank.fachlogik.modell.SpezialfeldTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
+import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import kotlinx.coroutines.launch
 import kotlin.math.exp
@@ -80,6 +83,7 @@ internal enum class KartenWerkzeug(val beschriftung: String) {
     GEBIRGE("Gebirge"),
     WUESTE("Wüste"),
     SUMPF("Sumpf"),
+    WASSEROEL("Wasseröl"),
     ROHOEL("Öl"),
     EISENERZ("Eisen"),
     KOHLE("Kohle"),
@@ -100,6 +104,7 @@ fun KartenEditorDialog(
     var verlaufIndex by remember(ausgangsvorlage) { mutableIntStateOf(0) }
     val entwurf = verlauf[verlaufIndex]
     var name by remember(ausgangsvorlage) { mutableStateOf(ausgangsvorlage.name) }
+    var polAuswahl by remember { mutableStateOf(false) }
     var werkzeug by remember { mutableStateOf(KartenWerkzeug.EBENE) }
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
     var wirdGespeichert by remember { mutableStateOf(false) }
@@ -214,6 +219,12 @@ fun KartenEditorDialog(
                             werkzeug = werkzeug,
                             beiWerkzeug = { werkzeug = it },
                             beiKarteGeneriert = ::uebernehme,
+                            beiHimmelsmodus = { modus ->
+                                polAuswahl = false
+                                uebernehme(entwurf.copy(ausrichtung = KartenAusrichtung(modus,
+                                    entwurf.ausrichtung.polFeld.takeUnless { modus == KartenHimmelsmodus.FEST })))
+                            },
+                            beiPolAuswahl = { polAuswahl = true },
                             beiAnsichtZuruecksetzen = draufsichtStatus::zuruecksetzen,
                             referenz = referenzStatus.referenz,
                             referenzWirdGeladen = referenzWirdGeladen,
@@ -246,7 +257,13 @@ fun KartenEditorDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onDreieckBeruehrt = { treffer ->
                                     fehlermeldung = null
-                                    uebernehme(entwurf.wendeWerkzeugAn(treffer, werkzeug))
+                                    if (polAuswahl) {
+                                        val feld = treffer.position.zuKartenFeld()
+                                        if (entwurf.hexagon.enthaelt(feld)) {
+                                            uebernehme(entwurf.copy(ausrichtung = entwurf.ausrichtung.copy(polFeld = feld)))
+                                            polAuswahl = false
+                                        } else fehlermeldung = "Wähle ein Feld innerhalb des gespeicherten Hexagons."
+                                    } else uebernehme(entwurf.wendeWerkzeugAn(treffer, werkzeug))
                                 },
                             )
                             SpielbrettKompass(
@@ -254,7 +271,7 @@ fun KartenEditorDialog(
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                             )
                             Text(
-                                text = if (referenzAusrichten) {
+                                text = if (polAuswahl) "Feld für den Pol wählen" else if (referenzAusrichten) {
                                     "Referenz ausrichten · Ziehen: verschieben · Pinch: skalieren"
                                 } else {
                                     "Tippen: Karte bearbeiten · Ziehen: verschieben · Pinch: zoomen"
@@ -330,6 +347,8 @@ private fun KartenWerkzeugleiste(
     werkzeug: KartenWerkzeug,
     beiWerkzeug: (KartenWerkzeug) -> Unit,
     beiKarteGeneriert: (KartenVorlage) -> Unit,
+    beiHimmelsmodus: (KartenHimmelsmodus) -> Unit,
+    beiPolAuswahl: () -> Unit,
     beiAnsichtZuruecksetzen: () -> Unit,
     referenz: KartenReferenz?,
     referenzWirdGeladen: Boolean,
@@ -372,6 +391,18 @@ private fun KartenWerkzeugleiste(
                 "${karte.hexagon.anzahlFelder} Dreiecke",
             style = MaterialTheme.typography.bodySmall,
         )
+        Text("Himmelsrichtungen", style = MaterialTheme.typography.titleSmall)
+        KartenHimmelsmodus.entries.forEach { modus ->
+            FilterChip(selected = modus == karte.ausrichtung.modus, onClick = { beiHimmelsmodus(modus) },
+                label = { Text(when (modus) {
+                    KartenHimmelsmodus.FEST -> "Norden oben"
+                    KartenHimmelsmodus.NORDPOL -> "Nordpol"
+                    KartenHimmelsmodus.SUEDPOL -> "Südpol"
+                }) })
+        }
+        if (karte.ausrichtung.modus != KartenHimmelsmodus.FEST) {
+            OutlinedButton(onClick = beiPolAuswahl) { Text("Pol auf Karte wählen") }
+        }
         Text("Ansicht", style = MaterialTheme.typography.titleSmall)
         OutlinedButton(onClick = beiAnsichtZuruecksetzen) {
             Text("Zentrieren")
@@ -519,9 +550,12 @@ private fun KartenWerkzeugleiste(
             }
         }
         Text(
-            "Beim Setzen außerhalb wächst der Radius automatisch. Wasser wird nicht als Fläche " +
-                "gespeichert oder dargestellt. Bergbauvorkommen liegen nur im Gebirge; Öl darf " +
-                "auf jedem Landgelände liegen. Ein Teich entfernt dort vorhandene Vorkommen.",
+            "Wasseröl lässt sich auf Wasser innerhalb der Karte setzen. Ein Teich entfernt vorhandene Vorkommen. " +
+                if (VorkommensArt.LEHM.erlaubtAuf(GelaendeTyp.EBENE, karte.formatVersion)) {
+                    "Rohstoffvorkommen lassen sich auf jedem Landgelände setzen."
+                } else {
+                    "Eisenerz, Kohle und Lehm gehören ins Gebirge. Öl ist auf jedem Landgelände möglich."
+                },
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
@@ -542,7 +576,8 @@ internal fun KartenVorlage.wendeWerkzeugAn(
         val land = landNachPosition.toMutableMap().apply { remove(position) }
         val neueFelder = land.zuSortiertenGelaendefeldern()
         return copy(
-            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position)),
+            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
+                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
             gelaendefelder = neueFelder,
             spezialfelder = spezialfelder.filterNot { spezialfeld ->
                 position in spezialfeld.positionen
@@ -552,11 +587,15 @@ internal fun KartenVorlage.wendeWerkzeugAn(
     }
 
     werkzeug.vorkommenOderNull()?.let { art ->
-        val gelaende = landNachPosition[position] ?: return this
-        if (spezialfelder.any { position in it.positionen }) return this
-        if (art != VorkommensArt.ROHOEL && gelaende != GelaendeTyp.GEBIRGE) return this
+        val gelaende = landNachPosition[position]
+        if (art == VorkommensArt.WASSEROEL) {
+            if (gelaende != null || !hexagon.enthaelt(position)) return this
+        } else {
+            if (gelaende == null || !art.erlaubtAuf(gelaende, formatVersion)) return this
+            if (spezialfelder.any { position in it.positionen }) return this
+        }
         return copy(
-            formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
+            formatVersion = maxOf(formatVersion, KARTEN_FORMAT_VERSION_MIT_VORKOMMEN),
             vorkommen = vorkommen
                 .filterNot { eintrag -> eintrag.position == position }
                 .plus(RohstoffVorkommen(position, art))
@@ -566,7 +605,6 @@ internal fun KartenVorlage.wendeWerkzeugAn(
 
     if (werkzeug == KartenWerkzeug.VORKOMMEN_ENTFERNEN) {
         return copy(
-            formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
             vorkommen = vorkommen.filterNot { eintrag -> eintrag.position == position },
         )
     }
@@ -598,7 +636,8 @@ internal fun KartenVorlage.wendeWerkzeugAn(
                     .thenBy { it.mittelpunkt.x },
             )
         return copy(
-            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position)),
+            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
+                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
             gelaendefelder = neueFelder,
             spezialfelder = neueSpezialfelder,
             vorkommen = vorkommen.filterNot { eintrag -> eintrag.position in positionen },
@@ -607,16 +646,14 @@ internal fun KartenVorlage.wendeWerkzeugAn(
 
     val gelaende = requireNotNull(werkzeug.gelaendeOderNull())
     val vorhandenesVorkommen = vorkommenAn(position)
-    if (
-        vorhandenesVorkommen in setOf(VorkommensArt.EISENERZ, VorkommensArt.KOHLE, VorkommensArt.LEHM) &&
-        gelaende != GelaendeTyp.GEBIRGE
-    ) {
+    if (vorhandenesVorkommen?.erlaubtAuf(gelaende, formatVersion) == false) {
         return this
     }
     val land = landNachPosition.toMutableMap().apply { put(position, gelaende) }
     val neueFelder = land.zuSortiertenGelaendefeldern()
     return copy(
-        hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position)),
+        hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
+                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
         gelaendefelder = neueFelder,
     )
 }
@@ -629,6 +666,7 @@ private fun KartenWerkzeug.gelaendeOderNull(): GelaendeTyp? = when (this) {
     KartenWerkzeug.WUESTE -> GelaendeTyp.WUESTE
     KartenWerkzeug.SUMPF -> GelaendeTyp.SUMPF
     KartenWerkzeug.ROHOEL,
+    KartenWerkzeug.WASSEROEL,
     KartenWerkzeug.EISENERZ,
     KartenWerkzeug.KOHLE,
     KartenWerkzeug.LEHM,
@@ -638,6 +676,7 @@ private fun KartenWerkzeug.gelaendeOderNull(): GelaendeTyp? = when (this) {
 }
 
 private fun KartenWerkzeug.vorkommenOderNull(): VorkommensArt? = when (this) {
+    KartenWerkzeug.WASSEROEL -> VorkommensArt.WASSEROEL
     KartenWerkzeug.ROHOEL -> VorkommensArt.ROHOEL
     KartenWerkzeug.EISENERZ -> VorkommensArt.EISENERZ
     KartenWerkzeug.KOHLE -> VorkommensArt.KOHLE
@@ -657,6 +696,7 @@ private fun KartenWerkzeug.istGelaendeWerkzeug(): Boolean = when (this) {
 
 private fun KartenWerkzeug.istVorkommensWerkzeug(): Boolean = when (this) {
     KartenWerkzeug.ROHOEL,
+    KartenWerkzeug.WASSEROEL,
     KartenWerkzeug.EISENERZ,
     KartenWerkzeug.KOHLE,
     KartenWerkzeug.LEHM,

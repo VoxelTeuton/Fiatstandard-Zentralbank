@@ -46,6 +46,7 @@ Der Regelwerksdialog ersetzt den darunterliegenden Spielinhalt nicht.
 
 ## Kartenherkunft
 
-Europa und Eurasien beruhen auf Natural Earth; die Westeros-Fankartendaten
-unterliegen CC-BY-NC-SA-3.0. Quellen, Projektionsregeln und Herstellung beschreibt
-das unveränderte [Quellenverzeichnis der Karten](../tools/karten/quellen/README.md).
+Globus, der amerikanische Doppelkontinent und der eurasisch-afrikanische
+Doppelkontinent beruhen auf Natural Earth. Die historischen Westeros-Daten
+unterliegen CC BY-NC-SA 3.0. Das Quellenverzeichnis beschreibt Projektionen,
+Rohstoffregionen und Herstellung. [Kartenquellen](../tools/karten/quellen/README.md)

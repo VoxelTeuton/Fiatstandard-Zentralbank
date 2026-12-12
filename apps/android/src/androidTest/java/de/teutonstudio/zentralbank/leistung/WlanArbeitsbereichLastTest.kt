@@ -57,7 +57,7 @@ class WlanArbeitsbereichLastTest {
         compose.runOnIdle {
             val aktiv = gespeichert.last().events.single { it.id == gespeichert.last().aktivesEventId }
             val entwurf = aktiv.inhalt as SpielEventInhalt.Kartenentwurf
-            assertEquals("krieg:panzer bauen", entwurf.werkzeug)
+            assertEquals("krieg:Panzer bauen", entwurf.werkzeug)
             assertTrue(entwurf.ortsauswahlAktiv)
             assertEquals(1, ausgefuehrt.size)
         }

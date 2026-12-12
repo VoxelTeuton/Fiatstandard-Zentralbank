@@ -14,10 +14,16 @@ internal object ZugRegelwerk {
         zustand: SpielZustand,
         ereignis: SpielEreignis,
     ) {
+        if (ereignis is SpielEreignis.WaffenstillstandsangebotAufgehoben ||
+            ereignis == SpielEreignis.BankUndOffshoreRegelnAktiviert
+        ) return
         if (zustand.ergebnis != null) {
             error("Die Partie ist bereits beendet; weitere Aktionen sind nicht zulässig.")
         }
         if (ereignis is SpielEreignis.PartieBeendet) return
+        if (zustand.spielabschnitt == Spielabschnitt.REGULAER &&
+            (ereignis is SpielEreignis.WaffenstillstandAbgelehnt || ereignis is SpielEreignis.WaffenstillstandZurueckgezogen)
+        ) return
         if (ereignis is SpielEreignis.AngeboteAbgelaufen) return
         if (ereignis is SpielEreignis.SpielerAusgeschieden) {
             return
@@ -49,6 +55,7 @@ internal object ZugRegelwerk {
 
         val zug = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }
         when (ereignis) {
+            SpielEreignis.BankUndOffshoreRegelnAktiviert -> Unit
             is SpielEreignis.SpielerStilGesetzt -> {
                 require(ereignis.spieler == zug.spieler) {
                     "Nur der aktive Spieler darf seinen KI-Stil ändern."
@@ -56,6 +63,9 @@ internal object ZugRegelwerk {
             }
             is SpielEreignis.BelagerungAktualisiert,
             is SpielEreignis.FriedensvertragAbgeschlossen,
+            is SpielEreignis.WaffenstillstandAbgelehnt,
+            is SpielEreignis.WaffenstillstandZurueckgezogen,
+            is SpielEreignis.WaffenstillstandsangebotAufgehoben,
             is SpielEreignis.KampfAufgeloest -> Unit
             is SpielEreignis.HandelsangebotErstellt -> {
                 pruefeHandelsphase(zug)
@@ -108,6 +118,7 @@ internal object ZugRegelwerk {
             is SpielEreignis.AngeboteAbgelaufen -> Unit
             is SpielEreignis.SpielerAusgeschieden,
             is SpielEreignis.PartieBeendet -> Unit // vor dem when abschließend geprüft
+            is SpielEreignis.LagerAktionAusgefuehrt -> Unit // Das Lagerregelwerk prüft Phase und Spieler.
             is SpielEreignis.ProzugBegonnen -> {
                 require(zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen) {
                     "Der Prozug wurde bereits begonnen oder ist nicht aktiv."
@@ -146,7 +157,8 @@ internal object ZugRegelwerk {
                 require(ereignis.neueAnleihe.emittent == zug.spieler) {
                     "Nur der aktive Spieler darf seine Anleihe aufstocken."
                 }
-                pruefeNichtFaellig(zug, ereignis.alteAnleihe)
+                pruefeNichtFaellig(zug, ereignis.alteAnleihe,
+                    rueckkaufAbloesbar = zustand.bankUndOffshoreRegelnAktiv && ereignis.glaeubiger == KontoId.Bank)
             }
             is SpielEreignis.AnleiheGekauft -> {
                 pruefeHandelsphase(zug)
@@ -175,15 +187,25 @@ internal object ZugRegelwerk {
             is SpielEreignis.FeldAnlagenZustandGeaendert,
             is SpielEreignis.SeewegEingerichtet,
             is SpielEreignis.SeewegEntfernt,
-            is SpielEreignis.SeewegRouteGeaendert -> {
-                pruefeEpizug(zug)
+            is SpielEreignis.SeewegRouteGeaendert,
+            is SpielEreignis.OffshoreAusgefuehrt -> {
+                val lagerbau = ereignis is SpielEreignis.NeutraleAnlageErrichtet &&
+                    (ereignis.anlage as? de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage.Wirtschaftsregion)
+                        ?.bauteil == de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp.LAGER
+                val beutezug = zustand.lagerwirtschaft?.offeneBeute.orEmpty().any { it.spieler == zug.spieler }
+                if (zug.phase == ZugPhase.Prozug && (lagerbau || beutezug && ereignis is SpielEreignis.SchieneGebaut)) {
+                    pruefeBegonnenenProzug(zug)
+                } else pruefeEpizug(zug)
                 require(ereignis.primaererSpieler() == zug.spieler) {
                     "Nur der aktive Spieler darf bauen oder die Karte ändern."
                 }
             }
             is SpielEreignis.VerwaltungsruineRepariert,
             is SpielEreignis.VerwaltungsruineAbgerissen -> {
-                pruefeEpizug(zug)
+                if (zug.phase == ZugPhase.Prozug && ereignis is SpielEreignis.VerwaltungsruineRepariert &&
+                    zustand.lagerwirtschaft?.offeneBeute.orEmpty().any {
+                        it.spieler == zug.spieler && it.standort == ereignis.ecke
+                    }) pruefeBegonnenenProzug(zug) else pruefeEpizug(zug)
                 require(ereignis.primaererSpieler() == zug.spieler) {
                     "Nur der aktive Spieler darf eine Verwaltungsruine bearbeiten."
                 }
@@ -309,10 +331,13 @@ internal object ZugRegelwerk {
     private fun pruefeNichtFaellig(
         zug: ZugStatus,
         anleihe: de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId,
+        rueckkaufAbloesbar: Boolean = false,
     ) {
         require(zug.prozug.verbindlichkeiten.none { verbindlichkeit ->
             verbindlichkeit.id.anleihe == anleihe &&
-                verbindlichkeit.id !in zug.prozug.beglicheneVerbindlichkeiten
+                verbindlichkeit.id !in zug.prozug.beglicheneVerbindlichkeiten &&
+                !(rueckkaufAbloesbar && verbindlichkeit.empfaenger == KontoId.Bank &&
+                    verbindlichkeit.id.art == de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt.RUECKKAUF)
         }) { "Eine im Prozug fällige Anleihe darf nicht mehr gehandelt werden." }
     }
 
@@ -346,6 +371,7 @@ internal object ZugRegelwerk {
         is SpielEreignis.KartenBelegungEntfernt -> spieler
         is SpielEreignis.KartenBauwerkZustandGeaendert -> spieler
         is SpielEreignis.FeldAnlagenZustandGeaendert -> spieler
+        is SpielEreignis.OffshoreAusgefuehrt -> aktion.spieler
         is SpielEreignis.SeewegEingerichtet -> spieler
         is SpielEreignis.SeewegEntfernt -> spieler
         is SpielEreignis.SeewegRouteGeaendert -> spieler
@@ -358,6 +384,9 @@ internal object ZugRegelwerk {
         is SpielEreignis.KriegsAllianzBeigetreten -> spieler
         is SpielEreignis.WaffenstillstandAngeboten -> von
         is SpielEreignis.WaffenstillstandGeschlossen -> angenommenVon
+        is SpielEreignis.WaffenstillstandAbgelehnt -> an
+        is SpielEreignis.WaffenstillstandZurueckgezogen -> von
+        is SpielEreignis.WaffenstillstandsangebotAufgehoben -> null
         is SpielEreignis.KriegKapituliert -> spieler
         is SpielEreignis.FriedensvertragVorgeschlagen -> vertrag.angenommenVon.firstOrNull()
         is SpielEreignis.FriedensvertragAngenommen -> spieler

@@ -1,9 +1,11 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenAusrichtung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
@@ -25,6 +27,7 @@ data class Spielbrett3DModell(
     val zeigeBearbeitungsRaster: Boolean = false,
     val zeigeWasserFlaeche: Boolean = true,
     val unbegrenztesBearbeitungsRaster: Boolean = false,
+    val himmelsausrichtung: KartenAusrichtung = KartenAusrichtung(),
 ) {
     init {
         auflagen.forEach { auflage ->
@@ -101,7 +104,16 @@ data class SpielObjektTyp(
     val infos: List<SpielObjektInfoEintrag> = emptyList(),
     val spieler: Set<String> = emptySet(),
     val modellAsset: SpielbrettModellAsset? = SpielbrettModellAsset.fuerForm(form),
+    val bankStufe: Int = 1,
+    val bankBestand: GeschaeftsbankBestand = GeschaeftsbankBestand.LEER,
 )
+
+@Immutable
+data class GeschaeftsbankBestand(val anleihen: Int, val rundenzinsen: Geld, val modellstufe: Int = 0) {
+    companion object {
+        val LEER = GeschaeftsbankBestand(0, Geld.NULL)
+    }
+}
 
 @Immutable
 data class SpielObjektInfoEintrag(

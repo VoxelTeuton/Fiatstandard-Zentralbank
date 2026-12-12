@@ -21,6 +21,110 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.measureTimeMillis
 
 class WlanTransportLastTest {
+    @Test fun kompakterHttpAbrufErhaeltZehntausenderStapelTeilgruppenUndRevisionsschutz() = runBlocking {
+        val anna = SpielerId("anna")
+        val bert = SpielerId("bert")
+        val grund = Spielkarte(id = "wlan-stapel", name = "WLAN-Stapel", hexagon = KartenHexagon(radius = 32))
+        val start = grund.wasserKanten().first()
+        val einheiten = List(20000) { KriegsEinheitBelegung("e-$it", KriegsEinheitTyp.KRIEGSSCHIFF,
+            if (it < 10000) anna else bert, ort = KartenOrt.Kante(start)) }
+        val zustand = SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20)), Spieler(bert, "Bert")),
+            karte = grund.copy(gelaendefelder = listOf(GelaendeFeld(angrenzendeFelder(start).first(), GelaendeTyp.EBENE)),
+                belegung = KartenBelegung(kriegseinheiten = einheiten)), rundenzähler = 1,
+            zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
+        val ablage = JsonTestAblage(GespeichertesSpiel(7, zustand))
+        WlanMehrspielerLaufzeit.verbindungVerlassen()
+        WlanSpielHost(SpielNetzwerkDienst(ablage), 7).use { host ->
+            host.starten()
+            try {
+                val endpunkt = WlanEndpunkt("127.0.0.1", host.port, 7)
+                val client = WlanSpielClient(endpunkt)
+                val sitzung = client.beitreten("Anna")
+                val fremd = client.beitreten("Bert")
+                lateinit var kompakt: ErlaubteAktionenDto
+                val abruf = measureTimeMillis { kompakt = client.erlaubteAktionen(sitzung.sessionToken, bewegungenAlsAuswahl = true) }
+                assertEquals(einheiten.take(10000).map { it.id }.sorted(), kompakt.bewegungsStapel!!.single().einheitenIds)
+                assertEquals(start, kompakt.bewegungsStapel!!.single().position)
+                assertTrue(kompakt.aktionen.map { it.zuDomain() }.none { it is SpielAktion.KriegsEinheitBewegen || it is SpielAktion.KriegsEinheitenBewegen })
+                assertTrue(client.erlaubteAktionen(fremd.sessionToken, bewegungenAlsAuswahl = true).bewegungsStapel!!.isEmpty())
+                val alle = kompakt.bewegungsStapel!!.single().einheitenIds.toSet()
+                lateinit var ziele: ErlaubteAktionenDto
+                val pruefung = measureTimeMillis { ziele = client.bewegungsZiele(sitzung.sessionToken, null, alle, 0) }
+                assertTrue(ziele.aktionen.isNotEmpty())
+                assertTrue(ziele.aktionen.all { (it.zuDomain() as SpielAktion.KriegsEinheitenBewegen).ids == alle.sorted() })
+                val teil = setOf("e-9999", "e-2", "e-517")
+                val teilAntwort = client.bewegungsZiele(sitzung.sessionToken, null, teil, 0)
+                assertTrue(teilAntwort.aktionen.isNotEmpty())
+                assertTrue(teilAntwort.aktionen.all { (it.zuDomain() as SpielAktion.KriegsEinheitenBewegen).ids == teil.sorted() })
+                assertTrue(client.bewegungsZiele(fremd.sessionToken, null, teil, 0).aktionen.isEmpty())
+                assertTrue(client.bewegungsZiele(sitzung.sessionToken, null, setOf("e-0", "e-10000"), 0).aktionen.isEmpty())
+                assertTrue(client.bewegungsZiele(sitzung.sessionToken, null, setOf("fehlt"), 0).aktionen.isEmpty())
+                assertTrue(client.bewegungsZiele(sitzung.sessionToken, null, emptySet(), 0).aktionen.isEmpty())
+                assertTrue(runCatching { client.bewegungsZiele(sitzung.sessionToken, null, teil, -1) }.exceptionOrNull() is java.io.IOException)
+                assertTrue(runCatching { client.bewegungsZiele("ungueltig", null, teil, 0) }.exceptionOrNull() is java.io.IOException)
+                lateinit var uiSitzung: de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerZustand
+                val beitritt = measureTimeMillis {
+                    assertTrue(WlanMehrspielerLaufzeit.beitreten(endpunkt, "Anna"))
+                    uiSitzung = WlanMehrspielerLaufzeit.zustand.value
+                }
+                assertNull(uiSitzung.fehler)
+                assertEquals(10000, uiSitzung.erlaubteAktionen!!.bewegungsStapel!!.single().einheitenIds.size)
+                assertEquals(teilAntwort.aktionen.map { it.zuDomain() }, WlanMehrspielerLaufzeit.bewegungsZiele(teil, 0))
+                client.aktionAusfuehren(sitzung.sessionToken, AktionAusfuehrenAnfrageDto(
+                    aktion = teilAntwort.aktionen.first(), expectedRevision = 0, commandId = "wlan-teilgruppe"))
+                val danach = client.beobachten(sitzung.sessionToken)
+                assertEquals(teil.sorted(), (danach.plan!!.eintraege.single().aktion as SpielAktion.KriegsEinheitenBewegen).ids)
+                val neu = client.erlaubteAktionen(sitzung.sessionToken, bewegungenAlsAuswahl = true)
+                assertEquals(danach.revision, neu.revision)
+                assertEquals(listOf(3, 9997), neu.bewegungsStapel!!.map { it.einheitenIds.size }.sorted())
+                assertTrue(runCatching { client.bewegungsZiele(sitzung.sessionToken, null, teil, 0) }.exceptionOrNull() is java.io.IOException)
+                val fremdeSicht = client.beobachten(fremd.sessionToken)
+                assertNull(fremdeSicht.plan)
+                assertEquals(KartenOrt.Kante(start), fremdeSicht.beobachtung.karte!!.kriegseinheiten.first { it.id == "e-2" }.ort)
+                WlanMehrspielerLaufzeit.aktualisieren()
+                val tor = ablage.naechsteLadungAnhalten()
+                val verzoegert = async { runCatching { WlanMehrspielerLaufzeit.bewegungsZiele(teil, danach.revision) } }
+                try {
+                    withTimeout(10000) { tor.begonnen.await() }
+                    WlanMehrspielerLaufzeit.verbindungVerlassen()
+                } finally { tor.freigabe.complete(Unit) }
+                assertTrue(withTimeout(10000) { verzoegert.await() }.isFailure)
+                assertNull(WlanMehrspielerLaufzeit.zustand.value.sitzung)
+                println("WLAN_TRUPPENAUSWAHL einheiten=20000 eigener_stapel=10000 kompakt_ms=$abruf ziele=${ziele.aktionen.size} pruefung_ms=$pruefung ui_beitritt_ms=$beitritt teilgruppe=korrekt revision_und_sitzungswechsel=geschuetzt")
+            } finally { WlanMehrspielerLaufzeit.verbindungVerlassen() }
+        }
+    }
+
+    @Test fun kleinerKompakterAbrufBehaeltAlteAktionenUndVollstaendigeTeilgruppenauswahl() = runBlocking {
+        val anna = SpielerId("anna")
+        val grund = Spielkarte(id = "wlan-klein", name = "WLAN", hexagon = KartenHexagon(radius = 2))
+        val start = grund.wasserKanten().first()
+        val zustand = SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20))),
+            karte = grund.copy(gelaendefelder = listOf(GelaendeFeld(angrenzendeFelder(start).first(), GelaendeTyp.EBENE)),
+                belegung = KartenBelegung(kriegseinheiten = List(3) { KriegsEinheitBelegung("e-$it", KriegsEinheitTyp.KRIEGSSCHIFF, anna, ort = KartenOrt.Kante(start)) })),
+            rundenzähler = 1, zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
+        WlanSpielHost(SpielNetzwerkDienst(JsonTestAblage(GespeichertesSpiel(7, zustand))), 7).use { host ->
+            host.starten()
+            val client = WlanSpielClient(WlanEndpunkt("127.0.0.1", host.port, 7))
+            val token = client.beitreten("Anna").sessionToken
+            val alt = client.erlaubteAktionen(token)
+            val kompakt = client.erlaubteAktionen(token, bewegungenAlsAuswahl = true)
+            assertEquals(alt.aktionen.filterNot { val a = it.zuDomain(); a is SpielAktion.KriegsEinheitBewegen || a is SpielAktion.KriegsEinheitenBewegen }, kompakt.aktionen)
+            assertNull(alt.bewegungsStapel)
+            val roh = roheAntwort(host.port, "/api/v1/games/7/actions", token, null).second.toString(Charsets.UTF_8)
+            assertFalse(Json.parseToJsonElement(roh).jsonObject.containsKey("bewegungsStapel"))
+            val engine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine()
+            val kanten = grund.hexagon.felder().flatMap { it.kanten() }.distinct()
+            for (maske in 1..7) {
+                val ids = (0..2).filter { maske and (1 shl it) != 0 }.map { "e-$it" }
+                val erwartet = kanten.map { ziel -> if (ids.size == 1) SpielAktion.KriegsEinheitBewegen(anna, ids.single(), ziel)
+                    else SpielAktion.KriegsEinheitenBewegen(anna, ids, ziel) }.filter { engine.pruefe(zustand, it).isSuccess }
+                    .sortedBy(de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung::aktionsSchluessel)
+                assertEquals(erwartet, client.bewegungsZiele(token, null, ids.toSet(), 0).aktionen.map { it.zuDomain() })
+            }
+        }
+    }
+
     @Test fun verspaeteteEchteHttpAntwortStelltVerlasseneSitzungNichtWiederHer() = runBlocking {
         val spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }
         val gespeichert = GespeichertesSpiel(7, SpielZustand(spieler = spieler),
@@ -148,6 +252,25 @@ class WlanTransportLastTest {
             val erwartet = spieler.take(2).map {
                 de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(zustand, it.id)
             }
+            val pfad = "/api/v1/games/7/observation"
+            val identisch = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, null)
+            val gzip = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, "br, GZip; q=0.8")
+            assertNull(identisch.first["content-encoding"])
+            assertEquals("gzip", gzip.first["content-encoding"])
+            assertEquals(gzip.second.size.toString(), gzip.first["content-length"])
+            assertEquals("Accept-Encoding", gzip.first["vary"])
+            val entpackt = java.util.zip.GZIPInputStream(gzip.second.inputStream()).use { it.readBytes() }
+            assertArrayEquals(identisch.second, entpackt)
+            assertEquals(erwartet[0], Json { classDiscriminator = "art" }
+                .decodeFromString<SpielBeobachtungAntwortDto>(entpackt.toString(Charsets.UTF_8)).beobachtung)
+            assertTrue("Große Karten müssen auf der Leitung deutlich kleiner werden", gzip.second.size < identisch.second.size / 3)
+            val ausgeschlossen = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, "gzip;q=0, *;q=1")
+            assertNull(ausgeschlossen.first["content-encoding"])
+            assertArrayEquals(identisch.second, ausgeschlossen.second)
+            val klein = roheAntwort(host.port, pfad, "ungueltig", "gzip")
+            assertNull(klein.first["content-encoding"])
+            assertTrue(klein.second.size < 4096)
+            println("WLAN_KARTEN_KOMPRESSION identity_bytes=${identisch.second.size} gzip_bytes=${gzip.second.size} inhalt=bytegleich")
             val dauer = measureTimeMillis {
                 coroutineScope {
                     clients.mapIndexed { i, client -> async {
@@ -228,6 +351,25 @@ class WlanTransportLastTest {
             } finally { WlanMehrspielerLaufzeit.verbindungVerlassen() }
         }
     }
+
+    private fun roheAntwort(port: Int, pfad: String, token: String, kodierung: String?): Pair<Map<String, String>, ByteArray> =
+        java.net.Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 8000
+            val anfrage = buildString {
+                append("GET $pfad HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $token\r\n")
+                if (kodierung != null) append("accept-encoding: $kodierung\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            socket.getOutputStream().write(anfrage.toByteArray(Charsets.ISO_8859_1))
+            val antwort = socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+            val trennung = antwort.indexOf("\r\n\r\n")
+            assertTrue(trennung > 0)
+            val kopf = antwort.substring(0, trennung).split("\r\n")
+            val felder = kopf.drop(1).associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+            val bytes = antwort.substring(trennung + 4).toByteArray(Charsets.ISO_8859_1)
+            assertEquals(bytes.size.toString(), felder["content-length"])
+            felder to bytes
+        }
 
     /** Jede Abfrage dekodiert einen neuen vollständigen Datensatz; kein Objektidentitäts-Cache. */
     private class JsonTestAblage(spiel: GespeichertesSpiel) : SpielAblage {

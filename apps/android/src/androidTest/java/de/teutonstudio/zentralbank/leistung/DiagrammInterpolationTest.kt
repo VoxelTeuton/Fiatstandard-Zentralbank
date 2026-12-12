@@ -25,6 +25,35 @@ class DiagrammInterpolationTest {
     } as CartesianDrawingContext
 
     @Test
+    fun waagerechteAbschnitteBehaltenAuchMitPunktenDasExakteRaster() {
+        for (richtung in listOf(-1, 1)) for (gepunktet in listOf(false, true)) {
+            val punkte = List(20000) { index ->
+                Offset(if (richtung > 0) index * .01f else 220 - index * .01f,
+                    when { index < 7000 -> 20f; index < 13000 -> 70f; else -> 40f })
+            }
+            for (ausschnitt in listOf(punkte.indices, 5000..16000, 9000..10000)) {
+                val referenz = Path()
+                val optimiert = Path()
+                LineCartesianLayer.Interpolator.Sharp.interpolate(context, referenz, punkte, ausschnitt)
+                DichteabhaengigerLinienInterpolator.interpolate(context, optimiert, punkte, ausschnitt)
+                fun raster(path: Path): IntArray {
+                    val bitmap = android.graphics.Bitmap.createBitmap(240, 100, android.graphics.Bitmap.Config.ARGB_8888)
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.RED
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 2f
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        if (gepunktet) pathEffect = android.graphics.DashPathEffect(floatArrayOf(2f, 4f), 0f)
+                    }
+                    android.graphics.Canvas(bitmap).drawPath(path.asAndroidPath(), paint)
+                    return IntArray(240 * 100).also { bitmap.getPixels(it, 0, 240, 0, 0, 240, 100); bitmap.recycle() }
+                }
+                assertArrayEquals("richtung=$richtung gepunktet=$gepunktet ausschnitt=$ausschnitt", raster(referenz), raster(optimiert))
+            }
+        }
+    }
+
+    @Test
     fun dichteLinieBehaeltAllePunkteUndZoomStelltBisherigeKurveWiederHer() {
         for (richtung in listOf(-1, 1)) {
             val punkte = List(2000) { Offset(it * richtung.toFloat(), if (it % 2 == 0) 10f else 20f) }

@@ -63,17 +63,19 @@ fun AktionsMenue(
             AktionsBereich.ANLEIHEN -> RegelwerkAbschnitt.ANLEIHEN
             else -> RegelwerkAbschnitt.SPIELZUG
         })
-        zustand.bestaetigung?.let { bestaetigung ->
-            Text(bestaetigung.titel, style = MaterialTheme.typography.titleMedium)
-            Text(bestaetigung.zusammenfassung)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = beiAbbrechen, modifier = Modifier.weight(1f)) { Text("Abbrechen") }
-                Button(onClick = beiBestaetigen, modifier = Modifier.weight(1f)) { Text("Bestätigen") }
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            zustand.bestaetigung?.let { bestaetigung ->
+                Text(bestaetigung.titel, style = MaterialTheme.typography.titleMedium)
+                Text(bestaetigung.zusammenfassung)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = beiAbbrechen, modifier = Modifier.weight(1f)) { Text("Abbrechen") }
+                    Button(onClick = beiBestaetigen, modifier = Modifier.weight(1f)) { Text("Bestätigen") }
+                }
+            } ?: when (zustand.ausgewaehlterBereich) {
+                null -> AktionsBereiche(zustand.bereiche, beiBereichAuswaehlen)
+                AktionsBereich.KI -> KiBereich(zustand.kiStil, beiKiStil, debugZugaenglich, beiDebugOeffnen)
+                else -> AktionsEintraege(zustand, beiEintragAuswaehlen, beiErneutVersuchen)
             }
-        } ?: when (zustand.ausgewaehlterBereich) {
-            null -> AktionsBereiche(zustand.bereiche, beiBereichAuswaehlen)
-            AktionsBereich.KI -> KiBereich(zustand.kiStil, beiKiStil, debugZugaenglich, beiDebugOeffnen)
-            else -> AktionsEintraege(zustand, beiEintragAuswaehlen, beiErneutVersuchen)
         }
         OutlinedButton(onClick = beiSchliessen, modifier = Modifier.fillMaxWidth()) { Text("Schließen") }
     }

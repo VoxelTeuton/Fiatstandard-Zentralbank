@@ -60,11 +60,11 @@ class DomainMappingTest {
         assertEquals(TestSpiel.aktuelleRunde - 1, state.rundenzähler)
         assertEquals(TestSpiel.spielerStringListe, state.spieler.map { it.name })
         assertEquals(Basispunkte((TestSpiel.aktuellerLeitzinssatz * 100).toInt()), state.leitzins)
-        assertEquals("testspiel-europa-5-kontinental", state.karte?.id)
-        assertEquals(46, state.karte?.hexagon?.radius)
+        assertEquals("testspiel-eurasien-afrika-5-kontinental", state.karte?.id)
+        assertEquals(52, state.karte?.hexagon?.radius)
         assertEquals(
             de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
-                .vorlage("europa-5-kontinental.json").gelaendefelder,
+                .vorlage("eurasien-afrika-5-kontinental.json").gelaendefelder,
             state.karte?.gelaendefelder,
         )
         val karte = requireNotNull(state.karte)

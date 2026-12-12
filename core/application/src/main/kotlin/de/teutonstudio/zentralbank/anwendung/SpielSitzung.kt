@@ -3,9 +3,11 @@ package de.teutonstudio.zentralbank.anwendung
 import de.teutonstudio.zentralbank.fachlogik.ablauf.EreignisVerlauf
 import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsMenueAuswertung
 import de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine
 import de.teutonstudio.zentralbank.fachlogik.engine.SpielSchrittErgebnis
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
+import de.teutonstudio.zentralbank.fachlogik.engine.TypisierteAktionsAuswahl
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
@@ -219,8 +221,22 @@ class SpielSitzung(
         }
         // Nur den Snapshot erfassen, nicht die ganze Vorschau unter der Sitzungssperre berechnen.
         val basis = PhasenPlanAuswertung.auswerten(grundzustand, plan.copy(eintraege = plan.eintraege.take(index)), engine).vorschau
-        val klasse = plan.eintraege[index].aktion!!::class
-        val alternativen = engine.erlaubteAktionen(basis, spieler).filter { it::class == klasse && !it.istPhasenSteuerung() }
+        val alternativen = when (val aktion = requireNotNull(plan.eintraege[index].aktion)) {
+            is SpielAktion.KriegsEinheitBewegen ->
+                AktionsMenueAuswertung.legaleBewegungen(basis, spieler, setOf(aktion.id), engine)
+            is SpielAktion.KriegsEinheitenBewegen -> {
+                val ids = aktion.ids.toSet()
+                if (ids.size == aktion.ids.size) AktionsMenueAuswertung.legaleBewegungen(basis, spieler, ids, engine)
+                else emptyList()
+            }
+            else -> {
+                val klasse = aktion::class
+                val kandidaten = if (engine is TypisierteAktionsAuswahl) {
+                    engine.erlaubteAktionenVomTyp(basis, spieler, klasse)
+                } else engine.erlaubteAktionen(basis, spieler)
+                kandidaten.filter { it::class == klasse && !it.istPhasenSteuerung() }
+            }
+        }
         synchronized(this) {
             if (zustand === grundzustand && planFuer(spieler) == plan) {
                 alternativenCache = AlternativenCache(grundzustand, plan, id, alternativen)
@@ -285,7 +301,6 @@ class SpielSitzung(
         is SpielAktion.HandelsangebotAnnehmen -> setOf(aktion.spieler, zustand.handelsAngebote.single { it.id == aktion.angebot }.anbieter)
         is SpielAktion.AnleihenangebotAnnehmen -> setOf(aktion.spieler, zustand.anleihenAngebote.single { it.id == aktion.angebot }.anbieter)
         is SpielAktion.FriedensvertragAnnehmen -> zustand.friedensvertraege.single { it.id == aktion.vertrag }.beteiligteSpieler
-        is SpielAktion.WaffenstillstandAnnehmen -> setOf(aktion.spieler, aktion.von)
         else -> error("Keine Vertragsannahme.")
     }
 
@@ -333,7 +348,13 @@ class SpielSitzung(
     ): Result<SpielSchrittErgebnis> = runCatching {
         require(ereignisse.isNotEmpty()) { "Mindestens ein Ereignis ist erforderlich." }
         val pruefablauf = SpielAblauf(ablauf.zustand)
-        ereignisse.forEach { ereignis -> pruefablauf.ereignisAnwenden(ereignis).getOrThrow() }
+        ereignisse.forEach { ereignis ->
+            if (ereignis == SpielEreignis.ZugBeendet) {
+                de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
+                    .zugabschlussSperre(pruefablauf.zustand)?.let(::error)
+            }
+            pruefablauf.ereignisAnwenden(ereignis).getOrThrow()
+        }
         ereignisse.forEach { ereignis -> ablauf.ereignisAnwenden(ereignis).getOrThrow() }
         _zustand.value = ablauf.zustand
         SpielSchrittErgebnis(ablauf.zustand, ereignisse)
@@ -361,6 +382,12 @@ class SpielSitzung(
         zustand: SpielZustand,
         spieler: SpielerId,
     ): List<SpielAktion> = engine.erlaubteAktionen(zustand, spieler)
+
+    fun erlaubteAktionenOhneTruppenbewegungen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> =
+        if (engine is TypisierteAktionsAuswahl) engine.erlaubteAktionenOhneTruppenbewegungen(zustand, spieler)
+        else engine.erlaubteAktionen(zustand, spieler).filterNot {
+            it is SpielAktion.KriegsEinheitBewegen || it is SpielAktion.KriegsEinheitenBewegen
+        }
 
     @Synchronized
     fun alsGespeichertesSpiel(

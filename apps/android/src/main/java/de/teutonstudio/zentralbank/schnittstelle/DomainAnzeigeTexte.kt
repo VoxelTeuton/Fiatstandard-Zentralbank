@@ -22,4 +22,5 @@ val BauteilTyp.anzeigeText: String get() = when (this) {
     BauteilTyp.KOHLEMINE -> "kohlemine"
     BauteilTyp.STAHLFABRIK -> "stahlfabrik"
     BauteilTyp.EISENMINE -> "eisenmine"
+    BauteilTyp.LAGER -> "lager"
 }

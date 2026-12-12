@@ -3,14 +3,15 @@ package de.teutonstudio.zentralbank.spielui
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 
 /** Pro unveränderter Host-Aktionsliste. Teure Textschlüssel werden erst bei Bedarf aufgebaut. */
-internal class WlanAktionsIndex(private val aktionen: List<SpielAktion>) {
+internal class WlanAktionsIndex(private val aktionen: List<SpielAktion>, private val hatTruppenAuswahl: Boolean = false) {
     private val nachText by lazy {
         buildMap {
             // Wie beim bisherigen firstOrNull gewinnt bei identischen Texten der erste Eintrag.
             aktionen.forEach { aktion -> putIfAbsent(aktion.toString(), aktion) }
         }
     }
-    private val kartenWerkzeuge by lazy { aktionen.mapNotNull { it.kartenAuswahlSchluessel() }.toSet() }
+    private val kartenWerkzeuge by lazy { aktionen.mapNotNull { it.kartenAuswahlSchluessel() }.toSet() +
+        if (hatTruppenAuswahl) setOf("krieg:Einheit bewegen") else emptySet() }
 
     fun aktion(text: String?): SpielAktion? = if (text == null) null else nachText[text]
 

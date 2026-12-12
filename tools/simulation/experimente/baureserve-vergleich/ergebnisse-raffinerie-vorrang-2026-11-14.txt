@@ -1,0 +1,7 @@
+Vor dem Drei-Zyklen-Absatzprototyp: drei echte Partien mit unveraenderten Referenzgegnern.
+
+BOT_RAFFINERIE_ENDE nahrung=null schuldenstriche=[5] ausfall=7 runde=7 schritte=369 konto=Geld(centWert=0) bestand={NAHRUNG=2} sieger=SpielerId(wert=spieler-1)
+BOT_RAFFINERIE_EINGRIFF nahrung=0 aktion=AnlageErrichten(spieler=SpielerId(wert=spieler-4), feld=KartenFeld(zeile=-6, spalte=-1, haelfte=OBEN), anlage=Wirtschaftsregion(bauteil=RAFFINERIE)) staerke=3
+BOT_RAFFINERIE_ENDE nahrung=0 schuldenstriche=[4] ausfall=5 runde=8 schritte=493 konto=Geld(centWert=0) bestand={LEHM=4, SCHWEROEL=5, DIESEL=2} sieger=null
+BOT_RAFFINERIE_EINGRIFF nahrung=2 aktion=AnlageErrichten(spieler=SpielerId(wert=spieler-4), feld=KartenFeld(zeile=-6, spalte=-1, haelfte=OBEN), anlage=Wirtschaftsregion(bauteil=RAFFINERIE)) staerke=3
+BOT_RAFFINERIE_ENDE nahrung=2 schuldenstriche=[4] ausfall=6 runde=6 schritte=343 konto=Geld(centWert=0) bestand={LEHM=3, SCHWEROEL=5, DIESEL=2, NAHRUNG=1} sieger=SpielerId(wert=spieler-1)

@@ -1,0 +1,59 @@
+{
+  "assets": [
+    {
+      "id": "SPIEL_GELAENDE_EBENE",
+      "name": "Ebene",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_ebene.glb",
+      "dimensions_blender": [
+        1.2899999618530273,
+        1.4895637035369873,
+        0.07999999821186066
+      ]
+    },
+    {
+      "id": "SPIEL_GELAENDE_WALD",
+      "name": "Wald",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_wald.glb",
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.6239999532699585
+      ]
+    },
+    {
+      "id": "SPIEL_GELAENDE_GEBIRGE",
+      "name": "Gebirge",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_gebirge.glb",
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.5800000429153442
+      ]
+    },
+    {
+      "id": "SPIEL_GELAENDE_WUESTE",
+      "name": "Wüste",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_wueste.glb",
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.23999999463558197
+      ]
+    },
+    {
+      "id": "SPIEL_GELAENDE_SUMPF",
+      "name": "Sumpf",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_sumpf.glb",
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.30000001192092896
+      ]
+    }
+  ]
+}

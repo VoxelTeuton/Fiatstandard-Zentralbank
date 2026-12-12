@@ -156,8 +156,15 @@ class StandardTrainingsUmgebung(
 
     private fun entscheidungspunkt(zustand: SpielZustand): Entscheidungspunkt? {
         if (zustand.ergebnis != null) return null
-        val spieler = zustand.aktiverSpieler ?: return null
-        val raum = AktionsAuswertung.erlaubteAktionen(zustand, spieler)
+        val aktiv = zustand.aktiverSpieler ?: return null
+        val antworten = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
+        val empfaenger = antworten.offeneAngebote(zustand).firstOrNull()?.an
+        val spieler = empfaenger ?: aktiv
+        val raum = if (empfaenger == null) AktionsAuswertung.erlaubteAktionen(zustand, spieler)
+        else de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsRaum(
+            spieler = spieler,
+            aktionen = antworten.antworten(zustand, spieler).filterNot { it is SpielAktion.WaffenstillstandZurueckziehen },
+        )
         check(raum.aktionen.isNotEmpty()) {
             "Nichtterminaler Zustand hat einen leeren Aktionsraum für ${spieler.wert}."
         }

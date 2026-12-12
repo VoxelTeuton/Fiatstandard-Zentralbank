@@ -5,11 +5,79 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.*
 import org.junit.Test
 
 class BotAufbauPartieTest {
-    @Test fun dreiBotsNutzenAlleAnlagenAufDerTabletRegressionskarte() {
+    @Test fun sechsVorgegebeneWirtschaftsanlagenWerdenVollstaendigPlatziert() {
+        val text = requireNotNull(javaClass.getResource("/bot/begrenzte-vorkommen.json")).readText()
+        val basis = Json { classDiscriminator = "art"; ignoreUnknownKeys = true }.decodeFromString<SpielZustand>(text)
+        val ausstattung = mapOf(BauteilTyp.HAUPTBAHNHOF to 1, BauteilTyp.BAHNHOF to 1,
+            BauteilTyp.EISENBAHNLINIE to 6, BauteilTyp.VIEHHOF to 1, BauteilTyp.LEHMINE to 1,
+            BauteilTyp.FOERSTER to 1, BauteilTyp.BOHRTURM to 1, BauteilTyp.KOHLEMINE to 1, BauteilTyp.EISENMINE to 1)
+        val start = basis.copy(rundeNullRestbestand = basis.spieler.associate { it.id to ausstattung })
+        for (neuPlanenNachLaden in listOf(false, true)) {
+            var sitzung = SpielSitzung(start)
+            var bots = BotKoordinator(sitzung)
+            repeat(42) { schritt ->
+                if (neuPlanenNachLaden && schritt == 7) {
+                    bots.pause(true)
+                    sitzung = Json.decodeFromString<GespeichertesSpiel>(
+                        Json.encodeToString(sitzung.alsGespeichertesSpiel(1))).sitzung()
+                    // Auch ältere Speicherstände ohne verbleibenden Gesamtplan
+                    // müssen die noch ausstehenden Anlagen neu planen können.
+                    sitzung.botFortschritt = sitzung.botFortschritt.copy(bauPlan = emptyList())
+                    bots = BotKoordinator(sitzung)
+                    bots.pause(false)
+                }
+                val ok = bots.schritt()
+                assertTrue(sitzung.botFortschritt.meldung, ok)
+            }
+            assertEquals(Spielabschnitt.REGULAER, sitzung.zustand.spielabschnitt)
+            val anlagen = sitzung.zustand.karte!!.belegung.felder
+                .map { (it.anlage as FeldAnlage.Wirtschaftsregion).bauteil }.groupingBy { it }.eachCount()
+            assertEquals(ausstattung.filterKeys { it.art == BauteilArt.WIRTSCHAFTSREGION }.mapValues { 3 }, anlagen)
+            assertEquals(18, sitzung.zustand.karte!!.belegung.kanten.size)
+            assertEquals(6, sitzung.zustand.karte!!.belegung.ecken.size)
+            assertFalse(sitzung.botFortschritt.pausiert)
+        }
+    }
+
+    @Test fun botsPlatzierenStartausstattungAufAllenVorlagen() {
+        for (datei in de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlagenDateien) {
+            val start = de.teutonstudio.zentralbank.fachlogik.start.erstelleStandardSpiel(listOf("Bot", "Mensch", "Dritter"))
+                .let { s -> s.copy(
+                    karte = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlage(datei).alsSpielkarte(),
+                    spieler = s.spieler.mapIndexed { index, p -> if (index == 0) p.copy(steuerung = SpielerSteuerung.BOT) else p }) }
+            val sitzung = SpielSitzung(start)
+            val bots = BotKoordinator(sitzung)
+            repeat(13) { schritt ->
+                val ok = bots.schritt()
+                assertTrue("$datei Schritt $schritt: ${sitzung.botFortschritt.meldung}", ok)
+            }
+            assertFalse(sitzung.botFortschritt.pausiert)
+            assertEquals(start.spieler[1].id, sitzung.zustand.aktiverSpieler)
+        }
+    }
+
+    @Test fun botsPlatzierenDieFreieStandardStartausstattung() {
+        val start = de.teutonstudio.zentralbank.fachlogik.start.erstelleStandardSpiel(listOf("Bot", "Mensch", "Dritter"))
+            .let { s -> s.copy(spieler = s.spieler.mapIndexed { index, p ->
+                if (index == 0) p.copy(steuerung = SpielerSteuerung.BOT) else p
+            }) }
+        val sitzung = SpielSitzung(start)
+        val bots = BotKoordinator(sitzung)
+        repeat(13) { assertTrue(sitzung.botFortschritt.meldung, bots.schritt()) }
+        assertFalse(sitzung.botFortschritt.pausiert)
+        assertEquals(start.spieler[1].id, sitzung.zustand.aktiverSpieler)
+        val karte = requireNotNull(sitzung.zustand.karte)
+        assertEquals(1, karte.belegung.ecken.size)
+        assertEquals(9, karte.belegung.kanten.size)
+        assertEquals(3, karte.belegung.felder.size)
+    }
+
+    @Test fun dreiBotsErhaltenStartertragUndErreichbareKohlevorkommen() {
         val text = requireNotNull(javaClass.getResource("/bot/begrenzte-vorkommen.json")).readText()
         val start = Json { classDiscriminator="art";ignoreUnknownKeys=true }.decodeFromString<SpielZustand>(text)
         val sitzung = SpielSitzung(start)
@@ -21,7 +89,11 @@ class BotAufbauPartieTest {
             val ertrag=KartenAuswertung.abbauErtrag(karte,p.id)
             assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.NAHRUNG,0)>0)
             assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.HOLZ,0)>0)
-            assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.LEHM,0)>0)
+            // Direkter Kohlezugang darf einen sofort angeschlossenen Lehmertrag
+            // ersetzen. Vollständigkeit und spätere Versorgung werden getrennt geprüft.
+            assertTrue("${p.id}: Kohle muss ohne weiteres Schienenprojekt erschließbar sein",
+                karte.landNachPosition.keys.any { feld -> karte.vorkommenAn(feld) == VorkommensArt.KOHLE &&
+                    KartenAuswertung.transportWeg(karte, feld, p.id, sitzung.zustand.konflikte) != null })
         }
         assertEquals(9,karte.belegung.felder.size)
         assertEquals(18,karte.belegung.kanten.size)

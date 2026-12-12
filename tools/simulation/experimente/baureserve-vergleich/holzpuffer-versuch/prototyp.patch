@@ -1,0 +1,35 @@
+--- a/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotStrategie.kt
++++ b/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotStrategie.kt
+@@ -121,9 +121,14 @@
+         val bau=s.karte?.let { BotBauPlaner(s,s.spieler.single { it.id==id }) }
+         val baukosten=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)
+         val einzelAufbau = if (bau?.hatVersorgungsBauplatz()==true || bau?.hatBewertbarenAufbau()==true) baukosten
+-            // Bestehendes Material bei Versorgungsluecken als Ausbaupuffer
+-            // behalten. Ohne Bauziel aber keinen neuen Kaufbedarf erzeugen.
+-            else if(naechste.values.any { it>0 }) baukosten.mapValues { (r,q) -> minOf(q,spieler.rohstoffe.getOrDefault(r,0)) }
++            // Ohne konkretes Bauziel nur den nicht vor dem naechsten eigenen
++            // Epizug wirklich erneuerten Teil des vorhandenen Puffers behalten.
++            // Aktuell offene eigene Verwaltungsphasen werden nicht uebersprungen.
++            else if(naechste.values.any { it>0 }) {
++                val holz=bau?.sichererHolzNachschub(auchFremderZug=true) ?: 0
++                baukosten.mapValues { (r,q) -> (minOf(q,spieler.rohstoffe.getOrDefault(r,0))-
++                    if(r==Rohstoff.HOLZ) holz else 0).coerceAtLeast(0) }
++            }
+             else emptyMap()
+         val folgeAufbau = bau?.versorgungsBauReserve().orEmpty()
+         val holzAufbau = bau?.holzAufbauReserve().orEmpty()
+--- a/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotBauPlaner.kt
++++ b/core/application/src/main/kotlin/de/teutonstudio/zentralbank/anwendung/BotBauPlaner.kt
+@@ -496,8 +496,10 @@
+     }
+ 
+     /** Holz aus einem vollstaendig abgewickelten naechsten eigenen Prozug, ohne weitere Kaeufe. */
+-    fun sichererHolzNachschub(): Int {
+-        if(start || s.aktiverSpieler!=p.id || s.zugStatus?.phase!=ZugPhase.Epizug || ertrag.getOrDefault(Rohstoff.HOLZ,0)==0) return 0
++    fun sichererHolzNachschub(auchFremderZug: Boolean=false): Int {
++        if(start || ertrag.getOrDefault(Rohstoff.HOLZ,0)==0 ||
++            s.aktiverSpieler==p.id && s.zugStatus?.phase!=ZugPhase.Epizug ||
++            s.aktiverSpieler!=p.id && !auchFremderZug) return 0
+         val folge=eigenerEpizugFuerAufbau(s,naechster=true) ?: return 0
+         return (folge.spieler.single { it.id==p.id }.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)-p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)).coerceAtLeast(0)
+     }

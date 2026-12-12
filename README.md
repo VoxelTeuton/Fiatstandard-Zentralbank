@@ -66,6 +66,13 @@ Browser gespeichert.
 
 ## Lokale Bot-Mitspieler
 
+„Jetzt spielen“ im Android-Hauptmenü startet direkt eine lokale Partie mit
+einem Menschen und zwei bis sechs Bots. Karte und Kartengröße, Bot-Profile,
+Startgeld und Versorgungsvorräte werden automatisch gewählt. Alle Spieler
+erhalten dieselben Ressourcen, einen Hauptbahnhof, neun Schienen und drei
+frei wählbare Wirtschaftsregionen für Runde 0. Der Seed wird mit dem Spielstand
+gespeichert; die manuelle Einrichtung bleibt über „Neues Spiel (Lokal)“ erreichbar.
+
 Bei der Android-Spielanlage können Plätze als Mensch oder Bot eingerichtet werden.
 Drei bis sieben Spieler; auch ausschließlich Bots mit der Einstellung
 „Nur Bots (Zuschauen)“. Bot-Profile: vorsichtig,
@@ -73,9 +80,24 @@ wirtschaftsorientiert und aggressiv. Im Spiel zeigt die Bot-Leiste den Fortschri
 und bietet Pause/Fortsetzen sowie Antworten auf Bot-Handelsangebote an.
 
 Regeln und technische Details: [Bot-Mitspieler](docs/BOT_SPIELER.md),
-[Artikelabgleich](docs/REGELWERK_ABGLEICH.md). Regelversion `4.0.0-mk2` verändert
-Versorgung, Verarbeitung und Preisbildung; ältere Regelversionen werden beim
-Laden ausdrücklich als inkompatibel behandelt.
+[Artikelabgleich](docs/REGELWERK_ABGLEICH.md). Mit Regelversion `4.2.0-mk2`
+sperren offene Waffenstillstandsangebote den laufenden Zug bis zur Annahme,
+Ablehnung oder Rücknahme. Partien aus `4.1.0-mk2` können fortgesetzt werden.
+Ältere, inkompatible Spielstände bleiben in der Übersicht mit Versionshinweis sichtbar.
+
+## Lagerwirtschaft und Kartenorientierung
+
+Neue Partien mit Regelversion `4.3.0-mk2` beginnen mit 80 Lagerplätzen am
+Hauptbahnhof. Ein gebautes Lager fasst 40 weitere Einheiten beliebiger
+Rohstoffe. Nach der Versorgung können Spieler im Prozug Lager bauen oder
+Überschüsse exportieren. Fehlt für einen Überschuss eine Exportmöglichkeit,
+können sie ihn entsorgen. Im Epizug zeigt der Verlagerungsbericht die Route
+und die Gebühr von 0,1 % je Schienenkante und 1 % je Frachtroute.
+
+Der Karteneditor speichert feste Himmelsrichtungen oder einen Nord- bzw.
+Südpol. Die Karte „Globus“ verwendet den Nordpol in der Brettmitte. Der
+eurasisch-afrikanische Doppelkontinent verwendet feste Himmelsrichtungen.
+Ältere Partien laufen mit ihren bisherigen Lagerregeln weiter.
 
 ## Simulation und Trainingsdatenexport
 

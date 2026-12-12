@@ -1,0 +1,80 @@
+package de.teutonstudio.zentralbank.anwendung
+
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class BotPufferHolzHandelTest {
+    private val quelle=SpielerId("quelle")
+    private val kunde=SpielerId("kunde")
+    private fun start(): Pair<SpielZustand,KartenFeld> {
+        val hex=KartenHexagon(radius=7)
+        val leer=Spielkarte(formatVersion=4,id="pufferholz",name="Pufferholz",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val eigen=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(0,0),3)
+            .sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
+        val fremd=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(10,0),3)
+            .filter { it !in eigen }.sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
+        val anlagen=mapOf(eigen[0] to BauteilTyp.FOERSTER,eigen[1] to BauteilTyp.KOHLEMINE,
+            fremd[0] to BauteilTyp.KOHLEMINE)
+        val feld=fremd[1]
+        val s=SpielZustand(spieler=listOf(
+            Spieler(quelle,"Quelle",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
+                rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.NAHRUNG to 6,Rohstoff.KOHLE to 3)),
+            Spieler(kunde,"Kunde",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
+                rohstoffe=mapOf(Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 3))),
+            rundenzähler=1,aktiverSpieler=kunde,zugStatus=ZugStatus(1,kunde,ZugPhase.Epizug,
+                ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
+            marktpreise=Rohstoff.entries.associateWith { Geld.mark(5) },
+            karte=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,when(anlagen[it]) {
+                BauteilTyp.FOERSTER -> GelaendeTyp.WALD
+                BauteilTyp.KOHLEMINE -> GelaendeTyp.GEBIRGE
+                else -> GelaendeTyp.EBENE
+            }) },vorkommen=anlagen.filterValues { it==BauteilTyp.KOHLEMINE }.keys.map { RohstoffVorkommen(it,VorkommensArt.KOHLE) },
+                belegung=KartenBelegung(ecken=listOf(
+                    EckBelegung(KartenEcke(0,0),EckGebaeudeTyp.HAUPTBAHNHOF,quelle),
+                    EckBelegung(KartenEcke(10,0),EckGebaeudeTyp.HAUPTBAHNHOF,kunde)),
+                    felder=hex.felder().filter { it!=feld }.map { f -> FeldBelegung(f,
+                        anlagen[f]?.let { FeldAnlage.Wirtschaftsregion(it) } ?: FeldAnlage.Geschaeftsbank) })))
+        return s to feld
+    }
+    @Test fun erneuerterPufferDarfVorFremdemVersorgungsbauVerkauftWerden() {
+        val (s,feld)=start()
+        assertEquals(3,KartenAuswertung.abbauErtrag(s.karte!!,quelle)[Rohstoff.HOLZ])
+        assertEquals(0,BotStrategie().reserve(s,quelle).getOrDefault(Rohstoff.HOLZ,0))
+        val sitzung=SpielSitzung(s);val bots=BotKoordinator(sitzung)
+        var schritte=0
+        while(!(sitzung.zustand.aktiverSpieler==quelle && sitzung.zustand.zugStatus?.phase==ZugPhase.Epizug) && schritte++<50) {
+            assertTrue(sitzung.botFortschritt.meldung,bots.schritt())
+        }
+        assertEquals(FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF),sitzung.zustand.karte!!.belegung.felderNachPosition[feld]?.anlage)
+        val verkauf=sitzung.zustand.handelsAngebote.single { it.status==HandelsAngebotStatus.ANGENOMMEN }
+        assertEquals(mapOf(Rohstoff.HOLZ to 3),verkauf.geforderteRohstoffe)
+        assertEquals(Geld.mark(15),verkauf.angebotenerGeldbetrag)
+        assertEquals(3,sitzung.zustand.spieler.single { it.id==quelle }.rohstoffe[Rohstoff.HOLZ])
+        assertEquals(Geld.mark(115),sitzung.zustand.spieler.single { it.id==quelle }.geldkonto)
+        assertFalse(sitzung.botFortschritt.pausiert)
+        assertEquals(sitzung.zustand,sitzung.alsGespeichertesSpiel(1).sitzung().zustand)
+    }
+    @Test fun ohneBezahlbareNaechsteVerwaltungBleibtDerPufferGeschuetzt() {
+        val (basis,_)=start()
+        val s=basis.copy(spieler=basis.spieler.map { if(it.id==quelle) it.copy(
+            rohstoffe=it.rohstoffe+(Rohstoff.NAHRUNG to 0)) else it })
+        assertEquals(3,BotStrategie().reserve(s,quelle).getOrDefault(Rohstoff.HOLZ,0))
+        val anfrage=SpielAktion.HandelsangebotErstellen(kunde,quelle,geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 3),angebotenerGeldbetrag=Geld.mark(15))
+        val probe=de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(false).anwenden(s,anfrage).getOrThrow().zustand
+        val ja=SpielAktion.HandelsangebotAnnehmen(quelle,HandelsAngebotId(s.naechsteAngebotsNummer))
+        val nein=SpielAktion.HandelsangebotAblehnen(quelle,ja.angebot)
+        assertEquals(nein,BotStrategie().entscheiden(probe,quelle,listOf(ja,nein))?.aktion)
+    }
+    @Test fun zerstoerteQuelleOderOffenerEigenerProzugErlaubenKeineFreigabe() {
+        val (basis,_)=start();val k=basis.karte!!
+        val zerstoert=basis.copy(karte=k.copy(belegung=k.belegung.copy(felder=k.belegung.felder.map {
+            if(it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER)) it.copy(zustand=AnlagenZustand.ZERSTOERT) else it
+        })))
+        val offen=basis.copy(aktiverSpieler=quelle,zugStatus=ZugStatus(1,quelle,ZugPhase.Prozug))
+        for(s in listOf(zerstoert,offen)) assertEquals(3,BotStrategie().reserve(s,quelle).getOrDefault(Rohstoff.HOLZ,0))
+    }
+}

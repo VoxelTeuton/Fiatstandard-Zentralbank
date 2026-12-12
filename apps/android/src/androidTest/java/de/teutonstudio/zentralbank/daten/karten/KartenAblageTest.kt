@@ -3,6 +3,8 @@ package de.teutonstudio.zentralbank.daten.karten
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.teutonstudio.zentralbank.datenbank.TestSpiel
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenAusrichtung
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenHimmelsmodus
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -19,13 +21,14 @@ class KartenAblageTest {
         val geladen = KartenAblage(kontext).alleKartenLaden()
             .filter { it.quelle == KartenQuelle.VORLAGE }.associateBy { it.vorlage.id }
         val katalog = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
-        assertEquals(11, geladen.size)
+        assertEquals(15, geladen.size)
         katalog.vorlagenDateien.forEach { datei ->
             val erwartet = katalog.vorlage(datei)
             assertEquals(erwartet, geladen.getValue(erwartet.id).vorlage)
         }
-        val vorlage = katalog.vorlage("europa-5-kontinental.json")
+        val vorlage = katalog.vorlage("eurasien-afrika-5-kontinental.json")
         assertEquals(vorlage.gelaendefelder, TestSpiel.karte?.gelaendefelder)
+        assertEquals(KartenHimmelsmodus.FEST, vorlage.ausrichtung.modus)
     }
 
     @Test
@@ -34,15 +37,14 @@ class KartenAblageTest {
         val ablage = KartenAblage(kontext)
         val vorlagen = ablage.alleKartenLaden()
 
-        assertTrue(vorlagen.any { eintrag ->
-            eintrag.quelle == KartenQuelle.VORLAGE && eintrag.vorlage.id == "vorlage-inselreich"
-        })
+        val globus = vorlagen.first()
+        assertEquals(KartenQuelle.VORLAGE, globus.quelle)
+        assertEquals("vorlage-globus-1-kompakt", globus.vorlage.id)
+        assertEquals(KartenHimmelsmodus.NORDPOL, globus.vorlage.ausrichtung.modus)
 
+        val suedpol = KartenAusrichtung(KartenHimmelsmodus.SUEDPOL, globus.vorlage.gelaendefelder.first().position)
         val gespeichert = ablage.eigeneKarteSpeichern(
-            KartenVorlage(
-                id = "instrumentierter-entwurf",
-                name = "Instrumentierte Karte",
-            ),
+            globus.vorlage.copy(name = "Instrumentierte Globus-Kopie", ausrichtung = suedpol),
             referenz = null,
         )
         try {
@@ -51,6 +53,8 @@ class KartenAblageTest {
 
             assertEquals(KartenQuelle.EIGENE_KARTE, neuGeladen.quelle)
             assertEquals(gespeichert, neuGeladen.vorlage)
+            assertEquals(globus.vorlage.vorkommen, neuGeladen.vorlage.vorkommen)
+            assertEquals(suedpol, neuGeladen.vorlage.ausrichtung)
         } finally {
             File(kontext.filesDir, "karten/eigene/${gespeichert.id}.json").delete()
         }

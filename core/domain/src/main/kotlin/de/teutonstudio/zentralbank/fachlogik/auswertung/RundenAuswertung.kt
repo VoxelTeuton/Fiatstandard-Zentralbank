@@ -9,10 +9,10 @@ import kotlin.math.abs
 
 object RundenAuswertung {
     fun naechsteRundenwerte(zustand: SpielZustand): Rundenwerte {
-        val neuePreise = Rohstoff.entries.associateWith { rohstoff ->
-            val beobachtungen = zustand.marktpreisBeobachtungen[rohstoff].orEmpty()
-            if (beobachtungen.isEmpty()) {
-                zustand.marktpreise[rohstoff] ?: Geld.NULL
+        val neuePreise = Rohstoff.entries.mapNotNull { rohstoff ->
+            val beobachtungen = zustand.marktpreisBeobachtungen[rohstoff].orEmpty().filter { it > Geld.NULL }
+            val preis = if (beobachtungen.isEmpty()) {
+                zustand.marktpreise[rohstoff]
             } else {
                 Geld.cent(
                     beobachtungen.fold(java.math.BigInteger.ZERO) { summe, geld ->
@@ -20,7 +20,8 @@ object RundenAuswertung {
                     } / beobachtungen.size.toBigInteger(),
                 )
             }
-        }
+            preis?.takeIf { it > Geld.NULL }?.let { rohstoff to it }
+        }.toMap()
         val inflation = warenkorbInflation(zustand, neuePreise)
         val leitzinsAenderung = inflation?.let { preisinflation ->
             val abweichung = preisinflation.wert - zustand.geldpolitik.inflationsziel.wert
@@ -45,17 +46,15 @@ object RundenAuswertung {
         neuePreise: Map<Rohstoff, Geld>,
     ): Basispunkte? {
         if (zustand.rundenzähler <= 1) return null
-        val bepreist = zustand.warenkorb
-            .filterValues { it > 0 }
-            .keys
-            .all { rohstoff ->
-                zustand.marktpreise[rohstoff]?.let { it > Geld.NULL } == true &&
-                    neuePreise[rohstoff]?.let { it > Geld.NULL } == true
-            }
+        val korb = zustand.inflationsWarenkorb
+        val bepreist = korb.keys.all { rohstoff ->
+            zustand.rundenStartMarktpreise.getOrDefault(rohstoff, Geld.NULL) > Geld.NULL &&
+                neuePreise.getOrDefault(rohstoff, Geld.NULL) > Geld.NULL
+        }
         if (!bepreist) return null
-        val vorher = warenkorbPreis(zustand.warenkorb, zustand.marktpreise)
+        val vorher = warenkorbPreis(korb, zustand.rundenStartMarktpreise)
         if (vorher.istNull()) return null
-        val nachher = warenkorbPreis(zustand.warenkorb, neuePreise)
+        val nachher = warenkorbPreis(korb, neuePreise)
         val basispunkte = (nachher.centWert - vorher.centWert) * 10_000L.toBigInteger() /
             vorher.centWert
         return Basispunkte(

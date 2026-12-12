@@ -15,10 +15,14 @@ import org.junit.Test
 
 class EmissionsDiagrammLastTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun zwanzigtausendEmissionenUndZehntausendZinsrundenBehaltenZoomBeimZeitpunktwechsel() {
+    @Test fun zwanzigtausendEmissionenUndZehntausendZinsrundenBehaltenZoomBeimZeitpunktwechsel() = pruefen(false)
+
+    @Test fun zwanzigtausendPositivVerzinsteEmissionenBleibenMitDichtenPunktSaeulenBedienbar() = pruefen(true)
+
+    private fun pruefen(positiveZinsen: Boolean) {
         val spieler = List(7) { Spieler("Spieler $it", emptyMap()) }
         val kredite = List(20000) { index -> Anleihe(spieler[index % 7], (100 + index).toZahlungsmittel(),
-            2.toZahlungsmittel(), 10000) }
+            (if (positiveZinsen) (100 + index) / 10 else 2).toZahlungsmittel(), 10000) }
         val spiel = Spiel(mutableListOf(Runde(0, 2f)), spieler, inflationsziel = Triple(2f, 1f, 3f),
             handel = Handelsregister(kredite.map { Anleihenhandel(it.schuldiger, Geschäftsbank, it, it.sondervermögen) }.toSet()),
             konflikt = Kriegsregister())
@@ -51,9 +55,11 @@ class EmissionsDiagrammLastTest {
             assertEquals(20000, diagramm.fetchSemanticsNode().config[EmissionsDiagrammBalken])
             assertEquals(zoom, diagramm.fetchSemanticsNode().config[EmissionsDiagrammZoom], .0001f)
             assertEquals(scroll, diagramm.fetchSemanticsNode().config[EmissionsDiagrammScroll], 1f)
-            realeScrollGesten(compose)
+            mitUiThreadProfil("emissionen-20000${if (positiveZinsen) "-positive-zinsen" else ""}") {
+                realeScrollGesten(compose, zielBereich = plot.fetchSemanticsNode().boundsInRoot, horizontal = true)
+            }
             compose.waitForIdle()
-            messung.protokolliere("emissionen_20000_zinsrunden_10002_zeitpunktwechsel")
+            messung.protokolliere("emissionen_20000_zinsrunden_10002_zeitpunktwechsel${if (positiveZinsen) "_positive_zinsen" else ""}")
         }
     }
 }

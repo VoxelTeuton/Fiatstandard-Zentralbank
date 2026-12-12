@@ -1,9 +1,10 @@
 package de.teutonstudio.zentralbank.fachlogik.beobachtung
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.LagerBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlinx.serialization.Serializable
 
-const val AKTUELLE_BEOBACHTUNGS_VERSION = 3
+const val AKTUELLE_BEOBACHTUNGS_VERSION = 4
 
 @Serializable
 data class SpielBeobachtung(
@@ -26,12 +27,22 @@ data class SpielBeobachtung(
     val schuldenstriche: List<Schuldenstrich>,
     val zentralbankGeldschoepfungen: List<ZentralbankGeldschoepfung>,
     val ergebnis: SpielErgebnis?,
+    val wirtschaft: WirtschaftsBeobachtung? = null,
+    val startaufstellung: StartaufstellungBeobachtung? = null,
+    val lager: LagerBeobachtung? = null,
 ) {
     val eigeneWirtschaft: SpielerBeobachtung
         get() = spieler.single { it.id == betrachtenderSpieler }
     val gegner: List<SpielerBeobachtung>
         get() = spieler.filter { it.id != betrachtenderSpieler }
 }
+
+@Serializable
+data class StartaufstellungBeobachtung(
+    val restbestand: Map<SpielerId, Map<BauteilTyp, Int>>?,
+    val freieWirtschaftseinheiten: Map<SpielerId, Int>,
+    val kartenFormatVersion: Int,
+)
 
 @Serializable
 data class ZugBeobachtung(
@@ -60,6 +71,12 @@ data class AnleiheBeobachtung(
     val emissionsRunde: Int,
     val faelligkeitsRunde: Int,
     val geleisteteZinszahlungen: Int,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zinsbetrag: Geld? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bankstandort: KartenFeld? = null,
 )
 
 @Serializable
@@ -109,6 +126,9 @@ data class MarktBeobachtung(
     val leitzinsBasispunkte: Int,
     val bankkonto: Geld,
     val auslandskonto: Geld,
+    val inflationsWarenkorb: Map<Rohstoff, Int> = emptyMap(),
+    val vergleichsWarenkorb: Map<Rohstoff, Int> = emptyMap(),
+    val preisinflation: Basispunkte? = null,
 )
 
 @Serializable
@@ -201,6 +221,7 @@ data class KartenBeobachtung(
     val erreichbarkeit: List<ErreichbarkeitBeobachtung>,
     val blockaden: List<BlockadeBeobachtung>,
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
+    val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
 )
 
 @Serializable

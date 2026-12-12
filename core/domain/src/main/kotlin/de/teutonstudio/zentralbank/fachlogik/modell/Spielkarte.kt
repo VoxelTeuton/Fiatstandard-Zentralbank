@@ -3,7 +3,9 @@ package de.teutonstudio.zentralbank.fachlogik.modell
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-const val AKTUELLE_KARTEN_FORMAT_VERSION = 4
+const val AKTUELLE_KARTEN_FORMAT_VERSION = 5
+// Der Serialisierungsstandard bleibt 4 für ältere Spielstände ohne Versionsfeld.
+const val KARTEN_FORMAT_VERSION_MIT_VORKOMMEN = 4
 const val AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION = 3
 
 /**
@@ -32,10 +34,25 @@ data class KartenHexagon(
     )
 }
 
+@Serializable
+enum class KartenHimmelsmodus { FEST, NORDPOL, SUEDPOL }
+
+@Serializable
+data class KartenAusrichtung(
+    val modus: KartenHimmelsmodus = KartenHimmelsmodus.FEST,
+    val polFeld: KartenFeld? = null,
+) {
+    companion object {
+        fun fuerKarte(id: String, name: String = ""): KartenAusrichtung =
+            if (id.startsWith("vorlage-globus-") || name.startsWith("Globus – ")) KartenAusrichtung(KartenHimmelsmodus.NORDPOL)
+            else KartenAusrichtung()
+    }
+}
+
 /** Wiederverwendbare, unbelegte Grundlage einer Spielkarte. */
 @Serializable
 data class KartenVorlage(
-    val formatVersion: Int = AKTUELLE_KARTEN_FORMAT_VERSION,
+    val formatVersion: Int = KARTEN_FORMAT_VERSION_MIT_VORKOMMEN,
     val id: String,
     val name: String,
     val hexagon: KartenHexagon = KartenHexagon(),
@@ -43,6 +60,7 @@ data class KartenVorlage(
     val gelaendefelder: List<GelaendeFeld> = emptyList(),
     val spezialfelder: List<Spezialfeld> = emptyList(),
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
+    val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
 ) {
 
     @kotlinx.serialization.Transient
@@ -64,13 +82,14 @@ data class KartenVorlage(
         gelaendefelder = gelaendefelder,
         spezialfelder = spezialfelder,
         vorkommen = vorkommen,
+        ausrichtung = ausrichtung,
     )
 }
 
 /** Karte einer Partie: unveränderliches Hexagon mit veränderlicher Spielbelegung. */
 @Serializable
 data class Spielkarte(
-    val formatVersion: Int = AKTUELLE_KARTEN_FORMAT_VERSION,
+    val formatVersion: Int = KARTEN_FORMAT_VERSION_MIT_VORKOMMEN,
     val id: String,
     val name: String,
     val hexagon: KartenHexagon = KartenHexagon(),
@@ -79,6 +98,7 @@ data class Spielkarte(
     val spezialfelder: List<Spezialfeld> = emptyList(),
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
     val belegung: KartenBelegung = KartenBelegung(),
+    val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
 ) {
 
     @kotlinx.serialization.Transient
@@ -98,7 +118,6 @@ data class Spielkarte(
 
     init {
         belegung.pruefeFuer(this)
-        pruefeVorkommensBelegung()
     }
 
 
@@ -112,50 +131,38 @@ data class Spielkarte(
         gelaendefelder = gelaendefelder,
         spezialfelder = spezialfelder,
         vorkommen = vorkommen,
+        ausrichtung = ausrichtung,
     )
 
-    private fun pruefeVorkommensBelegung() {
-        if (formatVersion < 4) return
-        belegung.felder.forEach { feldBelegung ->
-            val wirtschaftsregion = feldBelegung.anlage as? FeldAnlage.Wirtschaftsregion
-                ?: return@forEach
-            val position = feldBelegung.position
-            when (wirtschaftsregion.bauteil) {
-                BauteilTyp.EISENMINE -> pruefeBergbauStandort(
-                    position = position,
-                    erwartet = VorkommensArt.EISENERZ,
-                    bezeichnung = "Eisenmine",
-                )
-                BauteilTyp.KOHLEMINE -> pruefeBergbauStandort(
-                    position = position,
-                    erwartet = VorkommensArt.KOHLE,
-                    bezeichnung = "Kohlemine",
-                )
-                BauteilTyp.LEHMINE -> pruefeBergbauStandort(
-                    position = position,
-                    erwartet = VorkommensArt.LEHM,
-                    bezeichnung = "Lehmmine",
-                )
-                BauteilTyp.BOHRTURM -> require(vorkommenAn(position) == VorkommensArt.ROHOEL) {
-                    "Ein Bohrturm braucht ein Rohölvorkommen: $position."
-                }
-                else -> Unit
+    fun pruefeFeldAnlage(position: KartenFeld, anlage: FeldAnlage) {
+        val gelaende = requireNotNull(landNachPosition[position]) {
+            "Eine Feldanlage darf nur auf Gelände stehen: $position."
+        }
+        val typ = (anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
+        val teich = istTeichfeld(position)
+        require((typ == BauteilTyp.ANGLER) == teich) {
+            if (teich) "Auf einem Teichfeld darf nur ein Angler stehen: $position."
+            else "Ein Angler darf nur auf einem Teichfeld stehen: $position."
+        }
+        when (typ) {
+            BauteilTyp.FOERSTER -> require(gelaende == GelaendeTyp.WALD) {
+                "Ein Förster darf nur auf einem Waldgebiet gebaut werden: $position."
+            }
+            BauteilTyp.VIEHHOF -> require(gelaende == GelaendeTyp.EBENE) {
+                "Ein Viehhof darf nur auf einer Ebene gebaut werden: $position."
+            }
+            else -> Unit
+        }
+        typ?.benoetigtesVorkommen?.let { art ->
+            require(hatVorkommenFuerAbbau(position, art)) {
+                "${art.anzeigeName}-Abbau braucht ein passendes Vorkommen: $position."
             }
         }
     }
 
-    private fun pruefeBergbauStandort(
-        position: KartenFeld,
-        erwartet: VorkommensArt,
-        bezeichnung: String,
-    ) {
-        require(landNachPosition[position] == GelaendeTyp.GEBIRGE) {
-            "Eine $bezeichnung darf nur im Gebirge gebaut werden: $position."
-        }
-        require(vorkommenAn(position) == erwartet) {
-            "Eine $bezeichnung braucht ein passendes ${erwartet.anzeigeName}-Vorkommen: $position."
-        }
-    }
+    /** Karten vor Format 4 speichern keine Lagerstätten. */
+    fun hatVorkommenFuerAbbau(position: KartenFeld, art: VorkommensArt): Boolean =
+        formatVersion < KARTEN_FORMAT_VERSION_MIT_VORKOMMEN || vorkommenAn(position) == art
 }
 
 @Serializable
@@ -196,7 +203,21 @@ enum class VorkommensArt(val anzeigeName: String) {
     EISENERZ("Eisenerz"),
     KOHLE("Kohle"),
     LEHM("Lehm"),
+    WASSEROEL("Wasseröl");
+
+    fun erlaubtAuf(gelaende: GelaendeTyp, formatVersion: Int): Boolean =
+        this != WASSEROEL && (formatVersion > KARTEN_FORMAT_VERSION_MIT_VORKOMMEN ||
+            this == ROHOEL || gelaende == GelaendeTyp.GEBIRGE)
 }
+
+val BauteilTyp.benoetigtesVorkommen: VorkommensArt?
+    get() = when (this) {
+        BauteilTyp.BOHRTURM -> VorkommensArt.ROHOEL
+        BauteilTyp.EISENMINE -> VorkommensArt.EISENERZ
+        BauteilTyp.KOHLEMINE -> VorkommensArt.KOHLE
+        BauteilTyp.LEHMINE -> VorkommensArt.LEHM
+        else -> null
+    }
 
 @Serializable
 data class RohstoffVorkommen(
@@ -244,20 +265,22 @@ private class GepruefteKartenGrundlage(
 }
 
 private class KartenGrundlageSchluessel(
+    val formatVersion: Int,
     val hexagon: KartenHexagon,
     val land: List<GelaendeFeld>,
     val spezial: List<Spezialfeld>,
     val vorkommen: List<RohstoffVorkommen>,
 ) {
-    private val hash = 31 * (31 * (31 * hexagon.hashCode() + inhaltsHash(land)) + inhaltsHash(spezial)) + inhaltsHash(vorkommen)
+    private val hash = listOf(formatVersion, hexagon.hashCode(), inhaltsHash(land), inhaltsHash(spezial), inhaltsHash(vorkommen))
+        .fold(1) { wert, teil -> 31 * wert + teil }
     override fun hashCode(): Int = hash
     override fun equals(other: Any?): Boolean = this === other || other is KartenGrundlageSchluessel &&
-        hash == other.hash && hexagon == other.hexagon &&
+        hash == other.hash && formatVersion == other.formatVersion && hexagon == other.hexagon &&
         gleicherInhalt(land, other.land) && gleicherInhalt(spezial, other.spezial) && gleicherInhalt(vorkommen, other.vorkommen)
 
     // Nur eingefrorene Listen als Cache-Schlüssel speichern. Spätere Änderungen
     // an Eingabelisten dürfen keinen bereits geprüften Cacheeintrag verändern.
-    fun eingefroren() = KartenGrundlageSchluessel(hexagon, land.toList(), spezial.toList(), vorkommen.toList())
+    fun eingefroren() = KartenGrundlageSchluessel(formatVersion, hexagon, land.toList(), spezial.toList(), vorkommen.toList())
 
     private fun inhaltsHash(liste: List<*>): Int = liste.fold(1) { hash, wert -> 31 * hash + (wert?.hashCode() ?: 0) }
     private fun gleicherInhalt(a: List<*>, b: List<*>): Boolean {
@@ -285,13 +308,13 @@ private fun pruefeKartenGrundlage(
     require(formatVersion in AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION..AKTUELLE_KARTEN_FORMAT_VERSION) {
         "Nicht unterstützte Kartenformatversion: $formatVersion."
     }
-    require(formatVersion >= 4 || vorkommen.isEmpty()) {
+    require(formatVersion >= KARTEN_FORMAT_VERSION_MIT_VORKOMMEN || vorkommen.isEmpty()) {
         "Rohstoffvorkommen benötigen Kartenformatversion 4 oder neuer."
     }
     require(id.isNotBlank()) { "Karten-ID darf nicht leer sein." }
     require(name.isNotBlank()) { "Kartenname darf nicht leer sein." }
 
-    val schluessel = KartenGrundlageSchluessel(hexagon, gelaendefelder, spezialfelder, vorkommen)
+    val schluessel = KartenGrundlageSchluessel(formatVersion, hexagon, gelaendefelder, spezialfelder, vorkommen)
     synchronized(gepruefteGrundlagen) { gepruefteGrundlagen[schluessel]?.let { return it } }
 
     val positionen = gelaendefelder.map(GelaendeFeld::position)
@@ -330,16 +353,20 @@ private fun pruefeKartenGrundlage(
         "Jedes Feld darf höchstens ein Rohstoffvorkommen tragen."
     }
     vorkommen.forEach { eintrag ->
-        require(eintrag.position in landPositionen) {
+        if (eintrag.art == VorkommensArt.WASSEROEL) {
+            require(hexagon.enthaelt(eintrag.position) && eintrag.position !in landPositionen) {
+                "Wasseröl muss auf einem Wasserfeld innerhalb der Karte liegen."
+            }
+            return@forEach
+        }
+        val gelaende = requireNotNull(landNachPosition[eintrag.position]) {
             "Ein Rohstoffvorkommen darf nur auf Land liegen: ${eintrag.position}."
         }
         require(eintrag.position !in vonSpezialfeldernBelegt) {
             "Auf einem Spezialfeld darf kein Rohstoffvorkommen liegen: ${eintrag.position}."
         }
-        if (eintrag.art in setOf(VorkommensArt.EISENERZ, VorkommensArt.KOHLE, VorkommensArt.LEHM)) {
-            require(landNachPosition[eintrag.position] == GelaendeTyp.GEBIRGE) {
-                "${eintrag.art.anzeigeName} darf nur im Gebirge vorkommen: ${eintrag.position}."
-            }
+        require(eintrag.art.erlaubtAuf(gelaende, formatVersion)) {
+            "${eintrag.art.anzeigeName} darf nur im Gebirge vorkommen: ${eintrag.position}."
         }
     }
 

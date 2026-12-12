@@ -8,6 +8,7 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZustandsInvarianten
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.Anleihe
@@ -19,15 +20,26 @@ import de.teutonstudio.zentralbank.fachlogik.modell.AnleihenAngebot
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleihenAngebotId
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.SpielRegelwerk
+import de.teutonstudio.zentralbank.fachlogik.regelwerk.KartenRegelwerk
+import de.teutonstudio.zentralbank.fachlogik.regelwerk.ZugRegelwerk
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerPaar
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ErreichbarkeitsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.AusscheidensGrund
+import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
+import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
+import de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
+import kotlin.reflect.KClass
 
-class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = true) : SpielEngine {
+class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = true) : SpielEngine, TypisierteAktionsAuswahl {
     override fun pruefe(zustand: SpielZustand, aktion: SpielAktion): Result<Unit> =
-        anwenden(zustand, aktion).map { }
+        aktionsPruefer(zustand)(aktion)
 
     override fun anwenden(
         zustand: SpielZustand,
@@ -41,21 +53,121 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
     internal fun aktionsPruefer(zustand: SpielZustand): (SpielAktion) -> Result<Unit> {
         val ausgang = ZustandsInvarianten.pruefe(zustand)
         return { aktion -> ausgang.mapCatching {
-            anwendenMitGeprueftemAusgangszustand(zustand, aktion)
+            when {
+                aktion is SpielAktion.AnlageErrichten -> {
+                    val ereignis = anlagenEreignis(aktion)
+                    ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
+                    KartenRegelwerk.pruefeAnlagenbau(zustand, ereignis)
+                }
+                !pruefeEinfacheBewegung(zustand, aktion) -> anwendenMitGeprueftemAusgangszustand(zustand, aktion)
+            }
             Unit
         } }
+    }
+
+    /** Eine feste Auswahl je Anfrage; die kopierten IDs sind von Aufruferänderungen getrennt. */
+    internal fun bewegungsPruefer(zustand: SpielZustand, spieler: SpielerId, ids: List<String>): (KartenKante) -> Result<Unit> {
+        val fest = ids.sorted()
+        val ausgang = ZustandsInvarianten.pruefe(zustand)
+        val auswahl by lazy { runCatching { KartenRegelwerk.bereiteTruppenAuswahlVor(zustand, spieler, fest) } }
+        return { ziel -> ausgang.mapCatching {
+            if (istEinfacheBewegung(zustand, spieler, ziel)) {
+                val ereignis = if (fest.size == 1) SpielEreignis.KriegsEinheitBewegt(spieler, fest.single(), listOf(ziel))
+                    else SpielEreignis.KriegsEinheitenBewegt(spieler, fest, listOf(ziel))
+                ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
+                KartenRegelwerk.bereiteTruppenBewegungVor(auswahl.getOrThrow(), listOf(ziel))
+            } else {
+                val aktion = if (fest.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, fest.single(), ziel)
+                    else SpielAktion.KriegsEinheitenBewegen(spieler, fest, ziel)
+                anwendenMitGeprueftemAusgangszustand(zustand, aktion)
+            }
+            Unit
+        } }
+    }
+
+    private fun istEinfacheBewegung(zustand: SpielZustand, spieler: SpielerId, ziel: KartenKante): Boolean {
+        val belegung = zustand.karte?.belegung ?: return false
+        return ziel.anfang !in belegung.eckenNachPosition && ziel.ende !in belegung.eckenNachPosition &&
+            belegung.kriegseinheitenNachPosition[ziel].orEmpty().none { it.besitzer != spieler }
+    }
+
+    /** Ohne Gegner oder Eckgebäude ändern sich nur geprüfter Vorrat und legale Positionen. */
+    private fun pruefeEinfacheBewegung(zustand: SpielZustand, aktion: SpielAktion): Boolean {
+        val (spieler, ziel) = when (aktion) {
+            is SpielAktion.KriegsEinheitBewegen -> aktion.spieler to aktion.naechsteKante
+            is SpielAktion.KriegsEinheitenBewegen -> aktion.spieler to aktion.naechsteKante
+            else -> return false
+        }
+        if (!istEinfacheBewegung(zustand, spieler, ziel)) return false
+        val ereignis = bewegungsEreignis(aktion)
+        ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
+        when (ereignis) {
+            is SpielEreignis.KriegsEinheitBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, listOf(ereignis.id), ereignis.weg)
+            is SpielEreignis.KriegsEinheitenBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, ereignis.ids, ereignis.weg)
+            else -> error("Keine Bewegungsaktion.")
+        }
+        return true
     }
 
     private fun anwendenMitGeprueftemAusgangszustand(
         zustand: SpielZustand,
         aktion: SpielAktion,
     ): SpielSchrittErgebnis {
-        val ereignisse = ereignisseFuer(zustand, aktion)
-        val folgezustand = ereignisse.fold(zustand) { zwischenzustand, ereignis ->
-            SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
+        if (aktion is SpielAktion.StartaufstellungBestaetigen) {
+            return startaufstellungAnwenden(zustand, aktion)
         }
-        ZustandsInvarianten.pruefe(folgezustand).getOrThrow()
-        return SpielSchrittErgebnis(folgezustand, ereignisse)
+        val ergebnis = if (aktion is SpielAktion.KriegsEinheitBewegen || aktion is SpielAktion.KriegsEinheitenBewegen) {
+            // Kampf und Belagerung benötigen bereits den fortgeschriebenen
+            // Zustand. Diesen weiterverwenden, statt alle Ereignisse erneut anzuwenden.
+            bewegungsSchritt(zustand, aktion)
+        } else {
+            val ereignisse = ereignisseFuer(zustand, aktion)
+            val folgezustand = ereignisse.fold(zustand) { zwischenzustand, ereignis ->
+                SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
+            }
+            SpielSchrittErgebnis(folgezustand, ereignisse)
+        }
+        val aktualisiert = if (ergebnis.zustand.rundenzähler == zustand.rundenzähler &&
+            ergebnis.zustand.ergebnis == null
+        ) aktualisiereBelagerungen(zustand, ergebnis) else ergebnis
+        val aufgehoben = if (aktualisiert.zustand.konflikte != zustand.konflikte) {
+            WaffenstillstandsAuswertung.ungueltigeAngebote(aktualisiert.zustand)
+        } else emptyList()
+        val endzustand = aufgehoben.fold(aktualisiert.zustand) { stand, ereignis ->
+            SpielRegelwerk.wendeAn(stand, ereignis).getOrThrow()
+        }
+        ZustandsInvarianten.pruefe(endzustand).getOrThrow()
+        return if (aufgehoben.isEmpty()) aktualisiert
+        else SpielSchrittErgebnis(endzustand, aktualisiert.ereignisse + aufgehoben)
+    }
+
+    private fun startaufstellungAnwenden(
+        basis: SpielZustand,
+        aktion: SpielAktion.StartaufstellungBestaetigen,
+    ): SpielSchrittErgebnis {
+        require(aktion.platzierungen.isNotEmpty()) { "Die Startaufstellung ist leer." }
+        var zustand = basis
+        val ereignisse = buildList {
+            for (platzierung in aktion.platzierungen) {
+                val spieler = when (platzierung) {
+                    is SpielAktion.HauptbahnhofPlatzieren -> platzierung.spieler
+                    is SpielAktion.EckGebaeudeBauen -> platzierung.spieler
+                    is SpielAktion.SchieneBauen -> platzierung.spieler
+                    is SpielAktion.AnlageErrichten -> platzierung.spieler
+                    else -> error("Die Aufstellung darf nur Startbauten enthalten.")
+                }
+                require(zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL &&
+                    zustand.aktiverSpieler == aktion.spieler && spieler == aktion.spieler
+                ) { "Nur der aktive Spieler darf seine eigene Startaufstellung bestätigen." }
+                val schritt = anwendenMitGeprueftemAusgangszustand(zustand, platzierung)
+                zustand = schritt.zustand
+                addAll(schritt.ereignisse)
+            }
+        }
+        require(zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL || zustand.aktiverSpieler != aktion.spieler) {
+            "Platziere zuerst alle verfügbaren Startbauwerke."
+        }
+        return SpielSchrittErgebnis(zustand, ereignisse)
     }
 
     override fun erlaubteAktionen(
@@ -65,11 +177,34 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         return AktionsAuswertung.erlaubteAktionen(zustand, spieler).aktionen
     }
 
+    override fun erlaubteAktionenVomTyp(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        typ: KClass<out SpielAktion>,
+    ): List<SpielAktion> = AktionsAuswertung.erlaubteAktionenVomTyp(zustand, spieler, typ).aktionen
+
+    override fun erlaubteAktionenOhneTruppenbewegungen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> =
+        AktionsAuswertung.erlaubteAktionenOhneTruppenbewegungen(zustand, spieler).aktionen
+
+    private fun anlagenEreignis(aktion: SpielAktion.AnlageErrichten) =
+        SpielEreignis.NeutraleAnlageErrichtet(aktion.spieler, aktion.feld, aktion.anlage)
+
     private fun ereignisseFuer(
         zustand: SpielZustand,
         aktion: SpielAktion,
     ): List<SpielEreignis> {
         if (aktion == SpielAktion.ZugBeenden) return zugBeendenEreignisse(zustand)
+        val antwortender = when (aktion) {
+            is SpielAktion.WaffenstillstandAnnehmen -> aktion.spieler
+            is SpielAktion.WaffenstillstandAblehnen -> aktion.spieler
+            is SpielAktion.WaffenstillstandZurueckziehen -> aktion.spieler
+            else -> null
+        }
+        if (antwortender != null) {
+            require(aktion in WaffenstillstandsAuswertung.antworten(zustand, antwortender)) {
+                "Diese Entscheidung ist für das Waffenstillstandsangebot nicht mehr zulässig."
+            }
+        }
         if (aktion is SpielAktion.ProzugVarianteAnwenden) {
             val plan = requireNotNull(ProzugAuswertung.plan(zustand)) {
                 "Es ist kein Prozug aktiv."
@@ -101,11 +236,6 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 "Ein Schuldenstrich ist nur nach festgestellter Zahlungsunfähigkeit zulässig."
             }
             return schuldenstrichEreignisse(zustand, aktion)
-        }
-        if (aktion is SpielAktion.KriegsEinheitBewegen ||
-            aktion is SpielAktion.KriegsEinheitenBewegen
-        ) {
-            return bewegungsEreignisse(zustand, aktion)
         }
         if (aktion is SpielAktion.FriedensvertragAnnehmen) {
             return friedensannahmeEreignisse(zustand, aktion)
@@ -143,6 +273,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             )
         }
         return listOf(when (aktion) {
+            is SpielAktion.LagerAktion -> SpielEreignis.LagerAktionAusgefuehrt(aktion)
             is SpielAktion.SpielerStilSetzen -> SpielEreignis.SpielerStilGesetzt(
                 aktion.spieler,
                 aktion.stil,
@@ -151,6 +282,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.ecke,
             )
+            is SpielAktion.StartaufstellungBestaetigen -> error("Die Startaufstellung wird als Stapel verarbeitet.")
             is SpielAktion.EckGebaeudeBauen -> SpielEreignis.EckGebaeudeGebaut(
                 aktion.spieler,
                 aktion.ecke,
@@ -165,11 +297,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.kante,
             )
-            is SpielAktion.AnlageErrichten -> SpielEreignis.NeutraleAnlageErrichtet(
-                aktion.spieler,
-                aktion.feld,
-                aktion.anlage,
-            )
+            is SpielAktion.AnlageErrichten -> anlagenEreignis(aktion)
             is SpielAktion.BelegungAbreissen -> SpielEreignis.KartenBelegungEntfernt(
                 aktion.spieler,
                 aktion.ort,
@@ -186,6 +314,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.id,
             )
+            is SpielAktion.Offshore -> SpielEreignis.OffshoreAusgefuehrt(aktion)
             is SpielAktion.KriegsEinheitBauen -> SpielEreignis.KriegsEinheitGebaut(
                 id = "einheit-${zustand.naechsteEinheitenNummer}",
                 spieler = aktion.spieler,
@@ -355,16 +484,21 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.seite,
             )
-            is SpielAktion.WaffenstillstandAnbieten -> SpielEreignis.WaffenstillstandAngeboten(
-                aktion.krieg,
-                aktion.spieler,
-                aktion.gegner,
-            )
+            is SpielAktion.WaffenstillstandAnbieten -> {
+                require(zustand.aktiverSpieler == aktion.spieler || zustand.aktiverSpieler == aktion.gegner) {
+                    "Der aktive Spieler muss am Waffenstillstandsangebot beteiligt sein."
+                }
+                SpielEreignis.WaffenstillstandAngeboten(aktion.krieg, aktion.spieler, aktion.gegner)
+            }
             is SpielAktion.WaffenstillstandAnnehmen -> SpielEreignis.WaffenstillstandGeschlossen(
                 aktion.krieg,
                 SpielerPaar.aus(aktion.spieler, aktion.von),
                 aktion.spieler,
             )
+            is SpielAktion.WaffenstillstandAblehnen ->
+                SpielEreignis.WaffenstillstandAbgelehnt(aktion.krieg, aktion.von, aktion.spieler)
+            is SpielAktion.WaffenstillstandZurueckziehen ->
+                SpielEreignis.WaffenstillstandZurueckgezogen(aktion.krieg, aktion.spieler, aktion.an)
             is SpielAktion.KriegKapitulieren -> SpielEreignis.KriegKapituliert(
                 aktion.krieg,
                 aktion.spieler,
@@ -403,11 +537,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         })
     }
 
-    private fun bewegungsEreignisse(
-        zustand: SpielZustand,
-        aktion: SpielAktion,
-    ): List<SpielEreignis> {
-        val bewegung = when (aktion) {
+    private fun bewegungsEreignis(aktion: SpielAktion): SpielEreignis = when (aktion) {
             is SpielAktion.KriegsEinheitBewegen -> SpielEreignis.KriegsEinheitBewegt(
                 aktion.spieler,
                 aktion.id,
@@ -419,7 +549,13 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 listOf(aktion.naechsteKante),
             )
             else -> error("Keine Bewegungsaktion.")
-        }
+    }
+
+    private fun bewegungsSchritt(
+        zustand: SpielZustand,
+        aktion: SpielAktion,
+    ): SpielSchrittErgebnis {
+        val bewegung = bewegungsEreignis(aktion)
         val ereignisse = mutableListOf<SpielEreignis>(bewegung)
         var zwischenzustand = SpielRegelwerk.wendeAn(zustand, bewegung).getOrThrow()
         val bewegteIds = when (aktion) {
@@ -429,7 +565,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         }
         val bewegte = requireNotNull(zwischenzustand.karte).belegung.kriegseinheiten
             .filter { it.id in bewegteIds }
-        if (bewegte.isEmpty()) return ereignisse
+        if (bewegte.isEmpty()) return SpielSchrittErgebnis(zwischenzustand, ereignisse)
         val besitzer = bewegte.first().besitzer
         val typ = bewegte.first().typ
         val ziel = bewegte.first().position
@@ -460,16 +596,55 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             ereignisse += kampf
             zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, kampf).getOrThrow()
         }
-        val angrenzendeStandorte = requireNotNull(zwischenzustand.karte).belegung.ecken
-            .filter { it.position == ziel.anfang || it.position == ziel.ende }
-            .map { it.position }
-            .sorted()
-        angrenzendeStandorte.forEach { standort ->
-            val belagerung = SpielEreignis.BelagerungAktualisiert(standort)
-            ereignisse += belagerung
-            zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, belagerung).getOrThrow()
+        val angrenzendeStandorte = requireNotNull(zwischenzustand.karte).belegung.eckenNachPosition
+        for (ecke in listOf(ziel.anfang, ziel.ende).filter { it in angrenzendeStandorte }) {
+            val ereignis = SpielEreignis.BelagerungAktualisiert(ecke)
+            ereignisse += ereignis
+            zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
         }
-        return ereignisse
+        return SpielSchrittErgebnis(zwischenzustand, ereignisse)
+    }
+
+    private fun aktualisiereBelagerungen(
+        vorher: SpielZustand,
+        schritt: SpielSchrittErgebnis,
+    ): SpielSchrittErgebnis {
+        val nachher = schritt.zustand
+        val karte = nachher.karte ?: return schritt
+        val alt = vorher.karte?.belegung ?: return schritt
+        val neu = karte.belegung
+        if (alt.kanten === neu.kanten && alt.ecken === neu.ecken &&
+            alt.kriegseinheiten === neu.kriegseinheiten && vorher.konflikte == nachher.konflikte
+        ) return schritt
+        if (nachher.belagerungen.isEmpty() && neu.kriegseinheiten.none { it.typ == KriegsEinheitTyp.PANZER }) {
+            return schritt
+        }
+
+        // Nur Standorte an einer Panzerkante oder mit bestehender Belagerung
+        // können durch Änderungen an Gleisen, Einheiten oder Konflikten betroffen sein.
+        val bisher = nachher.belagerungen.associateBy { it.standort }
+        val standorte = sortedSetOf<KartenEcke>()
+        standorte += bisher.keys
+        neu.kriegseinheiten.filter { it.typ == KriegsEinheitTyp.PANZER }.forEach {
+            standorte += it.position.anfang
+            standorte += it.position.ende
+        }
+        val aktualisierungen = standorte.mapNotNull { ecke ->
+            val standort = neu.eckenNachPosition[ecke]
+            val besitzer = standort?.besitzer
+            val beteiligte = if (besitzer == null) emptyMap() else
+                ErreichbarkeitsAuswertung.blockierendePanzerNachSpieler(karte, ecke, besitzer, nachher.konflikte)
+            val alteBelagerung = bisher[ecke]
+            val alteBeteiligte = alteBelagerung?.beteiligteBelagerer.orEmpty()
+            if (alteBeteiligte == beteiligte && (alteBelagerung == null || alteBelagerung.verteidiger == besitzer)) {
+                null
+            } else SpielEreignis.BelagerungAktualisiert(ecke)
+        }
+        if (aktualisierungen.isEmpty()) return schritt
+        val stand = aktualisierungen.fold(nachher) { zustand, ereignis ->
+            SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow()
+        }
+        return SpielSchrittErgebnis(stand, schritt.ereignisse + aktualisierungen)
     }
 
     private fun schuldenstrichEreignisse(
@@ -509,19 +684,8 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             return ereignisse
         }
         if (zwischenzustand.rundenzähler > vorherigeRunde) {
-            ablaufereignis(zwischenzustand)?.let { ablauf ->
-                ereignisse += ablauf
-                zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, ablauf).getOrThrow()
-            }
-            val werte = RundenAuswertung.naechsteRundenwerte(zwischenzustand)
-            val runde = SpielEreignis.RundeBegonnen(
-                werte.runde,
-                werte.marktpreise,
-                werte.leitzins,
-                werte.preisinflation,
-            )
-            ereignisse += runde
-            zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, runde).getOrThrow()
+            zwischenzustand = rundenwechsel(zwischenzustand, ereignisse)
+            if (zwischenzustand.ergebnis != null) return ereignisse
         }
         val zug = requireNotNull(zwischenzustand.zugStatus)
         if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(zug.zugId)
@@ -604,6 +768,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
     }
 
     private fun zugBeendenEreignisse(zustand: SpielZustand): List<SpielEreignis> {
+        WaffenstillstandsAuswertung.zugabschlussSperre(zustand)?.let(::error)
         val vorherigeRunde = zustand.rundenzähler
         val vorherigeZugId = zustand.zugStatus?.zugId
         val ereignisse = mutableListOf<SpielEreignis>(SpielEreignis.ZugBeendet)
@@ -624,64 +789,51 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 sitzeInDerRunde = zustand.spieler.size,
                 zugId = abgeschlossenerZug.zugId,
             ),
-            marktpreise = zustand.marktpreise,
+            marktpreise = zustand.marktpreise.filterValues { it > Geld.NULL },
         )
         ereignisse += preisstand
         zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, preisstand).getOrThrow()
 
         if (zwischenzustand.rundenzähler > vorherigeRunde) {
-            val ablauf = ablaufereignis(zwischenzustand)
-            if (ablauf != null) {
-                ereignisse += ablauf
-                zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, ablauf).getOrThrow()
-            }
-            val belagerungsEreignisse = belagerungsRundenEreignisse(zwischenzustand)
-            belagerungsEreignisse.forEach { ereignis ->
-                ereignisse += ereignis
-                zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
-                if (ereignis is SpielEreignis.BelagerungAktualisiert) {
-                    val ruine = zwischenzustand.karte?.belegung?.eckenNachPosition?.get(ereignis.standort)
-                    val vorher = zustand.karte?.belegung?.eckenNachPosition?.get(ereignis.standort)
-                    if (vorher?.typ == de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp.HAUPTBAHNHOF &&
-                        vorher.besitzer != null &&
-                        ruine?.zustand == de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand.ZERSTOERT
-                    ) {
-                        val aus = SpielEreignis.SpielerAusgeschieden(
-                            vorher.besitzer,
-                            de.teutonstudio.zentralbank.fachlogik.modell.AusscheidensGrund.HAUPTBAHNHOF_ZERSTOERT,
-                        )
-                        ereignisse += aus
-                        zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, aus).getOrThrow()
-                        val ergebnis = SpielEndeAuswertung.ergebnisFallsBeendet(zwischenzustand)
-                        if (ergebnis != null) {
-                            val ende = SpielEreignis.PartieBeendet(ergebnis)
-                            ereignisse += ende
-                            SpielRegelwerk.wendeAn(zwischenzustand, ende).getOrThrow()
-                            return ereignisse
-                        }
-                    }
-                }
-            }
-            val werte = RundenAuswertung.naechsteRundenwerte(zwischenzustand)
-            val rundenereignis = SpielEreignis.RundeBegonnen(
-                runde = werte.runde,
-                marktpreise = werte.marktpreise,
-                leitzins = werte.leitzins,
-                preisinflation = werte.preisinflation,
-            )
-            ereignisse += rundenereignis
-            zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, rundenereignis).getOrThrow()
+            zwischenzustand = rundenwechsel(zwischenzustand, ereignisse)
+            if (zwischenzustand.ergebnis != null) return ereignisse
         }
         val naechsterZug = requireNotNull(zwischenzustand.zugStatus)
         if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(naechsterZug.zugId)
         return ereignisse
     }
 
-    private fun belagerungsRundenEreignisse(zustand: SpielZustand): List<SpielEreignis> =
-        zustand.karte?.belegung?.ecken.orEmpty()
-            .filter { it.zustand != de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand.ZERSTOERT }
-            .sortedBy { it.position }
-            .map { SpielEreignis.BelagerungAktualisiert(it.position, rundeFortschreiben = true) }
+    private fun rundenwechsel(
+        start: SpielZustand,
+        ereignisse: MutableList<SpielEreignis>,
+    ): SpielZustand {
+        var stand = start
+        fun buche(ereignis: SpielEreignis) {
+            ereignisse += ereignis
+            stand = SpielRegelwerk.wendeAn(stand, ereignis).getOrThrow()
+        }
+        ablaufereignis(stand)?.let(::buche)
+        val standorte = stand.karte?.belegung?.ecken.orEmpty()
+            .filter { it.zustand != BauwerkZustand.ZERSTOERT }
+            .map { it.position }.sorted()
+        for (ecke in standorte) {
+            val vorher = stand.karte?.belegung?.eckenNachPosition?.get(ecke)
+            buche(SpielEreignis.BelagerungAktualisiert(ecke, rundeFortschreiben = true))
+            val nachher = stand.karte?.belegung?.eckenNachPosition?.get(ecke)
+            if (vorher?.typ == EckGebaeudeTyp.HAUPTBAHNHOF && vorher.besitzer != null &&
+                nachher?.zustand == BauwerkZustand.ZERSTOERT
+            ) {
+                buche(SpielEreignis.SpielerAusgeschieden(vorher.besitzer, AusscheidensGrund.HAUPTBAHNHOF_ZERSTOERT))
+                SpielEndeAuswertung.ergebnisFallsBeendet(stand)?.let {
+                    buche(SpielEreignis.PartieBeendet(it))
+                    return stand
+                }
+            }
+        }
+        val werte = RundenAuswertung.naechsteRundenwerte(stand)
+        buche(SpielEreignis.RundeBegonnen(werte.runde, werte.marktpreise, werte.leitzins, werte.preisinflation))
+        return stand
+    }
 
     private fun ablaufereignis(zustand: SpielZustand): SpielEreignis.AngeboteAbgelaufen? {
         val handel = zustand.handelsAngebote.filter {

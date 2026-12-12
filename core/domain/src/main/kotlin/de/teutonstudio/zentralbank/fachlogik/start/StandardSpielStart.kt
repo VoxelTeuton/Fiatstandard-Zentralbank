@@ -51,6 +51,9 @@ fun erstelleStandardSpiel(
     )
 
     return SpielZustand(
+        zonenwirtschaftAktiv = true,
+        bankUndOffshoreRegelnAktiv = true,
+        lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
         spieler = namen.mapIndexed { index, name ->
             Spieler(
                 id = ids[index],

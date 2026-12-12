@@ -29,19 +29,19 @@ object SpielVorlagen {
         id = "freier-aufbau",
         name = "Freier Aufbau",
         beschreibung = "Freie Wahl der drei Wirtschaftseinheiten in Runde 0.",
-        kartenVorlagenId = "vorlage-europa-3-mittel",
+        kartenVorlagenId = "vorlage-eurasien-afrika-3-mittel",
     )
     val HANDEL_UND_VERSORGUNG = SpielVorlage(
         id = "handel-und-versorgung",
         name = "Handel und Versorgung",
         beschreibung = "Einführung mit kurzen Wegen zwischen Abbau, Verarbeitung und Handel.",
-        kartenVorlagenId = "vorlage-europa-2-klein",
+        kartenVorlagenId = "vorlage-eurasien-afrika-2-klein",
     )
     val SCHULDEN_UND_AUSSENHANDEL = SpielVorlage(
         id = "schulden-und-aussenhandel",
         name = "Schulden und Außenhandel",
         beschreibung = "Einführung in Bankfinanzierung, Häfen und Auslandspreise.",
-        kartenVorlagenId = "vorlage-europa-4-gross",
+        kartenVorlagenId = "vorlage-eurasien-afrika-4-gross",
     )
 
     val alle: List<SpielVorlage> = listOf(

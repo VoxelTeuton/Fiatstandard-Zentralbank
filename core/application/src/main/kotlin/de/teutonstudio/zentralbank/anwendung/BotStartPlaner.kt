@@ -149,9 +149,8 @@ internal class BotStartPlaner {
                 EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 2
                 else -> 1
             }) }.toSet()
-        val angeschlossen = erreichbar.mapNotNull { feld ->
-            KartenAuswertung.transportWeg(k, feld, id, plan.stand.konflikte)?.let { feld to it.anschlussStaerke }
-        }
+        val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(k, id, plan.stand.konflikte)
+        val angeschlossen = erreichbar.mapNotNull { feld -> staerken[feld]?.let { feld to it } }
         val standorte = if (nurAngeschlossen) angeschlossen else angeschlossen +
             (k.landNachPosition.keys - angeschlossen.map { it.first }.toSet()).map { it to 0 }
         var strahl = listOf(plan)
@@ -227,14 +226,7 @@ internal class BotStartPlaner {
                 BauteilTyp.ANGLER -> false
                 BauteilTyp.VIEHHOF -> k.landNachPosition[feld] == GelaendeTyp.EBENE
                 BauteilTyp.FOERSTER -> k.landNachPosition[feld] == GelaendeTyp.WALD
-                BauteilTyp.KOHLEMINE, BauteilTyp.LEHMINE, BauteilTyp.EISENMINE -> k.formatVersion < 4 ||
-                    k.landNachPosition[feld] == GelaendeTyp.GEBIRGE && k.vorkommenAn(feld) == when (typ) {
-                        BauteilTyp.KOHLEMINE -> VorkommensArt.KOHLE
-                        BauteilTyp.LEHMINE -> VorkommensArt.LEHM
-                        else -> VorkommensArt.EISENERZ
-                    }
-                BauteilTyp.BOHRTURM -> k.formatVersion < 4 || k.vorkommenAn(feld) == VorkommensArt.ROHOEL
-                else -> true
+                else -> typ.benoetigtesVorkommen?.let { k.hatVorkommenFuerAbbau(feld, it) } ?: true
             }
         }
     }

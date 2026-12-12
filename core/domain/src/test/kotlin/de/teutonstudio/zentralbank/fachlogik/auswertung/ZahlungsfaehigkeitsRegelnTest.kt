@@ -1,5 +1,8 @@
 package de.teutonstudio.zentralbank.fachlogik.auswertung
 
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
+import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,6 +29,46 @@ class ZahlungsfaehigkeitsRegelnTest {
                     VerbindlichkeitId(schuld.id, 1, VerbindlichkeitArt.UNVERMOEGEN), anna,
                     KontoId.Spieler(bert), Geld.mark(5))))))
     }
+    @Test fun eineGemeinsamErreichbareBankBelegtGenauEinenPlatz() {
+        val basis = mitBanksicherheit()
+        val karte = requireNotNull(basis.karte)
+        val bank = karte.belegung.felder.single().position
+        val ecken = karte.belegung.ecken + EckBelegung(bank.ecken()[1], EckGebaeudeTyp.HAUPTBAHNHOF, bert)
+        val start = basis.copy(karte = karte.copy(belegung = karte.belegung.copy(ecken = ecken)),
+            bankUndOffshoreRegelnAktiv = true, rundenzähler = 1)
+        val engine = StandardSpielEngine()
+        fun emission(spieler: SpielerId) =
+            SpielAktion.AnleiheEmittieren(spieler, Geld.mark(2), 500, 3)
+
+        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, anna))
+        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, bert))
+        val emittiert = engine.anwenden(start, emission(anna)).getOrThrow().zustand
+        val id = emittiert.bankAnleihen.single()
+        assertEquals(mapOf(id to bank), emittiert.anleiheBankstandorte)
+        assertEquals(0, AnleihenAuswertung.freieGeschaeftsbankPlaetze(emittiert, bert))
+        val fällig = emittiert.copy(rundenzähler = 5, zugStatus = ZugStatus(2, anna, ZugPhase.Prozug))
+        val angefangen = engine.anwenden(fällig,
+            SpielAktion.ProzugBeginnen(2)).getOrThrow().zustand
+        val aufstockung = SpielAktion.AnleiheAufstocken(
+            anna, id, Geld.mark(3), 500, 3,
+        )
+        val vorher = angefangen.spieler.first().geldkonto
+        val abgeloest = engine.anwenden(angefangen, aufstockung).getOrThrow()
+        val neu = abgeloest.zustand
+        val neueId = neu.bankAnleihen.single()
+        assertFalse(id in neu.anleihen)
+        assertEquals(mapOf(neueId to bank), neu.anleiheBankstandorte)
+        assertEquals(vorher + Geld.mark(1), neu.spieler.first().geldkonto)
+        assertEquals(listOf(id), neu.zugStatus!!.prozug.beglicheneVerbindlichkeiten.map { it.anleihe })
+        assertEquals(neu, SpielAblauf(angefangen, abgeloest.ereignisse).zustand)
+        assertEquals(3, AnleihenAuswertung.bankModellstufe(5, 5, 9))
+
+        val getilgt = engine.anwenden(angefangen, SpielAktion
+            .VerbindlichkeitBegleichen(2, angefangen.zugStatus!!.prozug.verbindlichkeiten.single().id)).getOrThrow().zustand
+        assertTrue(getilgt.anleiheBankstandorte.isEmpty())
+        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(getilgt, bert))
+    }
+
     @Test fun zulaessigeEmissionRettetAuchBeiLeeremBankkonto() {
         val s = mitBanksicherheit()
         assertEquals(Geld.NULL, s.bankkonto)

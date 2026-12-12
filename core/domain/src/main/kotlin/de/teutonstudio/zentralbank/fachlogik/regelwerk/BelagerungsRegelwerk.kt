@@ -2,10 +2,15 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ErreichbarkeitsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.LagerAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.summeRohstoffe
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ZonenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Belagerung
+import de.teutonstudio.zentralbank.fachlogik.modell.Belagerungsbeute
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.EroberteFeldanlage
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 
 internal object BelagerungsRegelwerk {
@@ -18,7 +23,8 @@ internal object BelagerungsRegelwerk {
             ?: return zustand.copy(
                 belagerungen = zustand.belagerungen.filterNot { it.standort == ereignis.standort },
             )
-        val verteidiger = standort.besitzer ?: return zustand
+        val verteidiger = standort.besitzer
+            ?: return zustand.copy(belagerungen = zustand.belagerungen.filterNot { it.standort == standort.position })
         val beteiligte = ErreichbarkeitsAuswertung.blockierendePanzerNachSpieler(
             karte,
             standort.position,
@@ -43,29 +49,33 @@ internal object BelagerungsRegelwerk {
         val gleichauf = beteiligte.filterValues { it == max }.keys
         val fuehrer = bisher?.fuehrenderBelagerer?.takeIf { it in gleichauf }
             ?: gleichauf.minBy { it.wert }
-        // Der Belagerungsbestand ist der theoretische reguläre Ertrag. Deshalb werden für
-        // diese eine Berechnung die Blockade und der technische BELAGERT-Zustand ausgeblendet;
-        // tatsächlich ausgezahlt wird währenddessen ausschließlich an den Belagerungsbestand.
-        val theoretischeKarte = karte.copy(
-            belegung = karte.belegung.copy(
-                ecken = karte.belegung.ecken.map {
-                    if (it.position == standort.position) it.copy(zustand = BauwerkZustand.INTAKT)
-                    else it
-                },
-            ),
-        )
-        val ertrag = KartenAuswertung.abbauErtragNachVerwaltungsstandort(
-            theoretischeKarte,
-            verteidiger,
-            emptySet(),
-        )[standort.position].orEmpty()
-        val gespeichert = (bisher?.gespeicherterErtrag.orEmpty().keys + ertrag.keys).associateWith {
-            bisher?.gespeicherterErtrag.orEmpty().getOrDefault(it, 0) +
-                if (ereignis.rundeFortschreiben) ertrag.getOrDefault(it, 0) else 0
-        }.filterValues { it > 0 }
-        val fortschritt = (bisher?.fortschrittRunden ?: 0) +
-            if (ereignis.rundeFortschreiben) 1 else 0
-        val erforderlich = erforderlicheRunden(standort.typ)
+        // Der Rundenzähler ist bereits weitergeschaltet. Der erste Wechsel nach
+        // Beginn schließt die angefangene Runde ab und zählt noch keinen Umlauf.
+        val volleRunde = ereignis.rundeFortschreiben && bisher != null &&
+            zustand.rundenzähler - bisher.begonnenInRunde >= 2
+        val alterBestand = bisher?.gespeicherterErtrag.orEmpty()
+        val gespeichert = if (volleRunde) {
+            // Der theoretische Ertrag wird ohne Blockade und BELAGERT-Zustand berechnet.
+            val theoretischeKarte = karte.copy(
+                belegung = karte.belegung.copy(
+                    ecken = karte.belegung.ecken.map {
+                        if (it.position == standort.position) it.copy(zustand = BauwerkZustand.INTAKT)
+                        else it
+                    },
+                ),
+            )
+            val ertrag = if (zustand.zonenwirtschaftAktiv) {
+                ZonenAuswertung.ermittle(zustand.copy(karte = theoretischeKarte, konflikte = emptySet()), verteidiger)
+                    .firstOrNull { it.standort.position == standort.position }?.bruttoErtrag.orEmpty()
+            } else KartenAuswertung.abbauErtragNachVerwaltungsstandort(
+                theoretischeKarte, verteidiger, emptySet(),
+            )[standort.position].orEmpty()
+            (alterBestand.keys + ertrag.keys).associateWith {
+                alterBestand.getOrDefault(it, 0) + ertrag.getOrDefault(it, 0)
+            }.filterValues { it > 0 }
+        } else alterBestand
+        val fortschritt = (bisher?.fortschrittRunden ?: 0) + if (volleRunde) 1 else 0
+        val erforderlich = standort.typ.belagerungsRunden + (bisher?.zusatzRunden ?: 0)
         if (fortschritt < erforderlich) {
             val belagerung = Belagerung(
                 standort = standort.position,
@@ -78,6 +88,8 @@ internal object BelagerungsRegelwerk {
                     bisher.fuehrungsBeginnRunde
                 } else zustand.rundenzähler,
                 gespeicherterErtrag = gespeichert,
+                zusatzRunden = bisher?.zusatzRunden ?: 0,
+                letztePluenderungsrunde = bisher?.letztePluenderungsrunde,
             )
             return zustand.copy(
                 karte = karte.copy(
@@ -105,18 +117,36 @@ internal object BelagerungsRegelwerk {
         val mitRuine = zustand.copy(
             karte = ruinenKarte,
             belagerungen = zustand.belagerungen.filterNot { it.standort == standort.position },
+            zonenLager = zustand.zonenLager.filterNot { it.spieler == verteidiger && it.standort == standort.position },
         )
+        zustand.lagerwirtschaft?.let { lager ->
+            val depotBeute = LagerAuswertung.lager(zustand, verteidiger).filter { it.standort == standort.position }
+            val beute = (listOf(gespeichert) + depotBeute.map { it.bestand }).summeRohstoffe()
+            val post = Belagerungsbeute(fuehrer, standort.position, zustand.rundenzähler, beute)
+            val zonenFelder = ZonenAuswertung.ermittle(zustand, verteidiger)
+                .firstOrNull { it.standort.position == standort.position }?.felder.orEmpty()
+            val bekannteFelder = lager.eroberteFeldanlagen.mapTo(hashSetOf()) { it.feld }
+            val lagerFelder = lager.gebaeude.mapTo(hashSetOf()) { it.feld }
+            val neueLager = lager.copy(
+                hauptbestaende = if (standort.typ == EckGebaeudeTyp.HAUPTBAHNHOF)
+                    lager.hauptbestaende + (verteidiger to emptyMap()) else lager.hauptbestaende,
+                gebaeude = lager.gebaeude.map {
+                    if (it.standort == standort.position && it.besitzer == verteidiger)
+                        it.copy(besitzer = null, bestand = emptyMap()) else it
+                },
+                offeneBeute = lager.offeneBeute + post,
+                eroberteFeldanlagen = lager.eroberteFeldanlagen + zonenFelder.mapNotNull {
+                    it.position.takeUnless { feld -> feld in bekannteFelder || feld in lagerFelder }
+                        ?.let { feld -> EroberteFeldanlage(feld, standort.position) }
+                },
+            )
+            return LagerRegelwerk.spiegel(mitRuine.copy(lagerwirtschaft = neueLager), verteidiger)
+        }
         return if (gespeichert.isEmpty()) mitRuine else RohstoffRegelwerk.rohstoffeBuchen(
             mitRuine,
             fuehrer,
             gespeichert,
             1,
         )
-    }
-
-    fun erforderlicheRunden(typ: EckGebaeudeTyp): Int = when (typ) {
-        EckGebaeudeTyp.BAHNHOF, EckGebaeudeTyp.HAFEN -> 3
-        EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 5
-        EckGebaeudeTyp.HAUPTBAHNHOF -> 7
     }
 }

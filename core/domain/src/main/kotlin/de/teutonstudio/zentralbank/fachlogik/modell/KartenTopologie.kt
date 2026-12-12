@@ -139,6 +139,17 @@ fun Spielkarte.istBefahrbar(
 fun sindBenachbarteKanten(a: KartenKante, b: KartenKante): Boolean =
     a != b && setOf(a.anfang, a.ende).intersect(setOf(b.anfang, b.ende)).size == 1
 
+/** Alle benachbarten Kanten innerhalb der Karte, einschließlich offener See. */
+internal fun Spielkarte.benachbarteKartenkanten(start: KartenKante): List<KartenKante> =
+    sequenceOf(start.anfang, start.ende)
+        .flatMap { ecke ->
+            angrenzendeFelder(ecke).asSequence()
+                .filter(::enthaeltFeld)
+                .flatMap { it.kanten().asSequence() }
+                .filter { it != start && (it.anfang == ecke || it.ende == ecke) }
+        }
+        .distinct().sortedWith(kartenKantenVergleich).toList()
+
 /** Kanten, die auf beiden Seiten an ein Wasserfeld innerhalb der Karte grenzen. */
 fun Spielkarte.wasserKanten(): Set<KartenKante> = hexagon.felder()
     .asSequence()

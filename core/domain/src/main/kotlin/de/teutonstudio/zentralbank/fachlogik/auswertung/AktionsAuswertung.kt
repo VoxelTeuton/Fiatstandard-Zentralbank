@@ -2,6 +2,9 @@ package de.teutonstudio.zentralbank.fachlogik.auswertung
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
+import de.teutonstudio.zentralbank.fachlogik.regelwerk.KartenRegelwerk
+import de.teutonstudio.zentralbank.fachlogik.modell.Oelauftrag
+import de.teutonstudio.zentralbank.fachlogik.modell.bohrinselgruppen
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
@@ -12,6 +15,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsSeite
@@ -20,12 +24,17 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
+import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteKartenkanten
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.bauKosten
+import de.teutonstudio.zentralbank.fachlogik.modell.istTeichfeld
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.reflect.KClass
 
 @Serializable
 data class AktionsRaum(
@@ -43,10 +52,30 @@ object AktionsAuswertung {
         encodeDefaults = true
     }
 
+    /** Gruppenbewegungen enthalten je Stapel und Ziel eine maximal bezahlbare Auswahl.
+     * Fahrtziele einer frei gewählten Teilgruppe liefert [AktionsMenueAuswertung.legaleBewegungen]. */
     fun erlaubteAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
         vorauswahl: (SpielAktion) -> Boolean = { true },
+    ): AktionsRaum = erlaubteAktionenIntern(zustand, spieler, null, true, vorauswahl)
+
+    fun erlaubteAktionenVomTyp(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        typ: KClass<out SpielAktion>,
+    ): AktionsRaum = erlaubteAktionenIntern(zustand, spieler, typ, true) { true }
+
+    /** Bewegungen werden separat für eine konkrete Einheitenauswahl geprüft. */
+    fun erlaubteAktionenOhneTruppenbewegungen(zustand: SpielZustand, spieler: SpielerId): AktionsRaum =
+        erlaubteAktionenIntern(zustand, spieler, null, false) { true }
+
+    private fun erlaubteAktionenIntern(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        typ: KClass<out SpielAktion>?,
+        mitBewegungen: Boolean,
+        vorauswahl: (SpielAktion) -> Boolean,
     ): AktionsRaum {
         if (
             zustand.ergebnis != null ||
@@ -60,30 +89,32 @@ object AktionsAuswertung {
                 spieler = spieler,
                 aktionen = zulassigeAktionen(zustand, (handelsAktionen(zustand, spieler) +
                     konfliktAktionen(zustand, spieler).filter {
-                        it is SpielAktion.FriedensvertragAnnehmen || it is SpielAktion.WaffenstillstandAnnehmen ||
+                        it is SpielAktion.FriedensvertragAnnehmen ||
                             it is SpielAktion.WaffenstillstandAnbieten || it is SpielAktion.FriedensvertragVorschlagen
-                    }).filter(vorauswahl)),
+                    } + WaffenstillstandsAuswertung.antworten(zustand, spieler)).filter { (typ == null || it::class == typ) && vorauswahl(it) }),
             )
         }
 
         val kandidaten = if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             rundeNullAktionen(zustand, spieler)
         } else {
-            regulaereAktionen(zustand, spieler)
+            regulaereAktionen(zustand, spieler, typ, mitBewegungen)
         }
-        return AktionsRaum(spieler = spieler, aktionen = zulassigeAktionen(zustand, kandidaten.filter(vorauswahl)))
+        return AktionsRaum(spieler = spieler, aktionen = zulassigeAktionen(zustand,
+            kandidaten.filter { (typ == null || it::class == typ) && vorauswahl(it) }))
     }
 
     private fun zulassigeAktionen(
         zustand: SpielZustand,
         kandidaten: List<SpielAktion>,
     ): List<SpielAktion> {
+        if (kandidaten.isEmpty()) return emptyList()
         val pruefe = StandardSpielEngine().aktionsPruefer(zustand)
         return kandidaten
             .filter { kannKartenbauBezahlen(zustand, it) }
             .distinct()
-            .let(::sortierteKandidaten)
             .filter { aktion -> pruefe(aktion).isSuccess }
+            .let(::sortierteKandidaten)
     }
 
     // JSON-Schlüssel einmal pro Eintrag erzeugen, nicht bei jedem Sortiervergleich.
@@ -130,14 +161,23 @@ object AktionsAuswertung {
     private fun regulaereAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
+        typ: KClass<out SpielAktion>?,
+        mitBewegungen: Boolean,
     ): List<SpielAktion> {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler) return emptyList()
         if (!zug.prozug.begonnen) {
-            return listOf(SpielAktion.ProzugBeginnen(zug.zugId)) + handelsAktionen(zustand, spieler)
+            return listOf(SpielAktion.ProzugBeginnen(zug.zugId)) + handelsAktionen(zustand, spieler) +
+                WaffenstillstandsAuswertung.antworten(zustand, spieler)
+        }
+        if (zug.phase == ZugPhase.Prozug && typ == SpielAktion.AnlageErrichten::class) {
+            return lagerbauKandidaten(zustand, spieler)
+        }
+        if (zug.phase == ZugPhase.Epizug && typ == SpielAktion.AnlageErrichten::class) {
+            return anlagenKandidaten(zustand, spieler)
         }
         val gemeinsameAktionen = handelsAktionen(zustand, spieler) +
-            ressourcenTransferAktionen(zustand, spieler)
+            ressourcenTransferAktionen(zustand, spieler) + WaffenstillstandsAuswertung.antworten(zustand, spieler)
         return when (zug.phase) {
             ZugPhase.Prozug -> {
                 val plan = ProzugAuswertung.plan(zustand, mitVarianten = false)
@@ -158,6 +198,30 @@ object AktionsAuswertung {
                         add(SpielAktion.ProzugAbschliessen(zug.zugId))
                     }
                     addAll(gemeinsameAktionen)
+                    if (zustand.lagerwirtschaft != null) {
+                        val ueberschuesse = LagerAuswertung.ueberschuesse(zustand, spieler)
+                        if (ueberschuesse.isNotEmpty()) addAll(lagerbauKandidaten(zustand, spieler))
+                        for (ueberschuss in ueberschuesse) {
+                            var offen = ueberschuss.menge
+                            val export = mutableMapOf<Rohstoff, Int>()
+                            val entsorgen = mutableMapOf<Rohstoff, Int>()
+                            for (art in Rohstoff.entries) {
+                                val menge = minOf(offen, ueberschuss.bestand.getOrDefault(art, 0))
+                                if (menge == 0) continue
+                                val preis = if (ueberschuss.standort == null)
+                                    LagerAuswertung.moeglicherExport(zustand, spieler, art, menge) else null
+                                (if (preis != null) export else entsorgen)[art] = menge
+                                offen -= menge
+                            }
+                            add(SpielAktion.LagerAktion.UeberschussBehandeln(spieler, ueberschuss.standort, export, entsorgen))
+                        }
+                        if (zustand.lagerwirtschaft.offeneBeute.any { it.spieler == spieler }) {
+                            addAll(kartenAktionen(zustand, spieler, SpielAktion.SchieneBauen::class, false))
+                            zustand.lagerwirtschaft.offeneBeute.filter { it.spieler == spieler }.forEach {
+                                add(SpielAktion.VerwaltungsruineReparieren(spieler, it.standort))
+                            }
+                        }
+                    }
                     addAll(
                         anleihenAktionen(
                             zustand,
@@ -175,8 +239,20 @@ object AktionsAuswertung {
             ZugPhase.Epizug -> buildList {
                 addAll(gemeinsameAktionen)
                 addAll(anleihenAktionen(zustand, spieler))
-                addAll(kartenAktionen(zustand, spieler))
+                if (typ == null || typ in kartenAktionsTypen) addAll(kartenAktionen(zustand, spieler, typ, mitBewegungen))
+                if (zustand.zonenwirtschaftAktiv) addAll(offshoreAktionen(zustand, spieler))
                 addAll(konfliktAktionen(zustand, spieler))
+                if (zustand.lagerwirtschaft != null) {
+                    zustand.belagerungen.filter {
+                        it.fuehrenderBelagerer == spieler && it.letztePluenderungsrunde != zustand.rundenzähler
+                    }.forEach { belagerung ->
+                        LagerAuswertung.lager(zustand, belagerung.verteidiger).filter {
+                            it.standort == belagerung.standort && it.bestand.isNotEmpty()
+                        }.forEach { lager ->
+                            add(SpielAktion.LagerAktion.Pluendern(spieler, belagerung.standort, lager.ort, lager.bestand))
+                        }
+                    }
+                }
                 add(SpielAktion.ZugBeenden)
             }
         }
@@ -239,7 +315,10 @@ object AktionsAuswertung {
                         }
                     }
                     if (q <= vorrat) anbieten(false)
-                    if (q <= fehlend && preis <= bestand.geldkonto) anbieten(true)
+                    // Auch Bau- und Verarbeitungsgüter können einen konkreten
+                    // Kaufbedarf haben, obwohl die Verwaltung sie nicht verbraucht.
+                    // Die Policy entscheidet über den Bedarf; die Engine prüft das Angebot.
+                    if ((q == 1 || q <= fehlend) && preis <= bestand.geldkonto) anbieten(true)
                 }
             }
         }
@@ -289,7 +368,7 @@ object AktionsAuswertung {
                     anleihe.id,
                     anleihe.nennwert,
                 ))
-                if (aufstockungErlaubt) {
+                if (aufstockungErlaubt || (zustand.bankUndOffshoreRegelnAktiv && anleihe.id in zustand.bankAnleihen)) {
                     add(SpielAktion.AnleiheAufstocken(
                         spieler = spieler,
                         alteAnleihe = anleihe.id,
@@ -320,7 +399,7 @@ object AktionsAuswertung {
         zustand: SpielZustand,
         spieler: SpielerId,
     ): List<SpielAktion> = buildList {
-        val karte = zustand.karte ?: return@buildList
+        val karte = zustand.karteMitHandelswegen() ?: return@buildList
         if (!de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
                 .kannAussenhandelBetreiben(karte, spieler, zustand.konflikte)
         ) return@buildList
@@ -368,9 +447,20 @@ object AktionsAuswertung {
         .sortedBy { it.id.wert }
         .map { SpielAktion.KriegKapitulieren(spieler, it.id) }
 
+    private val kartenAktionsTypen = setOf(
+        SpielAktion.EckGebaeudeBauen::class, SpielAktion.EckGebaeudeAufwerten::class,
+        SpielAktion.SchieneBauen::class, SpielAktion.BelegungAbreissen::class,
+        SpielAktion.AnlageErrichten::class, SpielAktion.SeewegEinrichten::class,
+        SpielAktion.SeewegEntfernen::class, SpielAktion.KriegsEinheitBauen::class,
+        SpielAktion.KriegsEinheitBewegen::class, SpielAktion.KriegsEinheitenBewegen::class,
+        SpielAktion.VerwaltungsruineReparieren::class, SpielAktion.VerwaltungsruineAbreissen::class,
+    )
+
     private fun kartenAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
+        typ: KClass<out SpielAktion>?,
+        mitBewegungen: Boolean,
     ): List<SpielAktion> {
         val karte = zustand.karte ?: return emptyList()
         val bestand = zustand.spieler.first { it.id == spieler }
@@ -416,13 +506,7 @@ object AktionsAuswertung {
                     }
                 }
             }
-            val wirtschaftstypen = BauteilTyp.entries
-                .filter { it.art == BauteilArt.WIRTSCHAFTSREGION && it in bezahlbar }
-            if (wirtschaftstypen.isNotEmpty()) felder.forEach { feld ->
-                wirtschaftstypen.forEach { typ ->
-                    add(SpielAktion.AnlageErrichten(spieler, feld, FeldAnlage.Wirtschaftsregion(typ)))
-                }
-            }
+            addAll(anlagenKandidaten(zustand, spieler))
             karte.belegung.felder.forEach { belegung ->
                 add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Feld(belegung.position)))
             }
@@ -443,18 +527,35 @@ object AktionsAuswertung {
             if (einheitenTypen.isNotEmpty()) kanten.forEach { kante ->
                 einheitenTypen.forEach { typ -> add(SpielAktion.KriegsEinheitBauen(spieler, typ, kante)) }
             }
-            val eigeneEinheiten = karte.belegung.kriegseinheiten
-                .filter { it.besitzer == spieler }
-                .sortedBy { it.id }
-            eigeneEinheiten.forEach { einheit ->
-                kanten.filter { de.teutonstudio.zentralbank.fachlogik.modell.sindBenachbarteKanten(
-                    einheit.position,
-                    it,
-                ) }.forEach { naechsteKante ->
+            val eigeneEinheiten = if (mitBewegungen && (typ == null || typ == SpielAktion.KriegsEinheitBewegen::class ||
+                typ == SpielAktion.KriegsEinheitenBewegen::class)) karte.belegung.kriegseinheiten
+                .filter { it.besitzer == spieler && bestand.rohstoffe.getOrDefault(it.typ.bewegungsRohstoff, 0) > 0 }
+                .sortedBy { it.id } else emptyList()
+            // Pro Position nur angrenzende Kartenfelder untersuchen, auch auf offener See.
+            val bewegungsZiele = mutableMapOf<KartenKante, List<KartenKante>>()
+            fun ziele(start: KartenKante) = bewegungsZiele.getOrPut(start) {
+                karte.benachbarteKartenkanten(start)
+            }
+            // Die Zielregeln hängen hier nicht von den IDs einer Teilgruppe ab.
+            // Cache nur innerhalb dieses unveränderten Zustands/Spielers führen.
+            val gepruefteZiele = mutableMapOf<Pair<KriegsEinheitTyp, KartenKante>, List<KartenKante>>()
+            fun zulaessigeZiele(einheitenTyp: KriegsEinheitTyp, start: KartenKante) =
+                gepruefteZiele.getOrPut(einheitenTyp to start) {
+                    ziele(start).filter { ziel ->
+                        try {
+                            KartenRegelwerk.pruefeBewegungsZiel(zustand, karte, spieler, einheitenTyp, ziel)
+                            true
+                        } catch (abbruch: CancellationException) { throw abbruch }
+                        catch (_: IllegalArgumentException) { false }
+                        catch (_: IllegalStateException) { false }
+                    }
+                }
+            if (typ != SpielAktion.KriegsEinheitenBewegen::class) eigeneEinheiten.forEach { einheit ->
+                zulaessigeZiele(einheit.typ, einheit.position).forEach { naechsteKante ->
                     add(SpielAktion.KriegsEinheitBewegen(spieler, einheit.id, naechsteKante))
                 }
             }
-            eigeneEinheiten.groupBy { it.typ to it.position }
+            if (typ != SpielAktion.KriegsEinheitBewegen::class) eigeneEinheiten.groupBy { it.typ to it.position }
                 .entries
                 .sortedWith(
                     compareBy<Map.Entry<Pair<KriegsEinheitTyp, de.teutonstudio.zentralbank.fachlogik.modell.KartenKante>, *>>(
@@ -463,18 +564,17 @@ object AktionsAuswertung {
                         { it.key.second.ende },
                     ),
                 )
-                .forEach { (_, gruppe) ->
-                    val ids = gruppe.map { it.id }.sorted()
-                    if (ids.size < 2) return@forEach
-                    val ziele = kanten.filter {
-                        de.teutonstudio.zentralbank.fachlogik.modell.sindBenachbarteKanten(
-                            gruppe.first().position,
-                            it,
-                        )
-                    }
-                    ids.teilmengenAbZwei().forEach { teilnehmer ->
-                        ziele.forEach { ziel ->
-                            add(SpielAktion.KriegsEinheitenBewegen(spieler, teilnehmer, ziel))
+                .forEach { (typUndStart, gruppe) ->
+                    if (gruppe.size < 2) return@forEach
+                    val (einheitenTyp, start) = typUndStart
+                    val ids = gruppe.map { it.id }
+                    val treibstoff = bestand.rohstoffe.getValue(einheitenTyp.bewegungsRohstoff)
+                    zulaessigeZiele(einheitenTyp, start).forEach { ziel ->
+                        val grundkosten = KartenRegelwerk.bewegungsGrundkosten(karte, einheitenTyp, ziel)
+                        // Je Ziel kostet eine Gruppe 1 + n * (grundkosten - 1).
+                        val anzahl = if (grundkosten == 1) ids.size else minOf(ids.size, (treibstoff - 1) / (grundkosten - 1))
+                        if (anzahl >= 2) {
+                            add(SpielAktion.KriegsEinheitenBewegen(spieler, ids.subList(0, anzahl), ziel))
                         }
                     }
                 }
@@ -483,6 +583,95 @@ object AktionsAuswertung {
                     add(SpielAktion.VerwaltungsruineReparieren(spieler, ruine.position))
                     add(SpielAktion.VerwaltungsruineAbreissen(spieler, ruine.position))
                 }
+        }
+    }
+
+    fun wirtschaftsAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> {
+        val zug = zustand.zugStatus ?: return emptyList()
+        if (zug.spieler != spieler || zustand.ergebnis != null || !zug.prozug.begonnen) return emptyList()
+        val kandidaten = when (zug.phase) {
+            ZugPhase.Epizug -> if (zustand.zonenwirtschaftAktiv) offshoreAktionen(zustand, spieler) else emptyList()
+            ZugPhase.Prozug -> buildList {
+                zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte }.forEach {
+                    add(SpielAktion.VerwaltungsstandortVersorgen(zug.zugId, it.id.ecke))
+                }
+                ProzugAuswertung.plan(zustand, mitVarianten = false)?.produktionsStandorte.orEmpty()
+                    .filter { it.mitBestandMoeglicheLaeufe > 0 }.forEach {
+                        add(SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld))
+                    }
+            }
+        }
+        return zulassigeAktionen(zustand, kandidaten)
+    }
+
+    private fun offshoreAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> = buildList {
+        val karte = zustand.karte ?: return@buildList
+        val belegt = zustand.bohrinseln.mapTo(hashSetOf()) { it.feld }
+        karte.vorkommen.filter { it.art == VorkommensArt.WASSEROEL && it.position !in belegt }
+            .forEach { add(SpielAktion.Offshore.BohrinselBauen(spieler, it.position)) }
+        val eigeneHaefen = karte.belegung.ecken.filter {
+            it.besitzer == spieler && it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
+        }
+        val eigeneSchiffe = karte.belegung.seewege.filter { it.besitzer == spieler }
+        val kriegsschiffe = karte.belegung.kriegseinheiten.filter {
+            it.besitzer == spieler && it.typ == KriegsEinheitTyp.KRIEGSSCHIFF
+        }
+        val gruppen = if (zustand.bankUndOffshoreRegelnAktiv) zustand.bohrinseln.bohrinselgruppen() else emptyMap()
+        val nachInsel = zustand.oelauftraege.associateBy(Oelauftrag::insel)
+        zustand.bohrinseln.forEach { insel ->
+            if (insel.besitzer == spieler) {
+                val auftraege = (gruppen[insel.feld] ?: listOf(insel.feld)).mapNotNull(nachInsel::get)
+                val aktuell = auftraege.singleOrNull()
+                if (aktuell != null || insel.feld in nachInsel) {
+                    add(SpielAktion.Offshore.OelauftragEntfernen(spieler, insel.feld))
+                }
+                if (auftraege.size > 1) return@forEach
+                eigeneHaefen.forEach { hafen ->
+                    if (aktuell?.hafen != hafen.position || !aktuell.eigenerFrachter) {
+                        add(SpielAktion.Offshore.OelauftragSetzen(spieler, insel.feld, hafen.position))
+                    }
+                    eigeneSchiffe.filter { hafen.position in listOf(it.hafenA, it.hafenB) }.forEach { schiff ->
+                        if (aktuell?.schiff != schiff.id || aktuell.hafen != hafen.position) {
+                            add(SpielAktion.Offshore.OelauftragSetzen(spieler, insel.feld, hafen.position, schiff.id))
+                        }
+                    }
+                }
+            } else if (insel.rohoel > 0) {
+                val kanten = insel.feld.kanten()
+                kriegsschiffe.filter { it.position in kanten }.forEach {
+                    add(SpielAktion.Offshore.BohrinselUeberfallen(spieler, insel.feld, it.id))
+                }
+            }
+        }
+    }
+
+    private fun lagerbauKandidaten(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion.AnlageErrichten> {
+        if (zustand.lagerwirtschaft == null) return emptyList()
+        val karte = zustand.karte ?: return emptyList()
+        val bestand = zustand.spieler.first { it.id == spieler }.rohstoffe
+        if (!rohstoffeVorhanden(bestand, BauteilTyp.LAGER.kosten)) return emptyList()
+        val anlage = FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)
+        val erreichbar = KartenAuswertung.verwaltungswege(requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte)
+        return erreichbar.keys.flatMap { ecke ->
+            KartenAuswertung.einzugsEntfernungen(karte, ecke, karte.belegung.eckenNachPosition.getValue(ecke).typ.einzugsRadius).keys
+        }.distinct().filter { it !in karte.belegung.felderNachPosition && !karte.istTeichfeld(it) }
+            .map { SpielAktion.AnlageErrichten(spieler, it, anlage) }
+    }
+
+    private fun anlagenKandidaten(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> {
+        val karte = zustand.karte ?: return emptyList()
+        val bestand = zustand.spieler.first { it.id == spieler }.rohstoffe
+        val anlagen = BauteilTyp.entries.asSequence()
+            .filter { it != BauteilTyp.LAGER && it.art == BauteilArt.WIRTSCHAFTSREGION && rohstoffeVorhanden(bestand, it.kosten) }
+            .map { FeldAnlage.Wirtschaftsregion(it) }.toList()
+        if (anlagen.isEmpty()) return emptyList()
+        return buildList {
+            addAll(lagerbauKandidaten(zustand, spieler))
+            karte.gelaendefelder.forEach { feld ->
+                if (feld.position !in karte.belegung.felderNachPosition) {
+                    anlagen.forEach { add(SpielAktion.AnlageErrichten(spieler, feld.position, it)) }
+                }
+            }
         }
     }
 
@@ -512,9 +701,6 @@ object AktionsAuswertung {
                 .sortedBy { it.wert }
             gegner.forEach { ziel ->
                 add(SpielAktion.WaffenstillstandAnbieten(spieler, konflikt.id, ziel))
-                if (konflikt.waffenstillstandsAngebote.any { it.von == ziel && it.an == spieler }) {
-                    add(SpielAktion.WaffenstillstandAnnehmen(spieler, konflikt.id, ziel))
-                }
                 add(SpielAktion.UnabhaengigenFriedenSchliessen(spieler, konflikt.id, ziel))
             }
             add(SpielAktion.KriegKapitulieren(spieler, konflikt.id))
@@ -654,17 +840,4 @@ object AktionsAuswertung {
     private fun List<de.teutonstudio.zentralbank.fachlogik.modell.KartenKante>.sortedMitKanten() =
         sortedWith(compareBy({ it.anfang.y }, { it.anfang.x }, { it.ende.y }, { it.ende.x }))
 
-    private fun List<String>.teilmengenAbZwei(): List<List<String>> = buildList {
-        fun sammeln(index: Int, aktuell: MutableList<String>) {
-            if (index == this@teilmengenAbZwei.size) {
-                if (aktuell.size >= 2) add(aktuell.toList())
-                return
-            }
-            sammeln(index + 1, aktuell)
-            aktuell += this@teilmengenAbZwei[index]
-            sammeln(index + 1, aktuell)
-            aktuell.removeAt(aktuell.lastIndex)
-        }
-        sammeln(0, mutableListOf())
-    }.sortedWith(compareBy<List<String>>({ it.size }, { it.joinToString("\u0000") }))
 }

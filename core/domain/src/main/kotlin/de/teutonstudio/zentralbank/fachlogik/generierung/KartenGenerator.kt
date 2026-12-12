@@ -2,18 +2,22 @@ package de.teutonstudio.zentralbank.fachlogik.generierung
 
 import de.teutonstudio.zentralbank.fachlogik.engine.SeedZufallsquelle
 import de.teutonstudio.zentralbank.fachlogik.engine.Zufallsquelle
-import de.teutonstudio.zentralbank.fachlogik.modell.AKTUELLE_KARTEN_FORMAT_VERSION
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.KARTEN_FORMAT_VERSION_MIT_VORKOMMEN
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.fachlogik.modell.RohstoffVorkommen
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
+import de.teutonstudio.zentralbank.fachlogik.modell.ecken
+import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
+import de.teutonstudio.zentralbank.fachlogik.modell.kanten
+import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import kotlin.math.roundToInt
 
-const val AKTUELLE_KARTEN_GENERATOR_VERSION = 1
+const val AKTUELLE_KARTEN_GENERATOR_VERSION = 2
 
 enum class KartenGeneratorProfil {
     AUSGEWOGEN,
@@ -87,18 +91,10 @@ class KartenGenerator {
         seed: Long,
         dichte: VorkommensDichte = VorkommensDichte.NORMAL,
     ): KartenVorlage {
-        val basis = if (vorlage.formatVersion == AKTUELLE_KARTEN_FORMAT_VERSION) {
-            vorlage.copy(vorkommen = emptyList())
-        } else {
-            KartenVorlage(
-                formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
-                id = vorlage.id,
-                name = vorlage.name,
-                hexagon = vorlage.hexagon,
-                gelaendefelder = vorlage.gelaendefelder,
-                spezialfelder = vorlage.spezialfelder,
-            )
-        }
+        val basis = vorlage.copy(
+            formatVersion = maxOf(vorlage.formatVersion, KARTEN_FORMAT_VERSION_MIT_VORKOMMEN),
+            vorkommen = emptyList(),
+        )
         return verteileVorkommen(
             vorlage = basis,
             zufall = SeedZufallsquelle(seed),
@@ -128,7 +124,6 @@ class KartenGenerator {
 
         val gelaende = erzeugeGelaende(land, parameter, zufall)
         val basis = KartenVorlage(
-            formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
             id = "generiert-${seedKennung(hauptSeed)}",
             name = "Generierte Karte $hauptSeed",
             hexagon = hexagon,
@@ -228,8 +223,18 @@ class KartenGenerator {
         verteileArt(VorkommensArt.LEHM, gebirge, 8)
         verteileArt(VorkommensArt.ROHOEL, land, 4)
 
+        val landFlaeche = vorlage.landNachPosition.keys
+        val kuestenwasser = landFlaeche.asSequence().flatMap { it.ecken() }.distinct()
+            .flatMap { angrenzendeFelder(it) }.distinct()
+            .filter { it !in landFlaeche && vorlage.hexagon.enthaelt(it) }
+            .filter { feld ->
+                feld.kanten().any { kante ->
+                    angrenzendeFelder(kante).all { it !in landFlaeche && vorlage.hexagon.enthaelt(it) }
+                }
+            }.toSet()
+        verteileArt(VorkommensArt.WASSEROEL, kuestenwasser, 2)
+
         return vorlage.copy(
-            formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
             vorkommen = ergebnis.sortedWith(
                 compareBy<RohstoffVorkommen> { it.position.zeile }
                     .thenBy { it.position.spalte }

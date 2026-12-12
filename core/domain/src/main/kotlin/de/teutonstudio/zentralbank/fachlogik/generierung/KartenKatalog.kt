@@ -22,33 +22,36 @@ object KartenKatalog {
     private val stufen = listOf("kompakt", "klein", "mittel", "gross", "kontinental")
     private val titel = listOf("Kompakt", "Klein", "Mittel", "Groß", "Kontinental")
     private val spieler = listOf(3..4, 3..5, 4..6, 5..7, 6..7)
+    private const val erdkartenQuelle = "Küsten: Natural Earth (Public Domain). " +
+        "Gelände und Rohstoffregionen sind für das Spiel vereinfacht."
 
     private fun aufloesungen(praefix: String) = stufen.mapIndexed { index, stufe ->
         KartenAufloesung("$praefix-${index + 1}-$stufe.json", titel[index], spieler[index])
     }
 
+    internal val historischeDateien = aufloesungen("europa").map { it.dateiname } +
+        aufloesungen("westeros").map { it.dateiname } + "inselreich.json"
+
     val familien = listOf(
         KartenFamilie(
-            "eurasien", "Europa / Eurasien",
-            "Europa, ganz Russland bis zum Pazifik, Kaukasus, Asien und der historische Mittelmeerraum. " +
-                "Kleine Auflösungen vereinfachen Küsten und Inseln deutlich.",
-            // Bestehende Ressourcen-IDs bleiben für Verweise erhalten; gespeicherte Karten werden nicht ersetzt.
-            aufloesungen("europa"),
-            "Küsten: Natural Earth 5.1.2, Public Domain · naturalearthdata.com. Gelände spielerisch vereinfacht.",
+            "globus", "Globus",
+            "Polarkarte mit dem Nordpol in der Brettmitte. Die Kontinente reichen bis Feuerland und Ozeanien. " +
+                "Die Karte endet bei 60° Süd und enthält keine Antarktis.",
+            aufloesungen("globus"),
+            erdkartenQuelle,
         ),
         KartenFamilie(
-            "westeros", "Westeros",
-            "Von den Landen jenseits der Mauer bis Dorne, einschließlich der vorgelagerten Inseln. " +
-                "Fan-Karte; der äußerste Norden ist spekulativ.",
-            aufloesungen("westeros"),
-            "Geometrie: Tear, theMountainGoat und cadaei, via mapbox/GOT-Inspired-Map. " +
-                "Welt © George R. R. Martin. Bearbeitung: Dreiecksraster und Spielgelände. " +
-                "CC BY-NC-SA 3.0 · https://creativecommons.org/licenses/by-nc-sa/3.0/",
+            "amerika", "Amerikanischer Doppelkontinent",
+            "Nord- und Südamerika mit Mittelamerika, der Karibik und Grönland. Norden liegt oben.",
+            aufloesungen("amerika"),
+            erdkartenQuelle,
         ),
         KartenFamilie(
-            "inselreich", "Inselreich", "Eine Inselwelt mit kurzen Seewegen.",
-            listOf(KartenAufloesung("inselreich.json", "Standard", 3..7)),
-            "Eigene Spielkartenvorlage.",
+            "eurasien-afrika", "Eurasisch-afrikanischer Doppelkontinent",
+            "Europa, Asien und ganz Afrika, einschließlich Madagaskar und der südostasiatischen Inseln. " +
+                "Norden liegt oben.",
+            aufloesungen("eurasien-afrika"),
+            erdkartenQuelle,
         ),
     )
 

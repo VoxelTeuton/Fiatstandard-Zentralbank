@@ -1,0 +1,21 @@
+Optionaler Offlinevergleich; sieben Tests bestanden, 56 Partien plus Hafenpraefix.
+Kein Eingriff in die Produktionsstrategie.
+
+BOT_HOLZVERSUCH_ENDE nahrung=null ausfall=7 runde=7 schritte=369 konto=Geld(centWert=0) bestand={NAHRUNG=2} sieger=SpielerId(wert=spieler-1)
+BOT_HOLZVERSUCH_ENDE nahrung=0 ausfall=5 runde=8 schritte=504 konto=Geld(centWert=0) bestand={LEHM=5, SCHWEROEL=6, KOHLE=1} sieger=null
+BOT_HOLZVERSUCH_ENDE nahrung=2 ausfall=6 runde=6 schritte=337 konto=Geld(centWert=0) bestand={LEHM=6, ROHOEL=6, SCHWEROEL=2, HOLZ=5, NAHRUNG=1} sieger=SpielerId(wert=spieler-1)
+BOT_HAFENVERLEGUNG_ROUTE schienen=7 weg=[KartenKante(anfang=KartenEcke(x=-7, y=-14), ende=KartenEcke(x=-5, y=-14)), KartenKante(anfang=KartenEcke(x=-9, y=-14), ende=KartenEcke(x=-7, y=-14)), KartenKante(anfang=KartenEcke(x=-9, y=-14), ende=KartenEcke(x=-10, y=-12)), KartenKante(anfang=KartenEcke(x=-10, y=-12), ende=KartenEcke(x=-11, y=-10)), KartenKante(anfang=KartenEcke(x=-11, y=-10), ende=KartenEcke(x=-12, y=-8)), KartenKante(anfang=KartenEcke(x=-12, y=-8), ende=KartenEcke(x=-13, y=-6)), KartenKante(anfang=KartenEcke(x=-13, y=-6), ende=KartenEcke(x=-12, y=-4))]
+BOT_HAFENVERLEGUNG_GELD fehlt=ZIEGEL menge=5 preis=Geld(centWert=3250) konto=Geld(centWert=450) bestand={NAHRUNG=3, ZIEGEL=4, SCHWEROEL=2, KOHLE=3, HOLZ=16, STAHL=13} schritte=30
+BOT_HAFENVERLEGUNG_FINANZIERBAR zyklen=1 finanzierbar=false
+BOT_HAFENVERLEGUNG_ROUTE schienen=7 weg=[KartenKante(anfang=KartenEcke(x=-7, y=-14), ende=KartenEcke(x=-5, y=-14)), KartenKante(anfang=KartenEcke(x=-9, y=-14), ende=KartenEcke(x=-7, y=-14)), KartenKante(anfang=KartenEcke(x=-9, y=-14), ende=KartenEcke(x=-10, y=-12)), KartenKante(anfang=KartenEcke(x=-10, y=-12), ende=KartenEcke(x=-11, y=-10)), KartenKante(anfang=KartenEcke(x=-11, y=-10), ende=KartenEcke(x=-12, y=-8)), KartenKante(anfang=KartenEcke(x=-12, y=-8), ende=KartenEcke(x=-13, y=-6)), KartenKante(anfang=KartenEcke(x=-13, y=-6), ende=KartenEcke(x=-12, y=-4))]
+BOT_HAFENVERLEGUNG_GELD fehlt=STAHL menge=13 preis=Geld(centWert=8450) konto=Geld(centWert=8200) bestand={NAHRUNG=3, ZIEGEL=4, SCHWEROEL=4, KOHLE=3, HOLZ=16} schritte=27
+BOT_HAFENVERLEGUNG_FINANZIERBAR zyklen=2 finanzierbar=false
+BOT_KOHLE_NEUHAFEN variante=bestehend ort=KartenEcke(x=-15, y=-2) neueSchienen=5 kohle=[(KartenFeld(zeile=-2, spalte=-6, haelfte=UNTEN), null)] ebenen=5 wald=0
+BOT_KOHLE_NEUHAFEN variante=nachAbriss ort=KartenEcke(x=-12, y=-4) neueSchienen=3 kohle=[(KartenFeld(zeile=-2, spalte=-6, haelfte=OBEN), null), (KartenFeld(zeile=-2, spalte=-6, haelfte=UNTEN), null)] ebenen=6 wald=0
+BOT_KOHLE_NEUHAFEN variante=nachAbriss ort=KartenEcke(x=-15, y=-2) neueSchienen=5 kohle=[(KartenFeld(zeile=-2, spalte=-6, haelfte=UNTEN), null)] ebenen=5 wald=0
+BOT_KOHLE_NEUHAFEN variante=nachAbriss ort=KartenEcke(x=-11, y=-2) neueSchienen=5 kohle=[(KartenFeld(zeile=-2, spalte=-6, haelfte=OBEN), null), (KartenFeld(zeile=-2, spalte=-6, haelfte=UNTEN), null)] ebenen=4 wald=0
+BOT_IMPORTGELD_ENDE frueh=false ausfall=7 runde=7 schritte=369 konto=Geld(centWert=0) bestand={NAHRUNG=2} sieger=SpielerId(wert=spieler-1)
+BOT_IMPORTGELD_ENDE frueh=true ausfall=7 runde=7 schritte=380 konto=Geld(centWert=0) bestand={NAHRUNG=4} sieger=SpielerId(wert=spieler-1)
+BOT_KOHLEVORRAT_ENDE zyklen=null ausfall=7 runde=7 schritte=369 konto=Geld(centWert=0) bestand={NAHRUNG=2} sieger=SpielerId(wert=spieler-1)
+BOT_KOHLEVORRAT_ENDE zyklen=2 ausfall=7 runde=7 schritte=374 konto=Geld(centWert=0) bestand={NAHRUNG=2} sieger=SpielerId(wert=spieler-1)
+BOT_KOHLEVORRAT_ENDE zyklen=3 ausfall=6 runde=6 schritte=432 konto=Geld(centWert=972) bestand={ZIEGEL=2, KOHLE=5} sieger=SpielerId(wert=spieler-1)
