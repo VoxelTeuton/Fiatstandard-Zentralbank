@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -24,14 +25,16 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
 import kotlin.math.roundToInt
 
 /** Barrierefreier Inhalt und Aktionen der vom 3D-Renderer gezeichneten Karten. */
 @Composable
 internal fun WeltkartenSemantik(
     inhalte: Map<KartenOrt, WeltkartenInhalt>,
-    projektionen: State<Map<KartenOrt, Rect>>,
+    projektionen: State<Map<KartenOrt, WeltkartenBildlage>>,
     beiKarte: (KartenOrt) -> Boolean,
+    beiTitel: (KatalogZiel) -> Boolean,
     modifier: Modifier = Modifier,
     klickbareOrte: Set<KartenOrt> = emptySet(),
 ) {
@@ -50,6 +53,14 @@ internal fun WeltkartenSemantik(
                 for ((ort, inhalt) in karten) {
                     key(ort) {
                         WeltkarteSemantikKnoten(inhalt, beiKarte = { beiKarte(ort) }.takeIf { ort in klickbareOrte })
+                        if (inhalt.katalog != null) {
+                            Box(Modifier.testTag("weltkarte-katalog").semantics {
+                                contentDescription = "Katalog: ${inhalt.titel}"
+                                heading()
+                                role = Role.Button
+                                onClick(label = "Katalog öffnen") { beiTitel(inhalt.katalog) }
+                            })
+                        } else Box(Modifier)
                     }
                 }
             }
@@ -61,16 +72,21 @@ internal fun WeltkartenSemantik(
         val rahmen = projektionen.value
         val platziert = buildList {
             for ((index, karte) in karten.withIndex()) {
-                val rechteck = rahmen[karte.key] ?: continue
-                if (!rechteck.isFinite || !viewport.overlaps(rechteck)) continue
-                val sichtbar = viewport.intersect(rechteck)
-                val links = sichtbar.left.roundToInt()
-                val oben = sichtbar.top.roundToInt()
-                val elementBreite = sichtbar.right.roundToInt() - links
-                val elementHoehe = sichtbar.bottom.roundToInt() - oben
-                if (elementBreite <= 0 || elementHoehe <= 0) continue
-                val element = elemente[index].measure(Constraints.fixed(elementBreite, elementHoehe))
-                add(element to IntOffset(links, oben))
+                val lage = rahmen[karte.key] ?: continue
+                val koerper = if (karte.value.abrechnung) lage.rechteck.copy(top = lage.titelRechteck.bottom)
+                    else lage.rechteck
+                val rechtecke = if (karte.value.katalog == null) listOf(koerper) else listOf(koerper, lage.titelRechteck)
+                rechtecke.forEachIndexed { teil, rechteck ->
+                    if (!rechteck.isFinite || !viewport.overlaps(rechteck)) return@forEachIndexed
+                    val sichtbar = viewport.intersect(rechteck)
+                    val links = sichtbar.left.roundToInt()
+                    val oben = sichtbar.top.roundToInt()
+                    val elementBreite = sichtbar.right.roundToInt() - links
+                    val elementHoehe = sichtbar.bottom.roundToInt() - oben
+                    if (elementBreite <= 0 || elementHoehe <= 0) return@forEachIndexed
+                    val element = elemente[index * 2 + teil].measure(Constraints.fixed(elementBreite, elementHoehe))
+                    add(element to IntOffset(links, oben))
+                }
             }
         }
         layout(breite, hoehe) {
@@ -82,8 +98,8 @@ internal fun WeltkartenSemantik(
 @Composable
 private fun WeltkarteSemantikKnoten(inhalt: WeltkartenInhalt, beiKarte: (() -> Boolean)?) {
     val wirtschaft = inhalt.wirtschaft
-    val bank = inhalt.bank ?: wirtschaft?.bankBestand
-    val titel = wirtschaft?.titel ?: if (bank != null) "Geschäftsbank" else "Baukosten"
+    val bank = inhalt.bank
+    val titel = inhalt.titel
     val beschriftung = remember(inhalt) {
         if (bank == null) {
             titel
@@ -110,7 +126,11 @@ private fun WeltkarteSemantikKnoten(inhalt: WeltkartenInhalt, beiKarte: (() -> B
                 contentDescription = beschreibung
                 if (beiKarte != null) {
                     role = Role.Button
-                    val aktion = if (bank == null) "Gebäude auswählen" else "Anleihenregister öffnen"
+                    val aktion = when {
+                        inhalt.abrechnung -> "Abrechnung öffnen"
+                        bank != null -> "Anleihenregister öffnen"
+                        else -> "Gebäude auswählen"
+                    }
                     onClick(label = aktion, action = beiKarte)
                 }
             },

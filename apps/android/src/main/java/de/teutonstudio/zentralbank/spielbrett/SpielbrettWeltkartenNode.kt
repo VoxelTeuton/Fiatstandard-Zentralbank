@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.romainguy.kotlin.math.Quaternion
 import dev.romainguy.kotlin.math.RotationsOrder
 import io.github.sceneview.SceneScope
+import io.github.sceneview.geometries.UvScale
 import io.github.sceneview.math.Direction
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Scale
@@ -34,23 +35,24 @@ private class WeltkartenPlatz {
 @SuppressLint("RestrictedApi")
 @Composable
 internal fun SceneScope.WeltkartenNode(
-    inhalt: WeltkartenInhalt?,
-    position: Position,
-    breite: Float,
+    karte: Weltkarte?,
     drehung: State<Quaternion>,
 ) {
+    val inhalt = karte?.inhalt
     val platz = remember(engine, materialLoader) { WeltkartenPlatz() }
     // Ein belegter Platz behält seine Textur, bis die Szene den Platz freigibt.
     if (inhalt == null && !platz.hatTextur) return
 
     val context = LocalContext.current
-    val bitmap = remember(inhalt, context) { inhalt?.zeichneWeltkarte(context) }
+    val bitmap = remember(inhalt, context) { inhalt?.zeichneWeltkarte(context, WELTKARTE_TEXTUR_KAPAZITAET) }
     val node = remember(engine, materialLoader, drehung) {
-        val hoehe = WELTKARTE_BITMAP_HOEHE.toFloat() / WELTKARTE_BITMAP_BREITE
+        val textur = requireNotNull(bitmap)
+        val texturHoehe = requireNotNull(inhalt).texturHoehe.toFloat()
         ImageNode(
             materialLoader = materialLoader,
-            bitmap = requireNotNull(bitmap),
-            size = Size(x = 1f, y = hoehe),
+            bitmap = textur,
+            size = Size(x = 1f, y = texturHoehe / textur.width),
+            uvScale = UvScale(1f, texturHoehe / textur.height),
             center = Position(),
             normal = Direction(z = 1f),
         ).apply {
@@ -68,12 +70,18 @@ internal fun SceneScope.WeltkartenNode(
     }
     SideEffect {
         platz.hatTextur = true
-        if (bitmap == null) {
+        if (karte == null || bitmap == null) {
             node.isVisible = false
         } else {
             if (node.bitmap !== bitmap) {
                 node.bitmap = bitmap
                 node.texture.generateMipmaps(engine)
+            }
+            val (position, breite) = karte.geometrie
+            val hoehe = karte.inhalt.texturHoehe.toFloat() / bitmap.width
+            if (node.geometry.size.y != hoehe) {
+                // Die belegten Texel beginnen am unteren Rand der unveränderlichen GPU-Textur.
+                node.updateGeometry(size = Size(x = 1f, y = hoehe), uvScale = UvScale(1f, karte.inhalt.texturHoehe.toFloat() / bitmap.height))
             }
             val bisher = node.position
             if (bisher.x != position.x || bisher.y != position.y || bisher.z != position.z) {

@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import de.teutonstudio.zentralbank.datenbank.*
@@ -22,6 +23,36 @@ import org.junit.Test
 
 class EventArbeitsbereichLastTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun wirtschaftsseitenOeffnenVollbildUndBehaltenBeimMinimierenDenZustand() {
+        var bereich by mutableStateOf(SpielEventArbeitsbereich())
+        compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
+            SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
+                Text("Spielbrett")
+                fenster(PaddingValues())
+            }) { event, _ ->
+                val seite = (event.inhalt as SpielEventInhalt.Datenseite).seite
+                var aufrufe by rememberSaveable { mutableIntStateOf(0) }
+                androidx.compose.material3.TextButton(onClick = { aufrufe++ }) { Text("${seite.name} $aufrufe") }
+            }
+        } }
+        val titel = listOf("Saldo", "Schulden", "Marktplatz", "Außenhandel")
+        EventDatenseite.entries.zip(titel).forEach { (seite, name) ->
+            compose.runOnIdle { bereich = SpielEventReducer.datenseiteOeffnen(bereich, seite) }
+            compose.onNode(hasText(name) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            compose.onNodeWithTag("spiel_datenseite_vollbild").assertIsDisplayed()
+            compose.onNodeWithText("${seite.name} 0").performClick()
+            compose.onNodeWithText("Minimieren").performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.onNodeWithText("Spielbrett").assertIsDisplayed()
+            compose.onNode(hasText(name) and hasClickAction()).performClick()
+            compose.onNodeWithText("${seite.name} 1").assertIsDisplayed()
+            compose.onNodeWithText("Schließen").performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.onNodeWithText(name).assertDoesNotExist()
+        }
+    }
 
     @Test
     fun finanzierungseditorenErhaltenUnvollstaendigeZahlenGetrenntJeEvent() {

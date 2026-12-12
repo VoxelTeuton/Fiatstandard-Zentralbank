@@ -11,21 +11,58 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.SpielIconCache
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 
 internal const val WELTKARTE_BITMAP_BREITE = 320
-internal const val WELTKARTE_BITMAP_HOEHE = 176
+internal const val WELTKARTE_TITEL_HOEHE = 49
+private const val RAND = 10
+private const val STATUS_HOEHE = 30
+private const val BANK_HOEHE = 106
+private const val ABSCHNITTSKOPF_HOEHE = 32
+private const val ROHSTOFFZEILEN_HOEHE = 60
+private const val ROHSTOFFE_PRO_ZEILE = 5
+internal val WELTKARTE_TEXTUR_KAPAZITAET = WELTKARTE_TITEL_HOEHE + RAND + STATUS_HOEHE * 2 +
+    3 * (ABSCHNITTSKOPF_HOEHE + ((Rohstoff.entries.size + ROHSTOFFE_PRO_ZEILE - 1) / ROHSTOFFE_PRO_ZEILE) *
+        ROHSTOFFZEILEN_HOEHE + RAND)
 
 internal data class WeltkartenInhalt(
     val wirtschaft: WirtschaftsSchwebekarte? = null,
     val kosten: Map<Rohstoff, Int> = emptyMap(),
     val bank: GeschaeftsbankBestand? = null,
-)
+    val katalog: KatalogZiel? = null,
+    val abrechnung: Boolean = false,
+) {
+    val titel: String get() = wirtschaft?.titel ?: if (bank != null) "Geschäftsbank" else "Baukosten"
+    val status: String get() = listOfNotNull(wirtschaft?.status, wirtschaft?.bezugszeit).joinToString(" · ")
 
-internal fun WeltkartenInhalt.zeichneWeltkarte(context: Context): Bitmap {
-    val bitmap = Bitmap.createBitmap(WELTKARTE_BITMAP_BREITE, WELTKARTE_BITMAP_HOEHE, Bitmap.Config.ARGB_8888)
-    WeltkartenZeichnung(Canvas(bitmap), context.resources).zeichne(this)
+    internal data class Abschnitt(val titel: String, val farbe: Int, val zeilen: List<List<Pair<Rohstoff, Int>>>) {
+        val hoehe: Int get() = ABSCHNITTSKOPF_HOEHE + ROHSTOFFZEILEN_HOEHE * zeilen.size + RAND
+    }
+
+    val abschnitte: List<Abschnitt> = if (bank != null) emptyList() else listOfNotNull(
+        abschnitt("Ertrag", 0xFF254838.toInt(), wirtschaft?.plus.orEmpty()),
+        abschnitt("Verbrauch", 0xFF503336.toInt(), wirtschaft?.minus.orEmpty()),
+        abschnitt("Baukosten", 0xFF304454.toInt(), kosten),
+    )
+
+    val texturHoehe: Int = WELTKARTE_TITEL_HOEHE + RAND + if (bank != null) BANK_HOEHE else
+        (if (status.isEmpty()) 0 else STATUS_HOEHE) + abschnitte.sumOf { it.hoehe } +
+            if (abrechnung) STATUS_HOEHE else 0
+
+    private fun abschnitt(titel: String, farbe: Int, mengen: Map<Rohstoff, Int>): Abschnitt? {
+        val zeilen = Rohstoff.entries.mapNotNull { rohstoff ->
+            mengen[rohstoff]?.takeIf { it > 0 }?.let { rohstoff to it }
+        }.chunked(ROHSTOFFE_PRO_ZEILE)
+        return if (zeilen.isEmpty()) null else Abschnitt(titel, farbe, zeilen)
+    }
+}
+
+internal fun WeltkartenInhalt.zeichneWeltkarte(context: Context, texturKapazitaet: Int = texturHoehe): Bitmap {
+    val bitmap = Bitmap.createBitmap(WELTKARTE_BITMAP_BREITE, texturKapazitaet, Bitmap.Config.ARGB_8888)
+    val flaeche = Canvas(bitmap).apply { translate(0f, (texturKapazitaet - texturHoehe).toFloat()) }
+    WeltkartenZeichnung(flaeche, context.resources).zeichne(this)
     return bitmap
 }
 
@@ -37,67 +74,66 @@ private class WeltkartenZeichnung(private val flaeche: Canvas, private val resso
     private val iconRahmen = RectF()
 
     fun zeichne(inhalt: WeltkartenInhalt) {
+        val hoehe = inhalt.texturHoehe.toFloat()
         pinsel.color = 0xEE15232F.toInt()
-        flaeche.drawRoundRect(1f, 1f, 319f, 175f, 13f, 13f, pinsel)
+        flaeche.drawRoundRect(1f, 1f, 319f, hoehe - 1f, 13f, 13f, pinsel)
         pinsel.color = 0xFF415466.toInt()
         pinsel.style = Paint.Style.STROKE
         pinsel.strokeWidth = 2f
-        flaeche.drawRoundRect(2f, 2f, 318f, 174f, 12f, 12f, pinsel)
+        flaeche.drawRoundRect(2f, 2f, 318f, hoehe - 2f, 12f, 12f, pinsel)
         pinsel.style = Paint.Style.FILL
 
-        val wirtschaft = inhalt.wirtschaft
-        val bank = inhalt.bank ?: wirtschaft?.bankBestand
-        val titel = wirtschaft?.titel ?: if (bank != null) "Geschäftsbank" else "Baukosten"
-        text(titel, 13f, 31f, 24f, 294f)
-        if (bank != null) {
-            zeichneBank(bank)
+        val titelFarbe = if (inhalt.katalog == null) Color.WHITE else 0xFFC9E5FF.toInt()
+        text(inhalt.titel, 13f, 34f, 30f, if (inhalt.katalog == null) 294f else 266f, titelFarbe)
+        if (inhalt.katalog != null) text("›", 285f, 34f, 30f, 21f, titelFarbe)
+        if (inhalt.bank != null) {
+            zeichneBank(inhalt.bank)
             return
         }
 
-        val status = listOfNotNull(wirtschaft?.status, wirtschaft?.bezugszeit).joinToString(" · ")
-        if (status.isNotEmpty()) text(status, 14f, 50f, 15f, 292f, 0xFFB6C7D5.toInt())
-        if (wirtschaft != null) {
-            mengenZeile("+ Ertrag", wirtschaft.plus, 59f, 0xFF254838.toInt())
-            mengenZeile("− Verbrauch", wirtschaft.minus, 96f, 0xFF503336.toInt())
+        var oben = WELTKARTE_TITEL_HOEHE.toFloat()
+        if (inhalt.status.isNotEmpty()) {
+            text(inhalt.status, 14f, oben + 19f, 20f, 292f, 0xFFB6C7D5.toInt())
+            oben += STATUS_HOEHE
         }
-        if (inhalt.kosten.values.any { it > 0 }) {
-            mengenZeile("Kosten", inhalt.kosten, if (wirtschaft == null) 75f else 133f, 0xFF304454.toInt())
+        inhalt.abschnitte.forEach { abschnitt ->
+            zeichneAbschnitt(abschnitt, oben)
+            oben += abschnitt.hoehe
         }
+        if (inhalt.abrechnung) text("Abrechnung öffnen ›", 14f, oben + 21f, 20f, 292f, 0xFFC9E5FF.toInt())
     }
 
     private fun zeichneBank(bestand: GeschaeftsbankBestand) {
         pinsel.color = 0xFF304454.toInt()
-        flaeche.drawRoundRect(10f, 46f, 310f, 111f, 8f, 8f, pinsel)
+        flaeche.drawRoundRect(10f, 49f, 310f, 98f, 8f, 8f, pinsel)
         val anleihen = if (bestand.anleihen == 1) "1 Anleihe" else "${bestand.anleihen} Anleihen"
-        text(anleihen, 19f, 90f, 34f, 282f)
-        text("Rundenzinsen", 15f, 135f, 17f, 290f, 0xFFB6C7D5.toInt())
-        text(bestand.rundenzinsen.zuMarkString(), 15f, 159f, 23f, 290f)
+        text(anleihen, 18f, 86f, 37f, 284f)
+        text("Rundenzinsen", 15f, 122f, 21f, 290f, 0xFFB6C7D5.toInt())
+        text(bestand.rundenzinsen.zuMarkString(), 15f, 150f, 27f, 290f)
     }
 
-    private fun mengenZeile(titel: String, mengen: Map<Rohstoff, Int>, oben: Float, farbe: Int) {
-        pinsel.color = farbe
-        flaeche.drawRoundRect(10f, oben, 310f, oben + 33f, 6f, 6f, pinsel)
-        text(titel, 15f, oben + 22f, 14f, 78f)
+    private fun zeichneAbschnitt(abschnitt: WeltkartenInhalt.Abschnitt, oben: Float) {
+        pinsel.color = abschnitt.farbe
+        flaeche.drawRoundRect(10f, oben, 310f, oben + abschnitt.hoehe - RAND, 8f, 8f, pinsel)
+        text(abschnitt.titel, 17f, oben + 24f, 23f, 286f)
 
-        val vorhanden = Rohstoff.entries.filter { (mengen[it] ?: 0) > 0 }
-        if (vorhanden.isEmpty()) {
-            text("—", 104f, oben + 22f, 14f, 28f)
-            return
-        }
-        val spaltenBreite = minOf(45f, 206f / vorhanden.size)
-        pinsel.alpha = 255
-        vorhanden.forEachIndexed { index, rohstoff ->
-            val mitte = 99f + spaltenBreite * (index + 0.5f)
-            val icon = SpielIconCache.laden(ressourcen, rohstoff.rohstoffIconPfad(), 16)
-            iconRahmen.set(mitte - 8f, oben + 1f, mitte + 8f, oben + 17f)
-            flaeche.drawBitmap(icon, null, iconRahmen, pinsel)
-            val zahl = mengen.getValue(rohstoff).toString()
-            schrift.color = Color.WHITE
-            schrift.textAlign = Paint.Align.CENTER
-            schrift.textSize = 13f
-            schrift.textScaleX = 1f
-            schrift.textScaleX = minOf(1f, (spaltenBreite - 2f) / schrift.measureText(zahl))
-            flaeche.drawText(zahl, mitte, oben + 30f, schrift)
+        val spaltenBreite = 300f / ROHSTOFFE_PRO_ZEILE
+        val iconGroesse = 34
+        abschnitt.zeilen.forEachIndexed { index, zeile ->
+            val zeileOben = oben + ABSCHNITTSKOPF_HOEHE + index * ROHSTOFFZEILEN_HOEHE
+            zeile.forEachIndexed { spalte, (rohstoff, menge) ->
+                val mitte = 10f + spaltenBreite * (spalte + 0.5f)
+                val icon = SpielIconCache.laden(ressourcen, rohstoff.rohstoffIconPfad(), iconGroesse)
+                iconRahmen.set(mitte - iconGroesse / 2f, zeileOben, mitte + iconGroesse / 2f, zeileOben + iconGroesse)
+                flaeche.drawBitmap(icon, null, iconRahmen, pinsel)
+                val zahl = menge.toString()
+                schrift.color = Color.WHITE
+                schrift.textAlign = Paint.Align.CENTER
+                schrift.textSize = 21f
+                schrift.textScaleX = 1f
+                schrift.textScaleX = minOf(1f, (spaltenBreite - 5f) / schrift.measureText(zahl))
+                flaeche.drawText(zahl, mitte, zeileOben + 55f, schrift)
+            }
         }
     }
 
@@ -113,6 +149,8 @@ private class WeltkartenZeichnung(private val flaeche: Canvas, private val resso
         schrift.textScaleX = 1f
         schrift.textSize = groesse
         schrift.color = farbe
+        val textBreite = schrift.measureText(inhalt)
+        if (textBreite > breite) schrift.textSize = maxOf(groesse * 0.76f, groesse * breite / textBreite)
         val anzeige = TextUtils.ellipsize(inhalt, schrift, breite, TextUtils.TruncateAt.END).toString()
         flaeche.drawText(anzeige, links, basislinie, schrift)
     }

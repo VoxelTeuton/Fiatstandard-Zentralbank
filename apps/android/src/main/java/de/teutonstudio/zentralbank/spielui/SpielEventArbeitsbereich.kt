@@ -266,7 +266,10 @@ fun SpielEventHost(
     val holder = rememberSaveableStateHolder()
     var verwerfen by remember { mutableStateOf<SpielEvent?>(null) }
     val aktiv = arbeitsbereich.events.firstOrNull { it.id == arbeitsbereich.aktivesEventId }
-    BackHandler(enabled = aktiv != null) { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }
+    val datenseite = aktiv?.takeIf { it.inhalt is SpielEventInhalt.Datenseite }
+    val randEvent = aktiv?.takeUnless { it.inhalt is SpielEventInhalt.Datenseite }
+    val minimieren = { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }
+    BackHandler(enabled = randEvent != null, onBack = minimieren)
 
     Column(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -275,7 +278,7 @@ fun SpielEventHost(
             val panelHoehe = if (breit) maxHeight else maxHeight * 0.55f
             spielbrett { freiraum ->
                 val links = freiraum.calculateStartPadding(LocalLayoutDirection.current)
-                aktiv?.let { event ->
+                randEvent?.let { event ->
                     if ((event.inhalt as? SpielEventInhalt.Kartenentwurf)?.ortsauswahlAktiv == true) {
                         Surface(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(start = links, end = 8.dp, bottom = 8.dp),
@@ -318,7 +321,7 @@ fun SpielEventHost(
                                 ) {
                                     Text(eventTitel(event, arbeitsbereich), style = MaterialTheme.typography.titleLarge)
                                     Row {
-                                        TextButton(onClick = { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }) {
+                                        TextButton(onClick = minimieren) {
                                             Text("Minimieren")
                                         }
                                         if (!event.istPhase) {
@@ -388,6 +391,27 @@ fun SpielEventHost(
                         schaltflaeche()
                     } else OutlinedButton(onClick = { beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id)) }) {
                         schaltflaeche()
+                    }
+                }
+            }
+        }
+    }
+
+    if (datenseite != null) {
+        SpielVollbildDialog(
+            titel = eventTitel(datenseite, arbeitsbereich),
+            beiSchliessen = {
+                holder.removeState(datenseite.id)
+                beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, datenseite.id))
+            },
+            modifier = Modifier.testTag("spiel_datenseite_vollbild"),
+            beiMinimieren = minimieren,
+        ) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                datenseite.meldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    holder.SaveableStateProvider(datenseite.id) {
+                        eventInhalt(datenseite) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
                     }
                 }
             }

@@ -14,6 +14,7 @@ internal object Spielbrett3DInstrumentierung {
     var wirtschaftsProjektion: ((KartenOrt) -> Offset?)? = null
     var weltkartenGeometrie: ((KartenOrt) -> WeltkartenGeometrie?)? = null
     var feldProjektion: ((KartenFeld) -> Offset?)? = null
+    var bauwerkProjektion: ((KartenOrt) -> Offset?)? = null
 
     fun anzahlGelaendeAufbauten(): Int = gelaendeAufbauten.get()
 

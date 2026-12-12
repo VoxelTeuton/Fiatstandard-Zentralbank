@@ -300,6 +300,13 @@ internal fun KatalogBereich.eintraege(): List<KatalogEintrag> = when (this) {
 
 internal data class KatalogZiel(val bereich: KatalogBereich, val eintrag: KatalogEintrag)
 
+private val gebaeudeKatalogziele = listOf(KatalogBereich.WIRTSCHAFT, KatalogBereich.INFRASTRUKTUR)
+    .flatMap { bereich -> bereich.eintraege().map { KatalogZiel(bereich, it) } }
+
+internal fun gebaeudeKatalogziel(modell: SpielbrettModellAsset?, name: String): KatalogZiel? =
+    gebaeudeKatalogziele.firstOrNull { modell != null && it.eintrag.modell == modell }
+        ?: gebaeudeKatalogziele.firstOrNull { it.eintrag.titel.equals(name, ignoreCase = true) }
+
 internal data class KatalogGraph(
     val verbrauch: List<KatalogZiel> = emptyList(),
     val ertrag: List<KatalogZiel> = emptyList(),

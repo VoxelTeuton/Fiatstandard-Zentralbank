@@ -83,6 +83,9 @@ import androidx.compose.ui.unit.dp
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.View
 import dev.romainguy.kotlin.math.Quaternion
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebaeudeKatalogziel
 import io.github.sceneview.SceneScope
 import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
@@ -112,6 +115,7 @@ import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.createModelLoader
 import io.github.sceneview.safeDestroyModelLoader
 import io.github.sceneview.rememberMaterialLoader
+import io.github.sceneview.loaders.MaterialLoader
 import io.github.sceneview.utils.screenToRay
 import io.github.sceneview.utils.worldToScreen
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
@@ -135,6 +139,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
 
@@ -217,6 +222,8 @@ fun Spielbrett3D(
     wirtschaftsSpieler: SpielerId? = null,
     beiBauwerkBeruehrt: ((KartenOrt) -> Boolean)? = null,
     eingebetteteVorschau: Boolean = false,
+    beiPlanungsOrt: ((KartenOrt) -> Unit)? = null,
+    gewaehlterPlanungsOrt: KartenOrt? = null,
 ) {
     if (LocalInspectionMode.current || statischeVorschau) {
         SpielbrettVorschau(
@@ -273,6 +280,9 @@ fun Spielbrett3D(
         }
     }
     val wirtschaftsAuswahl = remember(geometrie) { WirtschaftsKartenAuswahl() }
+    var kartenSichtbarkeit by remember(geometrie) { mutableStateOf<Map<KartenOrt, Boolean>>(emptyMap()) }
+    var katalogZiel by remember { mutableStateOf<KatalogZiel?>(null) }
+    var abrechnungsOrt by remember(geometrie) { mutableStateOf<KartenOrt.Ecke?>(null) }
     var ansicht by rememberSaveable { mutableStateOf(KartenAnsicht.WIRTSCHAFTLICH) }
     val aktiveAnsicht = ansicht.takeIf { zeigeAnsichtsmodi }
     val vorkommenSichtbar = aktiveAnsicht?.zeigtVorkommen != false
@@ -286,11 +296,20 @@ fun Spielbrett3D(
     val wirtschaftsModellkarten = remember(wirtschaftsGebaeude) {
         wirtschaftsGebaeude.mapValues { (ort, ziel) -> ziel.alsWirtschaftsModellkarte(ort) }
     }
-    val wirtschaftsStand = wirtschaftsInhalt?.aktuell
-    val gebaeudekarten = remember(wirtschaftsStand, aktiveAnsicht, wirtschaftsModellkarten) {
-        if (aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH) {
-            wirtschaftsModellkarten + wirtschaftsStand?.gebaeudekarten().orEmpty()
-        } else emptyMap()
+    val abrechnungsStand = wirtschaft?.let(wirtschaftsAuswahl::stand)
+    val wirtschaftsStand = abrechnungsStand.takeIf { wirtschaftsInhalt != null }
+    val abrechnungsOrte = remember(abrechnungsStand?.zonen, wirtschaftsGebaeude) {
+        buildMap<KartenOrt.Ecke, String> {
+            wirtschaftsGebaeude.forEach { (ort, ziel) ->
+                if (ort is KartenOrt.Ecke) put(ort, ziel.typ.name)
+            }
+            abrechnungsStand?.zonen.orEmpty().forEach { zone ->
+                put(KartenOrt.Ecke(zone.standort), zone.typ.kartenName())
+            }
+        }
+    }
+    val gebaeudekarten = remember(wirtschaftsStand, wirtschaftsModellkarten) {
+        wirtschaftsModellkarten + wirtschaftsStand?.gebaeudekarten().orEmpty()
     }
     val bankBestaende = remember(modell.feldObjekte, zeigeAnsichtsmodi) {
         if (!zeigeAnsichtsmodi) emptyMap() else buildMap<KartenOrt, GeschaeftsbankBestand> {
@@ -302,7 +321,8 @@ fun Spielbrett3D(
         }
     }
     fun sichtbarInAnsicht(ziel: BauwerkHoverZiel): Boolean =
-        aktiveAnsicht?.zeigt(ziel.typ) != false || ziel.kartenOrt() in gebaeudekarten
+        aktiveAnsicht?.zeigt(ziel.typ) != false ||
+            aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH && ziel.kartenOrt() in gebaeudekarten
     val auswahlZiele = remember(bauwerkHoverZiele, aktiveAnsicht, gebaeudekarten, bankBestaende) {
         bauwerkHoverZiele.filter { sichtbarInAnsicht(it) || it.kartenOrt() in bankBestaende }
     }
@@ -323,9 +343,6 @@ fun Spielbrett3D(
                 }
             }
     }
-    val freieBankkarten = bankBestaende.takeUnless {
-        wirtschaftsModus == WirtschaftsModus.REICHSWIRTSCHAFT || wirtschaftsModus == WirtschaftsModus.ZONEN
-    }.orEmpty()
     val aktiverWirtschaftsweg = wirtschaftsInhalt?.let(wirtschaftsAuswahl::weg).orEmpty()
     var bauwerkUnterZeiger by remember(geometrie) {
         mutableStateOf<BauwerkHoverZiel?>(null)
@@ -379,7 +396,7 @@ fun Spielbrett3D(
     // Detach the SceneView subtree before releasing the loaders when the board is closed.
     if (!szeneAktiv) return
     if (de.teutonstudio.zentralbank.BuildConfig.DEBUG && spielDarstellung) {
-        DisposableEffect(cameraNode, geometrie) {
+        DisposableEffect(cameraNode, geometrie, wirtschaftsGebaeude) {
             val projektion: (KartenFeld) -> Offset? = { feld ->
                 val punkt = geometrie.dreieck(feld.zu3DPosition()).mittelpunkt
                 cameraNode.view?.worldToScreen(Position(punkt.x, OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE, punkt.z))
@@ -387,9 +404,17 @@ fun Spielbrett3D(
             }
             val wirtschaftsProjektion: (KartenOrt) -> Offset? = { projektionen.weltkarten.value[it]?.untereMitte }
             val weltkartenGeometrie: (KartenOrt) -> WeltkartenGeometrie? = { projektionen.weltkartenDaten[it]?.geometrie }
+            val bauwerkProjektion: (KartenOrt) -> Offset? = { ort ->
+                wirtschaftsGebaeude[ort]?.let { ziel ->
+                    cameraNode.view?.worldToScreen(Position(
+                        ziel.infoPosition.x, (ziel.trefferAnfang.y + ziel.trefferEnde.y) / 2f, ziel.infoPosition.z,
+                    ))?.let { Offset(it.x, it.y) }
+                }
+            }
             Spielbrett3DInstrumentierung.wirtschaftsProjektion = wirtschaftsProjektion
             Spielbrett3DInstrumentierung.weltkartenGeometrie = weltkartenGeometrie
             Spielbrett3DInstrumentierung.feldProjektion = projektion
+            Spielbrett3DInstrumentierung.bauwerkProjektion = bauwerkProjektion
             onDispose {
                 if (Spielbrett3DInstrumentierung.wirtschaftsProjektion === wirtschaftsProjektion) {
                     Spielbrett3DInstrumentierung.wirtschaftsProjektion = null
@@ -399,6 +424,9 @@ fun Spielbrett3D(
                 }
                 if (Spielbrett3DInstrumentierung.feldProjektion === projektion) {
                     Spielbrett3DInstrumentierung.feldProjektion = null
+                }
+                if (Spielbrett3DInstrumentierung.bauwerkProjektion === bauwerkProjektion) {
+                    Spielbrett3DInstrumentierung.bauwerkProjektion = null
                 }
             }
         }
@@ -436,27 +464,52 @@ fun Spielbrett3D(
     }
     var ansichtsGroesse by remember { mutableStateOf(IntSize.Zero) }
     val aktuellerBeruehrungsEmpfaenger = rememberUpdatedState(onDreieckBeruehrt)
+    val aktuellerPlanungsEmpfaenger = rememberUpdatedState(beiPlanungsOrt)
     val aktuellerSeewegEmpfaenger = rememberUpdatedState(beiAktivemSeeweg)
-    val aktuellesAnleihenregister = rememberUpdatedState(beiAnleihenregisterOeffnen)
     val aktuellerBauwerkKlick = rememberUpdatedState(beiBauwerkBeruehrt)
     val aktuelleWirtschaftsansicht = rememberUpdatedState(aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH)
+    val automatischSichtbareKarten = rememberUpdatedState(bankBestaende.keys + schwebekarten.map { it.ort })
     val weltkartenKlick = rememberWeltkartenKlick(eingabeAktiv, wirtschaftsInhalt, wirtschaftsAuswahl,
-        wirtschaftOffen, schwebekarten, bankBestaende, beiAnleihenregisterOeffnen)
+        wirtschaftOffen, schwebekarten.map { it.ort } + kartenSichtbarkeit.filterValues { it }.keys,
+        bankBestaende, beiAnleihenregisterOeffnen, abrechnungsOrte.keys, { abrechnungsOrt = it })
     val aktuellerWeltkartenKlick = rememberUpdatedState(weltkartenKlick)
     val betrachtungsGesten = remember(
         betrachtungsStatus,
         cameraNode,
         geometrie,
+        modell.hexagon,
         modell.unbegrenztesBearbeitungsRaster,
         bauwerkHoverZiele,
         auswahlZiele,
         wirtschaftsGebaeude,
     ) {
         BetrachtungsGesten(betrachtungsStatus) { x, y ->
-            val kartenOrt = projektionen.weltkarten.value.entries.asSequence()
-                .filter { (ort, lage) -> ort in aktuellerWeltkartenKlick.value && lage.rechteck.contains(Offset(x, y)) }
-                .minByOrNull { it.value.tiefe }?.key
-            if (kartenOrt != null && aktuellerWeltkartenKlick.value.getValue(kartenOrt).invoke()) return@BetrachtungsGesten
+            aktuellerPlanungsEmpfaenger.value?.let { waehleOrt ->
+                val strahl = cameraNode.view?.screenToRay(x, y) ?: return@BetrachtungsGesten
+                if (abs(strahl.direction.y) < 0.0001f) return@BetrachtungsGesten
+                val distanz = (PLANUNGS_RASTER_HOEHE - strahl.origin.y) / strahl.direction.y
+                if (distanz >= 0f) {
+                    val punkt = BrettPunkt(
+                        strahl.origin.x + strahl.direction.x * distanz,
+                        strahl.origin.z + strahl.direction.z * distanz,
+                    )
+                    geometrie.planungsOrt(punkt, modell.hexagon)?.let(waehleOrt)
+                }
+                return@BetrachtungsGesten
+            }
+            val pixel = Offset(x, y)
+            val kartentreffer = projektionen.weltkarten.value.entries.asSequence()
+                .filter { (_, lage) -> lage.rechteck.contains(pixel) }
+                .minByOrNull { it.value.tiefe }
+            if (kartentreffer != null) {
+                val (ort, lage) = kartentreffer
+                val inhalt = projektionen.weltkartenDaten[ort]?.inhalt
+                if (lage.titelRechteck.contains(pixel)) {
+                    if (inhalt?.katalog != null) katalogZiel = inhalt.katalog
+                    if (inhalt?.katalog != null || inhalt?.abrechnung == true) return@BetrachtungsGesten
+                }
+                if (aktuellerWeltkartenKlick.value[ort]?.invoke() == true) return@BetrachtungsGesten
+            }
             val strahl = cameraNode.view?.screenToRay(x, y) ?: return@BetrachtungsGesten
             val bodenTreffer by lazy(LazyThreadSafetyMode.NONE) {
                 val richtungY = strahl.direction.y
@@ -495,11 +548,10 @@ fun Spielbrett3D(
             if (objektOrt != null && bauwerkKlick?.invoke(objektOrt) == true) {
                 return@BetrachtungsGesten
             }
-            if (angeklicktesBauwerk?.typ?.form == SpielObjektForm.GESCHAEFTSBANK) {
-                aktuellesAnleihenregister.value?.let { oeffnen ->
-                    oeffnen()
-                    return@BetrachtungsGesten
-                }
+            if (objektOrt != null && objektOrt in wirtschaftsGebaeude) {
+                val sichtbar = kartenSichtbarkeit[objektOrt] ?: (objektOrt in automatischSichtbareKarten.value)
+                kartenSichtbarkeit = kartenSichtbarkeit + (objektOrt to !sichtbar)
+                if (angeklicktesBauwerk.typ.form == SpielObjektForm.GESCHAEFTSBANK) return@BetrachtungsGesten
             }
             if (auswahlWirtschaft != null && objektOrt != null) {
                 wirtschaftsAuswahl.waehle(objektOrt, auswahlWirtschaft, angeklicktesBauwerk.objektId)
@@ -770,27 +822,32 @@ fun Spielbrett3D(
     val objektAuswahl = if (!eingabeAktiv || wirtschaftOffen) emptyList() else angehefteteBauwerke
         .ifEmpty { listOfNotNull(bauwerkUnterZeiger) }
         .filter { sichtbarInAnsicht(it) && it.kartenOrt() !in bankBestaende }
-    val gewaehlteWirtschaftskarte = objektAuswahl.firstOrNull()?.kartenOrt()?.let(gebaeudekarten::get)
-
     val sichtbareBauwerkInfos = objektAuswahl.takeUnless { aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH }.orEmpty()
-    val baukosten = remember(eingabeAktiv, objektAuswahl, aktiveAnsicht, vorgemerkteBaukosten) {
+    val hoverKarte = bauwerkUnterZeiger?.kartenOrt().takeIf {
+        eingabeAktiv && !wirtschaftOffen && angehefteteBauwerke.isEmpty() && it !in kartenSichtbarkeit
+    }
+    val einzelkarten = remember(kartenSichtbarkeit, hoverKarte, gebaeudekarten) {
+        (kartenSichtbarkeit.filterValues { it }.keys + listOfNotNull(hoverKarte)).mapNotNull(gebaeudekarten::get)
+    }
+    val baukosten = remember(eingabeAktiv, einzelkarten, wirtschaftsGebaeude, aktiveAnsicht, vorgemerkteBaukosten) {
         if (!eingabeAktiv) emptyMap() else buildMap {
             vorgemerkteBaukosten.forEach { (ort, mengen) ->
                 if (mengen.values.any { it > 0 }) put(ort, mengen)
             }
             if (aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH) {
-                objektAuswahl.forEach { ziel ->
-                    val ort = ziel.kartenOrt()
-                    if (ort != null && ort !in this && ziel.typ.baukosten.values.any { it > 0 }) {
-                        put(ort, ziel.typ.baukosten)
+                einzelkarten.forEach { karte ->
+                    val typ = wirtschaftsGebaeude[karte.ort]?.typ
+                    if (typ != null && typ.form != SpielObjektForm.HAUPTBAHNHOF && karte.ort !in this &&
+                        typ.baukosten.values.any { it > 0 }) {
+                        put(karte.ort, typ.baukosten)
                     }
                 }
             }
         }
     }
     val weltkarten = rememberBauwerkWeltkarten(
-        schwebekarten, baukosten, gewaehlteWirtschaftskarte, freieBankkarten, sichtbareBauwerkInfos,
-        wirtschaftsGebaeude, geometrie, modell.hexagon,
+        schwebekarten, einzelkarten, baukosten, bankBestaende, kartenSichtbarkeit,
+        wirtschaftsGebaeude, abrechnungsOrte.keys, geometrie, modell.hexagon,
     )
     val infosAmRand = sichtbareBauwerkInfos.any { it.kartenOrt() in wirtschaftsGebaeude }
     val infoAnker = rememberBauwerkInfoAnker(sichtbareBauwerkInfos, infosAmRand)
@@ -1069,6 +1126,7 @@ fun Spielbrett3D(
             }
             BrettObjektNodes(sichtbareObjekte, geometrie, modelle, objektMaterialien, bebauteFelder,
                 himmel.nachtAnteil, verwaltungsKernMaterialien, verwaltungsHaloMaterialien)
+            PlanungsRasterNodes(geometrie, materialLoader, beiPlanungsOrt != null, gewaehlterPlanungsOrt)
             WeltkartenNodes(weltkarten, kartenDrehung)
         }
         if (spielDarstellung && eingabeAktiv) KartenHoverEbene(hoverBild, Modifier.matchParentSize())
@@ -1108,13 +1166,15 @@ fun Spielbrett3D(
                     zeigeAuswahl = aktiveAnsicht == null)
             }
         }
-        if (himmelsAnker.isNotEmpty()) {
+        if (modell.zeigeWasserFlaeche && spielDarstellung) {
             HimmelsrichtungenEbene(projektionen.himmelsrichtungen, ansichtsGroesse, Modifier.matchParentSize())
         }
         val weltkartenInhalte = remember(weltkarten) { weltkarten.mapValues { (_, karte) -> karte.inhalt } }
-        WeltkartenSemantik(weltkartenInhalte, projektionen.weltkartenRechtecke,
-            { ort -> aktuellerWeltkartenKlick.value[ort]?.invoke() == true }, Modifier.matchParentSize(),
-            klickbareOrte = weltkartenKlick.keys)
+        WeltkartenSemantik(
+            weltkartenInhalte, projektionen.weltkarten,
+            { ort -> aktuellerWeltkartenKlick.value[ort]?.invoke() == true },
+            { ziel -> katalogZiel = ziel; true }, Modifier.matchParentSize(), klickbareOrte = weltkartenKlick.keys,
+        )
         BauwerkInfoEbene(
             ziele = sichtbareBauwerkInfos,
             positionen = projektionen.bauwerke,
@@ -1149,6 +1209,28 @@ fun Spielbrett3D(
                 wirtschaftsAuswahl = wirtschaftsAuswahl,
                 modifier = Modifier.align(Alignment.TopStart).padding(sichererFreiraum)
                     .onSizeChanged { auswahlHoehe = it.height },
+            )
+        }
+    }
+    katalogZiel?.let { ziel -> KatalogDialog(startZiel = ziel) { katalogZiel = null } }
+    abrechnungsOrt?.let { ort ->
+        val titel = abrechnungsOrte[ort]
+        if (titel != null) {
+            StandortAbrechnungDialog(
+                titel = titel,
+                zone = abrechnungsStand?.zonen?.firstOrNull { it.standort == ort.position },
+                vorschau = wirtschaftsAuswahl.vorschau && wirtschaft?.naechsterProzug != null,
+                stand = abrechnungsStand,
+                aktionen = wirtschaftsAktionen,
+                beiAktion = beiWirtschaftsAktion,
+                beiSchliessen = { abrechnungsOrt = null },
+                beiGebaeude = if (wirtschaftsModus == WirtschaftsModus.BAHNHOF && wirtschaftsInhalt != null) {
+                    { gebaeude ->
+                        wirtschaftsAuswahl.modus = WirtschaftsModus.GEBAEUDE
+                        wirtschaftsAuswahl.waehle(gebaeude, wirtschaftsInhalt)
+                        abrechnungsOrt = null
+                    }
+                } else null,
             )
         }
     }
@@ -1347,7 +1429,6 @@ private class SpielbrettProjektionen {
     var weltkartenDaten = emptyMap<KartenOrt, Weltkarte>()
         private set
     val weltkarten = mutableStateOf<Map<KartenOrt, WeltkartenBildlage>>(emptyMap())
-    val weltkartenRechtecke = derivedStateOf { weltkarten.value.mapValues { (_, lage) -> lage.rechteck } }
     val wirtschaftsweg = mutableStateOf<List<Pair<Offset, Offset>>>(emptyList())
     val bauwerke = mutableStateOf<Map<String, SchwebekartenAnker>>(emptyMap())
     val himmelsrichtungen = mutableStateOf<List<Pair<String, Offset>>>(emptyList())
@@ -1399,23 +1480,34 @@ private fun rememberSpielbrettProjektionen(): SpielbrettProjektionen = remember 
 @Composable
 private fun rememberBauwerkWeltkarten(
     schwebekarten: List<WirtschaftsSchwebekarte>,
+    einzelkarten: List<WirtschaftsSchwebekarte>,
     baukosten: Map<KartenOrt, Map<Rohstoff, Int>>,
-    gewaehlteKarte: WirtschaftsSchwebekarte?,
     bankkarten: Map<KartenOrt, GeschaeftsbankBestand>,
-    sichtbareInfos: List<BauwerkHoverZiel>,
+    sichtbarkeit: Map<KartenOrt, Boolean>,
     gebaeude: Map<KartenOrt, BauwerkHoverZiel>,
+    abrechnungsOrte: Set<KartenOrt.Ecke>,
     geometrie: SpielbrettGeometrie,
     hexagon: KartenHexagon,
 ): Map<KartenOrt, Weltkarte> {
-    val inhalte = remember(schwebekarten, baukosten, gewaehlteKarte, bankkarten, sichtbareInfos, gebaeude) {
+    val inhalte = remember(schwebekarten, einzelkarten, baukosten, bankkarten, sichtbarkeit, gebaeude, abrechnungsOrte) {
         buildMap<KartenOrt, WeltkartenInhalt> {
-            schwebekarten.forEach { put(it.ort, WeltkartenInhalt(wirtschaft = it, bank = it.bankBestand)) }
-            gewaehlteKarte?.let { put(it.ort, WeltkartenInhalt(wirtschaft = it)) }
-            baukosten.forEach { (ort, mengen) -> put(ort, (get(ort) ?: WeltkartenInhalt()).copy(kosten = mengen)) }
-            bankkarten.forEach { (ort, bestand) -> put(ort, WeltkartenInhalt(bank = bestand)) }
-            sichtbareInfos.forEach { ziel ->
-                val ort = ziel.kartenOrt() ?: return@forEach
-                if (ort in gebaeude) putIfAbsent(ort, WeltkartenInhalt(wirtschaft = ziel.alsWirtschaftsModellkarte(ort)))
+            val wirtschaftskarten = einzelkarten.associateBy { it.ort } + schwebekarten.associateBy { it.ort }
+            for (ort in wirtschaftskarten.keys + baukosten.keys + bankkarten.keys) {
+                if (sichtbarkeit[ort] == false) continue
+                val ziel = gebaeude[ort]
+                val wirtschaft = wirtschaftskarten[ort] ?: ziel?.alsWirtschaftsModellkarte(ort)
+                val bank = bankkarten[ort] ?: wirtschaft?.bankBestand ?:
+                    ziel?.typ?.takeIf { it.form == SpielObjektForm.GESCHAEFTSBANK }?.bankBestand
+                val katalog = when {
+                    bank != null -> gebaeudeKatalogziel(null, "Geschäftsbank")
+                    ziel != null -> gebaeudeKatalogziel(ziel.typ.modellAsset, ziel.typ.name)
+                    ort in abrechnungsOrte && wirtschaft != null -> gebaeudeKatalogziel(null, wirtschaft.titel)
+                    else -> null
+                }
+                put(ort, WeltkartenInhalt(
+                    wirtschaft, if (bank == null) baukosten[ort].orEmpty() else emptyMap(), bank, katalog,
+                    abrechnung = ort in abrechnungsOrte,
+                ))
             }
         }
     }
@@ -1425,12 +1517,13 @@ private fun rememberBauwerkWeltkarten(
                 if (ort is KartenOrt.Feld && !hexagon.enthaelt(ort.position)) return@forEach
                 val ziel = gebaeude[ort]
                 val basisBreite = ziel?.kartenUmriss?.weltBreite() ?: 0.46f
-                val breite = basisBreite * 2f
+                val breite = basisBreite * 3f
                 val unterkante = if (ziel == null) {
                     geometrie.kartenAnker(ort) ?: return@forEach
                 } else Position(ziel.infoPosition.x, ziel.trefferEnde.y + basisBreite * 0.36f, ziel.infoPosition.z)
-                val position = Position(unterkante.x, unterkante.y + weltkartenHoehe(breite) / 2f, unterkante.z)
-                put(ort, Weltkarte(WeltkartenGeometrie(position, breite), inhalt))
+                val hoehe = breite * inhalt.texturHoehe / WELTKARTE_BITMAP_BREITE
+                val position = Position(unterkante.x, unterkante.y + hoehe / 2f, unterkante.z)
+                put(ort, Weltkarte(WeltkartenGeometrie(position, breite, hoehe), inhalt))
             }
         }
     }
@@ -1442,18 +1535,29 @@ private fun rememberWeltkartenKlick(
     beobachtung: WirtschaftsBeobachtung?,
     auswahl: WirtschaftsKartenAuswahl,
     wirtschaftOffen: Boolean,
-    schwebekarten: List<WirtschaftsSchwebekarte>,
+    kartenOrte: List<KartenOrt>,
     bankkarten: Map<KartenOrt, GeschaeftsbankBestand>,
     beiAnleihenregisterOeffnen: (() -> Unit)?,
+    abrechnungsOrte: Set<KartenOrt.Ecke>,
+    beiAbrechnung: (KartenOrt.Ecke) -> Unit,
 ): Map<KartenOrt, () -> Boolean> = remember(eingabeAktiv, beobachtung, auswahl, wirtschaftOffen,
-    schwebekarten, bankkarten, beiAnleihenregisterOeffnen) {
+    kartenOrte, bankkarten, beiAnleihenregisterOeffnen, abrechnungsOrte, beiAbrechnung) {
     if (!eingabeAktiv) return@remember emptyMap()
     buildMap {
         if (wirtschaftOffen && beobachtung != null) {
-            schwebekarten.forEach { karte -> put(karte.ort) { auswahl.waehle(karte.ort, beobachtung); true } }
+            kartenOrte.forEach { ort -> put(ort) { auswahl.waehle(ort, beobachtung); true } }
         }
         if (beiAnleihenregisterOeffnen != null) {
             bankkarten.keys.forEach { ort -> put(ort) { beiAnleihenregisterOeffnen(); true } }
+        }
+        abrechnungsOrte.forEach { ort ->
+            put(ort) {
+                if (beobachtung != null && auswahl.modus in setOf(WirtschaftsModus.BAHNHOF, WirtschaftsModus.ZONEN)) {
+                    auswahl.waehle(ort, beobachtung)
+                }
+                beiAbrechnung(ort)
+                true
+            }
         }
     }
 }
@@ -1751,6 +1855,45 @@ private fun SceneScope.SternenhimmelNode(
     }
     SideEffect { node.position = position }
     NodeLifecycle(node, content = null)
+}
+
+@Composable
+private fun SceneScope.PlanungsRasterNodes(
+    geometrie: SpielbrettGeometrie,
+    materialLoader: MaterialLoader,
+    aktiv: Boolean,
+    auswahl: KartenOrt?,
+) {
+    var raster by remember(geometrie) { mutableStateOf<PlanungsRasterMeshes?>(null) }
+    LaunchedEffect(geometrie, aktiv) {
+        if (aktiv && raster == null) {
+            raster = withContext(Dispatchers.Default) { geometrie.planungsRaster { ensureActive() } }
+        }
+    }
+    val materialien by remember(materialLoader) {
+        lazy {
+            listOf(
+                Color(0xFF79DDFB).copy(alpha = 0.22f),
+                Color(0xFF9AE9FF).copy(alpha = 0.40f),
+                Color(0xFFFFCF85).copy(alpha = 0.62f),
+                Color(0xFFFFDF6B).copy(alpha = 0.92f),
+            ).map { farbe ->
+                materialLoader.createUnlitColorInstance(farbe).apply {
+                    setDepthWrite(false)
+                    setDepthCulling(false)
+                }
+            }
+        }
+    }
+    if (!aktiv) return
+    val (feldMaterial, kantenMaterial, eckMaterial, auswahlMaterial) = materialien
+    raster?.let {
+        AbgeschraegtesGelaendeNode(it.felder, feldMaterial)
+        AbgeschraegtesGelaendeNode(it.kanten, kantenMaterial)
+        AbgeschraegtesGelaendeNode(it.ecken, eckMaterial)
+    }
+    val gewaehltesMesh = remember(geometrie, auswahl) { auswahl?.let(geometrie::planungsAuswahl) }
+    gewaehltesMesh?.let { AbgeschraegtesGelaendeNode(it, auswahlMaterial) }
 }
 
 @SuppressLint("RestrictedApi")

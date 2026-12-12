@@ -31,6 +31,44 @@ import kotlin.math.abs
 
 class WirtschaftsKameraUiTest {
     @Test
+    fun feldAuswaehlenOeffnetBauDialogUndFuegtVorhabenZumPlanHinzu() {
+        val hexagon = KartenHexagon(radius = 3)
+        val spieler = SpielerId("Anna")
+        val feld = KartenFeld(0, -1, DreieckHaelfte.UNTEN)
+        val zustand = SpielZustand(
+            spieler = listOf(Spieler(spieler, "Anna")),
+            zugStatus = ZugStatus(
+                zugId = 1, spieler = spieler, phase = ZugPhase.Epizug,
+                prozug = ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true),
+            ),
+            karte = Spielkarte(
+                id = "bauplanung-ui", name = "Bauplanung", hexagon = hexagon,
+                gelaendefelder = hexagon.felder().map { GelaendeFeld(it, GelaendeTyp.EBENE) },
+            ),
+        )
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme = true) {
+                    KartenSpielBildschirm(zustand, {}, {}, {}, kompakteZentrale = true,
+                        beiKartenWerkzeugAusgewaehlt = { _, _ -> error("Bauplanung hat einen Einzelentwurf geöffnet.") })
+                }
+            } }
+            tippe(warteAuf("Planen"))
+            warteAuf("Eine Kante, Ecke oder Fläche auf der Karte wählen.")
+            val spielfeld = IntArray(2)
+            scenario.onActivity { it.findViewById<View>(android.R.id.content).getLocationOnScreen(spielfeld) }
+            val punkt = requireNotNull(projiziereFeld(scenario, feld))
+            tippe(spielfeld[0] + punkt.x, spielfeld[1] + punkt.y)
+            warteAuf("Feld (0, -1, unten)")
+            tippe(warteAuf("Bauen", { it.text?.takeIf { text -> text.toString() == "Bauen" && it.isEnabled } }))
+            warteAuf("Bauobjekt auswählen")
+            assertTrue(suche(automation.rootInActiveWindow, "Bahnhof") { it.text } == null)
+            tippe(warteAuf("Viehhof"))
+            warteAuf("1 Vorhaben geplant")
+        }
+    }
+
+    @Test
     fun festeRichtungenUndBeidePoleSindAmBrettSichtbar() {
         val hexagon = KartenHexagon(radius = 3)
         val pol = KartenFeld(0, 0, DreieckHaelfte.UNTEN)
@@ -221,11 +259,15 @@ class WirtschaftsKameraUiTest {
             warteAufKarteninhalt("80 Anleihen")
             val punkt = requireNotNull(projiziereFeld(scenario, feld))
             tippe(spielfeld[0] + punkt.x, spielfeld[1] + punkt.y)
-            val frist = SystemClock.uptimeMillis() + 5_000
-            while (registerAufrufe.get() < 2 && SystemClock.uptimeMillis() < frist) SystemClock.sleep(60)
-            assertTrue(registerAufrufe.get() == 2)
+            warteBisKarteAusAnsicht(scenario, ort, ansicht, spielfeld)
+            tippe(spielfeld[0] + punkt.x, spielfeld[1] + punkt.y)
+            warteAufKarteninhalt("80 Anleihen")
+            assertEquals(1, registerAufrufe.get())
             assertTrue(suche(automation.rootInActiveWindow, "Rohstoffkosten") { it.contentDescription } == null)
             assertTrue(suche(automation.rootInActiveWindow, "Objektdetails") { it.text } == null)
+            tippe(warteAufKarteninhalt("Katalog: Geschäftsbank"))
+            warteAuf("Kataloge")
+            warteAuf("Wirtschaftsablauf · Ausgabe")
         }
     }
 
@@ -236,12 +278,16 @@ class WirtschaftsKameraUiTest {
         val dreieck = geometrie.dreiecke.minBy { it.mittelpunkt.let { p -> p.x * p.x + p.z * p.z } }
         val feld = dreieck.position.zuKartenFeld()
         val ort = KartenOrt.Feld(feld)
-        val modell = Spielbrett3DModell(hexagon, feldObjekte = listOf(FeldObjektAuflage(
+        val station = KartenEcke(2, 0)
+        val spieler = setOf("Anna")
+        val modell = Spielbrett3DModell(hexagon, eckObjekte = listOf(EckObjektAuflage(
+            station, SpielObjektTyp("Hauptbahnhof", Color.Green, SpielObjektForm.HAUPTBAHNHOF, spieler = spieler),
+        )), feldObjekte = listOf(FeldObjektAuflage(
             dreieck.position,
             SpielObjektTyp("Stahlfabrik", Color.Green, SpielObjektForm.ABBAUEINHEIT, infos = listOf(
                 SpielObjektInfoEintrag("Gebäude", "Stahlfabrik"),
                 SpielObjektInfoEintrag("Kosten", "3 × Holz", mapOf(Rohstoff.HOLZ to 3)),
-            )),
+            ), spieler = spieler),
         )))
         val zone = ZonenBeobachtung(
             feld.ecken().first(), EckGebaeudeTyp.BAHNHOF, ZonenVerbindung.ANGESCHLOSSEN,
@@ -250,7 +296,7 @@ class WirtschaftsKameraUiTest {
                     mapOf(Rohstoff.KOHLE to 1), WirtschaftsBuchung.MOEGLICH),
             ),
         )
-        val wirtschaft = WirtschaftsBeobachtung(WirtschaftsStand(listOf(zone), emptyMap()))
+        var wirtschaft by mutableStateOf(WirtschaftsBeobachtung(WirtschaftsStand(listOf(zone), emptyMap())))
         val kamera = BetrachtungsTransformationsStatus(BetrachtungsTransformation(
             zoom = 1.65f, fokusX = dreieck.mittelpunkt.x, fokusZ = dreieck.mittelpunkt.z,
         ))
@@ -263,13 +309,26 @@ class WirtschaftsKameraUiTest {
             } }
             warteAuf("Wirtschaftlich")
             val spielfeld = IntArray(2)
-            scenario.onActivity { it.findViewById<View>(android.R.id.content).getLocationOnScreen(spielfeld) }
+            var stationPixel: Offset? = null
+            scenario.onActivity {
+                it.findViewById<View>(android.R.id.content).getLocationOnScreen(spielfeld)
+                stationPixel = Spielbrett3DInstrumentierung.bauwerkProjektion?.invoke(KartenOrt.Ecke(station))
+            }
+            val stationsmitte = requireNotNull(stationPixel)
+            tippe(spielfeld[0] + stationsmitte.x, spielfeld[1] + stationsmitte.y)
+            warteAufKarteninhalt("Hauptbahnhof")
+            scenario.onActivity { assertEquals(null, Spielbrett3DInstrumentierung.weltkartenGeometrie?.invoke(ort)) }
             val ziel = requireNotNull(projiziereFeld(scenario, feld))
             tippe(spielfeld[0] + ziel.x, spielfeld[1] + ziel.y)
             val kosten = "Rohstoffkosten: 3 × Holz"
             val vorher = warteAufKarteninhalt(kosten)
             assertEquals(vorher, warteAufKarteninhalt("Ertrag · 2 Stahl"))
             assertEquals(vorher, warteAufKarteninhalt("Verbrauch · 1 Kohle"))
+            warteAufKarteninhalt("Hauptbahnhof")
+            tippe(warteAufKarteninhalt("Katalog: Hauptbahnhof"))
+            warteAuf("Kataloge")
+            warteAuf("Ausgangspunkt des Aufbaus")
+            tippe(warteAuf("Schließen"))
             val anker = warteAufProjektion(scenario, ort)
             assertEquals(spielfeld[1] + anker.y, vorher.bottom.toFloat(), 2f)
             val weltkarte = warteAufWeltkarte(scenario, ort)
@@ -280,6 +339,16 @@ class WirtschaftsKameraUiTest {
             val versetzt = warteAufKarteninhalt(kosten) { it != vorher }
             assertEquals(spielfeld[1] + danach.y, versetzt.bottom.toFloat(), 2f)
             pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
+            scenario.onActivity {
+                val mehrErtrag = Rohstoff.entries.associateWith { 9876 }
+                wirtschaft = WirtschaftsBeobachtung(WirtschaftsStand(listOf(zone.copy(
+                    gebaeude = zone.gebaeude.map { it.copy(plus = mehrErtrag) },
+                )), emptyMap()))
+            }
+            warteAufKarteninhalt("Ertrag · 9876")
+            val mehrZeilen = warteAufWeltkarte(scenario, ort)
+            assertEquals(weltkarte.breite, mehrZeilen.breite, 0.0001f)
+            assertTrue(mehrZeilen.hoehe > weltkarte.hoehe)
             tippe(warteAuf("Wirtschaftlich"))
             tippe(warteAuf("Strategisch"))
             warteAuf("Stahlfabrik")
@@ -327,7 +396,11 @@ class WirtschaftsKameraUiTest {
             }
             warteAufProjektion(scenario, ort) { (it - vorher).getDistance() > 2f }
             tippe(warteAufKarteninhalt("Hauptbahnhof"))
-            warteAuf("Alle Zonen")
+            warteAuf("Hauptbahnhof · Abrechnung")
+            warteAuf("Zonensaldo")
+            warteAufKarteninhalt("Zonensaldo · Ertrag · 6 Kohle")
+            tippe(warteAuf("Schließen"))
+            warteAufKarteninhalt("Hauptbahnhof")
         }
     }
 

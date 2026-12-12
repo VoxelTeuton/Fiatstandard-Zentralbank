@@ -21,15 +21,11 @@ import io.github.sceneview.utils.worldToScreen
 import kotlin.math.abs
 
 /** Die Position ist zugleich der feste Mittelpunkt und Drehpunkt über dem Gebäude. */
-internal data class WeltkartenGeometrie(val position: Position, val breite: Float) {
-    val hoehe: Float get() = weltkartenHoehe(breite)
-}
-
-internal fun weltkartenHoehe(breite: Float): Float = breite * WELTKARTE_BITMAP_HOEHE / WELTKARTE_BITMAP_BREITE
+internal data class WeltkartenGeometrie(val position: Position, val breite: Float, val hoehe: Float)
 
 internal data class Weltkarte(val geometrie: WeltkartenGeometrie, val inhalt: WeltkartenInhalt)
 
-internal data class WeltkartenBildlage(val rechteck: Rect, val untereMitte: Offset, val tiefe: Float)
+internal data class WeltkartenBildlage(val rechteck: Rect, val titelRechteck: Rect, val untereMitte: Offset, val tiefe: Float)
 
 @Composable
 internal fun SceneScope.WeltkartenNodes(
@@ -37,13 +33,12 @@ internal fun SceneScope.WeltkartenNodes(
     drehung: State<Quaternion>,
 ) {
     val belegt = remember(karten) { karten.values.toList() }
-    var hoechststand by remember { mutableIntStateOf(0) }
+    var hoechststand by remember(engine) { mutableIntStateOf(0) }
     // Karten können bei der Auswahl wechseln. Die belegten GPU-Plätze bleiben bis Szenenende erhalten.
     SideEffect { hoechststand = maxOf(hoechststand, belegt.size) }
     repeat(maxOf(hoechststand, belegt.size)) { index ->
         key(index) {
-            val karte = belegt.getOrNull(index)
-            WeltkartenNode(karte?.inhalt, karte?.geometrie?.position ?: Position(), karte?.geometrie?.breite ?: 1f, drehung)
+            WeltkartenNode(belegt.getOrNull(index), drehung)
         }
     }
 }
@@ -83,7 +78,9 @@ internal fun projiziereWeltkarten(
             val radiusY = abs(rechteMitte.y - mitte.y) + abs(untereMitte.y - mitte.y)
             if (!radiusX.isFinite() || !radiusY.isFinite() || radiusX <= 0f || radiusY <= 0f) return@forEach
             val rechteck = Rect(mitte.x - radiusX, mitte.y - radiusY, mitte.x + radiusX, mitte.y + radiusY)
-            put(ort, WeltkartenBildlage(rechteck, Offset(untereMitte.x, untereMitte.y), tiefe))
+            val titelRechteck = rechteck.copy(bottom = rechteck.top + rechteck.height *
+                WELTKARTE_TITEL_HOEHE / karte.inhalt.texturHoehe)
+            put(ort, WeltkartenBildlage(rechteck, titelRechteck, Offset(untereMitte.x, untereMitte.y), tiefe))
         }
     }
 }

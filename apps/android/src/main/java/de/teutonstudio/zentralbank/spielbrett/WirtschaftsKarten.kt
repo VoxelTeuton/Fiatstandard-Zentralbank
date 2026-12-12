@@ -1,17 +1,13 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -27,6 +23,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import de.teutonstudio.zentralbank.spielui.SpielInteraktionsKatalog
+import de.teutonstudio.zentralbank.spielui.SpielVollbildDialog
 
 internal enum class WirtschaftsModus(val titel: String) {
     REICHSWIRTSCHAFT("Reichswirtschaft"),
@@ -130,15 +127,13 @@ internal class WirtschaftsKartenAuswahl {
         modellkarten: Map<KartenOrt, WirtschaftsSchwebekarte> = emptyMap(),
     ): List<WirtschaftsSchwebekarte> {
         val stand = stand(inhalt)
-        val station = stand.zonen.firstOrNull { it.standort == zone }
         return when (modus) {
             WirtschaftsModus.REICHSWIRTSCHAFT -> {
                 val eigeneInseln = inhalt.bohrinseln.filter { reich == null || it.besitzer == reich }
                     .mapTo(hashSetOf<KartenOrt>()) { KartenOrt.Feld(it.feld) }
                 stand.gebaeudekarten(stand.inselFluesse.filter { it.ort in eigeneInseln }).values.toList()
             }
-            WirtschaftsModus.ZONEN -> stand.zonen.map(ZonenBeobachtung::alsKarte)
-            WirtschaftsModus.BAHNHOF -> station?.let { listOf(it.alsKarte()) } ?: stand.zonen.map(ZonenBeobachtung::alsKarte)
+            WirtschaftsModus.ZONEN, WirtschaftsModus.BAHNHOF -> stand.zonen.map(ZonenBeobachtung::alsKarte)
             WirtschaftsModus.GEBAEUDE -> {
                 val zone = stand.zonen.firstOrNull { zone -> zone.gebaeude.any { it.ort == ort } }
                 val gewaehlt = zone?.gebaeude?.firstOrNull { it.ort == ort }
@@ -167,7 +162,7 @@ private fun ZonenBeobachtung.alsKarte() = WirtschaftsSchwebekarte(
     },
 )
 
-private fun ZonenBeobachtung.wennEigenversorgung(): String = when {
+internal fun ZonenBeobachtung.wennEigenversorgung(): String = when {
     eigenversorgung -> "Selbstversorger"
     lagerdecktFehlbedarf -> "Lager deckt Bedarf"
     zustand == ZonenVerbindung.ABGETRENNT -> versorgung.titel()
@@ -183,7 +178,7 @@ internal fun WirtschaftsStand.gebaeudekarten(
 
 private val bauteileNachName = BauteilTyp.entries.associateBy(BauteilTyp::name)
 
-private fun GebaeudeWirtschaft.alsKarte(zone: ZonenBeobachtung? = null): WirtschaftsSchwebekarte {
+internal fun GebaeudeWirtschaft.alsKarte(zone: ZonenBeobachtung? = null): WirtschaftsSchwebekarte {
     val verarbeitung = bauteileNachName[name]?.produktionsArt == ProduktionsArt.VERARBEITUNG
     val verbrauchsart = when {
         minus.isEmpty() -> null
@@ -223,7 +218,7 @@ private fun String.kartenName(): String = when (this) {
     else -> if (all { it.isUpperCase() || it == '_' }) lowercase().replaceFirstChar(Char::uppercase) else this
 }
 
-private fun ZonenVersorgung.titel(): String = when (this) {
+internal fun ZonenVersorgung.titel(): String = when (this) {
     ZonenVersorgung.SELBSTVERSORGER -> "Selbstversorger"
     ZonenVersorgung.VERSORGT -> "Versorgt"
     ZonenVersorgung.DECKBAR -> "Versorgung möglich"
@@ -255,7 +250,6 @@ internal fun WirtschaftsKartenEbene(
     val stand = auswahl.stand(inhalt)
     val zone = stand.zonen.firstOrNull { it.standort == auswahl.zone }
     val route = auswahl.handelsweg(inhalt)
-    val zonendetail = zone != null && modus in setOf(WirtschaftsModus.ZONEN, WirtschaftsModus.BAHNHOF)
     val insel = inhalt.bohrinseln.firstOrNull { KartenOrt.Feld(it.feld) == ort }
     val kontext = if (modus == null || modus == WirtschaftsModus.ZONEN ||
         auswahl.vorschau && inhalt.naechsterProzug != null) emptyList() else aktionen.filter {
@@ -268,11 +262,15 @@ internal fun WirtschaftsKartenEbene(
         }
     }
     val inselBauGesperrt = (ort as? KartenOrt.Feld)?.position in inhalt.bohrinselBausperren
-    val detail = (inselBauGesperrt && modus == WirtschaftsModus.GEBAEUDE) || modus == WirtschaftsModus.REICHSERTRAG || modus == WirtschaftsModus.HANDELSWEG ||
-        zonendetail || (insel != null && modus == WirtschaftsModus.GEBAEUDE) || kontext.isNotEmpty()
-    val randListenZustand = rememberLazyListState()
-    LaunchedEffect(zonendetail, zone?.standort) {
-        if (zonendetail) randListenZustand.scrollToItem(0)
+    val detail = modus == WirtschaftsModus.HANDELSWEG || kontext.isNotEmpty() ||
+        modus == WirtschaftsModus.GEBAEUDE && (inselBauGesperrt || insel != null)
+
+    if (modus == WirtschaftsModus.REICHSERTRAG) {
+        SpielVollbildDialog("Reichsertragssaldo", { auswahl.modus = null }, Modifier.testTag("reichsertrag-vollbild")) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+                item { AbrechnungsMengen("Saldo", stand.reichsSaldo, vorzeichen = true) }
+            }
+        }
     }
 
     SubcomposeLayout(modifier.testTag("wirtschafts-karten-ebene")) { constraints ->
@@ -294,24 +292,8 @@ internal fun WirtschaftsKartenEbene(
         val randHoehe = if (breiteAnsicht) platzUnterToolbar else platzUnterToolbar * 43 / 100
         val rand = if (detail && randHoehe > 0) subcompose("details") {
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 6.dp, shadowElevation = 4.dp) {
-                LazyColumn(Modifier.fillMaxWidth().testTag("wirtschafts-randliste"), state = randListenZustand, contentPadding = PaddingValues(8.dp),
+                LazyColumn(Modifier.fillMaxWidth().testTag("wirtschafts-randliste"), contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (modus == WirtschaftsModus.REICHSERTRAG) item {
-                        WirtschaftsKartenpaar(WirtschaftsSchwebekarte(
-                            KartenOrt.Ecke(KartenEcke(0, 0)), "Reichsertragssaldo",
-                            stand.reichsSaldo.filterValues { it > 0 },
-                            stand.reichsSaldo.filterValues { it < 0 }.mapValues { -it.value },
-                        ))
-                    }
-                    if (zonendetail) item { ZonenDetail(requireNotNull(zone), auswahl) }
-                    if (modus == WirtschaftsModus.BAHNHOF && zone != null) {
-                        items(zone.gebaeude.filter { it.ort is KartenOrt.Feld }, key = { "station:${it.ort}" }) { bau ->
-                            TextButton(onClick = {
-                                auswahl.modus = WirtschaftsModus.GEBAEUDE
-                                auswahl.waehle(bau.ort, inhalt)
-                            }) { Text(bau.name.kartenName()) }
-                        }
-                    }
                     if (modus == WirtschaftsModus.HANDELSWEG) {
                         item { Text(route?.zustand?.titel() ?: "Handelsweg wählen", style = MaterialTheme.typography.titleSmall) }
                         if (route != null) item {
@@ -384,82 +366,6 @@ internal fun WirtschaftsMenueEintraege(
 }
 
 @Composable
-private fun ZonenDetail(zone: ZonenBeobachtung, auswahl: WirtschaftsKartenAuswahl) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(zone.typ.kartenName(), style = MaterialTheme.typography.titleSmall)
-        Text(zone.grund ?: zone.versorgung.titel())
-        if (zone.grund != null && zone.zustand != ZonenVerbindung.BELAGERT) Text(zone.versorgung.titel())
-        Text(zone.wennEigenversorgung())
-        if (zone.laufenderFehlbedarf.isNotEmpty()) RohstoffSymbole(zone.laufenderFehlbedarf, "Laufender Fehlbedarf")
-        if (zone.lager.isNotEmpty()) RohstoffSymbole(zone.lager, "Zonenlager")
-        if (zone.fehlend.isNotEmpty()) RohstoffSymbole(zone.fehlend, "Fehlende Rohstoffe")
-        if (zone.gebaeude.none { it.plus.isNotEmpty() }) Text("Keine Produktion")
-        zone.belagerer?.let { Text("Führender Belagerer · ${it.wert}") }
-        if (zone.belagerer != null) RohstoffSymbole(zone.gespeicherterErtrag, "Gesammelter Ertrag")
-        if (auswahl.modus == WirtschaftsModus.ZONEN) {
-            TextButton(onClick = { auswahl.zone = null; auswahl.ort = null }) { Text("Alle Zonen") }
-        }
-    }
-}
-
-@Composable
-private fun WirtschaftsKartenpaar(karte: WirtschaftsSchwebekarte) {
-    Column(Modifier.fillMaxWidth().testTag("wirtschafts-kartenpaar"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (karte.hatErtrag || karte.hatVerbrauch) {
-            karte.bezugszeit?.let { Text(it.replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelSmall) }
-        }
-        if (karte.hatErtrag) {
-            WirtschaftsRohstoffKarte("+", "Ertrag", karte.plus, Color(0xFF18A34A), karte.ertragsart, karte.titel, karte.status)
-        }
-        if (karte.hatVerbrauch) {
-            WirtschaftsRohstoffKarte("−", "Verbrauch", karte.minus, Color(0xFFDE3535), karte.verbrauchsart,
-                karte.titel.takeUnless { karte.hatErtrag }, karte.status.takeUnless { karte.hatErtrag })
-        }
-        if (karte.bezugszeit != null && karte.hatErtrag.xor(karte.hatVerbrauch)) {
-            Text(if (karte.hatErtrag) "Verbrauch —" else "Ertrag —",
-                style = MaterialTheme.typography.labelSmall)
-        }
-        if (!karte.hatErtrag && !karte.hatVerbrauch) {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
-                Column(Modifier.padding(7.dp)) {
-                    Text(karte.titel, style = MaterialTheme.typography.labelMedium)
-                    karte.status?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-                    if (karte.bezugszeit != null) Text("Verbrauch — · Ertrag —", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WirtschaftsRohstoffKarte(
-    vorzeichen: String,
-    zweck: String,
-    mengen: Map<Rohstoff, Int>,
-    rahmen: Color,
-    vorgang: WirtschaftsVorgang?,
-    titel: String? = null,
-    status: String? = null,
-) {
-    Surface(Modifier.fillMaxWidth().testTag("wirtschaftsfluss:$zweck"), shape = MaterialTheme.shapes.small,
-        border = BorderStroke(2.dp, rahmen), color = lerp(MaterialTheme.colorScheme.surface, rahmen, 0.18f),
-        contentColor = MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
-            titel?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
-            status?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text("$vorzeichen $zweck", style = MaterialTheme.typography.labelLarge)
-                vorgang?.let {
-                    Text(it.titel, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            RohstoffSymbole(mengen, zweck)
-        }
-    }
-}
-
-@Composable
 private fun RohstoffSymbole(mengen: Map<Rohstoff, Int>, zweck: String) {
     val positiv = mengen.filterValues { it > 0 }
     val beschreibung = positiv.entries.joinToString { "${it.value} ${it.key.kartenName()}" }
@@ -499,7 +405,7 @@ private fun KartenOrt.kartenName(): String = when (this) {
     is KartenOrt.Kante -> "Handelslinie"
 }
 
-private fun wirtschaftsAktionText(aktion: SpielAktion, stand: WirtschaftsStand): String =
+internal fun wirtschaftsAktionText(aktion: SpielAktion, stand: WirtschaftsStand): String =
     if (aktion is SpielAktion.Offshore.OelauftragSetzen) {
         val hafen = stand.zonen.firstOrNull { it.standort == aktion.hafen }?.typ?.kartenName() ?: "Hafen"
         val schiff = aktion.vorhandenerFrachter ?: "neuer Frachter"

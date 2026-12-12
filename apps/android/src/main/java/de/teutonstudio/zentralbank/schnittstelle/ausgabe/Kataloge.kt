@@ -75,7 +75,7 @@ internal fun KatalogSchaltflaeche() {
 }
 
 @Composable
-internal fun KatalogDialog(rohstoff: Rohstoff? = null, beiSchliessen: () -> Unit) {
+internal fun KatalogDialog(rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null, beiSchliessen: () -> Unit) {
     val zustand = rememberSaveableStateHolder()
     Dialog(
         onDismissRequest = beiSchliessen,
@@ -92,7 +92,7 @@ internal fun KatalogDialog(rohstoff: Rohstoff? = null, beiSchliessen: () -> Unit
                     TextButton(onClick = beiSchliessen) { Text("Schließen") }
                 }
                 zustand.SaveableStateProvider("kataloge") {
-                    KatalogInhalt(Modifier.weight(1f), rohstoff)
+                    KatalogInhalt(Modifier.weight(1f), rohstoff, startZiel)
                 }
             }
         }
@@ -100,19 +100,25 @@ internal fun KatalogDialog(rohstoff: Rohstoff? = null, beiSchliessen: () -> Unit
 }
 
 @Composable
-internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = null) {
-    var bereich by rememberSaveable(rohstoff) {
-        mutableStateOf(if (rohstoff == null) KatalogBereich.WIRTSCHAFT else KatalogBereich.ROHSTOFFE)
+internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null) {
+    val startId = startZiel?.eintrag?.id
+    val startBereich = startZiel?.bereich ?: if (rohstoff == null) KatalogBereich.WIRTSCHAFT else KatalogBereich.ROHSTOFFE
+    var bereich by rememberSaveable(rohstoff, startBereich, startId) {
+        mutableStateOf(startBereich)
     }
-    var auswahl by rememberSaveable(rohstoff) {
+    var auswahl by rememberSaveable(rohstoff, startBereich, startId) {
         mutableStateOf(ArrayList(KatalogBereich.entries.map {
-            if (it == KatalogBereich.ROHSTOFFE && rohstoff != null) rohstoff.name else it.eintraege().first().id
+            when {
+                it == startBereich && startId != null -> startId
+                it == KatalogBereich.ROHSTOFFE && rohstoff != null -> rohstoff.name
+                else -> it.eintraege().first().id
+            }
         }))
     }
     val zustand = rememberSaveableStateHolder()
     val eintraege = bereich.eintraege()
     val gewaehlt = eintraege.firstOrNull { it.id == auswahl.getOrNull(bereich.ordinal) } ?: eintraege.first()
-    var verlauf by rememberSaveable(rohstoff) { mutableStateOf(arrayListOf<String>()) }
+    var verlauf by rememberSaveable(rohstoff, startBereich, startId) { mutableStateOf(arrayListOf<String>()) }
 
     fun waehlen(ziel: KatalogZiel) {
         auswahl = ArrayList(KatalogBereich.entries.map { option ->
