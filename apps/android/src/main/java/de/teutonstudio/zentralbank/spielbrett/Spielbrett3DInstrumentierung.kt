@@ -12,6 +12,7 @@ internal object Spielbrett3DInstrumentierung {
     private val modellAufbauten = AtomicInteger()
     private val gelaendeAufbauten = AtomicInteger()
     var wirtschaftsProjektion: ((KartenOrt) -> Offset?)? = null
+    var weltkartenGeometrie: ((KartenOrt) -> WeltkartenGeometrie?)? = null
     var feldProjektion: ((KartenFeld) -> Offset?)? = null
 
     fun anzahlGelaendeAufbauten(): Int = gelaendeAufbauten.get()

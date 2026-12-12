@@ -16,8 +16,8 @@ android {
         applicationId = "de.teutonstudio.zentralbank"
         minSdk = 33
         targetSdk = 33
-        versionCode = 4
-        versionName = "3.1.0-mk2"
+        versionCode = 5
+        versionName = "3.1.1-mk2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

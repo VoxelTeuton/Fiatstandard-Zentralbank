@@ -3,7 +3,6 @@ package de.teutonstudio.zentralbank.leistung
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,7 +43,7 @@ class KartenDetailBerechtigungenLastTest {
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             val berechtigt = rememberKartenDetailBerechtigungen(belegung, spieler, plan, epi, auswahl)
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                BauwerkInfoEbene(ziele, remember { mutableStateOf(emptyMap<String, Offset>()) },
+                BauwerkInfoEbene(ziele, remember { mutableStateOf(emptyMap<String, SchwebekartenAnker>()) },
                     IntSize(constraints.maxWidth, constraints.maxHeight), PaddingValues(0.dp),
                     berechtigt.aufwertbareEcken, berechtigt.aenderbareSeewege, berechtigt.beweglicheTruppen,
                     { aufgewertet = it }, { seeweg = it }, { bewegt = it; auswahl = true }, {}, Modifier.fillMaxSize())

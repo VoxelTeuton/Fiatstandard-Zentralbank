@@ -4,12 +4,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class WirtschaftsSchwebekartenTest {
+    @Test
+    fun kartenbreiteFolgtDenModellabmessungen() {
+        val fabrik = SchwebekartenUmriss(breite = 0.64f, tiefe = 0.42f, hoehe = 0.51f)
+        val bank = SchwebekartenUmriss(breite = 0.94f, tiefe = 0.75f, hoehe = 1.18f)
+
+        assertTrue(bank.kartenBreite() > fabrik.kartenBreite())
+        assertTrue(fabrik.copy(tiefe = 0.7f).kartenBreite() > fabrik.kartenBreite())
+        assertEquals(fabrik.kartenBreite(), fabrik.copy(breite = fabrik.tiefe, tiefe = fabrik.breite).kartenBreite())
+        assertEquals(108.dp, SchwebekartenUmriss(0.1f, 0.1f, 0.1f).kartenBreite())
+        assertEquals(176.dp, SchwebekartenUmriss(3f, 3f, 3f).kartenBreite())
+    }
+
     @Test
     fun reichswirtschaftZeigtEinzelorteUndReichskreiseNurDieStandortsaldi() {
         val reich = SpielerId("Nordmark")
@@ -77,15 +90,15 @@ class WirtschaftsSchwebekartenTest {
     }
 
     @Test
-    fun baukostenBleibenUeberDemKartenort() {
-        val rahmen = Rect(20f, 60f, 380f, 360f)
-        val groesse = IntSize(74, 30)
-        val anker = Offset(200f, 240f)
-        val platz = requireNotNull(baukartenPosition(anker, groesse, rahmen, emptyList(), 4f))
-        assertEquals(anker.x, platz.center.x, 0f)
-        assertEquals(anker.y - 4f, platz.bottom, 0f)
-        assertNull(baukartenPosition(anker, groesse, rahmen, listOf(platz), 4f))
-        assertNull(baukartenPosition(Offset(200f, 80f), groesse, rahmen, emptyList(), 4f))
+    fun untereKartenmitteBleibtBeiGroessenwechselAmAnker() {
+        val anker = Offset(200.5f, 240.25f)
+        val schmal = karteAmAnker(anker, IntSize(74, 30))
+        val breit = karteAmAnker(anker, IntSize(135, 80))
+
+        assertEquals(anker, schmal.bottomCenter)
+        assertEquals(anker, breit.bottomCenter)
+        assertEquals(Rect(163.5f, 210.25f, 237.5f, 240.25f), schmal)
+        assertEquals(Rect(133f, 160.25f, 268f, 240.25f), breit)
     }
 
     @Test
@@ -104,33 +117,17 @@ class WirtschaftsSchwebekartenTest {
     }
 
     @Test
-    fun schwebekartenWeichenAnJedemRandAusOderGehenInDieListe() {
-        for (flaeche in listOf(Rect(16f, 60f, 385f, 680f), Rect(75f, 60f, 730f, 360f))) {
-            for (anker in listOf(
-                Offset(flaeche.left + 1, flaeche.center.y),
-                Offset(flaeche.right - 1, flaeche.center.y),
-                Offset(flaeche.center.x, flaeche.top + 1),
-                Offset(flaeche.center.x, flaeche.bottom - 1),
-            )) {
-                val belegt = mutableListOf<Rect>()
-                repeat(8) {
-                    schwebekartenPosition(anker, IntSize(160, 110), flaeche, belegt, 6f)?.let { platz ->
-                        assertTrue(platz.left >= flaeche.left && platz.right <= flaeche.right)
-                        assertTrue(platz.top >= flaeche.top && platz.bottom <= flaeche.bottom)
-                        assertFalse(belegt.any { it.overlaps(platz) })
-                        belegt.add(platz)
-                    }
-                }
-                assertTrue(belegt.isNotEmpty())
-                assertTrue(belegt.size < 8)
-            }
-        }
-    }
+    fun kartenrechteckBleibtAuchAmAnsichtsrandAmAnker() {
+        val flaeche = Rect(0f, 0f, 360f, 640f)
+        val obenLinks = Offset(4f, 12f)
+        val untenRechts = Offset(356f, 652f)
+        val groesse = IntSize(100, 60)
+        val links = karteAmAnker(obenLinks, groesse)
+        val rechts = karteAmAnker(untenRechts, groesse)
 
-    @Test
-    fun groessereKartenBleibenAlsPaarInDerRandliste() {
-        val flaeche = Rect(10f, 10f, 150f, 330f)
-        assertNull(schwebekartenPosition(flaeche.center, IntSize(155, 110), flaeche, emptyList(), 6f))
-        assertNull(schwebekartenPosition(Offset(10f, 400f), IntSize(100, 110), flaeche, emptyList(), 6f))
+        assertEquals(obenLinks, links.bottomCenter)
+        assertEquals(untenRechts, rechts.bottomCenter)
+        assertTrue(links.left < flaeche.left && links.top < flaeche.top)
+        assertTrue(rechts.right > flaeche.right && rechts.bottom > flaeche.bottom)
     }
 }

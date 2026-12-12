@@ -1,18 +1,32 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import androidx.compose.foundation.layout.BoxWithConstraints
+import android.graphics.Color
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
-import de.teutonstudio.zentralbank.fachlogik.modell.*
+import androidx.test.platform.app.InstrumentationRegistry
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.WirtschaftsBeobachtung
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.WirtschaftsStand
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.ZonenBeobachtung
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.ZonenVerbindung
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.ZonenVersorgung
+import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
+import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,102 +34,83 @@ class WirtschaftsKartenUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun ertragUndVerbrauchSchwebenAlsGetrennteKartenUeberDenBaukosten() {
-        val ort = KartenOrt.Feld(KartenFeld(0, 0, DreieckHaelfte.OBEN))
-        val bilanz = WirtschaftsSchwebekarte(ort, "Stahlfabrik", mapOf(Rohstoff.STAHL to 2), mapOf(Rohstoff.KOHLE to 1),
-            ertragsart = WirtschaftsVorgang.OPTIONAL, verbrauchsart = WirtschaftsVorgang.OPTIONAL)
-        var fluesse by mutableStateOf(bilanz)
+    fun auswahlDerWeltkarteOeffnetUndSchliesstZonendetails() {
+        val standort = KartenEcke(0, 0)
+        val zone = ZonenBeobachtung(
+            standort = standort,
+            typ = EckGebaeudeTyp.BAHNHOF,
+            zustand = ZonenVerbindung.ABGETRENNT,
+            versorgung = ZonenVersorgung.UNTERVERSORGT,
+            grund = "Frachter holt Rohöl",
+            saldo = emptyMap(),
+            lager = emptyMap(),
+            fehlend = emptyMap(),
+            gebaeude = emptyList(),
+        )
+        val inhalt = WirtschaftsBeobachtung(WirtschaftsStand(listOf(zone), emptyMap()))
+        val auswahl = WirtschaftsKartenAuswahl()
         compose.setContent {
             CZBOracleRechnerTheme(darkTheme = true) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val punkt = Offset(constraints.maxWidth * 0.5f, constraints.maxHeight * 0.72f)
-                    val positionen = remember(punkt) { mutableStateOf(mapOf<KartenOrt, Offset>(ort to punkt)) }
-                    BauwerkWirtschaftsEbene(
-                        mapOf(ort to mapOf(Rohstoff.HOLZ to 3)),
-                        fluesse,
-                        positionen, PaddingValues(8.dp), Modifier.fillMaxSize(),
-                    )
-                }
+                WirtschaftsKartenEbene(inhalt, auswahl, PaddingValues(8.dp), emptyList(), {}, Modifier.fillMaxSize())
             }
         }
-        val ertrag = compose.onNodeWithTag("wirtschaftsfluss:Ertrag").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val verbrauch = compose.onNodeWithTag("wirtschaftsfluss:Verbrauch").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val kosten = compose.onNodeWithTag("baukosten-schwebekarte").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        compose.onAllNodesWithText("Optional").assertCountEquals(2)
-        assertTrue(ertrag.bottom < verbrauch.top)
-        assertTrue(verbrauch.bottom < kosten.top)
-        compose.runOnIdle { fluesse = bilanz.copy(minus = emptyMap()) }
-        compose.onNodeWithTag("wirtschaftsfluss:Ertrag").assertIsDisplayed()
-        compose.onNodeWithTag("wirtschaftsfluss:Verbrauch").assertDoesNotExist()
-        compose.runOnIdle { fluesse = bilanz.copy(plus = emptyMap()) }
-        compose.onNodeWithTag("wirtschaftsfluss:Ertrag").assertDoesNotExist()
-        compose.onNodeWithTag("wirtschaftsfluss:Verbrauch").assertIsDisplayed()
-        compose.onNodeWithText("Stahlfabrik").assertIsDisplayed()
+
+        compose.onNodeWithTag("wirtschafts-modus").performClick()
+        compose.onNodeWithText("Reichskreise").performClick()
+        compose.onNodeWithTag("wirtschafts-randliste").assertDoesNotExist()
+
+        compose.runOnIdle { auswahl.waehle(KartenOrt.Ecke(standort), inhalt) }
+        compose.onNodeWithText("Frachter holt Rohöl").assertIsDisplayed()
+        compose.onNodeWithText("Alle Zonen").performClick()
+        compose.onNodeWithTag("wirtschafts-randliste").assertDoesNotExist()
+        compose.onNodeWithText("Reichskreise").assertIsDisplayed()
     }
 
     @Test
-    fun dichteAnkerBleibenBeimDrehenUndZoomenErreichbar() {
-        val zonen = (0 until 10).map { index ->
-            val ecke = KartenEcke(index * 2, 0)
-            ZonenBeobachtung(
-                ecke, EckGebaeudeTyp.BAHNHOF, ZonenVerbindung.ABGETRENNT, ZonenVersorgung.UNTERVERSORGT,
-                "Frachter holt Rohöl", mapOf(Rohstoff.ROHOEL to 6), mapOf(Rohstoff.ROHOEL to 5),
-                mapOf(Rohstoff.KOHLE to 1),
-                listOf(GebaeudeWirtschaft(KartenOrt.Ecke(ecke), "Bahnhof", emptyMap(),
-                    mapOf(Rohstoff.KOHLE to 1), WirtschaftsBuchung.RUHT)),
-            )
+    fun verarbeitungIstImAktuellenZugBedienbar() {
+        val feld = KartenFeld(0, 0, DreieckHaelfte.OBEN)
+        val aktion = SpielAktion.VerarbeitungAusfuehren(1L, feld)
+        val stand = WirtschaftsStand(emptyList(), emptyMap())
+        val inhalt = WirtschaftsBeobachtung(stand, naechsterProzug = stand)
+        val auswahl = WirtschaftsKartenAuswahl().apply {
+            modus = WirtschaftsModus.GEBAEUDE
+            waehle(KartenOrt.Feld(feld), inhalt)
         }
-        val inhalt = WirtschaftsBeobachtung(WirtschaftsStand(zonen, emptyMap()))
-        var drehung by mutableIntStateOf(0)
+        var ausgefuehrt: SpielAktion? = null
         compose.setContent {
             CZBOracleRechnerTheme(darkTheme = true) {
-                val auswahl = remember { WirtschaftsKartenAuswahl() }
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val breite = constraints.maxWidth.toFloat()
-                    val hoehe = constraints.maxHeight.toFloat()
-                    val anker = remember {
-                        derivedStateOf<Map<KartenOrt, Offset>> {
-                            zonen.mapIndexed { index, zone ->
-                                val punkt = when (drehung) {
-                                    0 -> Offset(breite * .52f + index, hoehe * .36f)
-                                    1 -> Offset(breite * .86f, hoehe * .72f + index)
-                                    2 -> Offset(breite * .08f, hoehe * .13f + index)
-                                    else -> Offset(breite * .45f + index, hoehe * .96f)
-                                }
-                                KartenOrt.Ecke(zone.standort) to punkt
-                            }.toMap()
-                        }
-                    }
-                    WirtschaftsKartenEbene(inhalt, auswahl, auswahl.karten(inhalt, emptyList()), anker,
-                        PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                        emptyList(), {}, Modifier.fillMaxSize())
-                }
+                WirtschaftsKartenEbene(inhalt, auswahl, PaddingValues(8.dp), listOf(aktion),
+                    beiAktion = { ausgefuehrt = it }, modifier = Modifier.fillMaxSize())
             }
         }
+
+        compose.onNodeWithText("Verarbeitung ausführen").performClick()
+        compose.runOnIdle { assertEquals(aktion, ausgefuehrt) }
         compose.onNodeWithTag("wirtschafts-modus").performClick()
-        compose.onNodeWithText("Reichskreise").performClick()
-        repeat(4) { position ->
-            compose.runOnIdle { drehung = position }
-            compose.onNodeWithTag("wirtschafts-randliste").assertIsDisplayed()
-            val karten = compose.onAllNodesWithTag("wirtschafts-kartenpaar")
-            val elemente = karten.fetchSemanticsNodes().filterIndexed { index, _ -> karten[index].isDisplayed() }
-            assertTrue(elemente.isNotEmpty())
-            elemente.indices.forEach { index ->
-                for (anderes in index + 1..<elemente.size) {
-                    val a = elemente[index].boundsInRoot
-                    val b = elemente[anderes].boundsInRoot
-                    assertFalse("Ankerbild $position: $a überschneidet $b", a.overlaps(b))
-                }
-            }
-        }
-        compose.onAllNodesWithContentDescription("Ertrag · 6 Rohöl", useUnmergedTree = true)
-            .onFirst().assertExists()
-        val karten = compose.onAllNodesWithTag("wirtschafts-kartenpaar")
-        val sichtbar = karten.fetchSemanticsNodes().indices.first { karten[it].isDisplayed() }
-        karten[sichtbar].performClick()
-        compose.onNodeWithText("Frachter holt Rohöl").assertIsDisplayed()
-        compose.onNodeWithText("Alle Zonen").performClick()
-        compose.onNodeWithTag("wirtschafts-modus").assertIsDisplayed()
+        compose.onNodeWithText("Vorschau nächster Prozug").performClick()
+        compose.onNodeWithText("Verarbeitung ausführen").assertDoesNotExist()
     }
 
+    @Test
+    fun weltkartentexturenBehaltenFesteAbmessungenBeiAnderenDaten() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ort = KartenOrt.Feld(KartenFeld(0, 0, DreieckHaelfte.OBEN))
+        val alleRohstoffe = Rohstoff.entries.associateWith { 1000 }
+        val texturen = listOf(
+            WeltkartenInhalt(wirtschaft = WirtschaftsSchwebekarte(ort, "Stahlfabrik", emptyMap(), emptyMap())),
+            WeltkartenInhalt(WirtschaftsSchwebekarte(ort, "Stahlfabrik", alleRohstoffe, alleRohstoffe), alleRohstoffe),
+            WeltkartenInhalt(bank = GeschaeftsbankBestand(80, Geld.cent(123_456))),
+        ).map { it.zeichneWeltkarte(context) }
+        try {
+            for (textur in texturen) {
+                assertEquals(WELTKARTE_BITMAP_BREITE, textur.width)
+                assertEquals(WELTKARTE_BITMAP_HOEHE, textur.height)
+                assertEquals(Color.TRANSPARENT, textur.getPixel(0, 0))
+            }
+            assertFalse(texturen[0].sameAs(texturen[1]))
+            assertFalse(texturen[1].sameAs(texturen[2]))
+        } finally {
+            texturen.forEach { it.recycle() }
+        }
+    }
 }

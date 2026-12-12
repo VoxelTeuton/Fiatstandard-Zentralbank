@@ -2,7 +2,6 @@ package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,8 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -21,7 +18,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
@@ -29,7 +27,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import de.teutonstudio.zentralbank.spielui.SpielInteraktionsKatalog
-import kotlin.math.roundToInt
 
 internal enum class WirtschaftsModus(val titel: String) {
     REICHSWIRTSCHAFT("Reichswirtschaft"),
@@ -60,6 +57,38 @@ internal enum class WirtschaftsVorgang(val titel: String) {
     PFLICHT("Pflicht"),
     AUTOMATISCH("Automatisch"),
 }
+
+private val WirtschaftsgebaeudeFormen = setOf(
+    SpielObjektForm.ABBAUEINHEIT, SpielObjektForm.GESCHAEFTSBANK, SpielObjektForm.HAUPTBAHNHOF,
+    SpielObjektForm.BAHNHOF, SpielObjektForm.GROSSBAHNHOF, SpielObjektForm.HAFEN, SpielObjektForm.GROSSHAFEN,
+)
+
+internal fun List<BauwerkHoverZiel>.wirtschaftsGebaeudeNachOrt(): Map<KartenOrt, BauwerkHoverZiel> = buildMap {
+    for (ziel in this@wirtschaftsGebaeudeNachOrt) {
+        val ort = ziel.kartenOrt() ?: continue
+        if (ziel.typ.form in WirtschaftsgebaeudeFormen && ziel.typ.modellAsset?.istVorkommen != true) {
+            putIfAbsent(ort, ziel)
+        }
+    }
+}
+
+internal fun Map<KartenOrt, BauwerkHoverZiel>.wirtschaftsGebaeudeTreffer(
+    strahlTreffer: BauwerkHoverZiel?,
+    bodenTreffer: DreieckTreffer?,
+): BauwerkHoverZiel? {
+    if (strahlTreffer?.kartenOrt() in this || bodenTreffer == null) return strahlTreffer
+    val ecke = bodenTreffer.zuKartenOrt(KartenZielModus.ECKE)
+    val feld = bodenTreffer.zuKartenOrt(KartenZielModus.FELD)
+    return this[ecke] ?: this[feld] ?: strahlTreffer
+}
+
+internal fun BauwerkHoverZiel.alsWirtschaftsModellkarte(ort: KartenOrt): WirtschaftsSchwebekarte =
+    WirtschaftsSchwebekarte(ort, typ.name, emptyMap(), emptyMap(), status = when (typ.zustand) {
+        ObjektDarstellungsZustand.BELAGERT -> "Belagert"
+        ObjektDarstellungsZustand.ZERSTOERT -> "Zerstört"
+        ObjektDarstellungsZustand.VERLASSEN -> "Verlassen"
+        ObjektDarstellungsZustand.INTAKT, ObjektDarstellungsZustand.AUSGEWAEHLT -> null
+    })
 
 internal class WirtschaftsKartenAuswahl {
     var modus by mutableStateOf<WirtschaftsModus?>(null)
@@ -98,6 +127,7 @@ internal class WirtschaftsKartenAuswahl {
         inhalt: WirtschaftsBeobachtung,
         offeneBaufelder: List<KartenFeld>,
         reich: SpielerId? = null,
+        modellkarten: Map<KartenOrt, WirtschaftsSchwebekarte> = emptyMap(),
     ): List<WirtschaftsSchwebekarte> {
         val stand = stand(inhalt)
         val station = stand.zonen.firstOrNull { it.standort == zone }
@@ -113,8 +143,10 @@ internal class WirtschaftsKartenAuswahl {
                 val zone = stand.zonen.firstOrNull { zone -> zone.gebaeude.any { it.ort == ort } }
                 val gewaehlt = zone?.gebaeude?.firstOrNull { it.ort == ort }
                     ?: stand.inselFluesse.firstOrNull { it.ort == ort }
+                val modellkarte = modellkarten[ort]
                 when {
                     gewaehlt != null -> listOf(gewaehlt.alsKarte(zone))
+                    modellkarte != null -> listOf(modellkarte)
                     (ort as? KartenOrt.Feld)?.position in offeneBaufelder ->
                         listOf(WirtschaftsSchwebekarte(requireNotNull(ort), "Bohrinsel-Bauplatz", emptyMap(), emptyMap()))
                     else -> offeneBaufelder.map { WirtschaftsSchwebekarte(KartenOrt.Feld(it), "Bohrinsel-Bauplatz", emptyMap(), emptyMap()) }
@@ -206,46 +238,15 @@ internal fun HandelswegZustand.titel(): String = when (this) {
     HandelswegZustand.UNTERBROCHEN -> "Unterbrochen"
 }
 
-/** Versucht nur Positionen in Ankernähe. Die restlichen Karten gehören in dieselbe Randliste. */
-internal fun schwebekartenPosition(
-    anker: Offset,
-    groesse: IntSize,
-    rahmen: Rect,
-    belegt: List<Rect>,
-    abstand: Float,
-    weiterePositionen: Boolean = false,
-): Rect? {
-    if (!rahmen.contains(anker) || groesse.width > rahmen.width || groesse.height > rahmen.height) return null
-    val x = anker.x - groesse.width / 2f
-    val y = anker.y - groesse.height - abstand
-    val versatz = groesse.width * 0.55f + abstand
-    val naechstePositionen = listOf(
-        Offset(x, y), Offset(x - versatz, y), Offset(x + versatz, y), Offset(x, anker.y + abstand),
-    )
-    val kandidaten = if (!weiterePositionen) naechstePositionen else naechstePositionen + listOf(
-        Offset(x, y - groesse.height - abstand),
-        Offset(x - versatz, anker.y + abstand), Offset(x + versatz, anker.y + abstand),
-        Offset(x - groesse.width - abstand, y), Offset(x + groesse.width + abstand, y),
-    )
-    return kandidaten.asSequence().map { punkt ->
-        val links = punkt.x.coerceIn(rahmen.left, rahmen.right - groesse.width)
-        val oben = punkt.y.coerceIn(rahmen.top, rahmen.bottom - groesse.height)
-        Rect(links, oben, links + groesse.width, oben + groesse.height)
-    }.firstOrNull { kandidat -> belegt.none { it.inflate(abstand).overlaps(kandidat) } }
-}
-
 @Composable
 internal fun WirtschaftsKartenEbene(
     inhalt: WirtschaftsBeobachtung,
     auswahl: WirtschaftsKartenAuswahl,
-    schwebekarten: List<WirtschaftsSchwebekarte>,
-    positionen: State<Map<KartenOrt, Offset>>,
     freiraum: PaddingValues,
     aktionen: List<SpielAktion>,
     beiAktion: (SpielAktion) -> Unit,
     modifier: Modifier = Modifier,
     zeigeAuswahl: Boolean = true,
-    beiAnleihenregisterOeffnen: (() -> Unit)? = null,
 ) {
     val richtung = LocalLayoutDirection.current
     val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -287,42 +288,11 @@ internal fun WirtschaftsKartenEbene(
         val toolbar = if (zeigeAuswahl) subcompose("auswahl") { WirtschaftsAuswahlLeiste(inhalt, auswahl) }
             .single().measure(Constraints(maxWidth = nutzbar, maxHeight = nutzHoehe)) else null
         val oberkante = (oben + (toolbar?.let { it.height + 8.dp.roundToPx() } ?: 0)).coerceAtMost(hoehe - unten)
-        val rahmen = Rect(links.toFloat(), oberkante.toFloat(), (breite - rechts).toFloat(), (hoehe - unten).toFloat())
-        val anker = positionen.value
-        val reichsuebersicht = modus == WirtschaftsModus.REICHSWIRTSCHAFT
-        val gemessen = schwebekarten.filter { karte -> anker[karte.ort]?.let(rahmen::contains) == true }
-            .associateWith { karte ->
-                val kompakt = reichsuebersicht && karte.bankBestand == null
-                val kartenBreite = minOf(nutzbar, (if (kompakt) 144.dp else 176.dp).roundToPx())
-                subcompose(karte.ort) {
-                    Wirtschaftskarte(karte, beiAnleihenregisterOeffnen) { auswahl.waehle(karte.ort, inhalt) }
-                }.single().measure(Constraints.fixedWidth(kartenBreite).copy(maxHeight = Constraints.Infinity))
-            }
-        fun platziere(flaeche: Rect): Map<WirtschaftsSchwebekarte, Rect> {
-            val belegt = mutableListOf<Rect>()
-            return buildMap {
-                gemessen.forEach { (karte, element) ->
-                    val position = schwebekartenPosition(anker.getValue(karte.ort), IntSize(element.width, element.height),
-                        flaeche, belegt, 6.dp.toPx(), weiterePositionen = reichsuebersicht)
-                    if (position != null) {
-                        put(karte, position)
-                        belegt.add(position)
-                    }
-                }
-            }
-        }
-        val erste = platziere(rahmen)
-        val brauchtRand = detail || erste.size < schwebekarten.size
+        val platzUnterToolbar = hoehe - unten - oberkante
         val breiteAnsicht = nutzbar >= 560.dp.roundToPx()
         val randBreite = if (breiteAnsicht) 260.dp.roundToPx() else nutzbar
-        val randHoehe = if (breiteAnsicht) rahmen.height.roundToInt() else (rahmen.height * 0.43f).roundToInt()
-        val flaeche = when {
-            !brauchtRand -> rahmen
-            breiteAnsicht -> rahmen.copy(right = rahmen.right - randBreite - 8.dp.toPx())
-            else -> rahmen.copy(bottom = (rahmen.bottom - randHoehe - 8.dp.toPx()).coerceAtLeast(rahmen.top))
-        }
-        val platziert = if (brauchtRand) platziere(flaeche) else erste
-        val rand = if (brauchtRand && randHoehe > 0) subcompose("details") {
+        val randHoehe = if (breiteAnsicht) platzUnterToolbar else platzUnterToolbar * 43 / 100
+        val rand = if (detail && randHoehe > 0) subcompose("details") {
             Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 6.dp, shadowElevation = 4.dp) {
                 LazyColumn(Modifier.fillMaxWidth().testTag("wirtschafts-randliste"), state = randListenZustand, contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,17 +334,11 @@ internal fun WirtschaftsKartenEbene(
                     items(kontext, key = { it.toString() }) { aktion ->
                         TextButton(onClick = { beiAktion(aktion) }) { Text(wirtschaftsAktionText(aktion, stand)) }
                     }
-                    items(schwebekarten.filterNot(platziert::containsKey), key = { it.ort.toString() }) { karte ->
-                        Wirtschaftskarte(karte, beiAnleihenregisterOeffnen) { auswahl.waehle(karte.ort, inhalt) }
-                    }
                 }
             }
         }.single().measure(Constraints(minWidth = randBreite, maxWidth = randBreite, maxHeight = randHoehe)) else null
         layout(breite, hoehe) {
             toolbar?.place(breite - rechts - toolbar.width, oben)
-            platziert.forEach { (karte, position) ->
-                gemessen.getValue(karte).place(position.left.roundToInt(), position.top.roundToInt())
-            }
             rand?.place(breite - rechts - rand.width, if (breiteAnsicht) oberkante else hoehe - unten - rand.height)
         }
     }
@@ -439,17 +403,8 @@ private fun ZonenDetail(zone: ZonenBeobachtung, auswahl: WirtschaftsKartenAuswah
 }
 
 @Composable
-private fun Wirtschaftskarte(karte: WirtschaftsSchwebekarte, beiAnleihenregisterOeffnen: (() -> Unit)?, beiAuswahl: () -> Unit) {
-    val bestand = karte.bankBestand
-    if (bestand != null) BankAnleihenKarte(bestand, beiAnleihenregisterOeffnen)
-    else WirtschaftsKartenpaar(karte, beiAuswahl)
-}
-
-@Composable
-internal fun WirtschaftsKartenpaar(karte: WirtschaftsSchwebekarte, beiAuswahl: (() -> Unit)? = null) {
-    val klick = if (beiAuswahl == null) Modifier else Modifier.clickable(onClick = beiAuswahl)
-    Column(Modifier.fillMaxWidth().then(klick).testTag("wirtschafts-kartenpaar"),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+private fun WirtschaftsKartenpaar(karte: WirtschaftsSchwebekarte) {
+    Column(Modifier.fillMaxWidth().testTag("wirtschafts-kartenpaar"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (karte.hatErtrag || karte.hatVerbrauch) {
             karte.bezugszeit?.let { Text(it.replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelSmall) }
         }
@@ -532,7 +487,7 @@ private fun RohstoffSymbol(rohstoff: Rohstoff, buendel: Boolean) {
     }
 }
 
-private fun Rohstoff.kartenName(): String = when (this) {
+internal fun Rohstoff.kartenName(): String = when (this) {
     Rohstoff.ROHOEL -> "Rohöl"
     Rohstoff.SCHWEROEL -> "Schweröl"
     else -> name.kartenName()

@@ -38,7 +38,9 @@ class BauwerkInfoSammlungLastTest {
         var gepruefterStart: KartenKante? = null
         compose.setContent { CZBOracleRechnerTheme(darkTheme = true) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                BauwerkInfoEbene(ziele, remember { mutableStateOf(mapOf("ziel-0" to Offset(350f, 350f))) },
+                BauwerkInfoEbene(ziele, remember {
+                    mutableStateOf(mapOf("ziel-0" to SchwebekartenAnker(Offset(350f, 350f), 136.dp)))
+                },
                     IntSize(constraints.maxWidth, constraints.maxHeight), PaddingValues(0.dp), emptySet(), emptySet(), beweglich,
                     null, null, { ids ->
                         truppenBewegungsStart(einheiten, ids, anna)?.let { gepruefterStart = it; bewegt = ids }
@@ -94,7 +96,9 @@ class BauwerkInfoSammlungLastTest {
         var geschlossen = 0
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                BauwerkInfoEbene(ziele, remember { mutableStateOf(mapOf("ziel-0" to Offset(350f, 350f))) },
+                BauwerkInfoEbene(ziele, remember {
+                    mutableStateOf(mapOf("ziel-0" to SchwebekartenAnker(Offset(350f, 350f), 136.dp)))
+                },
                     IntSize(constraints.maxWidth, constraints.maxHeight), PaddingValues(0.dp),
                     setOf(ecke), setOf("Route 999"), beweglich,
                     { aufgewertet = it }, { route = it }, { bewegt = it }, { geschlossen++ },
