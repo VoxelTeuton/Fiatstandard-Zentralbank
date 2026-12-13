@@ -4,6 +4,7 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZonenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.karteMitHandelswegen
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
@@ -96,7 +97,11 @@ internal object ProzugRegelwerk {
         zustand: SpielZustand,
         ereignis: SpielEreignis.VerarbeitungAusgefuehrt,
     ): SpielZustand {
-        val zug = pruefeProzug(zustand, ereignis.zugId)
+        val epizug = zustand.dualzugRegelnAktiv && zustand.zugStatus?.phase == ZugPhase.Epizug
+        val zug = if (epizug) requireNotNull(zustand.zugStatus).also {
+            require(it.zugId == ereignis.zugId) { "Die Zugkennung ist veraltet." }
+            require(it.spieler == zustand.aktiverSpieler && it.prozug.erfolgreichAbgeschlossen)
+        } else pruefeProzug(zustand, ereignis.zugId)
         require(ereignis.laeufe > 0) {
             "Die Zahl der Verarbeitungsläufe muss positiv sein."
         }
@@ -114,14 +119,26 @@ internal object ProzugRegelwerk {
         val bisher = zug.prozug.produktionsBuchungen
             .filter { it.standort == id }
             .sumOf { it.laeufe }
-        require(bisher in 0..standort.maximaleLaeufe && ereignis.laeufe <= standort.maximaleLaeufe - bisher) {
-            "Das Verarbeitungskontingent dieses Standorts ist ausgeschöpft."
+        if (epizug) {
+            require(bisher == 0 && ereignis.laeufe == 1) {
+                "Im Epizug ist an einem bisher ungenutzten Verarbeitungsstandort genau ein Lauf erlaubt."
+            }
+        } else {
+            require(bisher in 0..standort.maximaleLaeufe && ereignis.laeufe <= standort.maximaleLaeufe - bisher) {
+                "Das Verarbeitungskontingent dieses Standorts ist ausgeschöpft."
+            }
         }
         val einsatz = standort.einsatzJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
         val ertrag = standort.ertragJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
-        val lager = standort.verwaltungsstandort.takeIf { it in zug.prozug.abgetrennteStandorte }
+        val getrennt = if (epizug && zustand.zonenwirtschaftAktiv) {
+            val karte = requireNotNull(zustand.karteMitHandelswegen())
+            standort.verwaltungsstandort !in KartenAuswertung.verwaltungswege(karte, zug.spieler, zustand.konflikte)
+        } else standort.verwaltungsstandort in zug.prozug.abgetrennteStandorte
+        val lager = standort.verwaltungsstandort.takeIf { getrennt }
         val nachEinsatz = bucheRohstoffe(zustand, zug.spieler, lager, einsatz, -1)
-        val nachErtrag = bucheRohstoffe(nachEinsatz, zug.spieler, lager, ertrag, 1)
+        val nachErtrag = if (epizug && lager != null && zustand.lagerwirtschaft != null) {
+            LagerRegelwerk.lokalEinlagern(nachEinsatz, zug.spieler, lager, ertrag)
+        } else bucheRohstoffe(nachEinsatz, zug.spieler, lager, ertrag, 1)
         return nachErtrag.copy(
             zugStatus = zug.copy(
                 prozug = zug.prozug.copy(

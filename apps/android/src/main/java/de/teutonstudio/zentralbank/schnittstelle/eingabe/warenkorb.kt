@@ -3,11 +3,11 @@ package de.teutonstudio.zentralbank.schnittstelle.eingabe
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,13 +18,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,25 +38,40 @@ import de.teutonstudio.zentralbank.schnittstelle.lesbareSchriftfarbe
 import de.teutonstudio.zentralbank.schnittstelle.farbe
 
 @Composable
-fun definiereRohstoffMenge(
-    rohstoff: Rohstoffe,
-    anzahl: MutableIntState,
+internal fun Mengenkarte(farbe: Color, modifier: Modifier = ModiPad5, inhalt: @Composable () -> Unit) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = farbe, contentColor = farbe.lesbareSchriftfarbe()),
+    ) { inhalt() }
+}
+
+@Composable
+internal fun Mengenregler(
+    anzahl: Int,
+    beiAenderung: (Int) -> Unit,
+    weniger: String,
+    mehr: String,
+    bereich: IntRange = 0..Int.MAX_VALUE,
+    mengenAnzeige: @Composable () -> Unit = { Box(ModiPad10) { Text(anzahl.toString()) } },
+    bezeichnung: @Composable () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Mengenknopf(R.drawable.minus, weniger, anzahl > bereich.first) { beiAenderung(anzahl - 1) }
+        Mengenknopf(R.drawable.plus, mehr, anzahl < bereich.last) { beiAenderung(anzahl + 1) }
+        mengenAnzeige()
+        bezeichnung()
+    }
+}
+
+@Composable
+private fun Mengenknopf(symbol: Int, beschreibung: String, aktiv: Boolean, beiKlick: () -> Unit) {
+    IconButton(onClick = beiKlick, enabled = aktiv) {
         Image(
-            painter = painterResource(R.drawable.minus),
-            contentDescription = "Aus dem Warenkorb entnehmen",
-            modifier = ModiPad5.clickable {
-                anzahl.intValue = (anzahl.intValue - 1).coerceAtLeast(0)
-            }
+            painter = painterResource(symbol),
+            contentDescription = beschreibung,
+            modifier = Modifier.size(32.dp),
+            alpha = if (aktiv) 1f else .38f,
         )
-        Image(
-            painter = painterResource(R.drawable.plus),
-            contentDescription = "Dem Warenkorb hinzufügen",
-            modifier = ModiPad5.clickable { anzahl.intValue += 1 }
-        )
-        Box(ModiPad10) { Text(text = "${anzahl.intValue}") }
-        zeigeRohstoff(rohstoff, 25.sp, 36.dp, modifier = ModiPad5)
     }
 }
 
@@ -68,23 +81,21 @@ fun definiereWarenkorb(
     titel: String = "Warenkorb",
 ) {
     Column(ModiPad5, horizontalAlignment = Alignment.CenterHorizontally) {
-        TextCard(text = titel,fontSize = 40.sp) {}
-        Card(modifier = ModiPad5) { LazyColumn(
-            horizontalAlignment = Alignment.Start,
-            modifier = ModiPad10
-        ) { Rohstoffe.entries.forEach { item {
-            val menge = remember { mutableIntStateOf(inhalt[it]?:0) }
-            LaunchedEffect(menge.intValue) { inhalt[it] = menge.intValue }
-            Card(
-                modifier = ModiPad5,
-                colors = CardDefaults.cardColors(
-                    containerColor = it.farbe,
-                    contentColor = it.farbe.lesbareSchriftfarbe(),
-                ),
-            ) {
-                definiereRohstoffMenge(it,menge)
+        TextCard(text = titel, fontSize = 40.sp) {}
+        Card(modifier = ModiPad5) {
+            LazyColumn(horizontalAlignment = Alignment.Start, modifier = ModiPad10) {
+                items(Rohstoffe.entries, key = { it.name }) { rohstoff ->
+                    Mengenkarte(rohstoff.farbe) {
+                        Mengenregler(
+                            anzahl = inhalt[rohstoff] ?: 0,
+                            beiAenderung = { inhalt[rohstoff] = it },
+                            weniger = "Aus dem Warenkorb entnehmen",
+                            mehr = "Dem Warenkorb hinzufügen",
+                        ) { zeigeRohstoff(rohstoff, 25.sp, 36.dp, modifier = ModiPad5) }
+                    }
+                }
             }
-        } } } }
+        }
     }
 }
 
@@ -185,11 +196,6 @@ fun WarenkorbBearbeitenDialog(
 @Preview
 @Composable
 private fun WarenkorbPreview() {
-    val inhalt = mutableMapOf<Rohstoffe,Int>(
-        Rohstoffe.HOLZ to 5,
-        Rohstoffe.ZIEGEL to 1,
-    )
-    Column() {
-        definiereWarenkorb(inhalt)
-    }
+    val inhalt = remember { mutableStateMapOf(Rohstoffe.HOLZ to 5, Rohstoffe.ZIEGEL to 1) }
+    definiereWarenkorb(inhalt)
 }

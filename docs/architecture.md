@@ -56,7 +56,11 @@ privat pro Spieler und werden unabhängig vom UI-Arbeitsbereich gespeichert.
 JSON ergänzt optionale Planungsfelder; Room-Version 6 ergänzt `planungJson`
 über eine Migration mit leerem Standardwert für bestehende Spielstände.
 
-HTTP-Protokollversion 3 unterscheidet verbindliche Aktionsergebnisse von der
+Die Rohstoffkarten zeigen den Phasenstart und den aus ausführbaren Planschritten
+berechneten Bestand. Der Prozug-Startwert enthält die automatische Vorbereitung.
+Beim Epizugbeginn bildet der gebuchte Prozugabschluss den Startwert.
+
+HTTP-Protokollversion 4 unterscheidet verbindliche Aktionsergebnisse von der
 privaten Planungsvorschau in `GET /api/v1/games/{id}/observation`. Diese Antwort
 enthält den eigenen Plan, seine Konflikte und die für den Betrachter sichtbaren
 Einigungen. `PUT /api/v1/games/{id}/plan?spieler=...` entfernt oder ersetzt einen
@@ -65,6 +69,8 @@ die aktuelle Revision. `GET` desselben Endpunkts mit `eintrag=...` liefert
 Alternativen aus dem Zustand unmittelbar vor diesem Planschritt.
 Phasenabschlüsse über den Aktionsendpunkt benötigen ebenfalls eine Revision;
 `commandId` schützt wiederholte Anfragen innerhalb einer Netzwerksitzung.
+`rohstoffPlan=1` ergänzt die Bestandsvorschau des eigenen Phasenplans in der
+Beobachtung und in der Antwort beim Ändern des Plans.
 
 ## Maßgebliche fachliche Kette
 
@@ -104,6 +110,13 @@ deckt zuerst den Eigenbedarf. Der Spieler liefert nur den verbleibenden Bedarf.
 3. `RundeBegonnen` schreibt neue Marktpreise, Leitzins und Inflationswert in den
    Fachzustand.
 4. `ProzugBegonnen` erzeugt den Verpflichtungssnapshot des neuen Zuges.
+
+Der Prozugabschluss behält Spieler, Runde und Zug-ID bei. Ziviler Bau ist ab
+dem Prozugbeginn möglich. Im Epizug darf ein bisher ungenutzter
+Verarbeitungsstandort einmal laufen. Die Buchungen beider Phasen verwenden
+dieselbe Zug-ID und dieselbe Liste der Produktionsbuchungen. Die Regelversion
+4.5.0-mk2 aktiviert die Freigaben beim Laden kompatibler Spielstände über ein
+Ereignis nach dem bestehenden Verlauf.
 
 Marktpreise werden aus den beobachteten Einzelpreisen der beendeten Runde
 ganzzahlig gemittelt; ohne Beobachtung bleibt der bisherige Preis erhalten. Die

@@ -1,196 +1,360 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.tooling.preview.Preview
-import de.teutonstudio.zentralbank.R
-import de.teutonstudio.zentralbank.datenbank.Ausland
-import de.teutonstudio.zentralbank.datenbank.Geschäftsbank
-import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
-import de.teutonstudio.zentralbank.datenbank.toZahlungsmittel
-import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.teutonstudio.zentralbank.datenbank.Rohstoffe
+import de.teutonstudio.zentralbank.fachlogik.modell.BotProfil
 import de.teutonstudio.zentralbank.schnittstelle.TextCard
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeBauteil
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeRohstoff
+import de.teutonstudio.zentralbank.schnittstelle.farbe
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SPIELERANZAHL
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageEntwurf
 
-internal const val MAXIMALE_SPIELER_ANZAHL = 7
+private val namenBreite = 136.dp
+private val botBreite = 50.dp
+private val guthabenBreite = 104.dp
+private val profilBreite = 168.dp
+private val rohstoffBreite = 84.dp
 
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SpielerAnzahlAuswahl(
-    maxAnzahl: Int = MAXIMALE_SPIELER_ANZAHL,
-    anzahl: MutableIntState = remember { mutableIntStateOf(maxAnzahl) },
-) {
-    Row(modifier = ModiPad5.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-    TextCard("Spieler Anzahl: ", darfKlick = false) { }
-    LazyRow() { items(maxAnzahl+1) {
-        if (it !in (0..2)) { TextCard(it.toString()) { anzahl.intValue = it } }
-    } } }
-}
-
-@Composable
-fun SpielerDaten(
-    spieler: MutableState<Pair<String, Zahlungsmittel>>,
-    passwort: MutableState<String>? = null,
-) {
-    val eingabeBetrag = remember { mutableIntStateOf(spieler.value.second.toIntOderNull()) }
-    LaunchedEffect(eingabeBetrag.intValue) { spieler.value = spieler.value.first to eingabeBetrag.intValue.toZahlungsmittel() }
-    Card( modifier = ModiPad5) { Row(verticalAlignment = Alignment.CenterVertically, modifier = ModiPad5) {
-        Image(painter = painterResource(id = R.drawable.siedler), contentDescription = null)
-        Column() {
-            TextField( // Name des Spielers
-                value = spieler.value.first,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                onValueChange = { spieler.value = it to spieler.value.second },
-                label = { Text("Name des Spielers") },
-                modifier = ModiPad5,
-            )
-            ZahlungsmittelEingabe("Startguthaben des Spielers", eingabeBetrag)
-            passwort?.let { passwortEingabe ->
-                TextField(
-                    value = passwortEingabe.value,
-                    onValueChange = { passwortEingabe.value = it },
-                    label = { Text("Passwort des Spielers") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = ModiPad5,
-                )
-            }
-        } }
-    }
-}
-
-private fun spielerDaten(idx: Int): MutableState<Pair<String, Zahlungsmittel>> = mutableStateOf(Pair("Spieler $idx", Zahlungsmittel()))
-@Composable
-fun definiereSpieler(
-    gültig: MutableState<Boolean>,
-    spieler: MutableMap<String, Zahlungsmittel>,
-    passwoerter: MutableMap<String, String>? = null,
-    botProfile: MutableMap<Int, de.teutonstudio.zentralbank.fachlogik.modell.BotProfil>? = null,
-) {
-    val maxSpieler = MAXIMALE_SPIELER_ANZAHL
-    val spielerAnzahl = remember { mutableIntStateOf(spieler.size) }
-    val spielerWerte = remember { List(maxSpieler) {
-        val liste = spieler.toList()
-        if (it in liste.indices) mutableStateOf(liste[it])
-        else spielerDaten(it+1)
-    }.toMutableList() }
-    val spielerPasswoerter = remember {
-        val namen = spieler.keys.toList()
-        MutableList(maxSpieler) { index ->
-            mutableStateOf(namen.getOrNull(index)?.let { passwoerter?.get(it) }.orEmpty())
-        }
-    }
-    val istGültig by remember {
-        derivedStateOf {
-            val namen = spielerWerte.take(spielerAnzahl.intValue).map { it.value.first.trim() }
-            namen.all { it.isNotBlank() } &&
-                namen.size == namen.filter { it != Geschäftsbank.name && it != Ausland.name }.toSet().size &&
-                (passwoerter == null || spielerPasswoerter
-                    .take(spielerAnzahl.intValue)
-                    .withIndex().all { (index, eingabe) -> botProfile?.containsKey(index) == true || eingabe.value.isNotBlank() })
-        }
-    }
-    LaunchedEffect(istGültig) {
-        gültig.value = istGültig
-    }
-    LaunchedEffect(spielerWerte, spielerPasswoerter) {
-        snapshotFlow {
-            spielerWerte.take(spielerAnzahl.intValue).map { it.value } to
-                spielerPasswoerter.take(spielerAnzahl.intValue).map { it.value }
-        }.collect { (werte, passwortWerte) ->
-            spieler.clear()
-            passwoerter?.clear()
-            werte.forEachIndexed { index, wert ->
-                val name = wert.first.trim()
-                spieler[name] = wert.second
-                passwoerter?.set(name, passwortWerte[index])
-            }
-        }
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        SpielerAnzahlAuswahl(maxSpieler,spielerAnzahl)
-        if (botProfile != null) {
-            val nurBots = (0 until spielerAnzahl.intValue).all { it in botProfile }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Nur Bots (Zuschauen)")
-                Switch(modifier = Modifier.testTag("nur_bots"), checked = nurBots, onCheckedChange = { eingeschaltet ->
-                    if (eingeschaltet) {
-                        (0 until maxSpieler).forEach { index ->
-                            if (index !in botProfile) botProfile[index] = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG
-                        }
-                    } else {
-                        // Beim Wechsel zurück bleibt die bisherige Auswahl der anderen Plätze erhalten.
-                        botProfile.remove(0)
+internal fun SpielerEinrichtung(entwurf: SpielanlageEntwurf) {
+    val tabellenScroll = rememberScrollState()
+    LazyColumn(Modifier.fillMaxSize().testTag("spielereinrichtung")) {
+        item("einstellungen") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text("Spieleranzahl", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SPIELERANZAHL.forEach { anzahl ->
+                        FilterChip(
+                            selected = entwurf.spieleranzahl == anzahl,
+                            onClick = { entwurf.spieleranzahl = anzahl },
+                            label = { Text(anzahl.toString()) },
+                        )
                     }
-                })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Nur Bots (Zuschauen)")
+                    Switch(
+                        checked = entwurf.nurBots,
+                        onCheckedChange = entwurf::nurBotsSetzen,
+                        modifier = Modifier.testTag("nur_bots").semantics {
+                            contentDescription = "Nur Bots (Zuschauen)"
+                        },
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !entwurf.gleicheRohstoffe,
+                        onClick = { entwurf.gleicheRohstoffe = false },
+                        label = { Text("Separate Rohstoffe") },
+                    )
+                    FilterChip(
+                        selected = entwurf.gleicheRohstoffe,
+                        onClick = { entwurf.gleicheRohstoffe = true },
+                        label = { Text("Gleiche Rohstoffe") },
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !entwurf.gleicheBauteile,
+                        onClick = { entwurf.gleicheBauteile = false },
+                        label = { Text("Gebäude je Spieler") },
+                    )
+                    FilterChip(
+                        selected = entwurf.gleicheBauteile,
+                        onClick = { entwurf.gleicheBauteile = true },
+                        label = { Text("Gleiche Standardgebäude") },
+                    )
+                }
+                if (!entwurf.spielernamenGueltig) {
+                    Text(
+                        "Spielernamen müssen eindeutig sein. Geschäftsbank und Ausland sind reserviert.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
-            if (nurBots) Text("Drei bis sieben Bots spielen selbstständig. Du kannst zuschauen und pausieren.")
         }
-        LazyColumn(horizontalAlignment = Alignment.CenterHorizontally) {
-            items(spielerAnzahl.intValue) {
-                if (botProfile != null) {
-                    val index = it
-                    Row {
-                        androidx.compose.material3.Checkbox(checked = index in botProfile, onCheckedChange = { bot ->
-                            if (bot) botProfile[index] = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG
-                            else botProfile.remove(index)
-                        })
-                        Text("Bot")
-                        if (index in botProfile) {
-                            val profil = botProfile.getValue(index)
-                            androidx.compose.material3.TextButton(onClick = {
-                                val profile = de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.entries
-                                botProfile[index] = profile[(profil.ordinal + 1) % profile.size]
-                            }) { Text(when (profil) {
-                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.VORSICHTIG -> "Vorsichtig"
-                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.WIRTSCHAFTSORIENTIERT -> "Wirtschaftsorientiert"
-                                de.teutonstudio.zentralbank.fachlogik.modell.BotProfil.AGGRESSIV -> "Aggressiv"
-                            }) }
+
+        stickyHeader("spielerkopf") {
+            Tabellenzeile(
+                scroll = tabellenScroll,
+                kopf = true,
+                name = { Tabellenkopf("Spieler", Modifier.width(namenBreite)) },
+                bot = { Tabellenkopf("Bot", Modifier.width(botBreite)) },
+            ) {
+                Tabellenkopf("Startguthaben", Modifier.width(guthabenBreite))
+                Tabellenkopf("Bot-Profil", Modifier.width(profilBreite))
+                if (!entwurf.gleicheRohstoffe) {
+                    Rohstoffe.entries.forEach { rohstoff ->
+                        Mengenkarte(rohstoff.farbe, Modifier.width(rohstoffBreite).padding(horizontal = 4.dp)) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 36.dp), contentAlignment = Alignment.Center) {
+                                zeigeRohstoff(rohstoff, text = false)
+                            }
                         }
                     }
                 }
-                SpielerDaten(
-                    spielerWerte[it],
-                    if (passwoerter != null && botProfile?.containsKey(it) != true) spielerPasswoerter[it] else null,
+            }
+        }
+
+        itemsIndexed(entwurf.aktivePlaetze, key = { index, _ -> index }) { index, platz ->
+            val sitzplatz = "Spielerplatz ${index + 1}"
+            Tabellenzeile(
+                scroll = tabellenScroll,
+                name = {
+                    Tabellenfeld(
+                        wert = platz.name,
+                        beiEingabe = { platz.name = it },
+                        beschreibung = "$sitzplatz Name",
+                        modifier = Modifier.width(namenBreite).testTag("spieler_name_$index"),
+                    )
+                },
+                bot = {
+                    Box(Modifier.width(botBreite), contentAlignment = Alignment.Center) {
+                        Checkbox(
+                            checked = platz.botProfil != null,
+                            onCheckedChange = { platz.botProfil = if (it) BotProfil.VORSICHTIG else null },
+                            modifier = Modifier.testTag("spieler_bot_$index").semantics { contentDescription = "$sitzplatz Bot" },
+                        )
+                    }
+                },
+            ) {
+                Tabellenfeld(
+                    wert = platz.startguthaben,
+                    beiEingabe = { if (it.isEmpty() || it.toIntOrNull() != null) platz.startguthaben = it },
+                    beschreibung = "$sitzplatz Startguthaben",
+                    modifier = Modifier.width(guthabenBreite).testTag("spieler_guthaben_$index"),
+                    tastatur = KeyboardType.Number,
                 )
+                Box(Modifier.width(profilBreite), contentAlignment = Alignment.Center) {
+                    platz.botProfil?.let { profil ->
+                        TextButton(onClick = {
+                            val profile = BotProfil.entries
+                            platz.botProfil = profile[(profil.ordinal + 1) % profile.size]
+                        }) {
+                            Text(profil.bezeichnung(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (!entwurf.gleicheRohstoffe) {
+                    Rohstoffe.entries.forEach { rohstoff ->
+                        Mengenkarte(rohstoff.farbe, Modifier.width(rohstoffBreite).padding(horizontal = 4.dp)) {
+                            Mengenfeld(
+                                wert = platz.rohstoffe.getValue(rohstoff),
+                                beiEingabe = { platz.rohstoffe[rohstoff] = it },
+                                beschreibung = "$sitzplatz ${rohstoff.str}",
+                                modifier = Modifier.fillMaxWidth().testTag("spieler_rohstoff_${index}_${rohstoff.name}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (entwurf.gleicheRohstoffe) {
+            stickyHeader("rohstoffkopf") { Ausstattungskopf("Startrohstoffe für alle") }
+            itemsIndexed(Rohstoffe.entries, key = { _, rohstoff -> rohstoff.name }) { _, rohstoff ->
+                Ausstattungszeile(
+                    wert = entwurf.gemeinsameRohstoffe.getValue(rohstoff),
+                    beiEingabe = { entwurf.gemeinsameRohstoffe[rohstoff] = it },
+                    beschreibung = "${rohstoff.str.replaceFirstChar(Char::uppercase)} für alle Spieler",
+                    tag = "gemeinsamer_rohstoff_${rohstoff.name}",
+                    farbe = rohstoff.farbe,
+                ) {
+                    zeigeRohstoff(rohstoff, fontsize = 19.sp, iconSize = 36.dp)
+                }
+            }
+        }
+
+        if (entwurf.gleicheBauteile) {
+            stickyHeader("gebaeudekopf") { Ausstattungskopf("Standardgebäude für alle") }
+            startBauteilGruppen.values.flatten().forEachIndexed { index, bauteil ->
+                item("startbauteil_$index") {
+                    Ausstattungszeile(
+                        wert = (entwurf.gemeinsameBauteile[bauteil] ?: 0).toString(),
+                        beiEingabe = { entwurf.gemeinsameBauteile[bauteil] = it.toIntOrNull() ?: 0 },
+                        beschreibung = "${bauteil.str.replaceFirstChar(Char::uppercase)} für alle Spieler",
+                        tag = "gemeinsames_bauteil_${bauteil.str}",
+                        farbe = bauteil.farbe,
+                        bereich = bauteil.startMengenbereich,
+                    ) {
+                        zeigeBauteil(bauteil, fontsize = 19.sp, iconSize = 36.dp)
+                    }
+                }
             }
         }
     }
 }
 
-@Preview
 @Composable
-private fun SpielerPreview() {
-    val gültig = remember { mutableStateOf(true) }
-    val siedler = mutableMapOf<String, Zahlungsmittel>(
-        "TestSpieler1" to 100.toZahlungsmittel(),
-        "TestSpieler2" to 150.toZahlungsmittel(),
-        "TestSpieler3" to 500.toZahlungsmittel(),
+private fun Tabellenzeile(
+    scroll: ScrollState,
+    kopf: Boolean = false,
+    name: @Composable () -> Unit,
+    bot: @Composable () -> Unit,
+    werte: @Composable RowScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            name()
+            bot()
+            VerticalDivider(Modifier.height(if (kopf) 40.dp else 64.dp))
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(scroll),
+                verticalAlignment = Alignment.CenterVertically,
+                content = werte,
+            )
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun Tabellenkopf(text: String, modifier: Modifier) {
+    Box(modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Ausstattungskopf(titel: String) {
+    Box(
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        TextCard(titel, fontSize = 22.sp, darfKlick = false) {}
+    }
+}
+
+@Composable
+private fun Ausstattungszeile(
+    wert: String,
+    beiEingabe: (String) -> Unit,
+    beschreibung: String,
+    tag: String,
+    farbe: Color,
+    bereich: IntRange = 0..Int.MAX_VALUE,
+    bezeichnung: @Composable () -> Unit,
+) {
+    Mengenkarte(
+        farbe = farbe,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp).widthIn(max = 480.dp).fillMaxWidth(),
+    ) {
+        val mengenModifier = Modifier.width(68.dp)
+        Mengenregler(
+            anzahl = wert.toIntOrNull() ?: 0,
+            beiAenderung = { beiEingabe(it.toString()) },
+            weniger = "$beschreibung verringern",
+            mehr = "$beschreibung erhöhen",
+            bereich = bereich,
+            mengenAnzeige = {
+                if (bereich.first == bereich.last) {
+                    Box(mengenModifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(wert, Modifier.testTag(tag).semantics { contentDescription = beschreibung })
+                    }
+                } else {
+                    Mengenfeld(wert, beiEingabe, beschreibung, mengenModifier.testTag(tag))
+                }
+            },
+            bezeichnung = bezeichnung,
+        )
+    }
+}
+
+@Composable
+private fun Mengenfeld(wert: String, beiEingabe: (String) -> Unit, beschreibung: String, modifier: Modifier) {
+    val schriftfarbe = LocalContentColor.current
+    BasicTextField(
+        value = wert,
+        onValueChange = { eingabe ->
+            if (eingabe.isEmpty() || eingabe.all { it in '0'..'9' } && eingabe.toIntOrNull() != null) {
+                beiEingabe(eingabe)
+            }
+        },
+        modifier = modifier.semantics { contentDescription = beschreibung },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = schriftfarbe, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(schriftfarbe),
+        decorationBox = { eingabe ->
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                eingabe()
+                HorizontalDivider(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).width(28.dp),
+                    color = schriftfarbe.copy(alpha = .55f),
+                )
+            }
+        },
     )
-    definiereSpieler(gültig,siedler)
+}
+
+@Composable
+private fun Tabellenfeld(
+    wert: String,
+    beiEingabe: (String) -> Unit,
+    beschreibung: String,
+    modifier: Modifier,
+    tastatur: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = wert,
+        onValueChange = beiEingabe,
+        modifier = modifier.padding(3.dp).semantics { contentDescription = beschreibung },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = tastatur),
+        textStyle = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+private fun BotProfil.bezeichnung() = when (this) {
+    BotProfil.VORSICHTIG -> "Vorsichtig"
+    BotProfil.WIRTSCHAFTSORIENTIERT -> "Wirtschaftsorientiert"
+    BotProfil.AGGRESSIV -> "Aggressiv"
 }

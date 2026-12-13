@@ -57,6 +57,8 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
     ensureActive()
     val bauteil = when (val ereignis = entwurf.getOrNull()) {
         is SpielEreignis.SeewegRouteGeaendert -> null
+        is SpielEreignis.SeewegEingerichtet -> if (zustand.mk3) null else BauteilTyp.FRACHTSCHIFF
+        is SpielEreignis.EckGebaeudeGebaut -> BauteilTyp.valueOf(ereignis.typ.name)
         is SpielEreignis.EckGebaeudeAufgewertet -> when (ereignis.zu) {
             EckGebaeudeTyp.GROSSBAHNHOF -> BauteilTyp.GROSSBAHNHOF
             EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN
@@ -74,6 +76,11 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
     }
     ensureActive()
     val hinweis = if (lager.isSuccess) when (val ereignis = lager.getOrThrow()) {
+        is SpielEreignis.FrachtschiffGebaut -> "Ein Frachter wird für zwei Stahl am gewählten Hafen gebaut."
+        is SpielEreignis.EckGebaeudeGebaut -> ereignis.seeanschluss?.let {
+            "Hafen über See · ${it.frachter} zum Gegenhafen (${it.gegenhafen.x}, ${it.gegenhafen.y})"
+        } ?: "Das Gebäude wird am gewählten Ort errichtet."
+        is SpielEreignis.SeewegEingerichtet -> "Seeweg mit ${ereignis.id}"
         is SpielEreignis.KriegsEinheitGebaut -> "Die Truppe wird ohne zusätzliche Herstellungskosten gebaut."
         is SpielEreignis.KriegsEinheitBewegt -> treibstoffHinweis(zustand, ereignis.id, ereignis.weg.size)
         is SpielEreignis.KriegsEinheitenBewegt -> treibstoffHinweis(zustand, ereignis.ids.first(),

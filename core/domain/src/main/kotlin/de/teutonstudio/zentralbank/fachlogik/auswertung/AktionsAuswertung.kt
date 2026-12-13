@@ -4,9 +4,11 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.KartenRegelwerk
 import de.teutonstudio.zentralbank.fachlogik.modell.Oelauftrag
+import de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss
 import de.teutonstudio.zentralbank.fachlogik.modell.bohrinselgruppen
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
 import de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung
@@ -25,6 +27,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
+import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteKartenkanten
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.bauKosten
@@ -139,7 +142,9 @@ object AktionsAuswertung {
             is SpielAktion.EckGebaeudeBauen -> aktion.spieler to kosten(aktion.typ)
             is SpielAktion.EckGebaeudeAufwerten -> aktion.spieler to kosten(aktion.zu)
             is SpielAktion.SchieneBauen -> aktion.spieler to BauteilTyp.EISENBAHNLINIE.kosten
-            is SpielAktion.SeewegEinrichten -> aktion.spieler to BauteilTyp.FRACHTSCHIFF.kosten
+            is SpielAktion.FrachtschiffBauen -> aktion.spieler to BauteilTyp.FRACHTSCHIFF.kosten
+            is SpielAktion.SeewegEinrichten -> aktion.spieler to
+                if (zustand.mk3) emptyMap() else BauteilTyp.FRACHTSCHIFF.kosten
             is SpielAktion.AnlageErrichten -> aktion.spieler to when (val anlage = aktion.anlage) {
                 FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK.kosten
                 is FeldAnlage.Wirtschaftsregion -> anlage.bauteil.kosten
@@ -170,11 +175,14 @@ object AktionsAuswertung {
             return listOf(SpielAktion.ProzugBeginnen(zug.zugId)) + handelsAktionen(zustand, spieler) +
                 WaffenstillstandsAuswertung.antworten(zustand, spieler)
         }
-        if (zug.phase == ZugPhase.Prozug && typ == SpielAktion.AnlageErrichten::class) {
+        if (zug.phase == ZugPhase.Prozug && !zustand.dualzugRegelnAktiv && typ == SpielAktion.AnlageErrichten::class) {
             return lagerbauKandidaten(zustand, spieler)
         }
-        if (zug.phase == ZugPhase.Epizug && typ == SpielAktion.AnlageErrichten::class) {
+        if (typ == SpielAktion.AnlageErrichten::class) {
             return anlagenKandidaten(zustand, spieler)
+        }
+        if (zug.phase == ZugPhase.Epizug && typ == SpielAktion.VerarbeitungAusfuehren::class) {
+            return epizugVerarbeitungsAktionen(zustand, spieler)
         }
         val gemeinsameAktionen = handelsAktionen(zustand, spieler) +
             ressourcenTransferAktionen(zustand, spieler) + WaffenstillstandsAuswertung.antworten(zustand, spieler)
@@ -198,9 +206,15 @@ object AktionsAuswertung {
                         add(SpielAktion.ProzugAbschliessen(zug.zugId))
                     }
                     addAll(gemeinsameAktionen)
+                    if (zustand.dualzugRegelnAktiv && (typ == null || typ in zivileBauTypen)) {
+                        addAll(kartenAktionen(zustand, spieler, typ, mitBewegungen = false, nurZivilerBau = true))
+                    }
+                    if (zustand.dualzugRegelnAktiv && zustand.zonenwirtschaftAktiv &&
+                        (typ == null || typ == SpielAktion.Offshore.BohrinselBauen::class)
+                    ) addAll(bohrinselBauAktionen(zustand, spieler))
                     if (zustand.lagerwirtschaft != null) {
                         val ueberschuesse = LagerAuswertung.ueberschuesse(zustand, spieler)
-                        if (ueberschuesse.isNotEmpty()) addAll(lagerbauKandidaten(zustand, spieler))
+                        if (!zustand.dualzugRegelnAktiv && ueberschuesse.isNotEmpty()) addAll(lagerbauKandidaten(zustand, spieler))
                         for (ueberschuss in ueberschuesse) {
                             var offen = ueberschuss.menge
                             val export = mutableMapOf<Rohstoff, Int>()
@@ -215,7 +229,7 @@ object AktionsAuswertung {
                             }
                             add(SpielAktion.LagerAktion.UeberschussBehandeln(spieler, ueberschuss.standort, export, entsorgen))
                         }
-                        if (zustand.lagerwirtschaft.offeneBeute.any { it.spieler == spieler }) {
+                        if (!zustand.dualzugRegelnAktiv && zustand.lagerwirtschaft.offeneBeute.any { it.spieler == spieler }) {
                             addAll(kartenAktionen(zustand, spieler, SpielAktion.SchieneBauen::class, false))
                             zustand.lagerwirtschaft.offeneBeute.filter { it.spieler == spieler }.forEach {
                                 add(SpielAktion.VerwaltungsruineReparieren(spieler, it.standort))
@@ -237,6 +251,7 @@ object AktionsAuswertung {
                 }
             }
             ZugPhase.Epizug -> buildList {
+                if (typ == null) addAll(epizugVerarbeitungsAktionen(zustand, spieler))
                 addAll(gemeinsameAktionen)
                 addAll(anleihenAktionen(zustand, spieler))
                 if (typ == null || typ in kartenAktionsTypen) addAll(kartenAktionen(zustand, spieler, typ, mitBewegungen))
@@ -277,6 +292,9 @@ object AktionsAuswertung {
                     add(SpielAktion.HandelsangebotZurueckziehen(spieler, angebot.id))
                 } else if (angebot.empfaenger == null || angebot.empfaenger == spieler) {
                     add(SpielAktion.HandelsangebotAnnehmen(spieler, angebot.id))
+                    angebot.mindestabnahme?.takeIf { it < angebot.angeboteneRohstoffe.values.single() }?.let {
+                        add(SpielAktion.HandelsangebotAnnehmen(spieler, angebot.id, it))
+                    }
                     add(SpielAktion.HandelsangebotAblehnen(spieler, angebot.id))
                 }
             }
@@ -447,13 +465,16 @@ object AktionsAuswertung {
         .sortedBy { it.id.wert }
         .map { SpielAktion.KriegKapitulieren(spieler, it.id) }
 
-    private val kartenAktionsTypen = setOf(
+    private val zivileBauTypen = setOf(
         SpielAktion.EckGebaeudeBauen::class, SpielAktion.EckGebaeudeAufwerten::class,
-        SpielAktion.SchieneBauen::class, SpielAktion.BelegungAbreissen::class,
-        SpielAktion.AnlageErrichten::class, SpielAktion.SeewegEinrichten::class,
+        SpielAktion.SchieneBauen::class, SpielAktion.VerwaltungsruineReparieren::class,
+        SpielAktion.AnlageErrichten::class, SpielAktion.SeewegEinrichten::class, SpielAktion.FrachtschiffBauen::class,
+    )
+    private val kartenAktionsTypen = zivileBauTypen + setOf(
+        SpielAktion.BelegungAbreissen::class,
         SpielAktion.SeewegEntfernen::class, SpielAktion.KriegsEinheitBauen::class,
         SpielAktion.KriegsEinheitBewegen::class, SpielAktion.KriegsEinheitenBewegen::class,
-        SpielAktion.VerwaltungsruineReparieren::class, SpielAktion.VerwaltungsruineAbreissen::class,
+        SpielAktion.VerwaltungsruineAbreissen::class,
     )
 
     private fun kartenAktionen(
@@ -461,21 +482,28 @@ object AktionsAuswertung {
         spieler: SpielerId,
         typ: KClass<out SpielAktion>?,
         mitBewegungen: Boolean,
+        nurZivilerBau: Boolean = false,
     ): List<SpielAktion> {
         val karte = zustand.karte ?: return emptyList()
         val bestand = zustand.spieler.first { it.id == spieler }
         val bezahlbar = BauteilTyp.entries.filterTo(mutableSetOf()) { rohstoffeVorhanden(bestand.rohstoffe, it.kosten) }
-        val einheitenTypen = KriegsEinheitTyp.entries.filter { rohstoffeVorhanden(bestand.rohstoffe, it.bauKosten()) }
         val eckTypen = buildList {
             if (BauteilTyp.BAHNHOF in bezahlbar) add(EckGebaeudeTyp.BAHNHOF)
             if (BauteilTyp.HAFEN in bezahlbar) add(EckGebaeudeTyp.HAFEN)
         }
         val felder by lazy(LazyThreadSafetyMode.NONE) { karte.gelaendefelder.map { it.position }.sortedMitKartenfeldern() }
-        val ecken by lazy(LazyThreadSafetyMode.NONE) { felder.flatMap { it.ecken() }.distinct().sorted() }
         val kanten by lazy(LazyThreadSafetyMode.NONE) { felder.flatMap { it.kanten() }.distinct().sortedMitKanten() }
         return buildList {
-            if (eckTypen.isNotEmpty()) ecken.forEach { ecke ->
-                eckTypen.forEach { typ -> add(SpielAktion.EckGebaeudeBauen(spieler, ecke, typ)) }
+            if (eckTypen.isNotEmpty()) {
+                karte.belegung.kanten.asSequence()
+                    .filter { it.zustand == BauwerkZustand.INTAKT }
+                    .flatMap { sequenceOf(it.position.anfang, it.position.ende) }
+                    .distinct()
+                    .filter { ecke ->
+                        ecke !in karte.belegung.eckenNachPosition &&
+                            angrenzendeFelder(ecke).any(karte.landNachPosition::containsKey)
+                    }
+                    .forEach { ecke -> eckTypen.forEach { typ -> add(SpielAktion.EckGebaeudeBauen(spieler, ecke, typ)) } }
             }
             karte.belegung.ecken.filter { it.besitzer == spieler }.forEach { belegung ->
                 when (belegung.typ) {
@@ -495,10 +523,10 @@ object AktionsAuswertung {
                     )
                     else -> Unit
                 }
-                add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Ecke(belegung.position)))
+                if (!nurZivilerBau) add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Ecke(belegung.position)))
             }
             if (BauteilTyp.EISENBAHNLINIE in bezahlbar) kanten.forEach { kante -> add(SpielAktion.SchieneBauen(spieler, kante)) }
-            if (karte.belegung.kanten.isNotEmpty()) {
+            if (!nurZivilerBau && karte.belegung.kanten.isNotEmpty()) {
                 val kontrollen = KartenAuswertung.handelslinienKontrolle(karte)
                 karte.belegung.kanten.forEach { belegung ->
                     if (spieler in kontrollen.getValue(belegung.position).verbundeneSpieler) {
@@ -507,23 +535,48 @@ object AktionsAuswertung {
                 }
             }
             addAll(anlagenKandidaten(zustand, spieler))
-            karte.belegung.felder.forEach { belegung ->
+            if (!nurZivilerBau) karte.belegung.felder.forEach { belegung ->
                 add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Feld(belegung.position)))
             }
-            val haefen = if (BauteilTyp.FRACHTSCHIFF !in bezahlbar) emptyList() else karte.belegung.ecken
+            val frei = FlottenAuswertung.freieFrachter(zustand, spieler)
+            if (zustand.mk3 && BauteilTyp.FRACHTSCHIFF in bezahlbar) {
+                FlottenAuswertung.angeschlosseneHaefen(zustand, spieler).forEach {
+                    add(SpielAktion.FrachtschiffBauen(spieler, it))
+                }
+            }
+            if (frei.isNotEmpty() && EckGebaeudeTyp.HAFEN in eckTypen &&
+                (typ == null || typ == SpielAktion.EckGebaeudeBauen::class)) {
+                felder.asSequence().flatMap { it.ecken() }.distinct()
+                    .filter { it !in karte.belegung.eckenNachPosition && KartenAuswertung.istHafenstandort(karte, it) }
+                    .forEach { ecke -> frei.forEach { schiff ->
+                        add(SpielAktion.EckGebaeudeBauen(spieler, ecke, EckGebaeudeTyp.HAFEN,
+                            Seeanschluss(schiff.heimathafen, schiff.id)))
+                    } }
+            }
+            val haefen = if (frei.isEmpty() && BauteilTyp.FRACHTSCHIFF !in bezahlbar) emptyList() else karte.belegung.ecken
                 .filter { it.besitzer == spieler && it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) }
                 .map { it.position }
                 .sorted()
             haefen.forEachIndexed { index, hafenA ->
                 haefen.drop(index + 1).forEach { hafenB ->
                     FrachtRichtung.entries.forEach { richtung ->
-                        add(SpielAktion.SeewegEinrichten(spieler, hafenA, hafenB, richtung))
+                        if (!zustand.mk3) add(SpielAktion.SeewegEinrichten(spieler, hafenA, hafenB, richtung))
+                        else frei.filter { it.heimathafen == hafenA || it.heimathafen == hafenB }.forEach {
+                            add(SpielAktion.SeewegEinrichten(spieler, hafenA, hafenB, richtung, it.id))
+                        }
                     }
                 }
             }
+            karte.belegung.ecken.filter { it.zustand == de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand.ZERSTOERT }
+                .forEach { ruine ->
+                    add(SpielAktion.VerwaltungsruineReparieren(spieler, ruine.position))
+                    if (!nurZivilerBau) add(SpielAktion.VerwaltungsruineAbreissen(spieler, ruine.position))
+                }
+            if (nurZivilerBau) return@buildList
             karte.belegung.seewege.filter { it.besitzer == spieler }.forEach {
                 add(SpielAktion.SeewegEntfernen(spieler, it.id))
             }
+            val einheitenTypen = KriegsEinheitTyp.entries.filter { rohstoffeVorhanden(bestand.rohstoffe, it.bauKosten()) }
             if (einheitenTypen.isNotEmpty()) kanten.forEach { kante ->
                 einheitenTypen.forEach { typ -> add(SpielAktion.KriegsEinheitBauen(spieler, typ, kante)) }
             }
@@ -578,11 +631,6 @@ object AktionsAuswertung {
                         }
                     }
                 }
-            karte.belegung.ecken.filter { it.zustand == de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand.ZERSTOERT }
-                .forEach { ruine ->
-                    add(SpielAktion.VerwaltungsruineReparieren(spieler, ruine.position))
-                    add(SpielAktion.VerwaltungsruineAbreissen(spieler, ruine.position))
-                }
         }
     }
 
@@ -590,8 +638,10 @@ object AktionsAuswertung {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler || zustand.ergebnis != null || !zug.prozug.begonnen) return emptyList()
         val kandidaten = when (zug.phase) {
-            ZugPhase.Epizug -> if (zustand.zonenwirtschaftAktiv) offshoreAktionen(zustand, spieler) else emptyList()
+            ZugPhase.Epizug -> epizugVerarbeitungsAktionen(zustand, spieler) +
+                if (zustand.zonenwirtschaftAktiv) offshoreAktionen(zustand, spieler) else emptyList()
             ZugPhase.Prozug -> buildList {
+                if (zustand.dualzugRegelnAktiv && zustand.zonenwirtschaftAktiv) addAll(bohrinselBauAktionen(zustand, spieler))
                 zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte }.forEach {
                     add(SpielAktion.VerwaltungsstandortVersorgen(zug.zugId, it.id.ecke))
                 }
@@ -604,11 +654,26 @@ object AktionsAuswertung {
         return zulassigeAktionen(zustand, kandidaten)
     }
 
+    private fun epizugVerarbeitungsAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> {
+        if (!zustand.dualzugRegelnAktiv) return emptyList()
+        val zug = requireNotNull(zustand.zugStatus)
+        val gebucht = zug.prozug.produktionsBuchungen.mapTo(hashSetOf()) { it.standort.feld }
+        val versorgt = zug.prozug.versorgteStandorte.mapTo(hashSetOf()) { it.ecke }
+        return ZonenAuswertung.verarbeitung(zustand, spieler)
+            .filter { it.feld !in gebucht && it.verwaltungsstandort in versorgt }
+            .map { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.feld) }
+    }
+
+    private fun bohrinselBauAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion.Offshore.BohrinselBauen> {
+        val karte = zustand.karte ?: return emptyList()
+        val belegt = zustand.bohrinseln.mapTo(hashSetOf()) { it.feld }
+        return karte.vorkommen.filter { it.art == VorkommensArt.WASSEROEL && it.position !in belegt }
+            .map { SpielAktion.Offshore.BohrinselBauen(spieler, it.position) }
+    }
+
     private fun offshoreAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> = buildList {
         val karte = zustand.karte ?: return@buildList
-        val belegt = zustand.bohrinseln.mapTo(hashSetOf()) { it.feld }
-        karte.vorkommen.filter { it.art == VorkommensArt.WASSEROEL && it.position !in belegt }
-            .forEach { add(SpielAktion.Offshore.BohrinselBauen(spieler, it.position)) }
+        addAll(bohrinselBauAktionen(zustand, spieler))
         val eigeneHaefen = karte.belegung.ecken.filter {
             it.besitzer == spieler && it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN)
         }
@@ -627,6 +692,11 @@ object AktionsAuswertung {
                 }
                 if (auftraege.size > 1) return@forEach
                 eigeneHaefen.forEach { hafen ->
+                    if (zustand.mk3) {
+                        FlottenAuswertung.freieFrachter(zustand, spieler).filter { it.heimathafen == hafen.position }
+                            .forEach { add(SpielAktion.Offshore.OelauftragSetzen(spieler, insel.feld, hafen.position, it.id)) }
+                        return@forEach
+                    }
                     if (aktuell?.hafen != hafen.position || !aktuell.eigenerFrachter) {
                         add(SpielAktion.Offshore.OelauftragSetzen(spieler, insel.feld, hafen.position))
                     }
@@ -653,7 +723,7 @@ object AktionsAuswertung {
         val anlage = FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)
         val erreichbar = KartenAuswertung.verwaltungswege(requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte)
         return erreichbar.keys.flatMap { ecke ->
-            KartenAuswertung.einzugsEntfernungen(karte, ecke, karte.belegung.eckenNachPosition.getValue(ecke).typ.einzugsRadius).keys
+            KartenAuswertung.einzugsEntfernungen(karte, ecke, karte.radiusFuer(karte.belegung.eckenNachPosition.getValue(ecke).typ)).keys
         }.distinct().filter { it !in karte.belegung.felderNachPosition && !karte.istTeichfeld(it) }
             .map { SpielAktion.AnlageErrichten(spieler, it, anlage) }
     }
@@ -664,10 +734,9 @@ object AktionsAuswertung {
         val anlagen = BauteilTyp.entries.asSequence()
             .filter { it != BauteilTyp.LAGER && it.art == BauteilArt.WIRTSCHAFTSREGION && rohstoffeVorhanden(bestand, it.kosten) }
             .map { FeldAnlage.Wirtschaftsregion(it) }.toList()
-        if (anlagen.isEmpty()) return emptyList()
         return buildList {
             addAll(lagerbauKandidaten(zustand, spieler))
-            karte.gelaendefelder.forEach { feld ->
+            if (anlagen.isNotEmpty()) karte.gelaendefelder.forEach { feld ->
                 if (feld.position !in karte.belegung.felderNachPosition) {
                     anlagen.forEach { add(SpielAktion.AnlageErrichten(spieler, feld.position, it)) }
                 }

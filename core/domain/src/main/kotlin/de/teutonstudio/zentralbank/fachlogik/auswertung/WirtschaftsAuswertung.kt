@@ -81,7 +81,9 @@ object WirtschaftsAuswertung {
             WirtschaftsHandelsweg("Schiene:${linie.position}", KartenOrt.Ecke(linie.position.anfang),
                 KartenOrt.Ecke(linie.position.ende), listOf(linie.position), status, schienenweg = true)
         }
-        val bausperren = if (zustand.aktiverSpieler == spieler && zug?.phase == ZugPhase.Epizug) {
+        val bausperren = if (zustand.aktiverSpieler == spieler && zug != null &&
+            (zug.phase == ZugPhase.Epizug || zustand.dualzugRegelnAktiv && zug.prozug.begonnen)
+        ) {
             OffshoreRegelwerk.bohrinselBausperren(karte, spieler, zustand.bohrinseln, gruppen, auftraege)
         } else emptySet()
         return WirtschaftsBeobachtung(stand(zustand, spieler, bestaetigt, false), naechster,

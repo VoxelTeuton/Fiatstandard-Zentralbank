@@ -12,6 +12,7 @@ import de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefePasswort
 import de.teutonstudio.zentralbank.protokoll.API_VERSION
@@ -60,8 +61,8 @@ class SpielNetzwerkDienst(
     private val spielDienst = SpielDienst(ablage, engine)
     private val naechsteId = AtomicLong(ersteSpielId)
     private val sitzungen = ConcurrentHashMap<String, Sitzung>()
+    private val schreibrechte = ConcurrentHashMap<Pair<Long, SpielerId>, String>()
     private val spielSperren = ConcurrentHashMap<Long, Mutex>()
-    private val beantworteteKommandos = ConcurrentHashMap<String, AktionErgebnisDto>()
     private val zufall = SecureRandom()
 
     suspend fun erstellen(anfrage: SpielErstellenAnfrageDto): SpielErstelltDto {
@@ -87,7 +88,7 @@ class SpielNetzwerkDienst(
                 Spieler(id = SpielerId(name), name = name, spielstil = stile[index])
             },
         )
-        val gespeichert = spielDienst.spielErstellen(id, startzustand, anfrage.seed)
+        val gespeichert = spielDienst.spielErstellen(id, startzustand.neuesRegelprofil(), anfrage.seed)
         return SpielErstelltDto(
             spielId = gespeichert.id.toString(),
             zustand = gespeichert.aktuellerZustand().zuDto(),
@@ -133,7 +134,10 @@ class SpielNetzwerkDienst(
                 ?: throw IllegalArgumentException("Der betrachtete Spieler gehört nicht zur Gerätesitzung.")
         } ?: spieler.first().id
         val token = neuesToken()
-        sitzungen[token] = Sitzung(id, ids, betrachtet)
+        spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+            if (zustand.mk3) ids.forEach { schreibrechte[id to it] = token }
+            sitzungen[token] = Sitzung(id, ids, betrachtet)
+        }
         return SpielSitzungDto(
             spielId = id.toString(),
             spielerId = betrachtet.wert,
@@ -210,6 +214,7 @@ class SpielNetzwerkDienst(
         id: Long,
         sessionToken: String,
         betrachteterSpieler: String? = null,
+        mitRohstoffPlan: Boolean = false,
     ): SpielBeobachtungAntwortDto {
         val sitzung = pruefeSitzung(id, sessionToken)
         val spieler = sitzung.spielerAuswaehlen(betrachteterSpieler)
@@ -224,10 +229,12 @@ class SpielNetzwerkDienst(
             spieler = spieler.wert,
             revision = gespeichert.revision,
             beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler,
-                planSitzung.zustand.zugStatus?.takeIf { it.spieler == spieler }?.prozug),
+                planSitzung.zustand.zugStatus?.takeIf { it.spieler == spieler }?.prozug).copy(
+                    handelsbelege = planSitzung.vorschauZustand.belegeFuer(spieler)),
             plan = planSitzung.planFuer(spieler),
             planKonflikte = planSitzung.planAuswertung(spieler)?.konflikte.orEmpty(),
             einigungen = planSitzung.einigungen.filter { spieler in it.beteiligte || it.spieler == spieler },
+            rohstoffPlan = if (mitRohstoffPlan) planSitzung.phasenRohstoffBestand(spieler) else null,
         )
     }
 
@@ -263,12 +270,10 @@ class SpielNetzwerkDienst(
         require(events == null || events.size <= MAX_EVENTS_PRO_ARBEITSBEREICH) {
             "Ein Arbeitsbereich darf höchstens $MAX_EVENTS_PRO_ARBEITSBEREICH Events enthalten."
         }
-        val datensatz = spielDienst.arbeitsbereichSpeichern(
-            id = id,
-            spieler = spieler,
-            eventSchemaVersion = anfrage.eventSchemaVersion,
-            inhalt = anfrage.inhalt,
-        )
+        val datensatz = spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+            pruefeSchreibrecht(id, spieler, sessionToken)
+            spielDienst.arbeitsbereichSpeichern(id, spieler, anfrage.eventSchemaVersion, anfrage.inhalt)
+        }
         return ArbeitsbereichAntwortDto(
             spielId = id.toString(),
             spieler = spieler.wert,
@@ -284,24 +289,34 @@ class SpielNetzwerkDienst(
         anfrage: AktionAusfuehrenAnfrageDto,
     ): AktionErgebnisDto {
         pruefeVersion(anfrage.version)
-        val sitzung = pruefeSitzung(id, sessionToken)
-        val kommandoSchluessel = anfrage.commandId
-            .trim()
-            .takeIf(String::isNotEmpty)
-            ?.let { "$sessionToken:$it" }
-        kommandoSchluessel?.let { beantworteteKommandos[it] }?.let { return it }
-
+        val kommandoSchluessel = anfrage.commandId.trim().takeIf(String::isNotEmpty)
+        require(kommandoSchluessel == null || kommandoSchluessel.length <= 128)
         return spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
-            kommandoSchluessel?.let { beantworteteKommandos[it] }?.let { return@withLock it }
+            val sitzung = pruefeSitzung(id, sessionToken)
             val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+            val aktion = anfrage.aktion.zuDomain()
+            kommandoSchluessel?.let { gespeichert.auftraege[it] }?.let { beleg ->
+                require(beleg.spieler in sitzung.spieler && beleg.aktion == aktion && beleg.basis == anfrage.expectedRevision) {
+                    "Diese Auftragskennung ist bereits für einen anderen Befehl vergeben."
+                }
+                val stand = gespeichert.copy(ereignisse = gespeichert.ereignisse.take(beleg.bis)).aktuellerZustand()
+                return@withLock AktionErgebnisDto(
+                    spielId = id.toString(), zustand = stand.zuDto(), revision = beleg.revision,
+                    ereignisse = gespeichert.ereignisse.subList(beleg.von, beleg.bis).map { it.zuDto() },
+                    commandId = kommandoSchluessel,
+                )
+            }
             val revision = gespeichert.revision
             anfrage.expectedRevision?.let { erwartet ->
                 if (erwartet != revision) throw RevisionKonflikt(erwartet, revision)
             }
 
             val zustand = gespeichert.aktuellerZustand()
-            val aktion = anfrage.aktion.zuDomain()
+            if (zustand.mk3 && (aktion is SpielAktion.FrachtschiffBauen || aktion is SpielAktion.EckGebaeudeBauen || aktion.istAnnahme())) {
+                require(anfrage.expectedRevision != null) { "Diese Bindung erfordert die aktuelle Spielrevision." }
+            }
             val akteur = pruefeAkteur(zustand, aktion, sitzung.spieler)
+            pruefeSchreibrecht(id, akteur, sessionToken)
             if (aktion.istWaffenstillstandsAntwort()) {
                 require(anfrage.expectedRevision != null) { "Die Antwort benötigt die aktuelle Spielrevision." }
             }
@@ -332,7 +347,7 @@ class SpielNetzwerkDienst(
             ) {
                 require(anfrage.expectedRevision != null) { "Ein Phasenabschluss benötigt die aktuelle Spielrevision." }
             }
-            val schritt = spielDienst.aktionAusfuehren(id, aktion).getOrThrow()
+            val schritt = spielDienst.aktionAusfuehren(id, aktion, kommandoSchluessel, akteur, anfrage.expectedRevision).getOrThrow()
             val neueRevision = spielDienst.spielLaden(id)
                 ?.revision
                 ?: throw NetzwerkSpielNichtGefunden(id)
@@ -343,7 +358,6 @@ class SpielNetzwerkDienst(
                 revision = neueRevision,
                 commandId = anfrage.commandId.trim().takeIf(String::isNotEmpty),
             )
-            kommandoSchluessel?.let { beantworteteKommandos[it] = antwort }
             antwort
         }
     }
@@ -361,17 +375,19 @@ class SpielNetzwerkDienst(
         sessionToken: String,
         betrachteterSpieler: String?,
         anfrage: PlanAendernAnfrageDto,
+        mitRohstoffPlan: Boolean = false,
     ): SpielBeobachtungAntwortDto {
         pruefeVersion(anfrage.version)
-        val spieler = pruefeSitzung(id, sessionToken).spielerAuswaehlen(betrachteterSpieler)
         return spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+            val spieler = pruefeSitzung(id, sessionToken).spielerAuswaehlen(betrachteterSpieler)
             val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
             if (gespeichert.revision != anfrage.expectedRevision) throw RevisionKonflikt(anfrage.expectedRevision, gespeichert.revision)
+            pruefeSchreibrecht(id, spieler, sessionToken)
             require(gespeichert.aktuellerZustand().aktiverSpieler == spieler) { "Die Planung gehört einem anderen Spieler." }
             val ersatz = anfrage.ersatz?.zuDomain()
             if (ersatz != null) require(pruefeAkteur(gespeichert.aktuellerZustand(), ersatz, setOf(spieler)) == spieler)
             spielDienst.planAendern(id, spieler, anfrage.eintragId, ersatz, anfrage.legacyPreis).getOrThrow()
-            beobachten(id, sessionToken, spieler.wert)
+            beobachten(id, sessionToken, spieler.wert, mitRohstoffPlan)
         }
     }
 
@@ -390,6 +406,7 @@ class SpielNetzwerkDienst(
             is SpielAktion.SchieneBauen -> aktion.spieler
             is SpielAktion.AnlageErrichten -> aktion.spieler
             is SpielAktion.BelegungAbreissen -> aktion.spieler
+            is SpielAktion.FrachtschiffBauen -> aktion.spieler
             is SpielAktion.SeewegEinrichten -> aktion.spieler
             is SpielAktion.Offshore -> aktion.spieler
             is SpielAktion.SeewegEntfernen -> aktion.spieler
@@ -458,13 +475,13 @@ class SpielNetzwerkDienst(
     }
 
     private fun zugwechselSpieler(zustand: SpielZustand): List<de.teutonstudio.zentralbank.fachlogik.modell.Spieler> {
-        val aktuellerIndex = zustand.spieler.indexOfFirst { it.id == zustand.aktiverSpieler }
-        if (aktuellerIndex < 0) return emptyList()
-        val naechster = (1..zustand.spieler.size)
-            .asSequence()
-            .map { versatz -> zustand.spieler[(aktuellerIndex + versatz) % zustand.spieler.size] }
-            .firstOrNull { it.id !in zustand.ausgeschiedeneSpieler }
-        return listOfNotNull(zustand.spieler[aktuellerIndex], naechster).distinctBy { it.id }
+        val aktuell = zustand.spieler.firstOrNull { it.id == zustand.aktiverSpieler } ?: return emptyList()
+        val naechster = de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.naechsterSpieler(zustand)
+        return listOfNotNull(aktuell, naechster).distinctBy { it.id }
+    }
+
+    private fun pruefeSchreibrecht(id: Long, spieler: SpielerId, token: String) {
+        schreibrechte[id to spieler]?.let { if (it != token) throw UngueltigeSpielSitzung() }
     }
 
     private fun pruefeSitzung(id: Long, token: String): Sitzung {

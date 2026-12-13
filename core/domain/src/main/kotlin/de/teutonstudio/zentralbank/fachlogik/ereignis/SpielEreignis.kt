@@ -54,6 +54,12 @@ sealed interface SpielEreignis {
     data class HandelsangebotAngenommen(
         val angebot: HandelsAngebotId,
         val angenommenVon: SpielerId,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val teilmenge: Int? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val kuerzel: String = "",
     ) : SpielEreignis
 
     @Serializable
@@ -106,6 +112,9 @@ sealed interface SpielEreignis {
 
     @Serializable
     data object BankUndOffshoreRegelnAktiviert : SpielEreignis
+
+    @Serializable
+    data object DualzugRegelnAktiviert : SpielEreignis
 
     @Serializable
     data class ProzugBegonnen(
@@ -240,6 +249,9 @@ sealed interface SpielEreignis {
         val spieler: SpielerId,
         val ecke: KartenEcke,
         val typ: EckGebaeudeTyp,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val seeanschluss: de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -284,6 +296,9 @@ sealed interface SpielEreignis {
         val zustand: AnlagenZustand,
         val grund: KartenAenderungsGrund,
     ) : SpielEreignis
+
+    @Serializable
+    data class FrachtschiffGebaut(val spieler: SpielerId, val hafen: KartenEcke) : SpielEreignis
 
     @Serializable
     data class SeewegEingerichtet(

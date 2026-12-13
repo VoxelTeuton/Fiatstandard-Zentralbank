@@ -159,6 +159,13 @@ internal object AnleihenRegelwerk {
             "Unbekannte Anleihe: ${ereignis.anleihe.wert}"
         }
 
+        if (zustand.mk3 && ereignis.kaeufer == KontoId.Bank) {
+            val papier = zustand.anleihen.getValue(ereignis.anleihe)
+            require(AnleihenAuswertung.bankAnkaufZulaessig(papier, zustand.leitzins.wert,
+                MarktAuswertung.spielerMarktwert(zustand, papier.emittent))) {
+                "Bankankauf erfordert einen Zins über dem Leitzins und einen Nennwert unter 10 % des Marktwerts."
+            }
+        }
         val nachZahlung = FinanzRegelwerk.geldUebertragen(
             zustand = zustand,
             von = ereignis.kaeufer,

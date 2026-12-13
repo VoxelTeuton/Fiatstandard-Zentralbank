@@ -21,6 +21,15 @@ object BeobachtungsAuswertung {
         }
         return SpielBeobachtung(
             betrachtenderSpieler = spieler,
+            regelVersion = zustand.regelVersion,
+            handelsbelege = zustand.belegeFuer(spieler),
+            freieFrachter = FlottenAuswertung.freieFrachter(zustand, spieler),
+            freiVerfuegbar = if (zustand.mk3) zustand.frei(spieler) else null,
+            zahlungskalender = zustand.anleihen.values.mapNotNull { papier ->
+                val inhaber = AnleihenAuswertung.besitzer(zustand, papier.id) ?: return@mapNotNull null
+                if (papier.emittent == spieler || inhaber == KontoId.Spieler(spieler))
+                    Zahlungsreihe(papier, inhaber, AnleihenAuswertung.offeneForderung(papier)) else null
+            }.sortedBy { it.anleihe.faelligkeitsRunde },
             runde = zustand.rundenzähler,
             zug = zustand.zugStatus?.let { zug ->
                 ZugBeobachtung(
@@ -371,6 +380,8 @@ object BeobachtungsAuswertung {
                 angebot.angebotenerGeldbetrag,
                 angebot.geforderterGeldbetrag,
                 angebot.status.name,
+                angebot.mindestabnahme,
+                angebot.kuerzel,
             ))
         }
         zustand.anleihenAngebote.forEach { angebot ->

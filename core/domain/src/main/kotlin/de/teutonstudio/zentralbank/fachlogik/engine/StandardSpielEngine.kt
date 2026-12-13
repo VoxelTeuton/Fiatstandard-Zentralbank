@@ -54,7 +54,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         val ausgang = ZustandsInvarianten.pruefe(zustand)
         return { aktion -> ausgang.mapCatching {
             when {
-                aktion is SpielAktion.AnlageErrichten -> {
+                aktion is SpielAktion.AnlageErrichten && (!zustand.mk3 || zustand.handelsAngebote.isEmpty()) -> {
                     val ereignis = anlagenEreignis(aktion)
                     ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
                     KartenRegelwerk.pruefeAnlagenbau(zustand, ereignis)
@@ -127,9 +127,13 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             }
             SpielSchrittErgebnis(folgezustand, ereignisse)
         }
-        val aktualisiert = if (ergebnis.zustand.rundenzähler == zustand.rundenzähler &&
-            ergebnis.zustand.ergebnis == null
-        ) aktualisiereBelagerungen(zustand, ergebnis) else ergebnis
+        val mitZugfolgen = if (zustand.dualzugRegelnAktiv && zustand.spielabschnitt == Spielabschnitt.REGULAER &&
+            ergebnis.zustand.ergebnis == null &&
+            ergebnis.zustand.zugStatus?.zugId != zustand.zugStatus?.zugId
+        ) vervollstaendigeZugwechsel(zustand, ergebnis) else ergebnis
+        val aktualisiert = if (mitZugfolgen.zustand.rundenzähler == zustand.rundenzähler &&
+            mitZugfolgen.zustand.ergebnis == null
+        ) aktualisiereBelagerungen(zustand, mitZugfolgen) else mitZugfolgen
         val aufgehoben = if (aktualisiert.zustand.konflikte != zustand.konflikte) {
             WaffenstillstandsAuswertung.ungueltigeAngebote(aktualisiert.zustand)
         } else emptyList()
@@ -287,6 +291,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.ecke,
                 aktion.typ,
+                aktion.seeanschluss,
             )
             is SpielAktion.EckGebaeudeAufwerten -> SpielEreignis.EckGebaeudeAufgewertet(
                 aktion.spieler,
@@ -303,8 +308,9 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.ort,
                 KartenAenderungsGrund.SPIELERAKTION,
             )
+            is SpielAktion.FrachtschiffBauen -> SpielEreignis.FrachtschiffGebaut(aktion.spieler, aktion.hafen)
             is SpielAktion.SeewegEinrichten -> SpielEreignis.SeewegEingerichtet(
-                id = "seeweg-${zustand.naechsteSeewegNummer}",
+                id = aktion.frachter?.also { require(zustand.mk3) } ?: "seeweg-${zustand.naechsteSeewegNummer}",
                 spieler = aktion.spieler,
                 hafenA = aktion.hafenA,
                 hafenB = aktion.hafenB,
@@ -392,6 +398,9 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                     geforderteRohstoffe = aktion.geforderteRohstoffe,
                     angebotenerGeldbetrag = aktion.angebotenerGeldbetrag,
                     geforderterGeldbetrag = aktion.geforderterGeldbetrag,
+                    mindestabnahme = aktion.mindestabnahme,
+                    gegenangebotZu = aktion.gegenangebotZu,
+                    kuerzel = aktion.kuerzel,
                     erstelltInZug = requireNotNull(zustand.zugStatus).zugId,
                     erstelltInRunde = zustand.rundenzähler,
                 ),
@@ -399,6 +408,8 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             is SpielAktion.HandelsangebotAnnehmen -> SpielEreignis.HandelsangebotAngenommen(
                 aktion.angebot,
                 aktion.spieler,
+                aktion.teilmenge,
+                aktion.kuerzel,
             )
             is SpielAktion.HandelsangebotAblehnen -> SpielEreignis.HandelsangebotAbgelehnt(
                 aktion.angebot,
@@ -683,6 +694,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             ereignisse += SpielEreignis.PartieBeendet(ergebnis)
             return ereignisse
         }
+        if (zustand.dualzugRegelnAktiv) return ereignisse
         if (zwischenzustand.rundenzähler > vorherigeRunde) {
             zwischenzustand = rundenwechsel(zwischenzustand, ereignisse)
             if (zwischenzustand.ergebnis != null) return ereignisse
@@ -792,6 +804,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             marktpreise = zustand.marktpreise.filterValues { it > Geld.NULL },
         )
         ereignisse += preisstand
+        if (zustand.dualzugRegelnAktiv) return ereignisse
         zwischenzustand = SpielRegelwerk.wendeAn(zwischenzustand, preisstand).getOrThrow()
 
         if (zwischenzustand.rundenzähler > vorherigeRunde) {
@@ -801,6 +814,24 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         val naechsterZug = requireNotNull(zwischenzustand.zugStatus)
         if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(naechsterZug.zugId)
         return ereignisse
+    }
+
+    private fun vervollstaendigeZugwechsel(
+        vorher: SpielZustand,
+        schritt: SpielSchrittErgebnis,
+    ): SpielSchrittErgebnis {
+        var stand = schritt.zustand
+        val ereignisse = schritt.ereignisse.toMutableList()
+        if (stand.rundenzähler > vorher.rundenzähler && stand.rundenwerte.none { it.runde == stand.rundenzähler }) {
+            stand = rundenwechsel(stand, ereignisse)
+        }
+        val zug = stand.zugStatus
+        if (automatischenProzugBeginnen && zug != null && !zug.prozug.begonnen) {
+            val beginn = SpielEreignis.ProzugBegonnen(zug.zugId)
+            stand = SpielRegelwerk.wendeAn(stand, beginn).getOrThrow()
+            ereignisse += beginn
+        }
+        return SpielSchrittErgebnis(stand, ereignisse)
     }
 
     private fun rundenwechsel(

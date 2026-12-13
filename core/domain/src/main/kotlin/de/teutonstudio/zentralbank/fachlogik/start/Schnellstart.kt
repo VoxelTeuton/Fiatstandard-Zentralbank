@@ -45,6 +45,7 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
         )
     }
     return SpielZustand(
+        dualzugRegelnAktiv = true,
         zonenwirtschaftAktiv = true,
         bankUndOffshoreRegelnAktiv = true,
         lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
@@ -55,5 +56,5 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
         rundeNullFreieWirtschaftseinheiten = spieler.associate { it.id to 3 },
         warenkorb = Rohstoff.entries.associateWith { 1 },
         leitzins = Basispunkte.prozent(2),
-    )
+    ).neuesRegelprofil()
 }

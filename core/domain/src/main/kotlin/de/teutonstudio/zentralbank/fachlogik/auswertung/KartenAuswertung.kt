@@ -122,37 +122,10 @@ object KartenAuswertung {
             .filter { it.typ == EckGebaeudeTyp.HAUPTBAHNHOF && it.zustand == BauwerkZustand.INTAKT }
             .mapNotNull { gebaeude -> gebaeude.besitzer?.let { it to gebaeude.position } }
             .toMap()
-        hauptbahnhoefe.forEach { (spieler, hauptbahnhof) ->
-            val blockierteGleise = blockierteKanten(karte, spieler, konflikte, KriegsEinheitTyp.PANZER)
-            val blockierteHaefen = blockierteHaefen(karte, spieler, konflikte)
-            val gleise = karte.belegung.kanten.asSequence()
-                .filter { it.zustand == BauwerkZustand.INTAKT && it.position !in blockierteGleise }
-                .mapTo(mutableSetOf(), KantenBelegung::position)
-            val graph = transportGraph(karte, spieler, gleise, blockierteHaefen)
-            // Schiffe sind gerichtet. Rückwärts vom Hauptbahnhof aus werden
-            // genau die Startpunkte erreicht, die ihn vorwärts beliefern können.
-            val rueckwaerts = mutableMapOf<KartenEcke, MutableList<KartenEcke>>()
-            graph.forEach { (von, schritte) -> schritte.forEach { schritt ->
-                rueckwaerts.getOrPut(schritt.ziel) { mutableListOf() }.add(von)
-            } }
-            val verbunden = mutableSetOf(hauptbahnhof)
-            val offen = ArrayDeque<KartenEcke>()
-            offen.add(hauptbahnhof)
-            while (offen.isNotEmpty()) {
-                rueckwaerts[offen.removeFirst()].orEmpty().forEach { vorher ->
-                    if (verbunden.add(vorher)) offen.add(vorher)
-                }
+        hauptbahnhoefe.keys.forEach { spieler ->
+            anschlussStaerkenFuerSpieler(karte, spieler, konflikte).forEach { (feld, faktor) ->
+                staerken[feld]?.put(spieler, faktor)
             }
-            karte.belegung.ecken.asSequence()
-                .filter { it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT &&
-                    it.position !in blockierteHaefen && it.position in verbunden }
-                .forEach { gebaeude ->
-                    felderImEinzugsgebiet(karte, gebaeude.position, gebaeude.einzugsRadius()).forEach { feld ->
-                        staerken[feld]?.let { feldStaerken ->
-                            feldStaerken[spieler] = maxOf(feldStaerken[spieler] ?: 0, gebaeude.produktionsFaktor())
-                        }
-                    }
-                }
         }
         return karte.belegung.felder.associate { anlage ->
             val anschluss = staerken.getValue(anlage.position).toMap()
@@ -197,10 +170,15 @@ object KartenAuswertung {
             .filter { it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT &&
                 it.position !in blockierteHaefen && it.position in verbunden }
             .forEach { gebaeude ->
-                felderImEinzugsgebiet(karte, gebaeude.position, gebaeude.einzugsRadius()).forEach { feld ->
-                    staerken[feld] = maxOf(staerken[feld] ?: 0, gebaeude.produktionsFaktor())
+                einzugsEntfernungen(karte, gebaeude.position, karte.radiusFuer(gebaeude.typ)).forEach { (feld, ring) ->
+                    staerken[feld] = maxOf(staerken[feld] ?: 0, karte.faktor(gebaeude.typ, ring))
                 }
             }
+        if (karte.gitterringe) gleise.filter { it.anfang in verbunden }.forEach { gleis ->
+            angrenzendeFelder(gleis).filter { it in karte.landNachPosition }.forEach { feld ->
+                staerken.putIfAbsent(feld, 1)
+            }
+        }
         return staerken.toMap()
     }
 
@@ -429,6 +407,21 @@ object KartenAuswertung {
         ecke: KartenEcke,
         radius: Int,
     ): Map<KartenFeld, Int> {
+        if (karte.gitterringe) {
+            val mitte = ecke.y / 2
+            val spalte = (ecke.x - mitte) / 2
+            return buildMap {
+                for (y in mitte - radius until mitte + radius) for (x in spalte - radius until spalte + radius) {
+                    for (seite in DreieckHaelfte.entries) {
+                        val feld = KartenFeld(y, x, seite)
+                        if (feld in karte.landNachPosition) {
+                            val ring = ecke.ring(feld)
+                            if (ring <= radius) put(feld, ring)
+                        }
+                    }
+                }
+            }
+        }
         var rand = angrenzendeFelder(ecke).filter { it in karte.landNachPosition }
         val erreicht = rand.associateWithTo(mutableMapOf()) { 1 }
         for (entfernung in 2..radius) {
@@ -572,13 +565,17 @@ object KartenAuswertung {
                 gebaeude.besitzer == spieler && gebaeude.zustand == BauwerkZustand.INTAKT &&
                     gebaeude.position !in blockierteHaefen
             }
-            .filter { gebaeude ->
-                feld in felderImEinzugsgebiet(karte, gebaeude.position, gebaeude.einzugsRadius())
+            .mapNotNull { gebaeude ->
+                val ring = if (karte.gitterringe) gebaeude.position.ring(feld)
+                    else einzugsEntfernungen(karte, gebaeude.position, gebaeude.typ.einzugsRadius)[feld] ?: return@mapNotNull null
+                val faktor = karte.faktor(gebaeude.typ, ring)
+                if (faktor > 0) TransportAnschluss(gebaeude.position, faktor, emptyList()) else null
             }
-            .map { gebaeude ->
-                TransportAnschluss(gebaeude.position, gebaeude.produktionsFaktor(), emptyList())
-            }
-            .toList()
+            .toMutableList()
+        if (karte.gitterringe) feld.kanten().filter { it in befahrbareGleise }.forEach { kante ->
+            anschluesse += TransportAnschluss(kante.anfang, 1, emptyList())
+            anschluesse += TransportAnschluss(kante.ende, 1, emptyList())
+        }
         anschluesse.map(TransportAnschluss::staerke)
             .distinct()
             .sortedDescending()
@@ -777,10 +774,6 @@ object KartenAuswertung {
         }
         return null
     }
-
-    private fun EckBelegung.einzugsRadius(): Int = typ.einzugsRadius
-
-    private fun EckBelegung.produktionsFaktor(): Int = einzugsRadius()
 
     private fun verantwortlicherVerwaltungsstandort(
         karte: Spielkarte,

@@ -9,7 +9,9 @@ internal data class ZonenBetrieb(
     val wegOhneSperren: List<TransportAbschnitt>?,
     val felder: List<FeldBelegung>,
     val abbau: Map<KartenFeld, Map<Rohstoff, Int>>,
+    val faktoren: Map<KartenFeld, Int> = emptyMap(),
 ) {
+    fun faktor(feld: KartenFeld) = faktoren[feld] ?: standort.typ.einzugsRadius
     val bruttoErtrag: Map<Rohstoff, Int> get() = abbau.values.summeRohstoffe()
     val angeschlossen: Boolean get() = weg != null
 }
@@ -49,12 +51,16 @@ internal object ZonenAuswertung {
         val einzug = mutableMapOf<KartenFeld, MutableList<Einzug>>()
         val belegungen = karte.belegung.felderNachPosition
         standorte.forEach { standort ->
-            KartenAuswertung.einzugsEntfernungen(karte, standort.position, standort.typ.einzugsRadius)
+            KartenAuswertung.einzugsEntfernungen(karte, standort.position, karte.radiusFuer(standort.typ))
                 .forEach { (feld, entf) ->
                     if (feld in belegungen) einzug.getOrPut(feld, ::mutableListOf).add(Einzug(standort, entf))
                 }
         }
-        val rang = compareByDescending<Einzug> { it.standort.typ.einzugsRadius }
+        val rang = compareByDescending<Einzug> { karte.faktor(it.standort.typ, it.entfernung) }
+        val faktoren = mutableMapOf<KartenFeld, Int>()
+        val staerken = if (karte.gitterringe) KartenAuswertung.anschlussStaerkenFuerSpieler(
+            requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte) else emptyMap()
+        val hbf = standorte.firstOrNull { it.typ == EckGebaeudeTyp.HAUPTBAHNHOF }
         val nachWeg = rang.thenBy { ohneSperren.getValue(it.standort.position).size }
             .thenBy { it.standort.position }
         val nachEntfernung = rang.thenBy { it.entfernung }.thenBy { it.standort.position }
@@ -68,6 +74,18 @@ internal object ZonenAuswertung {
                 return@groupBy ecke.takeIf { karte.belegung.eckenNachPosition[ecke]?.besitzer == spieler }
             }
             val kandidaten = einzug[belegung.position].orEmpty()
+            if (karte.gitterringe) {
+                val aktiv = kandidaten.filter { it.standort.position in live }
+                    .minWithOrNull(rang.thenBy { live.getValue(it.standort.position).size }.thenBy { it.standort.position })
+                if (aktiv == null && belegung.position in staerken &&
+                    belegung.anlage != FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)) {
+                    faktoren[belegung.position] = 1
+                    return@groupBy hbf?.position
+                }
+                val wahl = aktiv ?: kandidaten.minWithOrNull(nachEntfernung) ?: return@groupBy null
+                faktoren[belegung.position] = karte.faktor(wahl.standort.typ, wahl.entfernung)
+                return@groupBy wahl.standort.position
+            }
             val mitWeg = kandidaten.filter { it.standort.position in ohneSperren }
             (mitWeg.minWithOrNull(nachWeg) ?: kandidaten.minWithOrNull(nachEntfernung))?.standort?.position
         }
@@ -75,10 +93,10 @@ internal object ZonenAuswertung {
             val felder = felderNachZone[standort.position].orEmpty()
             val abbau = felder.filter { it.zustand != AnlagenZustand.ZERSTOERT }
                 .mapNotNull { feld ->
-                    val menge = feld.anlage.abbauErtragJeLauf().mapValues { it.value * standort.typ.einzugsRadius }
+                    val menge = feld.anlage.abbauErtragJeLauf().mapValues { it.value * (faktoren[feld.position] ?: standort.typ.einzugsRadius) }
                     if (menge.isEmpty()) null else feld.position to menge
                 }.toMap()
-            ZonenBetrieb(standort, live[standort.position], ohneSperren[standort.position], felder, abbau)
+            ZonenBetrieb(standort, live[standort.position], ohneSperren[standort.position], felder, abbau, faktoren)
         }
     }
 
@@ -100,7 +118,7 @@ internal object ZonenAuswertung {
                 val typ = (anlage.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@firstNotNullOfOrNull null
                 val id = ProduktionsStandortId(anlage.position)
                 if (typ.produktionsArt != ProduktionsArt.VERARBEITUNG ||
-                    laeufe.getOrDefault(id, 0) >= zone.standort.typ.einzugsRadius ||
+                    laeufe.getOrDefault(id, 0) >= zone.faktor(anlage.position) ||
                     typ.ertrag.keys.none { fehlt.getOrDefault(it, 0) > 0 } ||
                     typ.verbrauch.any { (art, menge) -> bestand.getOrDefault(art, 0) < menge }
                 ) return@firstNotNullOfOrNull null
@@ -127,7 +145,7 @@ internal object ZonenAuswertung {
                     val typ = (belegung.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@mapNotNull null
                     if (typ.produktionsArt != ProduktionsArt.VERARBEITUNG) return@mapNotNull null
                     VerarbeitungsStandort(
-                        belegung.position, typ, zone.standort.position, zone.standort.typ.einzugsRadius,
+                        belegung.position, typ, zone.standort.position, zone.faktor(belegung.position),
                         typ.verbrauch, typ.ertrag,
                     )
                 }

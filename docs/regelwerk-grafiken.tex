@@ -55,7 +55,7 @@
 \begin{regelgrafik}{Kürzester Kantenweg: zwei Kanten sind unzulässig, drei erfüllen den Mindestabstand.}{abb:abstand}
 \begin{tikzpicture}
  \foreach \x/\zahl/\wort in {0/2/unzulässig,7/3/zulässig}{
-  \begin{scope}[shift={(\x,0)},scale=.67]
+  \begin{scope}[shift={(\x,0)},scale=.52]
    \grundmuster{gray!35}
    \draw[very thick] (0,0)--(\zahl,0);
    \fill (0,0) circle (4pt);
@@ -105,16 +105,16 @@
 \end{regelgrafik}}
 
 \newcommand{\grafikEinzugsgebiete}{
-\begin{regelgrafik}{Tatsächliche Feldmengen auf durchgehendem Land: sechs Anfangsdreiecke und zwei Erweiterungen über gemeinsame Kanten.}{abb:einzug}
+\begin{regelgrafik}{Volle Gitterringe auf geeignetem Land. Dunklere Felder haben einen höheren Faktor.}{abb:einzug}
 \begin{tikzpicture}
- \foreach \pos/\stufe/\titel/\anzahl in {0/1/Bahnhof/6,4.9/2/Großbahnhof/12,9.8/3/Hauptbahnhof/24}{
-  \begin{scope}[shift={(\pos,0)},scale=.67]
+ \foreach \pos/\stufe/\titel/\anzahl/\faktoren in {0/1/Bahnhof/24/2--1,4.9/2/Großbahnhof/54/3--2--1,9.8/3/Hauptbahnhof/96/3--2--2--1}{
+  \begin{scope}[shift={(\pos,0)},scale=.52]
    \grundmuster{gray!35}
    \begin{scope}[x={(1cm,0cm)},y={(.5cm,.8660254cm)}]
     \csname einzugsfelder\romannumeral\stufe\endcsname
    \end{scope}
    \fill (0,0) circle (3pt);
-   \node[font=\small,align=center] at (0,-3.25) {\titel\\\anzahl\ Landdreiecke\\Produktionsfaktor \stufe};
+   \node[font=\small,align=center] at (0,-5) {\titel\\\anzahl\ Landdreiecke\\Faktoren \faktoren};
   \end{scope}
  }
 \end{tikzpicture}

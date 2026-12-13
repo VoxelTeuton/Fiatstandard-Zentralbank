@@ -18,9 +18,10 @@ data class LobbyKonfigurationDto(
     val karte: KartenVorlage,
     val leitzinsBasispunkte: Int = 200,
     val inflationszielBasispunkte: Int = 200,
-    val normaleAbweichungBasispunkte: Int = 100,
-    val starkeAbweichungBasispunkte: Int = 300,
+    val normaleAbweichungBasispunkte: Int = 50,
+    val starkeAbweichungBasispunkte: Int = 200,
     val leitzinsSchrittBasispunkte: Int = 100,
+    val zinsstufen: List<de.teutonstudio.zentralbank.fachlogik.modell.Zinsstufe> = emptyList(),
     val warenkorb: Map<String, Int> = de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.entries
         .associate { it.name to 1 },
     val startGuthabenCent: String = "10000",
@@ -151,6 +152,9 @@ data class SpielBeobachtungAntwortDto(
     val plan: PhasenPlan? = null,
     val planKonflikte: List<PlanKonflikt> = emptyList(),
     val einigungen: List<PhasenEinigung> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val rohstoffPlan: de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand? = null,
 )
 
 @Serializable

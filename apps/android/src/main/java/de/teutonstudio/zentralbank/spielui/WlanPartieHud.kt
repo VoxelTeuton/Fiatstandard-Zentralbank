@@ -65,6 +65,7 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.planung.baukosten
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielerBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.AussenhandelsBilanzBeobachtung
@@ -141,8 +142,8 @@ fun WlanPartieHud(
     LaunchedEffect(
         arbeitsbereichAntwort?.revision,
         beobachtung.betrachtenderSpieler,
-        beobachtung.zug?.zugId,
-        beobachtung.zug?.phase,
+        planAntwort?.plan?.zugId ?: beobachtung.zug?.zugId,
+        planAntwort?.plan?.phase ?: beobachtung.zug?.phase,
     ) {
         val geladen = arbeitsbereichAntwort
             ?.takeIf { it.spieler == beobachtung.betrachtenderSpieler.wert }
@@ -154,8 +155,8 @@ fun WlanPartieHud(
             } ?: arbeitsbereich
         val abgeglichen = SpielEventReducer.phaseAbgleichen(
             geladen,
-            beobachtung.zug?.zugId?.takeIf { beobachtung.runde > 0 },
-            beobachtung.zug?.phase?.toString()?.takeIf { beobachtung.runde > 0 },
+            planAntwort?.plan?.zugId ?: beobachtung.zug?.zugId?.takeIf { beobachtung.runde > 0 },
+            planAntwort?.plan?.phase?.toString() ?: beobachtung.zug?.phase?.toString()?.takeIf { beobachtung.runde > 0 },
         )
         val validiert = aktionsIndex.validieren(abgeglichen, ui.revision)
         arbeitsbereich = validiert
@@ -210,13 +211,13 @@ fun WlanPartieHud(
     if (truppenAuswahlOffen && ui.bewegungsStapel != null) {
         fun schliessen() {
             truppenAuswahlOffen = false
-            if (kartenAuswahl == "krieg:Einheit bewegen" && aktivesEvent != null) speichern(SpielEventReducer.minimieren(arbeitsbereich))
+            if (kartenAuswahl == "krieg:Einheit bewegen") speichern(SpielEventReducer.minimieren(arbeitsbereich))
         }
         WlanTruppenAuswahl(ui.bewegungsStapel, ui.revision, beiBewegungsZiele,
             beiAuswahl = { interaktion ->
                 val entwurf = aktivesEvent?.inhalt as? SpielEventInhalt.Kartenentwurf
                 truppenAuswahlOffen = false
-                if (entwurf?.werkzeug == "krieg:Einheit bewegen" && aktivesEvent != null) {
+                if (entwurf?.werkzeug == "krieg:Einheit bewegen") {
                     val ids = when (val aktion = interaktion.aktion) {
                         is SpielAktion.KriegsEinheitBewegen -> listOf(aktion.id)
                         is SpielAktion.KriegsEinheitenBewegen -> aktion.ids
@@ -234,7 +235,10 @@ fun WlanPartieHud(
     val eigeneWirtschaft = beobachtung.eigeneWirtschaft
     var vorraeteOffen by remember(beobachtung.betrachtenderSpieler) { mutableStateOf(false) }
     var pflichtFokus by remember(beobachtung.betrachtenderSpieler) { mutableStateOf<Pair<Int, KartenEcke>?>(null) }
-    val istAmZug = beobachtung.zug?.aktiverSpieler == beobachtung.betrachtenderSpieler
+    val eigenerPlan = planAntwort?.plan?.takeIf { it.spieler == beobachtung.betrachtenderSpieler }
+    val phasenwechselGeplant = eigenerPlan != null &&
+        (beobachtung.zug?.zugId != eigenerPlan.zugId || beobachtung.zug?.phase != eigenerPlan.phase)
+    val istAmZug = eigenerPlan != null || beobachtung.zug?.aktiverSpieler == beobachtung.betrachtenderSpieler
     if (vorraeteOffen) beobachtung.lager?.let { lager ->
         LagerDialog(lager, beobachtung.betrachtenderSpieler, beobachtung.zug?.phase.takeIf { istAmZug },
             eigeneWirtschaft.geld, ui.revision,
@@ -268,7 +272,8 @@ fun WlanPartieHud(
         spielbrett = { fenster ->
             SpielrandLayout(
                 kopfleiste = { WlanKopfLeiste(beobachtung, eigeneWirtschaft,
-                    if (beobachtung.lager != null) { { vorraeteOffen = true } } else null) },
+                    if (beobachtung.lager != null) { { vorraeteOffen = true } } else null,
+                    planAntwort?.rohstoffPlan?.takeIf { it.spieler == eigeneWirtschaft.id }) },
                 seitenleiste = { Box(Modifier.size(0.dp)) },
                 unterleiste = {
                     WlanUnterleiste(
@@ -279,10 +284,16 @@ fun WlanPartieHud(
                             EventDatenseite.SCHULDEN -> WlanHudBereich.SCHULDEN
                             else -> if (aktivesEvent?.istPhase == true) WlanHudBereich.AKTIONEN else null
                         },
-                        phasenAktion = if (beobachtung.zug?.phase == ZugPhase.Prozug)
-                            ui.erlaubteAktionen.filterIsInstance<SpielAktion.ProzugAbschliessen>().firstOrNull()
-                        else ui.erlaubteAktionen.firstOrNull { it == SpielAktion.ZugBeenden },
-                        kannPflichtenAnsehen = istAmZug && beobachtung.zug?.phase == ZugPhase.Prozug,
+                        phasenAktion = when {
+                            phasenwechselGeplant && eigenerPlan?.phase == ZugPhase.Prozug ->
+                                SpielAktion.ProzugAbschliessen(eigenerPlan.zugId)
+                            phasenwechselGeplant -> SpielAktion.ZugBeenden
+                            beobachtung.zug?.phase == ZugPhase.Prozug ->
+                                ui.erlaubteAktionen.filterIsInstance<SpielAktion.ProzugAbschliessen>().firstOrNull()
+                            else -> ui.erlaubteAktionen.firstOrNull { it == SpielAktion.ZugBeenden }
+                        },
+                        kannPflichtenAnsehen = istAmZug && beobachtung.startaufstellung == null &&
+                            beobachtung.zug?.phase == ZugPhase.Prozug,
                         beiPhasenAktion = { aktion ->
                             if (aktion != null) beiAktion(SpielInteraktionsKatalog.zuordnen(aktion))
                             else {
@@ -439,6 +450,7 @@ fun WlanPartieHud(
                     aktionen = ui.erlaubteAktionen,
                     beiAktion = ::aktionsEntwurfOeffnen,
                     beiKartenAuswahl = ::kartenEntwurfOeffnen,
+                    beiVertrag = beiAktion,
                     beiVergleichskorbAendern = { korb ->
                         beiAktion(SpielInteraktionsKatalog.zuordnen(SpielAktion.WarenkorbAendern(korb)))
                     },
@@ -513,6 +525,7 @@ private fun WlanKopfLeiste(
     beobachtung: SpielBeobachtung,
     spieler: SpielerBeobachtung,
     beiVorraeten: (() -> Unit)?,
+    rohstoffPlan: de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand?,
 ) {
     Surface(
         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
@@ -532,14 +545,14 @@ private fun WlanKopfLeiste(
                 } ?: "–"
                 Text(
                     "Aktiv: $aktiverName · Runde ${beobachtung.runde} · " +
-                        (beobachtung.zug?.phase?.anzeigename() ?: "kein Zug"),
+                        ((rohstoffPlan?.phase ?: beobachtung.zug?.phase)?.anzeigename() ?: "kein Zug"),
                     style = MaterialTheme.typography.labelSmall,
                 )
                 Text("Leitzins ${Basispunkte(beobachtung.markt.leitzinsBasispunkte).zuProzentString()}",
                     style = MaterialTheme.typography.labelSmall)
             }
             if (beiVorraeten != null) OutlinedButton(onClick = beiVorraeten) { Text("Vorräte") }
-            RohstoffBestandsGruppen { rohstoff ->
+            RohstoffBestandsGruppen(rohstoffPlan) { rohstoff ->
                 spieler.rohstoffe.firstOrNull { it.rohstoff == rohstoff }?.menge ?: 0
             }
         }
@@ -589,6 +602,12 @@ private fun WlanUnterleiste(
 @Composable
 private fun WlanSaldo(beobachtung: SpielBeobachtung) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Regeln ${beobachtung.regelVersion}", style = MaterialTheme.typography.labelLarge)
+        beobachtung.freiVerfuegbar?.let { bestand ->
+            Text("Frei ${bestand.geld.zuMarkString()} · Reserviert ${(beobachtung.eigeneWirtschaft.geld - bestand.geld).zuMarkString()}")
+            Text("Freie Frachter · " + beobachtung.freieFrachter.joinToString { it.id }.ifBlank { "keine" })
+        }
+        beobachtung.handelsbelege.asReversed().forEach { Urkunde(it) }
         beobachtung.spieler.forEach { spieler ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -634,6 +653,17 @@ internal fun WlanSchulden(
                 )
             }
         }
+        items(beobachtung.zahlungskalender, key = { "kalender:${it.anleihe.id.wert}" }) { reihe ->
+            val papier = reihe.anleihe
+            val empfaenger = (reihe.empfaenger as? de.teutonstudio.zentralbank.fachlogik.modell.KontoId.Spieler)?.id?.wert ?: "Bank"
+            val zins = de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung.zinszahlung(papier)
+            val von = papier.emissionsRunde + papier.geleisteteZinszahlungen + 1
+            Column {
+                Text("${papier.id.wert} · ${papier.emittent.wert} → $empfaenger · offen ${reihe.offen.zuMarkString()}")
+                if (von < papier.faelligkeitsRunde) Text("Runde $von bis ${papier.faelligkeitsRunde - 1} · je ${zins.zuMarkString()} Zins")
+                Text("Runde ${papier.faelligkeitsRunde} · ${papier.nennwert.zuMarkString()} Tilgung")
+            }
+        }
         items(anleihen, key = { "anleihe:${it.id.wert}" }, contentType = { "anleihe" }) { anleihe ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
@@ -659,6 +689,7 @@ internal fun WlanMarktplatz(
     beiAktion: (SpielInteraktion) -> Unit,
     beiKartenAuswahl: (String) -> Unit,
     beiVergleichskorbAendern: ((Map<Rohstoff, Int>) -> Unit)? = null,
+    beiVertrag: (SpielInteraktion) -> Unit = beiAktion,
 ) {
     val bauKarten = remember(aktionen) {
         buildMap {
@@ -681,6 +712,9 @@ internal fun WlanMarktplatz(
             if (darfKorbBearbeiten) OutlinedButton(onClick = { vergleichsDialogOffen = true }) {
                 Text("Vergleichskorb bearbeiten")
             }
+        }
+        if (beobachtung.freiVerfuegbar != null) {
+            item(key = "vertraege") { Vertragstisch(beobachtung, aktionen, beiVertrag) }
         }
         item(key = "preise-titel") { Text("Rohstoffpreise", style = MaterialTheme.typography.titleMedium) }
         item(key = "preisdiagramm") { preisDiagramm() }
@@ -825,7 +859,14 @@ private fun WlanBauKarte(
                 )
                 Spacer(Modifier.width(12.dp))
             }
-            Text(schluessel.anzeigename(), style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text(schluessel.anzeigename(), style = MaterialTheme.typography.titleMedium)
+                val kosten = aktion.baukosten()
+                if (kosten.isNotEmpty()) Text(kosten.warenText())
+                if (aktion is SpielAktion.EckGebaeudeBauen && aktion.typ == EckGebaeudeTyp.HAFEN) {
+                    Text("Anschluss über Gleis oder freien Frachter zum Gegenhafen")
+                }
+            }
         }
     }
 }
@@ -998,6 +1039,7 @@ internal fun SpielAktion.kartenAuswahlSchluessel(): String? = when (this) {
     is SpielAktion.SchieneBauen -> "bau:Eisenbahnlinie"
     is SpielAktion.AnlageErrichten -> "bau:${anlage.anzeigename()}"
     is SpielAktion.BelegungAbreissen -> "bau:Belegung entfernen"
+    is SpielAktion.FrachtschiffBauen -> "bau:Frachtschiff"
     is SpielAktion.SeewegEinrichten -> "bau:Seeweg einrichten"
     is SpielAktion.VerwaltungsruineReparieren -> "bau:Verwaltungsruine reparieren"
     is SpielAktion.VerwaltungsruineAbreissen -> "bau:Verwaltungsruine abreißen"
@@ -1012,6 +1054,7 @@ internal fun SpielAktion.zuBauteilTypOderNull(): BauteilTyp? = when (this) {
     is SpielAktion.HauptbahnhofPlatzieren -> BauteilTyp.HAUPTBAHNHOF
     is SpielAktion.EckGebaeudeBauen -> typ.zuBauteilTyp()
     is SpielAktion.EckGebaeudeAufwerten -> zu.zuBauteilTyp()
+    is SpielAktion.FrachtschiffBauen -> BauteilTyp.FRACHTSCHIFF
     is SpielAktion.SchieneBauen -> BauteilTyp.EISENBAHNLINIE
     is SpielAktion.Offshore.BohrinselBauen -> BauteilTyp.BOHRTURM
     is SpielAktion.AnlageErrichten -> when (val feldAnlage = anlage) {

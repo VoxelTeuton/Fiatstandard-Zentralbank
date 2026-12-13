@@ -12,6 +12,7 @@ data class PlanEintrag(
     val id: String,
     val aktion: SpielAktion? = null,
     val einigungId: String? = null,
+    val fest: Boolean = false,
     /** Übergangsbrücke für lokale Anleihengeschäfte ohne Aktionsgegenstück. */
     val legacyEreignis: SpielEreignis? = null,
 ) {
@@ -28,9 +29,32 @@ data class PhasenPlan(
 )
 
 @Serializable
-data class PlanKonflikt(val eintragId: String, val meldung: String)
+data class PlanKonflikt(
+    val eintragId: String,
+    val meldung: String,
+    val grund: String = "REGEL",
+    val fehlmengen: Map<Rohstoff, Int> = emptyMap(),
+    val position: Int? = null,
+    val objekt: String? = null,
+    val alternativen: List<String> = emptyList(),
+)
 
-data class PlanAuswertung(val vorschau: SpielZustand, val konflikte: List<PlanKonflikt>, val ereignisse: List<SpielEreignis> = emptyList())
+data class PlanAuswertung(
+    val vorschau: SpielZustand,
+    val konflikte: List<PlanKonflikt>,
+    val ereignisse: List<SpielEreignis> = emptyList(),
+    val rohstoffeVorPlan: Map<Rohstoff, Int> = emptyMap(),
+)
+
+@Serializable
+data class PhasenRohstoffBestand(
+    val spieler: SpielerId,
+    val zugId: Long,
+    val phase: ZugPhase,
+    val phasenstart: Map<Rohstoff, Int>,
+    val ohnePlan: Map<Rohstoff, Int>,
+    val mitPlan: Map<Rohstoff, Int>,
+)
 
 /** Reine Vorschau: weder Ereignisverlauf noch verbindliche Bestände werden verändert. */
 object PhasenPlanAuswertung {
@@ -49,6 +73,7 @@ object PhasenPlanAuswertung {
                 onFailure = { konflikte += PlanKonflikt("", it.message ?: "Prozug kann nicht vorbereitet werden.") },
             )
         }
+        val rohstoffeVorPlan = vorschau.spieler.firstOrNull { it.id == plan.spieler }?.rohstoffe.orEmpty()
         plan.eintraege.forEach { eintrag ->
             val aktuellerZug = vorschau.zugStatus
             if (vorschau.ergebnis != null || aktuellerZug == null || aktuellerZug.zugId != plan.zugId ||
@@ -68,11 +93,24 @@ object PhasenPlanAuswertung {
             } else {
                 engine.anwenden(vorschau, aktion).fold(
                     onSuccess = { vorschau = it.zustand; ereignisse += it.ereignisse },
-                    onFailure = { konflikte += PlanKonflikt(eintrag.id, it.message ?: "Aktion ist nicht mehr ausführbar.") },
+                    onFailure = { fehler ->
+                        val kosten = aktion.baukosten()
+                        val frei = vorschau.frei(plan.spieler).rohstoffe
+                        val fehlt = kosten.mapValues { (art, menge) -> menge - frei.getOrDefault(art, 0) }.filterValues { it > 0 }
+                        val schiff = (aktion as? SpielAktion.EckGebaeudeBauen)?.seeanschluss?.frachter
+                        konflikte += PlanKonflikt(eintrag.id, fehler.message ?: "Aktion ist nicht mehr ausführbar.",
+                            when {
+                                fehlt.isNotEmpty() -> "FEHLMENGE"
+                                schiff != null && schiff !in de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+                                    .freieFrachter(vorschau, plan.spieler).map { it.id } -> "FRACHTER_NICHT_FREI"
+                                else -> "REGEL"
+                            }, fehlt, plan.eintraege.indexOf(eintrag) + 1, schiff,
+                            if (fehlt.isEmpty()) emptyList() else listOf("Produktion", "Import", "Handel"))
+                    },
                 )
             }
         }
-        return PlanAuswertung(vorschau, konflikte, ereignisse)
+        return PlanAuswertung(vorschau, konflikte, ereignisse, rohstoffeVorPlan)
     }
 }
 
@@ -110,3 +148,17 @@ data class PhasenEinigung(
     val beteiligte: Set<SpielerId>,
     val status: EinigungsStatus = EinigungsStatus.AUSSTEHEND,
 )
+
+fun SpielAktion.baukosten(): Map<Rohstoff, Int> = when (this) {
+    is SpielAktion.EckGebaeudeBauen -> BauteilTyp.valueOf(typ.name).kosten
+    is SpielAktion.EckGebaeudeAufwerten -> BauteilTyp.valueOf(zu.name).kosten
+    is SpielAktion.SchieneBauen -> BauteilTyp.EISENBAHNLINIE.kosten
+    is SpielAktion.FrachtschiffBauen -> BauteilTyp.FRACHTSCHIFF.kosten
+    is SpielAktion.SeewegEinrichten -> if (frachter == null) BauteilTyp.FRACHTSCHIFF.kosten else emptyMap()
+    is SpielAktion.AnlageErrichten -> when (val typ = anlage) {
+        FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK.kosten
+        is FeldAnlage.Wirtschaftsregion -> typ.bauteil.kosten
+        else -> emptyMap()
+    }
+    else -> emptyMap()
+}

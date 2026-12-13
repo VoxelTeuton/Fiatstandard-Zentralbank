@@ -51,6 +51,7 @@ fun erstelleStandardSpiel(
     )
 
     return SpielZustand(
+        dualzugRegelnAktiv = true,
         zonenwirtschaftAktiv = true,
         bankUndOffshoreRegelnAktiv = true,
         lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
@@ -73,5 +74,5 @@ fun erstelleStandardSpiel(
         warenkorb = Rohstoff.entries.associateWith { 1 },
         marktpreise = emptyMap(),
         leitzins = Basispunkte.prozent(2),
-    )
+    ).neuesRegelprofil()
 }

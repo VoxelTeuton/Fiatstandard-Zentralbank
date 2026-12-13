@@ -1,5 +1,5 @@
 {
-  "pruefsumme": "9c8857ef00534074876cfa24c92dc32da142a9c44b8c0b087472bdbc1c05a573",
+  "pruefsumme": "e41289e59f180c2ddac486b8dc6e2df78644856fa475020f550747efb8d5876a",
   "abschnitte": [
     {
       "kennung": "inhalt",
@@ -107,7 +107,7 @@
       "kennung": "art:transport",
       "titel": "Artikel 16: Durchgehender Transportweg",
       "seite": 12,
-      "hoehe": 0.743409
+      "hoehe": 0.742296
     },
     {
       "kennung": "art:neutraleanlagen",
@@ -125,7 +125,7 @@
       "kennung": "art:versorgung",
       "titel": "Artikel 19: Versorgung und Eigenversorgung",
       "seite": 14,
-      "hoehe": 0.593871
+      "hoehe": 0.636681
     },
     {
       "kennung": "art:zug",
@@ -137,7 +137,7 @@
       "kennung": "art:prozug",
       "titel": "Artikel 21: Feststellung und Erfüllung der Pflichten",
       "seite": 16,
-      "hoehe": 0.346493
+      "hoehe": 0.363874
     },
     {
       "kennung": "art:epizug",
@@ -155,25 +155,25 @@
       "kennung": "art:preise",
       "titel": "Artikel 24: Entstehung und Fortschreibung der Marktpreise",
       "seite": 18,
-      "hoehe": 0.438635
+      "hoehe": 0.490779
     },
     {
       "kennung": "art:aussenhandel",
       "titel": "Artikel 25: Berechtigung und Gegenstand des Außenhandels",
-      "seite": 18,
-      "hoehe": 0.783548
+      "seite": 19,
+      "hoehe": 0.059294
     },
     {
       "kennung": "art:aussenpreis",
       "titel": "Artikel 26: Außenhandelspreis und Rundung",
       "seite": 19,
-      "hoehe": 0.20305
+      "hoehe": 0.279571
     },
     {
       "kennung": "art:marktwert",
       "titel": "Artikel 27: Umfang und Zurechnung des Marktwerts",
       "seite": 19,
-      "hoehe": 0.526616
+      "hoehe": 0.603137
     },
     {
       "kennung": "art:inflation",
@@ -197,25 +197,25 @@
       "kennung": "art:spieleranleihe",
       "titel": "Artikel 31: Finanzierung durch einen anderen Spieler",
       "seite": 22,
-      "hoehe": 0.424065
+      "hoehe": 0.458827
     },
     {
       "kennung": "art:faelligkeit",
       "titel": "Artikel 32: Laufzeit, Unvermögen und Tilgung",
       "seite": 22,
-      "hoehe": 0.644342
+      "hoehe": 0.679104
     },
     {
       "kennung": "art:aufstockung",
       "titel": "Artikel 33: Aufstockung, Erwerb und eigener Rückkauf",
       "seite": 23,
-      "hoehe": 0.347095
+      "hoehe": 0.409228
     },
     {
       "kennung": "art:geldschoepfung",
       "titel": "Artikel 34: Geldschöpfung und Entzug aus dem Spielerumlauf",
       "seite": 23,
-      "hoehe": 0.627563
+      "hoehe": 0.689696
     },
     {
       "kennung": "art:zahlungsunfaehigkeit",
@@ -535,7 +535,7 @@
           "hoehe": 0.01381178063642517,
           "ziel": {
             "seite": 12,
-            "hoehe": 0.743409
+            "hoehe": 0.742296
           }
         },
         {
@@ -565,7 +565,7 @@
           "hoehe": 0.013812968440057513,
           "ziel": {
             "seite": 14,
-            "hoehe": 0.593871
+            "hoehe": 0.636681
           }
         },
         {
@@ -595,7 +595,7 @@
           "hoehe": 0.01381178063642517,
           "ziel": {
             "seite": 16,
-            "hoehe": 0.346493
+            "hoehe": 0.363874
           }
         },
         {
@@ -635,7 +635,7 @@
           "hoehe": 0.013812968440057478,
           "ziel": {
             "seite": 18,
-            "hoehe": 0.438635
+            "hoehe": 0.490779
           }
         },
         {
@@ -644,8 +644,8 @@
           "breite": 0.47959601932548934,
           "hoehe": 0.013812968440057478,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.783548
+            "seite": 19,
+            "hoehe": 0.059294
           }
         },
         {
@@ -655,7 +655,7 @@
           "hoehe": 0.013811780636425203,
           "ziel": {
             "seite": 19,
-            "hoehe": 0.20305
+            "hoehe": 0.279571
           }
         },
         {
@@ -665,7 +665,7 @@
           "hoehe": 0.01381178063642517,
           "ziel": {
             "seite": 19,
-            "hoehe": 0.526616
+            "hoehe": 0.603137
           }
         },
         {
@@ -715,7 +715,7 @@
           "hoehe": 0.013812968440057478,
           "ziel": {
             "seite": 22,
-            "hoehe": 0.424065
+            "hoehe": 0.458827
           }
         },
         {
@@ -725,7 +725,7 @@
           "hoehe": 0.013811780636425177,
           "ziel": {
             "seite": 22,
-            "hoehe": 0.644342
+            "hoehe": 0.679104
           }
         }
       ]
@@ -740,7 +740,7 @@
           "hoehe": 0.013812968440057513,
           "ziel": {
             "seite": 23,
-            "hoehe": 0.347095
+            "hoehe": 0.409228
           }
         },
         {
@@ -750,7 +750,7 @@
           "hoehe": 0.013812968440057513,
           "ziel": {
             "seite": 23,
-            "hoehe": 0.627563
+            "hoehe": 0.689696
           }
         },
         {
@@ -987,7 +987,7 @@
           "hoehe": 0.013811780636425236,
           "ziel": {
             "seite": 23,
-            "hoehe": 0.627563
+            "hoehe": 0.689696
           }
         }
       ]
@@ -1012,7 +1012,7 @@
           "hoehe": 0.013812968440057445,
           "ziel": {
             "seite": 22,
-            "hoehe": 0.644342
+            "hoehe": 0.679104
           }
         }
       ]
@@ -1023,7 +1023,18 @@
     },
     {
       "verhaeltnis": 1.4142851383223918,
-      "verweise": []
+      "verweise": [
+        {
+          "links": 0.431346131878322,
+          "oben": 0.5162907268170426,
+          "breite": 0.02130776312164446,
+          "hoehe": 0.011292449132309453,
+          "ziel": {
+            "seite": 11,
+            "hoehe": 0.29394
+          }
+        }
+      ]
     },
     {
       "verhaeltnis": 1.4142851383223918,
@@ -1060,7 +1071,7 @@
           "hoehe": 0.019747235387045814,
           "ziel": {
             "seite": 14,
-            "hoehe": 0.593871
+            "hoehe": 0.636681
           }
         }
       ]
@@ -1094,9 +1105,9 @@
       "verweise": [
         {
           "links": 0.24960186535321432,
-          "oben": 0.39167705994844937,
+          "oben": 0.443820451602941,
           "breite": 0.021764694024284565,
-          "hoehe": 0.015640998230172527,
+          "hoehe": 0.015642186033804937,
           "ziel": {
             "seite": 27,
             "hoehe": 0.378444
@@ -1125,7 +1136,7 @@
       "verweise": [
         {
           "links": 0.4646886486268555,
-          "oben": 0.784537172314673,
+          "oben": 0.8466699925168372,
           "breite": 0.022040196480288144,
           "hoehe": 0.01532385466034753,
           "ziel": {
@@ -1271,7 +1282,7 @@
           "hoehe": 0.023571963083063006,
           "ziel": {
             "seite": 14,
-            "hoehe": 0.593871
+            "hoehe": 0.636681
           }
         },
         {
@@ -1281,7 +1292,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 16,
-            "hoehe": 0.346493
+            "hoehe": 0.363874
           }
         },
         {
@@ -1301,7 +1312,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 18,
-            "hoehe": 0.438635
+            "hoehe": 0.490779
           }
         },
         {
@@ -1310,8 +1321,8 @@
           "breite": 0.021673979800966255,
           "hoehe": 0.023571963083063006,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.783548
+            "seite": 19,
+            "hoehe": 0.059294
           }
         },
         {
@@ -1321,7 +1332,7 @@
           "hoehe": 0.023571963083063006,
           "ziel": {
             "seite": 19,
-            "hoehe": 0.20305
+            "hoehe": 0.279571
           }
         },
         {
@@ -1331,7 +1342,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 19,
-            "hoehe": 0.526616
+            "hoehe": 0.603137
           }
         },
         {
@@ -1351,7 +1362,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 22,
-            "hoehe": 0.644342
+            "hoehe": 0.679104
           }
         },
         {
@@ -1446,7 +1457,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 23,
-            "hoehe": 0.347095
+            "hoehe": 0.409228
           }
         },
         {
@@ -1455,8 +1466,8 @@
           "breite": 0.02167229990794188,
           "hoehe": 0.02357196308306314,
           "ziel": {
-            "seite": 18,
-            "hoehe": 0.783548
+            "seite": 19,
+            "hoehe": 0.059294
           }
         },
         {
@@ -1486,7 +1497,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 14,
-            "hoehe": 0.593871
+            "hoehe": 0.636681
           }
         },
         {
@@ -1526,7 +1537,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 22,
-            "hoehe": 0.644342
+            "hoehe": 0.679104
           }
         },
         {
@@ -1546,7 +1557,7 @@
           "hoehe": 0.02357196308306307,
           "ziel": {
             "seite": 23,
-            "hoehe": 0.627563
+            "hoehe": 0.689696
           }
         },
         {
@@ -1586,7 +1597,7 @@
           "hoehe": 0.02357196308306314,
           "ziel": {
             "seite": 19,
-            "hoehe": 0.526616
+            "hoehe": 0.603137
           }
         },
         {
@@ -1606,7 +1617,7 @@
           "hoehe": 0.02357196308306307,
           "ziel": {
             "seite": 16,
-            "hoehe": 0.346493
+            "hoehe": 0.363874
           }
         },
         {

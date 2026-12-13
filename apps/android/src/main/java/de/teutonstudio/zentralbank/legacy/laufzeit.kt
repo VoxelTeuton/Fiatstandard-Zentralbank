@@ -263,7 +263,7 @@ open class Spiel(
     private val runden: MutableList<Runde>,
     private val spieler: List<Spieler>, // Zu beginn des Spiels definiert
     warenkorb: Map<Rohstoffe, Int> = Rohstoffe.entries.associateWith { 1 }, // Bei Spielgründung definiert
-    private val inflationsziel: Triple<Float,Float,Float>, // Zielwert, ein schritt, zwei schritte
+    internal val inflationsziel: Triple<Float,Float,Float>, // Zielwert, ein schritt, zwei schritte
     private val handel: Handelsregister, // Handelsdaten während des Spiels
     private val konflikt: Kriegsregister,
     val karte: Spielkarte? = null,

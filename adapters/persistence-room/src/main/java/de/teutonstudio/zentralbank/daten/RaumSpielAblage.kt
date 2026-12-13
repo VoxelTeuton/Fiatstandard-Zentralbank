@@ -36,6 +36,16 @@ class RaumSpielAblage(
         spielstandDao.spielstandSpeichern(spiel.zuEntitaet())
     }
 
+    override suspend fun speichernFallsAktuell(bisher: GespeichertesSpiel, neu: GespeichertesSpiel) {
+        datenbank.withTransaction {
+            val alt = spielstandDao.spielstandLaden(neu.id)?.zuGespeichertemSpiel()?.fuerAktuelleRegeln()
+            require(alt == bisher) { "Die gespeicherte Partie wurde inzwischen geändert." }
+            val datensatz = neu.zuEntitaet()
+            check(datensatz.zuGespeichertemSpiel() == neu) { "Wiederladeprüfung fehlgeschlagen." }
+            spielstandDao.spielstandSpeichern(datensatz)
+        }
+    }
+
     override suspend fun spielLoeschen(id: Long) {
         require(id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         datenbank.withTransaction {

@@ -49,6 +49,18 @@ class WlanSpielHost private constructor(
         Thread(aufgabe, "fiatstandard-wlan-client").apply { isDaemon = true }
     }
     private var serverSocket: ServerSocket? = null
+    private var bluetooth: BluetoothSpielHost? = null
+
+    @Synchronized
+    fun bluetoothStarten(adapter: android.bluetooth.BluetoothAdapter) {
+        if (bluetooth == null) bluetooth = BluetoothSpielHost(adapter, bearbeiter)
+    }
+
+    @Synchronized
+    fun bluetoothBeenden() {
+        bluetooth?.close()
+        bluetooth = null
+    }
 
     val port: Int
         get() = serverSocket?.localPort ?: 0
@@ -73,6 +85,7 @@ class WlanSpielHost private constructor(
     }
 
     override fun close() {
+        bluetoothBeenden()
         aktiv.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -175,6 +188,7 @@ class WlanSpielHost private constructor(
             Collections.list(NetworkInterface.getNetworkInterfaces())
                 .asSequence()
                 .filter { it.isUp && !it.isLoopback }
+                .sortedByDescending { it.name.startsWith("wlan") }
                 .flatMap { Collections.list(it.inetAddresses).asSequence() }
                 .filterIsInstance<Inet4Address>()
                 .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }

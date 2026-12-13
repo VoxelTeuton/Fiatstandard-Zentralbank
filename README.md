@@ -8,6 +8,20 @@ außerhalb des Kerns.
 Voraussetzungen sind JDK 17 und für den Android-Build ein eingerichtetes Android
 SDK. Der Web-Client benötigt eine aktuelle Node.js-/npm-Installation.
 
+## Lokal spielen mit mk3
+
+Im Hauptmenü **Neues Spiel (Lokal)** wählen und die Spielplätze als Menschen
+einrichten. Anschließend die Ausstattung, den Warenkorb und die Karte festlegen.
+In Runde null platziert jeder seinen Hauptbahnhof und den Startbestand. Ab der
+ersten regulären Runde werden die Versorgung und die freien Aktionen getrennt
+bestätigt. Beim Spielerwechsel wird das Tablet weitergegeben.
+
+Die Debug-Variante für Tabletproben wird mit
+`./gradlew :apps:android:assembleDebug -Pgeraetetest=true` gebaut. Sie heißt
+**Fiatreich mk3**, hat die eigene Paketkennung `de.teutonstudio.zentralbank.mk3test`
+und speichert ihre Partien getrennt von der regulären App. Hinweise zu
+[Spielregeln und Tests](docs/UMBAU_MK3.md).
+
 ## Bauen und testen
 
 ```bash

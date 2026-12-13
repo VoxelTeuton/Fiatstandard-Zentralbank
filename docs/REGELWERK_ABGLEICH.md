@@ -1,6 +1,6 @@
 # Regelwerk und gemeinsame Engine
 
-Stand: 5. Dezember 2026. Maßgeblich ist `verfassung-artikel.tex` mit den dort
+Stand 13. Dezember 2026. Für neue Partien gilt mk3. Maßgeblich ist `verfassung-artikel.tex` mit den dort
 vereinbarten Bot-Ergänzungen. Regelversion `4.2.0-mk2` wendet die Zugendsperre
 auf die Fortsetzung an und rekonstruiert abgeschlossene Züge aus ihren Ereignissen. Bot-Policy, Technik und Grenzen beschreibt
 [BOT_SPIELER.md](BOT_SPIELER.md).
@@ -31,7 +31,7 @@ Abnahmen verwendbar.
 
 | Artikel | Voraussetzung | Wirkung und Zeitpunkt | Prüffall |
 |---|---|---|---|
-| 1 Geltung | MK2-Partie, konkrete Handlungsbefugnis | Besondere Voraussetzungen werden bei Ausführung geprüft | Kostenloses Startbauen erlaubt keinen ungültigen Standort. |
+| 1 Geltung | Versioniertes Profil, konkrete Handlungsbefugnis | Besondere Voraussetzungen werden bei Ausführung geprüft | Kostenloses Startbauen erlaubt keinen ungültigen Standort. |
 | 2 Teilnehmer | 3–7 Plätze, getrennte Identitäten | Eigentum und Zustimmung bleiben spielerbezogen; Bots bestätigen nur selbst | Zwei Menschen und ein Bot besitzen getrennte Konten; drei bis sieben Bots sind auch ohne Menschen erlaubt. |
 | 3 Ziel | Geregeltes Ausscheiden | Letzter aktiver Spieler gewinnt; keine Vermögenswertung | Zwei aktive Spieler und hohe Inflation beenden die Partie nicht. |
 | 4 Geld | Konten und Centbeträge | Spielerzahlung verteilt Geld, Bankzahlung entzieht es | 5 Mark zwischen Spielern ändern die Umlaufsumme nicht. |
@@ -40,27 +40,27 @@ Abnahmen verwendbar.
 | 7 Überschuldung | Marktwert/Schulden bzw. Bankplätze | Kennzahlen beenden nicht automatisch die Teilnahme | Anschlussverlust ohne fällige Pflicht löst keinen Schuldenstrich aus. |
 | 8 Gründung | Angezeigte Startkonfiguration | Startbestand einmal vor regulären Zügen | Standardstart: 100 Mark, 6 Nahrung und 6 Kohle. |
 | 9 Runde null | Offener zugelassener Startbestand | Kostenlose legale Platzierung, keine Produktion | Bot platziert seinen Hauptbahnhof; nächster Spieler folgt. |
-| 10 Spielfeld | Dreiecksraster | Ecken/Kanten und Feldnachbarschaft unterscheiden | Eckberührung allein erweitert das Einzugsgebiet nicht. |
-| 11 Bauabstand | Freier zulässiger Bauplatz | Mindestabstand und Gebäudetyp gelten beim Bau | Zwei Gebäude mit nur zwei Kanten Abstand werden abgelehnt. |
+| 10 Spielfeld | Dreiecksraster | Größter Gitterabstand der drei Feldecken | Eckberührung allein erweitert das Einzugsgebiet nicht. |
+| 11 Bauabstand | Freier zulässiger Bauplatz | Vier Kanten Abstand zum Hauptbahnhof, sonst drei | Zwei Gebäude mit nur zwei Kanten Abstand werden abgelehnt. |
 | 12 Schienen | Freie Landkante und Anschluss | Richtungsgrenzen gelten auch nach Abriss | Abriss darf keine unzulässige Dreifachverzweigung hinterlassen. |
 | 13 Baukosten | Vollständige Rohstoffe | Einsatz atomar beim Bau; Aufwertung zusätzlich | Fehlender Stahl verhindert den ganzen Bau. |
 | 14 Seewege | Eigene geeignete Endhäfen | Verbindung ruht bei Unterbrechung, bleibt grundsätzlich bestehen | Blockade aufheben aktiviert eine erhaltene Route erneut. |
-| 15 Einzug | Verwaltungsstandort und Landfelder | Erweiterung nach Feldkanten, stärkster zulässiger Faktor | Überlappende Standorte verdoppeln den Anlagenanspruch nicht. |
-| 16 Transport | Durchgehender freier Anschluss | Erreichbarkeit bestimmt Nutzbarkeit | Eine freie Ausweichstrecke erhält den Anschluss. |
+| 15 Einzug | Verwaltungsstandort und Landfelder | 24, 54 oder 96 Dreiecke bei voller Eignung, stärkster wirksamer Faktor | Überlappende Standorte verdoppeln den Anlagenanspruch nicht. |
+| 16 Transport | Durchgehender freier Anschluss | Erreichbare Schienennachbarn haben mindestens Faktor eins | Eine freie Ausweichstrecke erhält den Anschluss. |
 | 17 Neutrale Anlagen | Eigener zulässiger Anschluss | Voller eigener Ertrag, Sachwert anteilig | Zwei Nutzer teilen Sachwert, nicht ihren Ertrag. |
-| 18 Produktion | Nutzbare Anlage; vollständiger Einsatz | Abbau einmal, Verarbeitung freiwillig im Prozug | Zwei Raffinerieläufe ergeben 4 Diesel und 2 Schweröl. |
+| 18 Produktion | Nutzbare Anlage; vollständiger Einsatz | Abbau einmal, Verarbeitung im Prozug und ein Lauf je ungenutzter Anlage im Epizug | Zwei Raffinerieläufe im Prozug ergeben 4 Diesel und 2 Schweröl. |
 | 19 Versorgung | Eigener intakter Standort | Eigenversorgung und Restbedarf einmal je Zug | 4 Nahrung Ertrag minus 3 Eigenbedarf geben 1 frei. |
 | 20 Zug | Reguläre Runde und Spielerfolge | Prozug vor Epizug | Bauhandlungen ersetzen keine offene Versorgung. |
-| 21 Prozug | Begonnener Prozug mit Pflichtsnapshot | Abschluss erst nach allen Versorgungen und Zahlungen | Unversorgter Nebenbahnhof sperrt den Abschluss. |
-| 22 Epizug | Zugberechtigung und zulässige Aktion | Freie Aktionen, Rundenabschluss nach letztem Spieler | Speichern wiederholt keinen Ertrag. |
-| 23 Handel | Leistung, Gegenleistung und Zustimmung | Erst Annahme überträgt Bestände | Zwischen Angebot und Annahme ausgegebene Ware verhindert Annahme. |
+| 21 Prozug | Begonnener Prozug mit Pflichtsnapshot | Ziviler Bau und Handel parallel zu Pflichten | Ein unversorgter, angeschlossener Nebenbahnhof sperrt den Abschluss. |
+| 22 Epizug | Zugberechtigung und zulässige Aktion | Bau, Handel, Militär und ein Lauf je ungenutzter Anlage | Erst der letzte abgeschlossene Spielerzug beendet die Runde. |
+| 23 Handel | Leistung, Gegenleistung und Zustimmung | Angebot reserviert, Annahme bindet den Plan | Ein freier Planschritt kann die reservierte Ware nicht verbrauchen. |
 | 24 Preise | Vollzogenes eindeutiges Geschäft | Erster Preis sofort, später arithmetisches Rundenmittel | Einzelpreise 5 und 7 ergeben 6 unabhängig von Handelsmengen. |
 | 25 Außenhandel | Bepreiste Ware, freier eigener Hafen | Zugang bei jedem Geschäft neu geprüft | Blockierter einziger Hafen verhindert Import. |
 | 26 Außenpreis | Positive nutzbare Hafenzahl | Gesamtbetrag mit Auf-/Abschlag und Cent-Rundung | 3 Einheiten à 10 über einen Hafen: Import 39, Export 21. |
 | 27 Marktwert | Gebaute intakte bewertbare Sachwerte | Grundbau plus Aufwertung, neutrale Werte anteilig | Fehlender Stahlpreis erlaubt keine Teilbeleihung eines Bahnhofs. |
 | 28 Inflation | Zwei vollständige gleiche Warenkörbe | Relative Preisänderung beim Rundenabschluss | Fehlender Preis zu Rundenbeginn ergibt keine Rate. Änderungen am Vergleichskorb ändern den festgelegten Inflationswarenkorb nicht. |
-| 29 Leitzins | Berechenbare Inflation und Zielband | Ein/zwei Schritte, Untergrenze null | Alte Vertragszinsen ändern sich nicht rückwirkend. |
-| 30 Bankanleihe | Freier Platz, positive Einzelgrenze, Mindestzins | Neue Emission schafft Geld | Leeres Bankkonto verhindert zulässige Emission nicht. |
+| 29 Leitzins | Berechenbare Inflation und Zielband | Höchste erreichte Schwelle, Untergrenze null | Alte Vertragszinsen ändern sich nicht rückwirkend. |
+| 30 Bankanleihe | Freier Platz, positive Einzelgrenze, Mindestzins | Emission inklusive Grenzwerte, späterer Ankauf mit strengen Grenzen | Leeres Bankkonto verhindert zulässige Emission nicht. |
 | 31 Spieleranleihe | Vereinbarung und Mittel des Erwerbers | Bestehendes Geld geht an den Emittenten | Niemand kann einen Bot als Geldgeber stellvertretend bestätigen. |
 | 32 Fälligkeit | Emissionsrunde und Laufzeit | Zins ab Folgerunde, Tilgung nach Laufzeit ohne Extrazins | Runde 4/Laufzeit 3: Zins 5–7, Tilgung 8. |
 | 33 Aufstockung | Bestehende Forderung und neue zulässige Bedingungen | Alte Forderung ersetzt, nur Differenz ausgezahlt | 10 auf 15 schafft 5 zusätzliche Mark. |

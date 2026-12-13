@@ -96,6 +96,7 @@ internal enum class SpielKartenWerkzeug(
     HAUPTBAHNHOF("Hauptbahnhof", KartenZielModus.ECKE, BauteilTyp.HAUPTBAHNHOF),
     BAHNHOF("Bahnhof", KartenZielModus.ECKE, BauteilTyp.BAHNHOF),
     HAFEN("Hafen", KartenZielModus.ECKE, BauteilTyp.HAFEN),
+    FRACHTER_BAUEN("Frachter bauen", KartenZielModus.ECKE),
     FRACHTSCHIFF("Frachtschiff", KartenZielModus.ECKE, BauteilTyp.FRACHTSCHIFF),
     AUFWERTEN("Aufwerten", KartenZielModus.ECKE),
     ECKE_BELAGERN("Belagern", KartenZielModus.ECKE),
@@ -150,6 +151,12 @@ private val planbareWerkzeuge: List<SpielKartenWerkzeug> =
             eintrag != SpielKartenWerkzeug.HAUPTBAHNHOF
     }
 
+private val militaerWerkzeuge = setOf(
+    SpielKartenWerkzeug.PANZER_BAUEN, SpielKartenWerkzeug.KRIEGSSCHIFF_BAUEN,
+    SpielKartenWerkzeug.TRUPPE_BEWEGEN, SpielKartenWerkzeug.TRUPPE_ENTFERNEN,
+    SpielKartenWerkzeug.ECKE_BELAGERN,
+)
+
 internal fun planbareWerkzeugeAmOrt(ort: KartenOrt): List<SpielKartenWerkzeug> {
     val ziel = when (ort) {
         is KartenOrt.Ecke -> KartenZielModus.ECKE
@@ -176,6 +183,7 @@ internal fun direkteKartenAuswahlAktiv(
 
 private val SpielKartenWerkzeug.planungsKosten: Map<Rohstoff, Int>?
     get() = when {
+        this == SpielKartenWerkzeug.FRACHTER_BAUEN -> BauteilTyp.FRACHTSCHIFF.kosten
         startBauteil != null -> startBauteil.kosten
         startKriegsEinheit != null -> emptyMap()
         else -> null
@@ -417,6 +425,8 @@ fun KartenSpielBildschirm(
                 EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN.kosten
                 else -> null
             }
+            is SpielEreignis.SeewegEingerichtet -> if (planungsZustand.mk3) emptyMap() else typ.planungsKosten
+            is SpielEreignis.EckGebaeudeGebaut -> BauteilTyp.valueOf(ereignis.typ.name).kosten
             else -> typ.planungsKosten
         } ?: run {
             planungsFehler = "Für dieses Vorhaben ist kein Rohstoffbedarf definiert."
@@ -624,6 +634,7 @@ fun KartenSpielBildschirm(
                 ) else SpielWerkzeugleiste(
                     modifier = leistenModifier,
                     werkzeug = werkzeug,
+                    militaerAktiv = zustand.zugStatus?.phase == ZugPhase.Epizug,
                     beiWerkzeug = { neu ->
                         beendeTruppenbewegung()
                         werkzeug = neu
@@ -841,7 +852,9 @@ fun KartenSpielBildschirm(
                                 ) {
                                     Text(
                                         if (werkzeug == SpielKartenWerkzeug.FRACHTSCHIFF) {
-                                            "Frachtschiff: ${if (seewegStart == null) "ersten" else "zweiten"} Hafen wählen"
+                                            if (zustand.mk3 && seewegBearbeitungId == null)
+                                                "Hafen zweimal antippen zum Bauen oder Gegenhafen für die Route wählen"
+                                            else "Frachtschiff: ${if (seewegStart == null) "ersten" else "zweiten"} Hafen wählen"
                                         } else {
                                             "${werkzeug.beschriftung}: ${werkzeug.ziel.name.lowercase()} auf der Karte wählen"
                                         },
@@ -997,7 +1010,10 @@ fun KartenSpielBildschirm(
         }
         BauobjektAuswahl(
             ort = bauort,
-            werkzeuge = werkzeuge,
+            werkzeuge = (if (zustand.zugStatus?.phase == ZugPhase.Epizug) werkzeuge else werkzeuge - militaerWerkzeuge) +
+                if (zustand.mk3 && SpielKartenWerkzeug.FRACHTSCHIFF in werkzeuge)
+                    listOf(SpielKartenWerkzeug.FRACHTER_BAUEN) else emptyList(),
+            flotteAktiv = zustand.mk3,
             fehlermeldung = planungsFehler,
             auswahlAktiv = kartenDatenAktuell,
             beiSchliessen = { bauauswahlOffen = false; planungsFehler = null },
@@ -1325,6 +1341,7 @@ private fun BauwerkWarenkorb(
 
 @Composable
 private fun BauobjektAuswahl(
+    flotteAktiv: Boolean,
     ort: KartenOrt,
     werkzeuge: List<SpielKartenWerkzeug>,
     fehlermeldung: String?,
@@ -1356,8 +1373,9 @@ private fun BauobjektAuswahl(
                                     Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp))
                                 }
                                 Column {
-                                    Text(eintrag.beschriftung)
-                                    eintrag.planungsKosten?.takeIf { it.isNotEmpty() }?.let { kosten ->
+                                    val seeweg = flotteAktiv && eintrag == SpielKartenWerkzeug.FRACHTSCHIFF
+                                    Text(if (seeweg) "Freien Frachter zuweisen" else eintrag.beschriftung)
+                                    if (!seeweg) eintrag.planungsKosten?.takeIf { it.isNotEmpty() }?.let { kosten ->
                                         Text(kosten.alsKostenText(), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -1416,6 +1434,7 @@ private fun StartbauLeiste(
 private fun SpielWerkzeugleiste(
     modifier: Modifier,
     werkzeug: SpielKartenWerkzeug,
+    militaerAktiv: Boolean,
     beiWerkzeug: (SpielKartenWerkzeug) -> Unit,
     beiRueckgaengig: () -> Unit,
     beiWiederholen: () -> Unit,
@@ -1424,13 +1443,14 @@ private fun SpielWerkzeugleiste(
         modifier = modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val sichtbareWerkzeuge = if (militaerAktiv) SpielKartenWerkzeug.entries else SpielKartenWerkzeug.entries - militaerWerkzeuge
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = beiRueckgaengig) { Text("Rückgängig") }
             OutlinedButton(onClick = beiWiederholen) { Text("Wiederholen") }
         }
         Text("Ecke", style = MaterialTheme.typography.titleSmall)
         WerkzeugChips(
-            werkzeuge = SpielKartenWerkzeug.entries.filter { it.ziel == KartenZielModus.ECKE }
+            werkzeuge = sichtbareWerkzeuge.filter { it.ziel == KartenZielModus.ECKE }
                 .filterNot {
                     it == SpielKartenWerkzeug.HAUPTBAHNHOF ||
                         it == SpielKartenWerkzeug.AUFWERTEN
@@ -1440,7 +1460,7 @@ private fun SpielWerkzeugleiste(
         )
         Text("Kante", style = MaterialTheme.typography.titleSmall)
         WerkzeugChips(
-            werkzeuge = SpielKartenWerkzeug.entries.filter {
+            werkzeuge = sichtbareWerkzeuge.filter {
                 it.ziel == KartenZielModus.KANTE &&
                     it != SpielKartenWerkzeug.TRUPPE_BEWEGEN
             },
@@ -1449,7 +1469,7 @@ private fun SpielWerkzeugleiste(
         )
         Text("Feld", style = MaterialTheme.typography.titleSmall)
         WerkzeugChips(
-            werkzeuge = SpielKartenWerkzeug.entries.filter {
+            werkzeuge = sichtbareWerkzeuge.filter {
                 it.ziel == KartenZielModus.FELD
             },
             ausgewaehlt = werkzeug,
@@ -1512,7 +1532,16 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
             (ziel as KartenOrt.Ecke).position,
         )
         SpielKartenWerkzeug.BAHNHOF -> eckGebaeude(spieler, ziel, EckGebaeudeTyp.BAHNHOF)
-        SpielKartenWerkzeug.HAFEN -> eckGebaeude(spieler, ziel, EckGebaeudeTyp.HAFEN)
+        SpielKartenWerkzeug.HAFEN -> {
+            val ort = (ziel as KartenOrt.Ecke).position
+            val gleis = zustand.karte?.belegung?.kanten.orEmpty().any {
+                it.zustand == BauwerkZustand.INTAKT && (it.position.anfang == ort || it.position.ende == ort)
+            }
+            if (!zustand.mk3 || gleis || zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL)
+                eckGebaeude(spieler, ziel, EckGebaeudeTyp.HAFEN)
+            else hafenUeberSee(zustand, ort, seewegStart?.position)
+        }
+        SpielKartenWerkzeug.FRACHTER_BAUEN -> SpielEreignis.FrachtschiffGebaut(spieler, (ziel as KartenOrt.Ecke).position)
         SpielKartenWerkzeug.FRACHTSCHIFF -> {
             val hafenA = requireNotNull(seewegStart) { "Bitte zuerst den ersten Hafen wählen." }
             val hafenB = ziel as KartenOrt.Ecke
@@ -1523,6 +1552,14 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
                     hafenA = hafenA.position,
                     hafenB = hafenB.position,
                 )
+            }
+            if (zustand.mk3) {
+                if (hafenA == hafenB) return SpielEreignis.FrachtschiffGebaut(spieler, hafenA.position)
+                if (zustand.karte?.belegung?.eckenNachPosition?.get(hafenB.position) == null)
+                    return hafenUeberSee(zustand, hafenB.position, hafenA.position)
+                val frachter = requireNotNull(de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+                    .freieFrachter(zustand, spieler).firstOrNull()) { "Zuerst einen freien Frachter bereitstellen." }
+                return SpielEreignis.SeewegEingerichtet(frachter.id, spieler, hafenA.position, hafenB.position, FrachtRichtung.A_NACH_B)
             }
             val vorhandeneIds = zustand.karte?.belegung?.seewege.orEmpty().mapTo(mutableSetOf()) {
                 it.id
@@ -1657,6 +1694,21 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
             KartenAenderungsGrund.SPIELERAKTION,
         )
     }
+}
+
+private fun hafenUeberSee(zustand: SpielZustand, ort: KartenEcke, ziel: KartenEcke?): SpielEreignis.EckGebaeudeGebaut {
+    val spieler = requireNotNull(zustand.aktiverSpieler)
+    val flotte = de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+    val frei = flotte.freieFrachter(zustand, spieler)
+    require(frei.isNotEmpty()) { "Ohne Gleis braucht der Hafen einen freien Frachter." }
+    val haefen = flotte.angeschlosseneHaefen(zustand, spieler).filter { ziel == null || ziel == it }.sorted()
+    require(haefen.isNotEmpty()) { "Ein angebundener eigener Gegenhafen fehlt." }
+    val probe = zustand.mitZusaetzlichenRohstoffen(fehlendeBauRohstoffe(zustand, BauteilTyp.HAFEN))
+    val optionen = haefen.map { gegenhafen ->
+        SpielEreignis.EckGebaeudeGebaut(spieler, ort, EckGebaeudeTyp.HAFEN,
+            de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss(gegenhafen, frei.first().id))
+    }
+    return optionen.firstOrNull { SpielRegelwerk.wendeAn(probe, it).isSuccess } ?: optionen.first()
 }
 
 private fun eckGebaeude(

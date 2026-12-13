@@ -5,6 +5,7 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    sourceSets.test { kotlin.srcDir(rootProject.file("testdaten/kotlin")) }
 }
 
 dependencies {

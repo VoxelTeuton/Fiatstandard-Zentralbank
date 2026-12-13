@@ -37,13 +37,18 @@ internal object OffshoreRegelwerk {
                 require(auftraege.size <= 1) { "Entferne zuerst die überzähligen Ölaufträge der Bohrinselgruppe." }
                 val bisher = auftraege.singleOrNull()
                 val vorhanden = aktion.vorhandenerFrachter
-                val eigenerFrachter = vorhanden == null
+                val eigenerFrachter = zustand.mk3 || vorhanden == null
                 val schiff = vorhanden ?: bisher?.takeIf(Oelauftrag::eigenerFrachter)?.schiff
                     ?: "seeweg-${zustand.naechsteSeewegNummer}"
                 require(zustand.zugStatus?.prozug?.oelabholungen.orEmpty().none {
                     it.auftrag.schiff == schiff || it.auftrag.insel in gruppe
                 }) { "Der Frachter ist bis Zugende auf Ölauftrag." }
-                if (vorhanden != null) {
+                if (zustand.mk3) {
+                    require(vorhanden != null && de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+                        .freieFrachter(zustand, aktion.spieler).any { it.id == schiff && it.heimathafen == aktion.hafen }) {
+                        "Ein Ölauftrag benötigt einen freien Frachter am Zielhafen."
+                    }
+                } else if (vorhanden != null) {
                     require(karte.belegung.seewege.any {
                         it.id == schiff && it.besitzer == aktion.spieler &&
                             aktion.hafen in listOf(it.hafenA, it.hafenB)
@@ -53,7 +58,7 @@ internal object OffshoreRegelwerk {
                     }
                 }
                 val auftrag = Oelauftrag(schiff, aktion.spieler, bisher?.insel ?: aktion.feld, aktion.hafen, eigenerFrachter)
-                val neu = eigenerFrachter && bisher?.eigenerFrachter != true
+                val neu = !zustand.mk3 && eigenerFrachter && bisher?.eigenerFrachter != true
                 val stand = if (neu) {
                     RohstoffRegelwerk.rohstoffeBuchen(zustand, aktion.spieler, BauteilTyp.FRACHTSCHIFF.kosten, -1)
                         .copy(naechsteSeewegNummer = zustand.naechsteSeewegNummer + 1)

@@ -17,6 +17,11 @@ class PlanungsPersistenzTest {
         val gespeichert = sitzung.alsGespeichertesSpiel(7)
         val entitaet = gespeichert.zuEntitaet()
         assertEquals(gespeichert, entitaet.zuGespeichertemSpiel())
-        assertTrue(entitaet.copy(planungJson = "{}").zuGespeichertemSpiel().planungen.isEmpty())
+        val alt = entitaet.copy(formatVersion = 5, planungJson = "{}").zuGespeichertemSpiel()
+        assertTrue(alt.planungen.isEmpty())
+        assertEquals("4.5.0-mk2", alt.engineVersion)
+        assertThrows(IllegalArgumentException::class.java) {
+            entitaet.copy(planungJson = "{}").zuGespeichertemSpiel()
+        }
     }
 }

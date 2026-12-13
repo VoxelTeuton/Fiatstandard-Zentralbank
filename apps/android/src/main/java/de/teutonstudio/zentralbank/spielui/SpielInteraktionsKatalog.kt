@@ -35,11 +35,14 @@ object SpielInteraktionsKatalog {
         is SpielAktion.SpielerStilSetzen -> global(aktion, "Spielstil ändern")
         is SpielAktion.HauptbahnhofPlatzieren -> ort(aktion, KartenOrt.Ecke(aktion.ecke), "Hauptbahnhof platzieren")
         is SpielAktion.StartaufstellungBestaetigen -> global(aktion, "Aufstellung bestätigen")
-        is SpielAktion.EckGebaeudeBauen -> ort(aktion, KartenOrt.Ecke(aktion.ecke), "${aktion.typ.name.lowercase().replace('_', ' ')} bauen")
+        is SpielAktion.EckGebaeudeBauen -> ort(aktion, KartenOrt.Ecke(aktion.ecke), aktion.seeanschluss?.let {
+            "Hafen über See · ${it.frachter} · Gegenhafen (${it.gegenhafen.x}, ${it.gegenhafen.y})"
+        } ?: "${aktion.typ.name.lowercase().replace('_', ' ')} bauen")
         is SpielAktion.EckGebaeudeAufwerten -> ort(aktion, KartenOrt.Ecke(aktion.ecke), "Gebäude aufwerten")
         is SpielAktion.SchieneBauen -> ort(aktion, KartenOrt.Kante(aktion.kante), "Handelslinie bauen")
         is SpielAktion.AnlageErrichten -> ort(aktion, KartenOrt.Feld(aktion.feld), "Anlage errichten")
         is SpielAktion.BelegungAbreissen -> ort(aktion, aktion.ort, "Belegung entfernen")
+        is SpielAktion.FrachtschiffBauen -> ort(aktion, KartenOrt.Ecke(aktion.hafen), "Frachtschiff bauen · 2 Stahl")
         is SpielAktion.SeewegEinrichten -> ort(aktion, KartenOrt.Ecke(aktion.hafenA), "Seeweg einrichten")
         is SpielAktion.SeewegEntfernen -> SpielInteraktion(aktion, SpielInteraktionsBezug.Global, "Seeweg entfernen")
         is SpielAktion.Offshore -> ort(aktion, KartenOrt.Feld(aktion.feld), when (aktion) {
@@ -58,7 +61,10 @@ object SpielInteraktionsKatalog {
         is SpielAktion.AnleiheFreiwilligZurueckkaufen -> global(aktion, "Anleihe zurückkaufen")
         is SpielAktion.AnleiheAufstocken -> global(aktion, "Neuverschuldung")
         is SpielAktion.SchuldenstrichDurchfuehren -> global(aktion, "Schuldenstrich durchführen")
-        is SpielAktion.HandelsangebotErstellen -> global(aktion, "Handelsangebot erstellen")
+        is SpielAktion.HandelsangebotErstellen -> global(aktion,
+            "${aktion.empfaenger?.wert ?: "Alle"} · " +
+                if (aktion.geforderteRohstoffe.isNotEmpty()) "Kauf ${aktion.geforderteRohstoffe.warenText()} für ${aktion.angebotenerGeldbetrag.zuMarkString()}"
+                else "Verkauf ${aktion.angeboteneRohstoffe.warenText()} für ${aktion.geforderterGeldbetrag.zuMarkString()}")
         is SpielAktion.HandelsangebotAnnehmen -> angebot(aktion, aktion.angebot.wert.toString(), "Handelsangebot annehmen")
         is SpielAktion.HandelsangebotAblehnen -> angebot(aktion, aktion.angebot.wert.toString(), "Handelsangebot ablehnen")
         is SpielAktion.HandelsangebotZurueckziehen -> angebot(aktion, aktion.angebot.wert.toString(), "Handelsangebot zurückziehen")

@@ -30,12 +30,20 @@ data class SpielBeobachtung(
     val wirtschaft: WirtschaftsBeobachtung? = null,
     val startaufstellung: StartaufstellungBeobachtung? = null,
     val lager: LagerBeobachtung? = null,
+    val regelVersion: String = de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2,
+    val handelsbelege: List<Handelsbeleg> = emptyList(),
+    val freieFrachter: List<Frachter> = emptyList(),
+    val freiVerfuegbar: FreierBestand? = null,
+    val zahlungskalender: List<Zahlungsreihe> = emptyList(),
 ) {
     val eigeneWirtschaft: SpielerBeobachtung
         get() = spieler.single { it.id == betrachtenderSpieler }
     val gegner: List<SpielerBeobachtung>
         get() = spieler.filter { it.id != betrachtenderSpieler }
 }
+
+@Serializable
+data class Zahlungsreihe(val anleihe: Anleihe, val empfaenger: KontoId, val offen: Geld)
 
 @Serializable
 data class StartaufstellungBeobachtung(
@@ -172,6 +180,8 @@ sealed interface AngebotBeobachtung {
         val angebotenerGeldbetrag: Geld,
         val geforderterGeldbetrag: Geld,
         override val status: String,
+        val mindestabnahme: Int? = null,
+        val kuerzel: String = "",
     ) : AngebotBeobachtung
 
     @Serializable

@@ -2,6 +2,8 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleihenAngebot
+import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
+import de.teutonstudio.zentralbank.fachlogik.modell.frei
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebot
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
@@ -34,8 +36,25 @@ internal object AngebotsRegelwerk {
         require(
             angebot.geforderteRohstoffe.isNotEmpty() || angebot.geforderterGeldbetrag > Geld.NULL,
         ) { "Ein Handelsangebot muss eine Gegenleistung fordern." }
-        return zustand.copy(
-            handelsAngebote = (zustand.handelsAngebote + angebot).sortedBy { it.id.wert },
+        require(angebot.kuerzel.length <= 2048)
+        angebot.mindestabnahme?.let { minimum ->
+            val menge = angebot.angeboteneRohstoffe.values.singleOrNull()
+            require(zustand.mk3 && menge != null && minimum in 1..menge &&
+                angebot.geforderteRohstoffe.isEmpty() && angebot.angebotenerGeldbetrag.istNull() &&
+                angebot.geforderterGeldbetrag.centWert.mod(menge.toBigInteger()).signum() == 0) {
+                "Teilverkauf braucht eine Ware, eine gültige Mindestmenge und einen centgenauen Stückpreis."
+            }
+        }
+        val basis = angebot.gegenangebotZu?.let { id ->
+            val alt = zustand.handelsAngebote.single { it.id == id }
+            require(zustand.mk3 && alt.empfaenger == angebot.anbieter && alt.anbieter == angebot.empfaenger) {
+                "Ein Gegenangebot gehört zu denselben beiden Parteien."
+            }
+            pruefeAntwort(alt, angebot.anbieter)
+            zustand.handelsstatusAendern(alt, HandelsAngebotStatus.ABGELEHNT)
+        } ?: zustand
+        return basis.copy(
+            handelsAngebote = (basis.handelsAngebote + angebot).sortedBy { it.id.wert },
             naechsteAngebotsNummer = zustand.naechsteAngebotsNummer + 1L,
         )
     }
@@ -44,9 +63,29 @@ internal object AngebotsRegelwerk {
         zustand: SpielZustand,
         ereignis: SpielEreignis.HandelsangebotAngenommen,
     ): SpielZustand {
-        val angebot = zustand.handelsAngebote.firstOrNull { it.id == ereignis.angebot }
+        val original = zustand.handelsAngebote.firstOrNull { it.id == ereignis.angebot }
             ?: error("Das Handelsangebot existiert nicht.")
-        pruefeAntwort(angebot, ereignis.angenommenVon)
+        pruefeAntwort(original, ereignis.angenommenVon)
+        require(ereignis.kuerzel.length <= 2048)
+        var rest = original.copy(status = HandelsAngebotStatus.ANGENOMMEN)
+        val angebot = ereignis.teilmenge?.let { menge ->
+            val minimum = requireNotNull(original.mindestabnahme) { "Nur Komplettverkauf erlaubt." }
+            val (ware, vorrat) = original.angeboteneRohstoffe.entries.single()
+            require(zustand.mk3 && menge in minimum..vorrat) { "Diese Teilmenge ist nicht mehr verfügbar." }
+            val preis = original.geforderterGeldbetrag.geteiltDurch(vorrat)
+            if (vorrat > menge) rest = original.copy(
+                angeboteneRohstoffe = mapOf(ware to vorrat - menge),
+                geforderterGeldbetrag = preis * (vorrat - menge),
+                status = if (vorrat - menge < minimum) HandelsAngebotStatus.ABGELAUFEN else HandelsAngebotStatus.OFFEN,
+            )
+            original.copy(angeboteneRohstoffe = mapOf(ware to menge), geforderterGeldbetrag = preis * menge)
+        } ?: original
+        if (zustand.mk3) {
+            val frei = zustand.frei(ereignis.angenommenVon)
+            require(frei.geld >= angebot.geforderterGeldbetrag && angebot.geforderteRohstoffe.all {
+                (art, menge) -> frei.rohstoffe.getOrDefault(art, 0) >= menge
+            }) { "Die Gegenleistung ist nicht gedeckt." }
+        }
         var danach = rohstoffeUebertragen(
             zustand,
             angebot.anbieter,
@@ -84,7 +123,17 @@ internal object AngebotsRegelwerk {
             val preis = if (reinerVerkauf) angebot.geforderterGeldbetrag else angebot.angebotenerGeldbetrag
             danach = HandelsRegelwerk.run { danach.marktpreisBeobachten(r, preis, q) }
         }
-        return danach.handelsstatusAendern(angebot, HandelsAngebotStatus.ANGENOMMEN)
+        if (!zustand.mk3) return danach.handelsstatusAendern(angebot, HandelsAngebotStatus.ANGENOMMEN)
+        val zug = requireNotNull(zustand.zugStatus)
+        val nummer = "H-${zustand.rundenzähler}-${angebot.id.wert.toString().padStart(2, '0')}"
+        val teil = zustand.handelsbelege.count { it.leistung.id == angebot.id } + 1
+        val beleg = Handelsbeleg(if (original.mindestabnahme == null) nummer else "$nummer-$teil",
+            zustand.rundenzähler, zug.zugId, zug.phase, angebot.copy(status = HandelsAngebotStatus.ANGENOMMEN),
+            ereignis.angenommenVon, ereignis.kuerzel)
+        return danach.copy(
+            handelsAngebote = danach.handelsAngebote.map { if (it.id == angebot.id) rest else it },
+            handelsbelege = danach.handelsbelege + beleg,
+        )
     }
 
     fun handelsangebotAblehnen(

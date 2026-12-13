@@ -92,6 +92,15 @@ class WlanLobbyClient(
         inhalt: String = "",
         token: String? = null,
     ): T {
+        if (endpunkt.host.startsWith("bt:")) {
+            val kopf = token?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
+            val antwort = BluetoothSpiel.anfragen(endpunkt.host, NetzwerkAnfrage(methode, pfad, kopf, inhalt))
+            if (antwort.status !in 200..299) {
+                val grund = runCatching { json.decodeFromString<FehlerAntwortDto>(antwort.inhalt).meldung }.getOrNull()
+                throw IOException(grund ?: "Bluetooth-Anfrage abgelehnt (${antwort.status}).")
+            }
+            return json.decodeFromString(antwort.inhalt)
+        }
         val verbindung = (URL(endpunkt.basisUrl + pfad).openConnection() as HttpURLConnection).apply {
             requestMethod = methode
             connectTimeout = 5_000

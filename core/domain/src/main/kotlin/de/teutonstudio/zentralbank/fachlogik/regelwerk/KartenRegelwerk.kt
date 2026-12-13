@@ -3,6 +3,9 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 import de.teutonstudio.zentralbank.fachlogik.ereignis.KartenAenderungsGrund
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.Frachter
+import de.teutonstudio.zentralbank.fachlogik.modell.kantenAbstand
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ErreichbarkeitsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
@@ -76,7 +79,7 @@ internal object KartenRegelwerk {
         require(angrenzendeFelder(ereignis.ecke).all { feld -> feld in karte.landNachPosition }) {
             "Ein Hauptbahnhof kann nur an einer Ecke mit sechs Geländefeldern stehen."
         }
-        pruefeEckMindestabstand(karte, ereignis.ecke)
+        pruefeEckMindestabstand(karte, ereignis.ecke, hauptbahnhof = true)
 
         val neueEcken = karte.belegung.ecken + EckBelegung(
             position = ereignis.ecke,
@@ -137,6 +140,11 @@ internal object KartenRegelwerk {
         ) {
             "Großbahnhof und Großhafen entstehen ausschließlich durch Aufwertung."
         }
+        val anschluss = ereignis.seeanschluss
+        require(anschluss == null || (zustand.mk3 && ereignis.typ == EckGebaeudeTyp.HAFEN &&
+            zustand.spielabschnitt == Spielabschnitt.REGULAER)) {
+            "Ein Seeanschluss ist nur beim regulären Hafenbau im Profil mk3 möglich."
+        }
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             return startEckGebaeudePlatzieren(zustand, ereignis)
         }
@@ -148,7 +156,13 @@ internal object KartenRegelwerk {
             "Die Teichmitte eines Spezialfelds darf nicht bebaut werden."
         }
         pruefeEckMindestabstand(karte, ereignis.ecke)
-        pruefeHandelslinienAnschluss(karte, ereignis.ecke)
+        require(anschluss == null || anschluss.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) {
+            "Der neue Hafen braucht den Frachtweg zum angebundenen Gegenhafen."
+        }
+        if (anschluss == null) pruefeHandelslinienAnschluss(karte, ereignis.ecke)
+        else require(anschluss.gegenhafen in FlottenAuswertung.angeschlosseneHaefen(zustand, ereignis.spieler)) {
+            "Der eigene Gegenhafen muss bereits mit dem Hauptbahnhof verbunden sein."
+        }
         if (ereignis.typ == EckGebaeudeTyp.HAFEN || ereignis.typ == EckGebaeudeTyp.GROSSHAFEN) {
             require(KartenAuswertung.istHafenstandort(karte, ereignis.ecke)) {
                 "Ein Hafen braucht mindestens zwei Wasser- und zwei angrenzende Geländefelder."
@@ -156,7 +170,7 @@ internal object KartenRegelwerk {
         }
         val nachKosten = bucheBauteil(zustand, ereignis.spieler, ereignis.typ.bauteilTyp(), 1)
         val aktuelleKarte = requireNotNull(nachKosten.karte)
-        return nachKosten.copy(
+        val gebaut = nachKosten.copy(
             karte = aktuelleKarte.copy(
                 belegung = aktuelleKarte.belegung.copy(
                     ecken = (aktuelleKarte.belegung.ecken + EckBelegung(
@@ -168,6 +182,14 @@ internal object KartenRegelwerk {
                 ),
             ),
         )
+        if (anschluss == null) return gebaut
+        val verbunden = seewegEinrichten(gebaut, SpielEreignis.SeewegEingerichtet(
+            anschluss.frachter, ereignis.spieler, ereignis.ecke, anschluss.gegenhafen, anschluss.richtung,
+        ))
+        require(ereignis.ecke in FlottenAuswertung.angeschlosseneHaefen(verbunden, ereignis.spieler)) {
+            "Der neue Hafen braucht einen freien Seeweg in Richtung Hauptbahnhof."
+        }
+        return verbunden
     }
 
     fun eckGebaeudeAufwerten(
@@ -453,6 +475,21 @@ internal object KartenRegelwerk {
         }
     }
 
+    fun frachtschiffBauen(zustand: SpielZustand, ereignis: SpielEreignis.FrachtschiffGebaut): SpielZustand {
+        regulaereKarte(zustand)
+        require(zustand.mk3) { "Einzelne Frachter erfordern das Regelprofil mk3." }
+        require(ereignis.hafen in FlottenAuswertung.angeschlosseneHaefen(zustand, ereignis.spieler)) {
+            "Der Bau benötigt einen eigenen, angeschlossenen Hafen."
+        }
+        val id = "frachter-${zustand.naechsteSeewegNummer}"
+        require(zustand.flotte.none { it.id == id })
+        val bezahlt = bucheBauteil(zustand, ereignis.spieler, BauteilTyp.FRACHTSCHIFF, 1)
+        return bezahlt.copy(
+            flotte = bezahlt.flotte + Frachter(id, ereignis.spieler, ereignis.hafen),
+            naechsteSeewegNummer = Math.incrementExact(bezahlt.naechsteSeewegNummer),
+        )
+    }
+
     fun seewegEinrichten(
         zustand: SpielZustand,
         ereignis: SpielEreignis.SeewegEingerichtet,
@@ -462,10 +499,23 @@ internal object KartenRegelwerk {
         require(karte.belegung.seewege.none { it.id == ereignis.id }) {
             "Die Seeweg-ID ist bereits vergeben."
         }
-        val nachKosten = bucheBauteil(zustand, ereignis.spieler, BauteilTyp.FRACHTSCHIFF, 1)
+        val nachKosten = if (zustand.mk3) {
+            val frei = FlottenAuswertung.freieFrachter(zustand, ereignis.spieler)
+            require(frei.any { it.id == ereignis.id && it.heimathafen in listOf(ereignis.hafenA, ereignis.hafenB) }) {
+                "Kein freier, erreichbarer Frachter mit dieser Kennung an einem der beiden Häfen."
+            }
+            for (ort in listOf(ereignis.hafenA, ereignis.hafenB)) {
+                val hafen = karte.belegung.eckenNachPosition[ort]
+                require(hafen != null && hafen.besitzer == ereignis.spieler &&
+                    hafen.typ.frachterLiegeplaetze > 0 && hafen.zustand == BauwerkZustand.INTAKT) {
+                    "Beide Häfen müssen eigene intakte Häfen sein."
+                }
+            }
+            zustand
+        } else bucheBauteil(zustand, ereignis.spieler, BauteilTyp.FRACHTSCHIFF, 1)
         val aktuelleKarte = requireNotNull(nachKosten.karte)
         return nachKosten.copy(
-            naechsteSeewegNummer = zustand.naechsteSeewegNummer + 1L,
+            naechsteSeewegNummer = zustand.naechsteSeewegNummer + if (zustand.mk3) 0L else 1L,
             karte = aktuelleKarte.copy(
                 belegung = aktuelleKarte.belegung.copy(
                     seewege = (aktuelleKarte.belegung.seewege + SeewegBelegung(
@@ -490,6 +540,12 @@ internal object KartenRegelwerk {
         require(bisher.besitzer == ereignis.spieler) { "Nur der Besitzer darf den Seeweg entfernen." }
         require(zustand.zugStatus?.prozug?.oelabholungen.orEmpty().none { it.auftrag.schiff == bisher.id }) {
             "Der Frachter ist bis Zugende auf Ölauftrag."
+        }
+        if (zustand.mk3) {
+            require(zustand.oelauftraege.none { it.schiff == bisher.id }) { "Zuerst den Ölauftrag lösen." }
+            return zustand.mitBelegung { belegung ->
+                belegung.copy(seewege = belegung.seewege.filterNot { it.id == bisher.id })
+            }
         }
         return bucheBauteil(
             zustand,
@@ -1080,7 +1136,14 @@ internal object KartenRegelwerk {
     private fun pruefeEckMindestabstand(
         karte: Spielkarte,
         ecke: KartenEcke,
+        hauptbahnhof: Boolean = false,
     ) {
+        if (karte.gitterringe) {
+            require(karte.belegung.ecken.none {
+                (hauptbahnhof || it.typ == EckGebaeudeTyp.HAUPTBAHNHOF) &&
+                    kantenAbstand(ecke, it.position, 3) != null
+            }) { "Zum Hauptbahnhof müssen mindestens vier Kanten Abstand bleiben." }
+        }
         if (karte.belegung.ecken.isEmpty()) return
         // Der Abstand gilt auf dem unbegrenzten Gitter. Die kleine Umgebung
         // der neuen Ecke einmal prüfen, statt je Bestandsbauwerk erneut zu suchen.

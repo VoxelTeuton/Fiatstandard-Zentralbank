@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +26,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
+import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand
+import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import de.teutonstudio.zentralbank.spielui.BotSpielLeiste
 import de.teutonstudio.zentralbank.spielui.EventDatenseite
@@ -56,14 +62,49 @@ class SpielrandLayoutTest {
     @Test
     fun wlanSpielZeigtAlleRohstoffeUeberDerUnterleiste() {
         val beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler.id)
+        val plan = PhasenRohstoffBestand(spieler.id, 1, ZugPhase.Prozug, spieler.rohstoffe, spieler.rohstoffe,
+            mapOf(Rohstoff.ZIEGEL to 20, Rohstoff.HOLZ to 27))
         compose.setContent {
             CZBOracleRechnerTheme(darkTheme = false) {
                 Box(Modifier.size(420.dp, 280.dp)) {
-                    WlanPartieHud(SpielUiZustand(beobachtung = beobachtung), {}, {})
+                    WlanPartieHud(SpielUiZustand(beobachtung = beobachtung), {}, {},
+                        planAntwort = SpielBeobachtungAntwortDto(spielId = "1", spieler = spieler.id.wert,
+                            revision = 0, beobachtung = beobachtung, rohstoffPlan = plan))
                 }
             }
         }
         pruefeLeisten()
+        compose.onNodeWithTag("rohstoff-bestand:HOLZ").performScrollTo().assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Holz, Phasenbeginn 23, nach Planung 27, Zuwachs"))
+    }
+
+    @Test
+    fun rohstoffkarteZeigtAbsolutenPlanbestandUnterDemStartUndDasSymbolRechts() {
+        val anfang = mapOf(Rohstoff.HOLZ to 20, Rohstoff.ZIEGEL to 3)
+        val plan = PhasenRohstoffBestand(spieler.id, 1, ZugPhase.Prozug, anfang, anfang,
+            mapOf(Rohstoff.HOLZ to 16, Rohstoff.ZIEGEL to 4))
+        compose.setContent {
+            CZBOracleRechnerTheme(darkTheme = false) {
+                Box(Modifier.size(420.dp, 280.dp)) {
+                    Spielmenü(zustand, "", null, {}, {}, {}, rohstoffPlan = plan) {}
+                }
+            }
+        }
+        compose.onNodeWithTag("rohstoff-bestand:HOLZ").performScrollTo().assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Holz, Phasenbeginn 20, nach Planung 16, Verbrauch"))
+        val start = compose.onNodeWithTag("rohstoff-start:HOLZ", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val vorschau = compose.onNodeWithTag("rohstoff-plan:HOLZ", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val symbol = compose.onNodeWithTag("rohstoff-symbol:HOLZ", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(start.bottom <= vorschau.top)
+        assertTrue(vorschau.right <= symbol.left)
+        compose.onNodeWithTag("rohstoff-bestand:ZIEGEL").performScrollTo().assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Ziegel, Phasenbeginn 3, nach Planung 4, Zuwachs"))
     }
 
     @Test
@@ -119,9 +160,7 @@ class SpielrandLayoutTest {
 
     private fun zeigeSpielMitBot(breite: Dp) {
         val mitBot = zustand.copy(spieler = zustand.spieler + Spieler(SpielerId("bot"), "Bot", steuerung = SpielerSteuerung.BOT))
-        val arbeitsbereich = SpielEventReducer.datenseiteOeffnen(
-            SpielEventArbeitsbereich(), EventDatenseite.SALDO,
-        )
+        val arbeitsbereich = SpielEventReducer.phaseAbgleichen(SpielEventArbeitsbereich(), 1, "Prozug")
         compose.setContent {
             CZBOracleRechnerTheme(darkTheme = false) {
                 Box(Modifier.size(breite, 380.dp)) {

@@ -25,9 +25,18 @@ class SpielDienst(
     ): GespeichertesSpiel = mitSpielsperre(id) {
         require(id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         require(spielAblage.spielLaden(id) == null) { "Spielstand $id existiert bereits." }
-        GespeichertesSpiel(id = id, startzustand = startzustand, seed = seed).also {
+        GespeichertesSpiel(id = id, startzustand = startzustand.copy(dualzugRegelnAktiv = true), seed = seed).also {
             spielAblage.spielSpeichern(it)
         }
+    }
+
+    suspend fun abzweigen(
+        quelle: Long, neueId: Long, runde: Int,
+        zugaenge: Map<SpielerId, String>, bots: Set<SpielerId> = emptySet(),
+    ): GespeichertesSpiel = mitSpielsperre(neueId) {
+        require(spielAblage.spielLaden(neueId) == null) { "Die Ziel-ID ist bereits vergeben." }
+        val original = requireNotNull(spielLaden(quelle)) { "Die Ursprungspartie fehlt." }
+        original.rundenkopie(neueId, runde, zugaenge, bots).also { spielAblage.spielSpeichern(it) }
     }
 
     suspend fun spielLaden(id: Long): GespeichertesSpiel? =
@@ -43,20 +52,23 @@ class SpielDienst(
     suspend fun aktionAusfuehren(
         id: Long,
         aktion: SpielAktion,
+        auftrag: String? = null,
+        akteur: SpielerId? = null,
+        erwartet: Long? = null,
     ): Result<SpielSchrittErgebnis> = mitSpielsperre(id) {
         runCatching {
             val gespeichert = requireNotNull(spielLaden(id)) {
                 "Spielstand $id wurde nicht gefunden."
             }
+            require(erwartet == null || gespeichert.revision == erwartet) { "Veraltete Spielversion." }
+            require(auftrag == null || auftrag !in gespeichert.auftraege) { "Dieser Auftrag ist bereits verbucht." }
             val sitzung = gespeichert.sitzung(engine)
             val ergebnis = sitzung.planungsAktionAnwenden(aktion).getOrThrow()
-            spielAblage.spielSpeichern(
-                sitzung.alsGespeichertesSpiel(
-                    id = id,
-                    seed = gespeichert.seed,
-                    arbeitsbereiche = gespeichert.arbeitsbereiche,
-                ),
-            )
+            val neu = sitzung.alsGespeichertesSpiel(id, gespeichert.seed, gespeichert.arbeitsbereiche)
+            val mitBeleg = if (auftrag == null) neu else neu.copy(auftraege = neu.auftraege + (auftrag to
+                Auftragsbeleg(requireNotNull(akteur), aktion, erwartet, neu.revision,
+                    gespeichert.ereignisse.size, neu.ereignisse.size)))
+            spielAblage.speichernFallsAktuell(gespeichert, mitBeleg)
             ergebnis
         }
     }
@@ -76,7 +88,7 @@ class SpielDienst(
                 sitzung.planLegacyPreisAendern(spieler, eintragId, legacyPreis).getOrThrow()
             } else if (eintragId == null) sitzung.planZuruecksetzen(spieler).getOrThrow()
             else sitzung.planEintragAendern(spieler, eintragId, ersatz).getOrThrow()
-            spielAblage.spielSpeichern(sitzung.alsGespeichertesSpiel(id, gespeichert.seed, gespeichert.arbeitsbereiche))
+            spielAblage.speichernFallsAktuell(gespeichert, sitzung.alsGespeichertesSpiel(id, gespeichert.seed, gespeichert.arbeitsbereiche))
         }
     }
 
@@ -109,7 +121,7 @@ class SpielDienst(
             eventSchemaVersion = eventSchemaVersion,
             inhalt = inhalt,
         )
-        spielAblage.spielSpeichern(
+        spielAblage.speichernFallsAktuell(gespeichert,
             gespeichert.copy(arbeitsbereiche = gespeichert.arbeitsbereiche + (spieler.wert to neu)),
         )
         neu

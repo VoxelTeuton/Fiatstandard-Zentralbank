@@ -103,12 +103,8 @@ internal object LagerRegelwerk {
         if (zustand.lagerwirtschaft == null) return zustand
         var stand = reichEinlagern(zustand, spieler)
         for (puffer in stand.zonenLager.filter { it.spieler == spieler }) {
-            val lokaleLager = LagerAuswertung.lager(stand, spieler).filter {
-                it.standort == puffer.standort && !it.angeschlossen
-            }
-            val (bestaende, rest) = fuelle(stand, lokaleLager, puffer.bestand)
-            require(rest.isEmpty()) { "Der örtliche Überschuss muss zugeordnet werden." }
-            stand = setzePuffer(bestaende, spieler, puffer.standort, emptyMap())
+            stand = lokalEinlagern(stand, spieler, puffer.standort, puffer.bestand)
+            stand = setzePuffer(stand, spieler, puffer.standort, emptyMap())
         }
         val lager = requireNotNull(stand.lagerwirtschaft)
         val beute = lager.offeneBeute.filter { it.spieler == spieler }
@@ -125,6 +121,15 @@ internal object LagerRegelwerk {
             offeneBeute = erledigt.offeneBeute - beute.toSet(),
             beuteVerluste = erledigt.beuteVerluste + verluste,
         )), spieler)
+    }
+
+    fun lokalEinlagern(zustand: SpielZustand, spieler: SpielerId, standort: KartenEcke, mengen: Map<Rohstoff, Int>): SpielZustand {
+        val lokaleLager = LagerAuswertung.lager(zustand, spieler).filter {
+            it.standort == standort && !it.angeschlossen
+        }
+        val (stand, rest) = fuelle(zustand, lokaleLager, mengen)
+        require(rest.isEmpty()) { "Für die Rohstoffe fehlt örtlicher Lagerplatz." }
+        return stand
     }
 
     private fun reichEinlagern(zustand: SpielZustand, spieler: SpielerId): SpielZustand {

@@ -61,7 +61,7 @@ class WlanSpielClient(
         }
 
     suspend fun beobachten(token: String, spieler: String? = null): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
-        get("/api/v1/games/${endpunkt.spielId}/observation${spielerQuery(spieler)}", token)
+        get("/api/v1/games/${endpunkt.spielId}/observation${rohstoffPlanQuery(spieler)}", token)
     }
 
     suspend fun erlaubteAktionen(token: String, spieler: String? = null, bewegungenAlsAuswahl: Boolean = false): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
@@ -99,7 +99,7 @@ class WlanSpielClient(
     }
 
     suspend fun planAendern(token: String, spieler: String, anfrage: de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
-        put("/api/v1/games/${endpunkt.spielId}/plan${spielerQuery(spieler)}", json.encodeToString(anfrage), token)
+        put("/api/v1/games/${endpunkt.spielId}/plan${rohstoffPlanQuery(spieler)}", json.encodeToString(anfrage), token)
     }
 
     suspend fun planAlternativen(token: String, spieler: String, id: String): de.teutonstudio.zentralbank.protokoll.PlanAlternativenDto = withContext(Dispatchers.IO) {
@@ -110,6 +110,9 @@ class WlanSpielClient(
         ?.takeIf(String::isNotBlank)
         ?.let { "?spieler=${URLEncoder.encode(it, Charsets.UTF_8.name())}" }
         .orEmpty()
+
+    private fun rohstoffPlanQuery(spieler: String?): String =
+        spielerQuery(spieler).let { if (it.isEmpty()) "?rohstoffPlan=1" else "$it&rohstoffPlan=1" }
 
     suspend fun aktionAusfuehren(
         token: String,
@@ -137,6 +140,15 @@ class WlanSpielClient(
         inhalt: String = "",
         token: String? = null,
     ): T {
+        if (endpunkt.host.startsWith("bt:")) {
+            val kopf = token?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
+            val antwort = BluetoothSpiel.anfragen(endpunkt.host, NetzwerkAnfrage(methode, pfad, kopf, inhalt))
+            if (antwort.status !in 200..299) {
+                val grund = runCatching { json.decodeFromString<FehlerAntwortDto>(antwort.inhalt).meldung }.getOrNull()
+                throw IOException(grund ?: "Bluetooth-Anfrage abgelehnt (${antwort.status}).")
+            }
+            return json.decodeFromString(antwort.inhalt)
+        }
         val verbindung = (URL(endpunkt.basisUrl + pfad).openConnection() as HttpURLConnection).apply {
             requestMethod = methode
             connectTimeout = 5_000

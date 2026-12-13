@@ -186,23 +186,56 @@ data class SpielZustand(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val anleiheBankstandorte: Map<AnleiheId, KartenFeld> = emptyMap(),
-)
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val dualzugRegelnAktiv: Boolean = false,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val flotte: List<Frachter> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val handelsbelege: List<Handelsbeleg> = emptyList(),
+) {
+    val mk3: Boolean get() = regelprofilId == Regelprofil.MK3_ID
+    val regelVersion: String get() = if (mk3) de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
+        else de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2
+
+    /** Ausschließlich bei Neuanlage, nie beim Laden einer bestehenden Partie. */
+    fun neuesRegelprofil() = copy(
+        regelprofilId = Regelprofil.MK3_ID,
+        karte = karte?.mitFestemGelaende(),
+        geldpolitik = Geldpolitik(normaleAbweichung = Basispunkte(50), starkeAbweichung = Basispunkte(200)),
+    )
+}
 
 /**
  * Ganzzahlige Entsprechung der bisherigen Android-Geldpolitik. Alle Werte sind
  * Basispunkte, damit die Domain weder Float noch Double für Geldregeln benötigt.
  */
 @Serializable
+data class Zinsstufe(val abstand: Int, val aenderung: Int) {
+    init {
+        require(abstand > 0 && aenderung > 0) { "Abstand und Zinsänderung müssen positiv sein." }
+    }
+}
+
+@Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class Geldpolitik(
     val inflationsziel: Basispunkte = Basispunkte.prozent(2),
     val normaleAbweichung: Basispunkte = Basispunkte.prozent(1),
     val starkeAbweichung: Basispunkte = Basispunkte.prozent(3),
     val leitzinsSchritt: Basispunkte = Basispunkte.prozent(1),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val stufen: List<Zinsstufe> = emptyList(),
 ) {
     init {
         require(normaleAbweichung.wert >= 0) { "Normale Abweichung darf nicht negativ sein." }
         require(starkeAbweichung.wert >= normaleAbweichung.wert) {
             "Starke Abweichung muss mindestens so groß wie die normale Abweichung sein."
+        }
+        require(stufen.zipWithNext().all { (a, b) -> a.abstand < b.abstand && a.aenderung <= b.aenderung }) {
+            "Zinsschwellen müssen streng steigen, die Zinsschritte dürfen nicht sinken."
         }
         require(leitzinsSchritt.wert >= 0) { "Leitzinsschritt darf nicht negativ sein." }
     }

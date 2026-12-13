@@ -98,6 +98,9 @@ data class Spielkarte(
     val spezialfelder: List<Spezialfeld> = emptyList(),
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
     val belegung: KartenBelegung = KartenBelegung(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gitterringe: Boolean = false,
     val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
 ) {
 
@@ -140,8 +143,12 @@ data class Spielkarte(
         }
         val typ = (anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
         val teich = istTeichfeld(position)
-        require((typ == BauteilTyp.ANGLER) == teich) {
+        val kueste = typ == BauteilTyp.ANGLER && gitterringe && position.kanten().any { kante ->
+            angrenzendeFelder(kante).any { it !in landNachPosition && enthaeltFeld(it) }
+        }
+        require(if (typ == BauteilTyp.ANGLER) teich || kueste else !teich) {
             if (teich) "Auf einem Teichfeld darf nur ein Angler stehen: $position."
+            else if (gitterringe) "Ein Fischer braucht einen Teich oder eine Küste: $position."
             else "Ein Angler darf nur auf einem Teichfeld stehen: $position."
         }
         when (typ) {
@@ -264,6 +271,23 @@ private class GepruefteKartenGrundlage(
     }
 }
 
+// Ein Bot prüft viele Belegungen desselben Geländes. Nur eigene, unveränderliche
+// Kopien dürfen den vorberechneten Hash und die Identitätsabkürzung verwenden.
+private class Kartendaten<T>(werte: List<T>) : AbstractList<T>(), RandomAccess {
+    private val kopie = werte.toList()
+    override val size get() = kopie.size
+    override fun get(index: Int): T = kopie[index]
+    private val inhaltswert = kopie.hashCode()
+    override fun hashCode() = inhaltswert
+}
+
+internal fun Spielkarte.mitFestemGelaende() = copy(
+    gelaendefelder = Kartendaten(gelaendefelder),
+    spezialfelder = Kartendaten(spezialfelder),
+    vorkommen = Kartendaten(vorkommen),
+    gitterringe = true,
+)
+
 private class KartenGrundlageSchluessel(
     val formatVersion: Int,
     val hexagon: KartenHexagon,
@@ -280,10 +304,12 @@ private class KartenGrundlageSchluessel(
 
     // Nur eingefrorene Listen als Cache-Schlüssel speichern. Spätere Änderungen
     // an Eingabelisten dürfen keinen bereits geprüften Cacheeintrag verändern.
-    fun eingefroren() = KartenGrundlageSchluessel(formatVersion, hexagon, land.toList(), spezial.toList(), vorkommen.toList())
+    fun eingefroren() = KartenGrundlageSchluessel(formatVersion, hexagon, einfrieren(land), einfrieren(spezial), einfrieren(vorkommen))
 
-    private fun inhaltsHash(liste: List<*>): Int = liste.fold(1) { hash, wert -> 31 * hash + (wert?.hashCode() ?: 0) }
+    private fun <T> einfrieren(liste: List<T>): List<T> = if (liste is Kartendaten<*>) liste else Kartendaten(liste)
+    private fun inhaltsHash(liste: List<*>): Int = if (liste is Kartendaten<*>) liste.hashCode() else liste.fold(1) { hash, wert -> 31 * hash + (wert?.hashCode() ?: 0) }
     private fun gleicherInhalt(a: List<*>, b: List<*>): Boolean {
+        if (a === b) return true
         if (a.size != b.size) return false
         val links = a.iterator()
         val rechts = b.iterator()

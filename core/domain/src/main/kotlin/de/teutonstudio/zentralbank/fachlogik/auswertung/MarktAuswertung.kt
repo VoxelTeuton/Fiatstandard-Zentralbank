@@ -72,7 +72,7 @@ object MarktAuswertung {
             })
         }
         if (karte.belegung.kanten.any { it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT }) kosten(BauteilTyp.EISENBAHNLINIE)
-        if (karte.belegung.seewege.any { it.besitzer == spieler }) kosten(BauteilTyp.FRACHTSCHIFF)
+        if (zustand.flotte.any { it.besitzer == spieler } || karte.belegung.seewege.any { it.besitzer == spieler }) kosten(BauteilTyp.FRACHTSCHIFF)
         karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }.forEach {
             benoetigt += Rohstoff.STAHL
             benoetigt += if (it.typ == KriegsEinheitTyp.PANZER) Rohstoff.DIESEL else Rohstoff.SCHWEROEL
@@ -110,7 +110,7 @@ object MarktAuswertung {
             val schienen = karte.belegung.kanten.count {
                 it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT
             }
-            val fracht = karte.belegung.seewege.count { it.besitzer == spieler }
+            val fracht = if (zustand.mk3) zustand.flotte.count { it.besitzer == spieler } else karte.belegung.seewege.count { it.besitzer == spieler }
             val einheiten = karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }
                 .fold(Geld.NULL) { summe, einheit ->
                     val kosten = when (einheit.typ) {

@@ -12,7 +12,9 @@ class SpielAblauf(
     private val wiederholbareEreignisse = mutableListOf<SpielEreignis>()
     private val staendeJeRunde = sortedMapOf(startzustand.rundenzähler to startzustand)
     private var rundenSnapshot: List<SpielZustand>? = null
-    private var aktuellerZustand = rekonstruiere(angewandteEreignisse, staendeJeRunde)
+    var phasenStartZustand: SpielZustand = startzustand
+        private set
+    private var aktuellerZustand = rekonstruiere(angewandteEreignisse, merkeVerlauf = true)
 
     /** Letzter autoritativer Stand jeder Runde, ohne erneutes Abspielen der Historie. */
     fun rundenZustaende(): List<SpielZustand> = rundenSnapshot
@@ -21,6 +23,14 @@ class SpielAblauf(
     private fun merkeRundenstand(zustand: SpielZustand) {
         staendeJeRunde[zustand.rundenzähler] = zustand
         rundenSnapshot = null
+    }
+
+    private fun merkePhasenStart(vorher: SpielZustand, folge: SpielZustand, ereignis: SpielEreignis) {
+        val zug = folge.zugStatus
+        if (folge.spielabschnitt != vorher.spielabschnitt || zug?.spieler != vorher.zugStatus?.spieler ||
+            zug?.zugId != vorher.zugStatus?.zugId || zug?.phase != vorher.zugStatus?.phase ||
+            ereignis is SpielEreignis.ProzugBegonnen || ereignis is SpielEreignis.RundeBegonnen
+        ) phasenStartZustand = folge
     }
 
     val zustand: SpielZustand
@@ -34,6 +44,7 @@ class SpielAblauf(
 
     fun ereignisAnwenden(ereignis: SpielEreignis): Result<SpielZustand> =
         SpielRegelwerk.wendeAn(aktuellerZustand, ereignis).onSuccess { folgezustand ->
+            merkePhasenStart(aktuellerZustand, folgezustand, ereignis)
             aktuellerZustand = folgezustand
             merkeRundenstand(folgezustand)
             angewandteEreignisse += ereignis
@@ -47,7 +58,8 @@ class SpielAblauf(
         wiederholbareEreignisse += angewandteEreignisse.removeLast()
         staendeJeRunde.clear()
         staendeJeRunde[startzustand.rundenzähler] = startzustand
-        aktuellerZustand = rekonstruiere(angewandteEreignisse, staendeJeRunde)
+        phasenStartZustand = startzustand
+        aktuellerZustand = rekonstruiere(angewandteEreignisse, merkeVerlauf = true)
         rundenSnapshot = null
         return aktuellerZustand
     }
@@ -59,6 +71,7 @@ class SpielAblauf(
             )
         return SpielRegelwerk.wendeAn(aktuellerZustand, ereignis)
             .onSuccess { folgezustand ->
+                merkePhasenStart(aktuellerZustand, folgezustand, ereignis)
                 aktuellerZustand = folgezustand
                 merkeRundenstand(folgezustand)
                 angewandteEreignisse += ereignis
@@ -77,10 +90,13 @@ class SpielAblauf(
 
     private fun rekonstruiere(
         ereignisse: List<SpielEreignis>,
-        runden: MutableMap<Int, SpielZustand>? = null,
+        merkeVerlauf: Boolean = false,
     ): SpielZustand = ereignisse.fold(startzustand) { zustand, ereignis ->
         SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow().also { folge ->
-            runden?.set(folge.rundenzähler, folge)
+            if (merkeVerlauf) {
+                merkePhasenStart(zustand, folge, ereignis)
+                staendeJeRunde[folge.rundenzähler] = folge
+            }
         }
     }
 }

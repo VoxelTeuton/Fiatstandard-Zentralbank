@@ -182,6 +182,7 @@ object BeobachtungsKodierung {
         is SpielAktion.LagerAktion.Verlagern -> 54
         is SpielAktion.LagerAktion.UeberschussBehandeln -> 55
         is SpielAktion.LagerAktion.Pluendern -> 56
+        is SpielAktion.FrachtschiffBauen -> 57
     }
 
     private fun numerischeMerkmale(aktion: SpielAktion): FloatArray = when (aktion) {

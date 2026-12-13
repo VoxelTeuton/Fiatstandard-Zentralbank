@@ -24,6 +24,11 @@ object RundenAuswertung {
         }.toMap()
         val inflation = warenkorbInflation(zustand, neuePreise)
         val leitzinsAenderung = inflation?.let { preisinflation ->
+            if (zustand.mk3) {
+                val vorher = warenkorbPreis(zustand.inflationsWarenkorb, zustand.rundenStartMarktpreise)
+                val nachher = warenkorbPreis(zustand.inflationsWarenkorb, neuePreise)
+                return@let zinsaenderung(zustand.geldpolitik, vorher, nachher)
+            }
             val abweichung = preisinflation.wert - zustand.geldpolitik.inflationsziel.wert
             val faktor = when {
                 abs(abweichung) < zustand.geldpolitik.normaleAbweichung.wert -> 0
@@ -36,9 +41,29 @@ object RundenAuswertung {
         return Rundenwerte(
             runde = zustand.rundenzähler,
             marktpreise = neuePreise,
-            leitzins = Basispunkte((zustand.leitzins.wert + leitzinsAenderung).coerceAtLeast(0)),
+            leitzins = Basispunkte((zustand.leitzins.wert.toLong() + leitzinsAenderung).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
             preisinflation = inflation,
         )
+    }
+
+    /** Die Anzeige darf runden. Der Vergleich benutzt den ungekürzten Bruch, auch bei Deflation. */
+    fun zinsaenderung(
+        profil: de.teutonstudio.zentralbank.fachlogik.modell.Geldpolitik,
+        vorher: Geld,
+        nachher: Geld,
+    ): Int {
+        val basis = vorher.centWert
+        if (basis.signum() <= 0 || nachher <= Geld.NULL) return 0
+        val differenz = (nachher.centWert - basis) * 10_000.toBigInteger() -
+            profil.inflationsziel.wert.toBigInteger() * basis
+        fun erreicht(wert: Int) = differenz.abs() >= wert.toBigInteger() * basis
+        val schritt = when {
+            profil.stufen.isNotEmpty() -> profil.stufen.lastOrNull { erreicht(it.abstand) }?.aenderung ?: 0
+            erreicht(profil.starkeAbweichung.wert) -> Math.multiplyExact(profil.leitzinsSchritt.wert, 2)
+            erreicht(profil.normaleAbweichung.wert) -> profil.leitzinsSchritt.wert
+            else -> 0
+        }
+        return differenz.signum() * schritt
     }
 
     private fun warenkorbInflation(

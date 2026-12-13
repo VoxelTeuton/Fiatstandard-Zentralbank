@@ -2,21 +2,17 @@ package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,92 +30,72 @@ import de.teutonstudio.zentralbank.schnittstelle.ModiPad10
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
 import de.teutonstudio.zentralbank.schnittstelle.TextCard
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeBauteil
-import de.teutonstudio.zentralbank.schnittstelle.lesbareSchriftfarbe
 
 
 @Composable
-fun definiereBauteilMenge(
+private fun definiereBauteilMenge(
     bauteil: Bauteil,
-    anzahl: MutableIntState,
+    anzahl: Int,
+    beiAenderung: (Int) -> Unit,
 ) {
-    val minimum = if (bauteil == Verwaltungsstandort.HAUPTBAHNHOF) 1 else 0
-    val maximum = if (bauteil == Verwaltungsstandort.HAUPTBAHNHOF) 1 else Int.MAX_VALUE
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painter = painterResource(R.drawable.minus),
-            contentDescription = "Aus dem Warenkorb entnehmen",
-            modifier = ModiPad5.clickable(enabled = anzahl.intValue > minimum) {
-                anzahl.intValue -= 1
-            },
-        )
-        Image(
-            painter = painterResource(R.drawable.plus),
-            contentDescription = "Dem Warenkorb hinzufügen",
-            modifier = ModiPad5.clickable(enabled = anzahl.intValue < maximum) {
-                anzahl.intValue += 1
-            },
-        )
-        Box(ModiPad10) { Text(text = "${anzahl.intValue}") }
-        zeigeBauteil(bauteil, 25.sp, 36.dp, modifier = ModiPad5)
+    Mengenkarte(bauteil.farbe) {
+        Mengenregler(
+            anzahl = anzahl,
+            beiAenderung = beiAenderung,
+            weniger = "${bauteil.str} verringern",
+            mehr = "${bauteil.str} erhöhen",
+            bereich = bauteil.startMengenbereich,
+        ) {
+            zeigeBauteil(bauteil, 25.sp, 36.dp, modifier = ModiPad5)
+        }
     }
 }
 
-private val einträge = mapOf<String, Iterable<Bauteil>>(
-    "Handelslinien" to Handelslinie.entries as Iterable<Bauteil>,
-    "Verwaltungsstandorte" to Verwaltungsstandort.entries as Iterable<Bauteil>,
-    "Wirtschaftsregionen" to Wirtschaftsregionen.entries as Iterable<Bauteil>,
+internal val Bauteil.startMengenbereich: IntRange
+    get() = if (this == Verwaltungsstandort.HAUPTBAHNHOF) 1..1 else 0..Int.MAX_VALUE
+
+internal val startBauteilGruppen = mapOf<String, Iterable<Bauteil>>(
+    "Handelslinien" to Handelslinie.entries,
+    "Verwaltungsstandorte" to Verwaltungsstandort.entries,
+    "Wirtschaftsregionen" to Wirtschaftsregionen.entries,
 ).mapValues { (_, bauteile) ->
     bauteile.filter { bauteil -> bauteil.zuBauteilTyp().istInRundeNullPlatzierbar }
 }
 @Composable
-fun definiereBauteile(
-    fürWenn: String = "",
-    inhalt: MutableMap<Bauteil, Int> = remember { mutableStateMapOf() },
+internal fun definiereBauteile(
+    fürWenn: String,
+    inhalt: MutableMap<Bauteil, Int>,
 ) {
     Column(ModiPad5, horizontalAlignment = Alignment.CenterHorizontally) {
-        val str = "Bauteile $fürWenn"
-        TextCard(text = str,fontSize = 40.sp) {}
-        Card(modifier = ModiPad5) { LazyColumn(
-            horizontalAlignment = Alignment.Start,
-            modifier = ModiPad10
-        ) {
-            einträge.forEach { (kategorie,liste) ->
-                item { Column() {
-                    val ausgeklappt = remember { mutableStateOf(true) }
-                    Row(ModiPad5.clickable { ausgeklappt.value = !ausgeklappt.value }) {
-                        val pfad = if (ausgeklappt.value) R.drawable.empty else R.drawable.empty // TODO
-                        Image(painter = painterResource(pfad), contentDescription = null)
-                        Text(kategorie)
-                    }
-                    if (ausgeklappt.value) { liste.forEach {
-                        key(fürWenn) {
-                            val menge = remember { mutableIntStateOf(inhalt[it] ?: 0) }
-                            LaunchedEffect(menge.intValue) { inhalt[it] = menge.intValue }
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = it.farbe,
-                                    contentColor = it.farbe.lesbareSchriftfarbe(),
-                                ),
-                            ) {
-                                definiereBauteilMenge(it, menge)
+        TextCard(text = "Bauteile $fürWenn", fontSize = 40.sp) {}
+        Card(modifier = ModiPad5) {
+            LazyColumn(horizontalAlignment = Alignment.Start, modifier = ModiPad10) {
+                startBauteilGruppen.forEach { (kategorie, bauteile) ->
+                    item(kategorie) {
+                        Column {
+                            var ausgeklappt by remember { mutableStateOf(true) }
+                            Row(ModiPad5.clickable { ausgeklappt = !ausgeklappt }) {
+                                Image(painter = painterResource(R.drawable.empty), contentDescription = null)
+                                Text(kategorie)
+                            }
+                            if (ausgeklappt) {
+                                bauteile.forEach { bauteil ->
+                                    definiereBauteilMenge(bauteil, inhalt[bauteil] ?: 0) { inhalt[bauteil] = it }
+                                }
                             }
                         }
-                    } }
-                } }
+                    }
+                }
             }
-        } }
+        }
     }
 }
 
-
 @Preview
 @Composable
-private fun WarenkorbPreview() {
-    val inhalt = mutableMapOf<Bauteil,Int>(
-        Handelslinie.LAND to 6,
-        Wirtschaftsregionen.GESCHÄFTSBANK to 1,
-    )
-    Column() {
-        definiereBauteile("",inhalt)
+private fun BauteilPreview() {
+    val inhalt = remember {
+        mutableStateMapOf<Bauteil, Int>(Handelslinie.LAND to 6, Wirtschaftsregionen.GESCHÄFTSBANK to 1)
     }
+    definiereBauteile("für Spieler 1", inhalt)
 }

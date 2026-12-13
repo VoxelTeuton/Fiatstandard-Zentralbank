@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.planung.baukosten
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 
@@ -48,7 +49,7 @@ fun PhasenPlanUebersicht(
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (eingebettet) 145.dp else 480.dp)
                 .testTag("phasenplanung_liste"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "hinweis") {
-                    Text("Die Vorschau wird erst beim Beenden verbindlich. Einzelne Ideen kannst du jederzeit ändern oder verwerfen.")
+                    Text("Beim Abschluss wird die Phase gebucht. Unterzeichnete Verträge im neuen Regelprofil bleiben fest.")
                     if (plan.phase == ZugPhase.Prozug) Text("Automatischer Abbau und Pflichtberechnungen sind Teil der Vorschau.")
                     if (plan.eintraege.isEmpty()) Text("Noch keine Aktionen geplant.")
                     abschlussSperre?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -59,22 +60,28 @@ fun PhasenPlanUebersicht(
                             val eintrag = zeile.eintrag
                             HorizontalDivider()
                             Text("${zeile.nummer}. ${eintrag.aktion?.let(::planAktionsText) ?: "Anleihe handeln"}")
-                            if (eintrag.einigungId != null) Text("Einigung · Ausführung beim Phasenabschluss")
+                            eintrag.aktion?.baukosten()?.takeIf { it.isNotEmpty() }?.let { Text("Kosten · ${it.warenText()}") }
+                            if (eintrag.einigungId != null) Text("${eintrag.einigungId} · ${if (eintrag.fest) "fest" else "Einigung"} · Buchung beim Abschluss")
                         }
-                        is PlanUebersichtZeile.Konflikt -> Text(zeile.konflikt.meldung, color = MaterialTheme.colorScheme.error)
+                        is PlanUebersichtZeile.Konflikt -> Column {
+                            val konflikt = zeile.konflikt
+                            Text(konflikt.meldung, color = MaterialTheme.colorScheme.error)
+                            if (konflikt.fehlmengen.isNotEmpty()) Text("Es fehlen ${konflikt.fehlmengen.warenText()}")
+                            konflikt.alternativen.forEach { Text(it) }
+                        }
                         is PlanUebersichtZeile.Aktionen -> Row(Modifier.testTag("plan_aktionen:${zeile.eintrag.id}")) {
                             val eintrag = zeile.eintrag
                             if (eintrag.einigungId == null) TextButton(onClick = {
                                 bearbeiten = eintrag.id
                             }) { Text("Bearbeiten") }
-                            TextButton(onClick = { beiAendern(eintrag.id, null) }) {
+                            if (!eintrag.fest) TextButton(onClick = { beiAendern(eintrag.id, null) }) {
                                 Text(if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben")
                             }
                         }
                     }
                 }
                 item(key = "zuruecksetzen") {
-                    TextButton(onClick = beiZuruecksetzen, enabled = plan.eintraege.isNotEmpty()) { Text("Gesamte Planung verwerfen") }
+                    TextButton(onClick = beiZuruecksetzen, enabled = plan.eintraege.any { !it.fest }) { Text("Freie Schritte verwerfen") }
                 }
             }
         }
@@ -113,7 +120,9 @@ fun PhasenPlanUebersicht(
                                 Text("Änderung übernehmen")
                             }
                         }
-                        bearbeiteterEintrag?.aktion?.let { aktion ->
+                        bearbeiteterEintrag?.aktion?.takeUnless {
+                            plan.phase == ZugPhase.Epizug && it is SpielAktion.VerarbeitungAusfuehren
+                        }?.let { aktion ->
                             PlanAktionsBearbeitung(aktion) { ersatz -> beiAendern(id, ersatz); bearbeiten = null }
                         }
                         if (alternativen == null) Text("Möglichkeiten werden geprüft …")

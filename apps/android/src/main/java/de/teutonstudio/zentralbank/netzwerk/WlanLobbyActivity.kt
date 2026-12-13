@@ -110,6 +110,7 @@ private fun WlanSpielErstellenBildschirm(
     var inflationsziel by remember { mutableStateOf("2") }
     var normaleAbweichung by remember { mutableStateOf("0,5") }
     var starkeAbweichung by remember { mutableStateOf("2") }
+    var zinsstufen by remember { mutableStateOf("") }
     var leitzinsSchritt by remember { mutableStateOf("1") }
     var startGuthaben by remember { mutableStateOf("100") }
     var karte by remember { mutableStateOf<KartenVorlage?>(null) }
@@ -194,6 +195,10 @@ private fun WlanSpielErstellenBildschirm(
                 item { Eingabe("Normale Abweichung in %", normaleAbweichung) { normaleAbweichung = it } }
                 item { Eingabe("Starke Abweichung in %", starkeAbweichung) { starkeAbweichung = it } }
                 item { Eingabe("Leitzinsschritt in %", leitzinsSchritt) { leitzinsSchritt = it } }
+                item {
+                    Eingabe("Eigene Stufen in Prozentpunkten, z. B. 0,5/1 2/2", zinsstufen) { zinsstufen = it }
+                    if (zinsstufen.isNotBlank()) Text("Eigene Stufen ersetzen die beiden Standardschwellen und den Zinsschritt.")
+                }
             }
             2 -> Column(modifier = Modifier.weight(1f)) {
                 KartenAuswahl(
@@ -273,6 +278,7 @@ private fun WlanSpielErstellenBildschirm(
                                     inflationszielBasispunkte = prozentZuBasispunkte(inflationsziel),
                                     normaleAbweichungBasispunkte = prozentZuBasispunkte(normaleAbweichung),
                                     starkeAbweichungBasispunkte = prozentZuBasispunkte(starkeAbweichung),
+                                    zinsstufen = eigeneStufen(zinsstufen),
                                     leitzinsSchrittBasispunkte = prozentZuBasispunkte(leitzinsSchritt),
                                     warenkorb = warenkorb.alsLobbyWarenkorb(),
                                     startGuthabenCent = markZuCent(startGuthaben).toString(),
@@ -365,6 +371,11 @@ private fun WlanSpielBeitretenBildschirm(
                 }
             }
 
+            item {
+                BluetoothAuswahl { host ->
+                    scope.launch { WlanLobbyLaufzeit.manuellBeitreten(host, 1, name, passwort, farbe.name) }
+                }
+            }
             item { Text("Manuell beitreten", style = MaterialTheme.typography.titleMedium) }
             item {
                 OutlinedTextField(
@@ -484,6 +495,7 @@ private fun LobbyBildschirm(
         )
         Text("Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
         if (zustand.host != null) {
+            BluetoothAuswahl()
             Text("Host: ${zustand.host.adresse}:${zustand.host.port}", style = MaterialTheme.typography.bodySmall)
         }
 
@@ -619,8 +631,15 @@ private fun lokaleNetzwerkBerechtigung(): ((() -> Unit) -> Unit) {
     }
 }
 
+private fun eigeneStufen(text: String) = text.split(' ').filter(String::isNotBlank).map { paar ->
+    val teile = paar.split('/')
+    require(teile.size == 2) { "Jede Stufe braucht Schwelle und Zinsschritt, z. B. 0,5/1." }
+    de.teutonstudio.zentralbank.fachlogik.modell.Zinsstufe(
+        prozentZuBasispunkte(teile[0]), prozentZuBasispunkte(teile[1]))
+}
+
 private fun prozentZuBasispunkte(text: String): Int =
-    (text.trim().replace(',', '.').toDouble() * 100.0).roundToInt()
+    text.trim().replace(',', '.').toBigDecimal().movePointRight(2).intValueExact()
 
 private fun markZuCent(text: String): Long =
     (text.trim().replace(',', '.').toDouble() * 100.0).roundToInt().toLong()
@@ -643,3 +662,41 @@ private fun basispunkteText(wert: Int): String =
 
 private const val WLAN_BERECHTIGUNG = "android.permission.NEARBY_WIFI_DEVICES"
 private const val AKTUALISIERUNGSINTERVALL_MS = 1_500L
+
+@Composable
+private fun BluetoothAuswahl(beitreten: ((String) -> Unit)? = null) {
+    val context = LocalContext.current
+    var geraete by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var fehler by remember { mutableStateOf<String?>(null) }
+    var aktiv by remember { mutableStateOf(false) }
+    val erlaubnis = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { erlaubt ->
+        fehler = runCatching {
+            require(erlaubt) { "Für Bluetooth ist die Freigabe für Geräte in der Nähe erforderlich." }
+            if (beitreten == null) {
+                WlanLobbyLaufzeit.bluetoothFreigabe(true)
+                aktiv = true
+            } else {
+                geraete = BluetoothSpiel.geraete(context)
+                require(geraete.isNotEmpty()) { "Bitte die Tablets zuerst in Android koppeln." }
+            }
+        }.exceptionOrNull()?.message
+    }
+    Column {
+        OutlinedButton(onClick = {
+            if (aktiv) {
+                WlanLobbyLaufzeit.bluetoothFreigabe(false)
+                aktiv = false
+            } else erlaubnis.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+        }) { Text(when {
+            aktiv -> "Bluetooth-Freigabe beenden"
+            beitreten == null -> "Lobby auch über Bluetooth öffnen"
+            else -> "Über Bluetooth beitreten"
+        }) }
+        fehler?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        geraete.forEach { (name, host) ->
+            OutlinedButton(onClick = { beitreten?.invoke(host) }) { Text(name) }
+        }
+    }
+}

@@ -2,7 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.modell
 
 import kotlinx.serialization.Serializable
 
-/** Versionierte Parameter, die eine mk2-Partie fachlich eindeutig bestimmen. */
+/** Versionierte Parameter, die eine Partie fachlich eindeutig bestimmen. */
 @Serializable
 data class Regelprofil(
     val id: String,
@@ -17,6 +17,7 @@ data class Regelprofil(
     val ereignismodulAktiv: Boolean,
 ) {
     companion object {
+        const val MK3_ID = "fiatstandard-mk3"
         const val MK2_ID = "fiatstandard-mk2"
 
         val MK2 = Regelprofil(
@@ -31,5 +32,7 @@ data class Regelprofil(
             bankanleiheMarktwertTeiler = 10,
             ereignismodulAktiv = false,
         )
+        val MK3 = MK2.copy(id = MK3_ID, einzugBahnhof = 2, einzugGrossgebaeude = 3,
+            einzugHauptbahnhof = 4, produktionsfaktorBahnhof = 2, produktionsfaktorGrossgebaeude = 3)
     }
 }

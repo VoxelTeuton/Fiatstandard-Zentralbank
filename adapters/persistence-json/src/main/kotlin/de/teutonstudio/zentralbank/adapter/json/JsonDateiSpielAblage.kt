@@ -3,7 +3,6 @@ package de.teutonstudio.zentralbank.adapter.json
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -21,7 +20,7 @@ import kotlinx.serialization.encodeToString
 class JsonDateiSpielAblage(
     private val verzeichnis: Path,
 ) : SpielAblage {
-    private val sperre = Mutex()
+    private val sperre = sperren.computeIfAbsent(verzeichnis.toAbsolutePath().normalize()) { Mutex() }
     private val uebersichten = MutableStateFlow<List<SpielstandUebersicht>>(emptyList())
 
     init {
@@ -36,18 +35,30 @@ class JsonDateiSpielAblage(
         sperre.withLock { ladeSynchron(id) }
     }
 
-    override suspend fun spielSpeichern(spiel: GespeichertesSpiel) = withContext(Dispatchers.IO) {
+    override suspend fun spielSpeichern(spiel: GespeichertesSpiel) = schreibe(spiel, null)
+
+    override suspend fun speichernFallsAktuell(bisher: GespeichertesSpiel, neu: GespeichertesSpiel) =
+        schreibe(neu, bisher)
+
+    private suspend fun schreibe(spiel: GespeichertesSpiel, erwartet: GespeichertesSpiel?) = withContext(Dispatchers.IO) {
         require(spiel.id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         sperre.withLock {
             val ziel = dateiFuer(spiel.id)
+            if (erwartet != null) require(ladeSynchron(spiel.id)?.fuerAktuelleRegeln() == erwartet) {
+                "Die gespeicherte Partie wurde inzwischen geändert."
+            }
             val temporaer = Files.createTempFile(verzeichnis, ".spiel-${spiel.id}-", ".tmp")
             try {
                 Files.writeString(temporaer, spielstandJson.encodeToString(spiel.zuJsonFormat()))
-                try {
-                    Files.move(temporaer, ziel, ATOMIC_MOVE, REPLACE_EXISTING)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(temporaer, ziel, REPLACE_EXISTING)
+                java.nio.channels.FileChannel.open(temporaer, java.nio.file.StandardOpenOption.WRITE).use { it.force(true) }
+                val probe = spielstandJson.decodeFromString<GespeichertesSpielFormat>(Files.readString(temporaer))
+                check(probe == spiel.zuJsonFormat()) { "Wiederladeprüfung fehlgeschlagen." }
+                if (Files.exists(ziel)) {
+                    val sicherung = verzeichnis.resolve("spiel-${spiel.id}.bak")
+                    if (!Files.exists(sicherung)) Files.copy(ziel, sicherung)
                 }
+                // Ein Dateisystem ohne atomaren Austausch darf die letzte Fassung nicht gefährden.
+                Files.move(temporaer, ziel, ATOMIC_MOVE, REPLACE_EXISTING)
             } finally {
                 Files.deleteIfExists(temporaer)
             }
@@ -92,6 +103,7 @@ class JsonDateiSpielAblage(
     private fun dateiFuer(id: Long): Path = verzeichnis.resolve("spiel-$id.json")
 
     private companion object {
+        val sperren = java.util.concurrent.ConcurrentHashMap<Path, Mutex>()
         val SPIEL_DATEI_REGEX = Regex("spiel-[0-9]+\\.json")
     }
 }

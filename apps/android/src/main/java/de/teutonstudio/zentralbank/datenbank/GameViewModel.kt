@@ -46,6 +46,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun botPause(pausiert: Boolean) = koordinator.botPause(pausiert)
 
     val phasenPlan = koordinator.phasenPlan
+    val phasenRohstoffBestand = koordinator.phasenRohstoffBestand
     val planKonflikte = koordinator.planKonflikte
     fun planEintragAendern(id: String, ersatz: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion? = null) = koordinator.planEintragAendern(id, ersatz)
     fun planLegacyPreisAendern(id: String, preis: de.teutonstudio.zentralbank.fachlogik.modell.Geld) = koordinator.planLegacyPreisAendern(id, preis)
@@ -120,8 +121,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun emittiereAnleihe(handel: Anleihenhandel): Boolean = koordinator.emittiereAnleihe(handel)
     fun erfasseAnleihenhandel(handel: Anleihenhandel): Boolean =
         koordinator.erfasseAnleihenhandel(handel)
-    fun erstelleSpiel(spiel: Spiel, nachErstellen: () -> Unit) =
-        koordinator.erstelleSpiel(spiel, nachErstellen)
+    fun erstelleSpiel(spiel: Spiel, beiErgebnis: (Boolean) -> Unit) =
+        koordinator.erstelleSpiel(spiel, beiErgebnis)
     fun kriegErklaeren(aggressor: String, verteidiger: String) =
         koordinator.kriegErklaeren(aggressor, verteidiger)
     fun friedenSchliessen(spielerA: String, spielerB: String) =

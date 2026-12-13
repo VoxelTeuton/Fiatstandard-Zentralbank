@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -52,6 +53,7 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.bauSaldoZurRunde
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Hauptmenü
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.LebensraeumeVerwalten
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielErstellen
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageViewModel
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielLaden
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielstaendeVerwalten
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Spielmenü
@@ -187,11 +189,18 @@ fun Navigation(viewModel: GameViewModel) {
                 }
             }
 
-            composable(route = Screen.NewGame.route) {
+            composable(route = Screen.NewGame.route) { eintrag ->
+                val spielanlage: SpielanlageViewModel = viewModel(viewModelStoreOwner = eintrag)
                 SpielErstellen(
-                    { navController.popBackStack() },
-                    viewModel::erstelleSpiel,
-                    Screen.Game.navigiere(navController),
+                    entwurf = spielanlage.entwurf,
+                    nachAbbruch = { navController.popBackStack() },
+                    erstelleSpiel = viewModel::erstelleSpiel,
+                    nachAbschluß = {
+                        navController.navigate(Screen.Game.route) {
+                            popUpTo(Screen.NewGame.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
 
@@ -275,6 +284,9 @@ fun Navigation(viewModel: GameViewModel) {
                         Text("Der Spielzustand wird geladen.")
                     }
                 } else {
+                    val phasenPlan = viewModel.phasenPlan.collectAsReferenzState().value
+                    val phasenwechselGeplant = phasenPlan != null &&
+                        (zustand.zugStatus?.zugId != phasenPlan.zugId || zustand.zugStatus?.phase != phasenPlan.phase)
                     var brettWirdGeschlossen by remember { mutableStateOf(false) }
                     var vorraeteOffen by remember(zustand.aktiverSpieler) { mutableStateOf(false) }
                     var pflichtFokus by remember {
@@ -314,6 +326,7 @@ fun Navigation(viewModel: GameViewModel) {
                         spielbrett = { fenster ->
                             Spielmenü(
                                 zustand = zustand,
+                                rohstoffPlan = viewModel.phasenRohstoffBestand.collectAsReferenzState().value,
                                 zugText = spielUebersicht?.zug?.text ?: "Kein Zug aktiv",
                                 zugZeitText = zugZeitText,
                                 beiVorraeten = if (zustand.lagerwirtschaft != null) { { vorraeteOffen = true } } else null,
@@ -324,13 +337,14 @@ fun Navigation(viewModel: GameViewModel) {
                                     EventDatenseite.SCHULDEN -> SpielmenueBereich.SCHULDEN
                                     else -> if (aktivesEvent?.istPhase == true) SpielmenueBereich.AKTIONEN else null
                                 },
-                                phasenAktion = when (zustand.zugStatus?.phase) {
-                                    ZugPhase.Prozug -> if (de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
+                                phasenAktion = when (phasenPlan?.phase ?: zustand.zugStatus?.phase) {
+                                    ZugPhase.Prozug -> if (phasenwechselGeplant || de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
                                         .kannProzugAbschliessen(zustand)) "Prozug abschließen" else "Pflichten ansehen"
                                     else -> "Zug beenden"
                                 },
-                                phasenAktionAktiv = zustand.zugStatus?.phase == ZugPhase.Prozug ||
-                                    de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(zustand),
+                                phasenAktionAktiv = phasenPlan != null && (phasenwechselGeplant ||
+                                    phasenPlan.phase == ZugPhase.Prozug ||
+                                    de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(zustand)),
                                 beiBereich = { bereich ->
                                     if (bereich == SpielmenueBereich.AKTIONEN) {
                                         arbeitsbereich.events.firstOrNull { it.istPhase }?.let {
@@ -349,6 +363,16 @@ fun Navigation(viewModel: GameViewModel) {
                                     }
                                 },
                                 beiZugBeenden = zugAktion@{
+                                    if (phasenwechselGeplant) {
+                                        val name = zustand.spieler.firstOrNull { it.id == phasenPlan.spieler }?.name
+                                        if (phasenPlan.phase == ZugPhase.Prozug) {
+                                            nachPasswort(listOfNotNull(name), viewModel::prozugAbschliessen)
+                                        } else {
+                                            val naechster = zustand.spieler.firstOrNull { it.id == zustand.aktiverSpieler }?.name
+                                            nachPasswort(listOfNotNull(name, naechster).distinct(), viewModel::beendeZug)
+                                        }
+                                        return@zugAktion
+                                    }
                                     val zug = zustand.zugStatus
                                     if (zug?.phase == ZugPhase.Prozug) {
                                         if (de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannProzugAbschliessen(zustand)) {
@@ -380,16 +404,8 @@ fun Navigation(viewModel: GameViewModel) {
                                     val aktuellerIndex = zustand.spieler.indexOfFirst {
                                         it.id == zustand.aktiverSpieler
                                     }
-                                    val naechsterSpieler = if (aktuellerIndex >= 0) {
-                                        (1..zustand.spieler.size)
-                                            .asSequence()
-                                            .map { versatz ->
-                                                zustand.spieler[(aktuellerIndex + versatz) % zustand.spieler.size]
-                                            }
-                                            .firstOrNull { spieler ->
-                                                spieler.id !in zustand.ausgeschiedeneSpieler
-                                            }
-                                    } else null
+                                    val naechsterSpieler = de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
+                                        .naechsterSpieler(zustand)
                                     val uebergabeSpieler = listOfNotNull(
                                         zustand.spieler.getOrNull(aktuellerIndex)?.name,
                                         naechsterSpieler?.name,
@@ -519,9 +535,8 @@ fun Navigation(viewModel: GameViewModel) {
                                     if (zustand.lagerwirtschaft != null) {
                                         androidx.compose.material3.TextButton(onClick = { vorraeteOffen = true }) { Text("Vorräte und Überschuss") }
                                     }
-                                    val plan = viewModel.phasenPlan.collectAsReferenzState().value
                                     val konflikte = viewModel.planKonflikte.collectAsReferenzState().value
-                                    plan?.let {
+                                    phasenPlan?.let {
                                         de.teutonstudio.zentralbank.spielui.PhasenPlanUebersicht(
                                             plan = it,
                                             konflikte = konflikte,
@@ -530,9 +545,10 @@ fun Navigation(viewModel: GameViewModel) {
                                             beiZuruecksetzen = viewModel::planZuruecksetzen,
                                             beiAbschluss = {
                                                 val index = zustand.spieler.indexOfFirst { spieler -> spieler.id == it.spieler }
-                                                val naechster = if (it.phase == ZugPhase.Epizug && index >= 0) (1..zustand.spieler.size)
-                                                    .asSequence().map { versatz -> zustand.spieler[(index + versatz) % zustand.spieler.size] }
-                                                    .firstOrNull { spieler -> spieler.id !in zustand.ausgeschiedeneSpieler } else null
+                                                val naechster = if (it.phase == ZugPhase.Epizug) {
+                                                    de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
+                                                        .naechsterSpieler(zustand, it.spieler)
+                                                } else null
                                                 nachPasswort(listOfNotNull(zustand.spieler.getOrNull(index)?.name, naechster?.name)) {
                                                     viewModel.aktionAnwenden(if (it.phase == ZugPhase.Prozug)
                                                         de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ProzugAbschliessen(it.zugId)

@@ -323,6 +323,12 @@ object WlanLobbyLaufzeit {
         _zustand.value = _zustand.value.copy(sucheAktiv = false)
     }
 
+    fun bluetoothFreigabe(aktiv: Boolean) {
+        val laufend = requireNotNull(host) { "Zuerst eine Lobby öffnen." }
+        if (aktiv) laufend.bluetoothStarten(BluetoothSpiel.adapter(requireNotNull(appContext)))
+        else laufend.bluetoothBeenden()
+    }
+
     fun stoppeHost() {
         hostEntdeckung?.close()
         hostEntdeckung = null

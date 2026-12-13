@@ -186,6 +186,10 @@ fun Spiel.zuSpielZustand(): SpielZustand {
             .mapKeys { (rohstoff, _) -> rohstoff.zuRohstoff() }
             .mapValues { (_, preis) -> preis.zuGeld() },
         leitzins = aktuellerLeitzinssatz.zuBasispunkte(),
+        geldpolitik = de.teutonstudio.zentralbank.fachlogik.modell.Geldpolitik(
+            inflationsziel.first.zuBasispunkte(), inflationsziel.second.zuBasispunkte(),
+            inflationsziel.third.zuBasispunkte(),
+        ),
         rundenzähler = (aktuelleRunde - 1).coerceAtLeast(0),
         aktiverSpieler = aktiverFachSpieler,
     )

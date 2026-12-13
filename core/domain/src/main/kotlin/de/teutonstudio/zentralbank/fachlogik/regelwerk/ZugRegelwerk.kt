@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
@@ -15,7 +17,8 @@ internal object ZugRegelwerk {
         ereignis: SpielEreignis,
     ) {
         if (ereignis is SpielEreignis.WaffenstillstandsangebotAufgehoben ||
-            ereignis == SpielEreignis.BankUndOffshoreRegelnAktiviert
+            ereignis == SpielEreignis.BankUndOffshoreRegelnAktiviert ||
+            ereignis == SpielEreignis.DualzugRegelnAktiviert
         ) return
         if (zustand.ergebnis != null) {
             error("Die Partie ist bereits beendet; weitere Aktionen sind nicht zulässig.")
@@ -55,7 +58,7 @@ internal object ZugRegelwerk {
 
         val zug = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }
         when (ereignis) {
-            SpielEreignis.BankUndOffshoreRegelnAktiviert -> Unit
+            SpielEreignis.BankUndOffshoreRegelnAktiviert, SpielEreignis.DualzugRegelnAktiviert -> Unit
             is SpielEreignis.SpielerStilGesetzt -> {
                 require(ereignis.spieler == zug.spieler) {
                     "Nur der aktive Spieler darf seinen KI-Stil ändern."
@@ -124,7 +127,10 @@ internal object ZugRegelwerk {
                     "Der Prozug wurde bereits begonnen oder ist nicht aktiv."
                 }
             }
-            is SpielEreignis.VerarbeitungAusgefuehrt,
+            is SpielEreignis.VerarbeitungAusgefuehrt -> {
+                if (zustand.dualzugRegelnAktiv && zug.phase == ZugPhase.Epizug) pruefeEpizug(zug)
+                else pruefeBegonnenenProzug(zug)
+            }
             is SpielEreignis.VerwaltungsstandortVersorgt,
             is SpielEreignis.VerbindlichkeitBeglichen,
             is SpielEreignis.ProzugErfolgreichAbgeschlossen -> pruefeBegonnenenProzug(zug)
@@ -185,6 +191,7 @@ internal object ZugRegelwerk {
             is SpielEreignis.KartenBelegungEntfernt,
             is SpielEreignis.KartenBauwerkZustandGeaendert,
             is SpielEreignis.FeldAnlagenZustandGeaendert,
+            is SpielEreignis.FrachtschiffGebaut,
             is SpielEreignis.SeewegEingerichtet,
             is SpielEreignis.SeewegEntfernt,
             is SpielEreignis.SeewegRouteGeaendert,
@@ -193,7 +200,21 @@ internal object ZugRegelwerk {
                     (ereignis.anlage as? de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage.Wirtschaftsregion)
                         ?.bauteil == de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp.LAGER
                 val beutezug = zustand.lagerwirtschaft?.offeneBeute.orEmpty().any { it.spieler == zug.spieler }
-                if (zug.phase == ZugPhase.Prozug && (lagerbau || beutezug && ereignis is SpielEreignis.SchieneGebaut)) {
+                val zivilerBau = when (ereignis) {
+                    is SpielEreignis.Expansion,
+                    is SpielEreignis.EckGebaeudeGebaut,
+                    is SpielEreignis.EckGebaeudeAufgewertet,
+                    is SpielEreignis.SchieneGebaut,
+                    is SpielEreignis.NeutraleAnlageErrichtet,
+                    is SpielEreignis.FrachtschiffGebaut,
+                    is SpielEreignis.SeewegEingerichtet -> true
+                    is SpielEreignis.OffshoreAusgefuehrt -> ereignis.aktion is SpielAktion.Offshore.BohrinselBauen
+                    else -> false
+                }
+                if (zug.phase == ZugPhase.Prozug && (
+                        zustand.dualzugRegelnAktiv && zivilerBau ||
+                            lagerbau || beutezug && ereignis is SpielEreignis.SchieneGebaut
+                    )) {
                     pruefeBegonnenenProzug(zug)
                 } else pruefeEpizug(zug)
                 require(ereignis.primaererSpieler() == zug.spieler) {
@@ -203,9 +224,9 @@ internal object ZugRegelwerk {
             is SpielEreignis.VerwaltungsruineRepariert,
             is SpielEreignis.VerwaltungsruineAbgerissen -> {
                 if (zug.phase == ZugPhase.Prozug && ereignis is SpielEreignis.VerwaltungsruineRepariert &&
-                    zustand.lagerwirtschaft?.offeneBeute.orEmpty().any {
+                    (zustand.dualzugRegelnAktiv || zustand.lagerwirtschaft?.offeneBeute.orEmpty().any {
                         it.spieler == zug.spieler && it.standort == ereignis.ecke
-                    }) pruefeBegonnenenProzug(zug) else pruefeEpizug(zug)
+                    })) pruefeBegonnenenProzug(zug) else pruefeEpizug(zug)
                 require(ereignis.primaererSpieler() == zug.spieler) {
                     "Nur der aktive Spieler darf eine Verwaltungsruine bearbeiten."
                 }
@@ -251,7 +272,8 @@ internal object ZugRegelwerk {
             is SpielEreignis.RundeBegonnen -> {
                 require(
                     zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen &&
-                        ereignis.runde == zustand.rundenzähler,
+                    ereignis.runde == zustand.rundenzähler &&
+                    (!zustand.dualzugRegelnAktiv || zustand.rundenwerte.none { it.runde == ereignis.runde }),
                 ) { "Eine neue Runde wird genau vor dem ersten Prozug begonnen." }
             }
             is SpielEreignis.Schuldenstrich -> Unit
@@ -287,13 +309,9 @@ internal object ZugRegelwerk {
     ): SpielZustand {
         val aktuellerIndex = zustand.spieler.indexOfFirst { it.id == aktuellerSpieler }
         require(aktuellerIndex >= 0) { "Aktiver Spieler ist unbekannt." }
-        val naechsterIndex = (1..zustand.spieler.size)
-            .asSequence()
-            .map { versatz -> (aktuellerIndex + versatz) % zustand.spieler.size }
-            .firstOrNull { index ->
-                zustand.spieler[index].id !in zustand.ausgeschiedeneSpieler
-            } ?: error("Es ist kein spielfähiger Spieler mehr vorhanden.")
-        val naechsterSpieler = zustand.spieler[naechsterIndex]
+        val naechsterSpieler = ZugAuswertung.naechsterSpieler(zustand, aktuellerSpieler)
+            ?: error("Es ist kein spielfähiger Spieler mehr vorhanden.")
+        val naechsterIndex = zustand.spieler.indexOf(naechsterSpieler)
         val neueRunde = if (naechsterIndex <= aktuellerIndex) {
             zustand.rundenzähler + 1
         } else {
@@ -372,6 +390,7 @@ internal object ZugRegelwerk {
         is SpielEreignis.KartenBauwerkZustandGeaendert -> spieler
         is SpielEreignis.FeldAnlagenZustandGeaendert -> spieler
         is SpielEreignis.OffshoreAusgefuehrt -> aktion.spieler
+        is SpielEreignis.FrachtschiffGebaut -> spieler
         is SpielEreignis.SeewegEingerichtet -> spieler
         is SpielEreignis.SeewegEntfernt -> spieler
         is SpielEreignis.SeewegRouteGeaendert -> spieler

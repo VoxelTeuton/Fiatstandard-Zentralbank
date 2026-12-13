@@ -92,6 +92,13 @@ object AnleihenAuswertung {
     private fun istZinsrunde(runde: Int, emissionsRunde: Int, faelligkeitsRunde: Int): Boolean =
         runde > emissionsRunde && runde < faelligkeitsRunde
 
+    fun bankAnkaufZulaessig(anleihe: Anleihe, leitzins: Int, marktwert: Geld): Boolean =
+        anleihe.zinsBasispunkte > leitzins && anleihe.nennwert * 10 < marktwert
+
+    fun offeneForderung(anleihe: Anleihe): Geld =
+        anleihe.nennwert + zinszahlung(anleihe) *
+            (anleihe.laufzeitRunden - anleihe.geleisteteZinszahlungen).coerceAtLeast(0)
+
     fun gesamtschuld(anleihe: Anleihe): Geld =
         anleihe.nennwert + zinszahlung(anleihe) * anleihe.laufzeitRunden
 

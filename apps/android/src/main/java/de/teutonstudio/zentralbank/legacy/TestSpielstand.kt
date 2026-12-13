@@ -18,6 +18,7 @@ internal const val TESTSPIEL_RUNDE = 7
 
 internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
     val start = SpielZustand(
+        dualzugRegelnAktiv = true,
         spieler = testSpielerNamen.mapIndexed { index, name ->
             FachSpieler(
                 SpielerId(name), name,

@@ -3,6 +3,9 @@ package de.teutonstudio.zentralbank.schnittstelle.kategorien
 import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
+import de.teutonstudio.zentralbank.fachlogik.modell.frei
+import de.teutonstudio.zentralbank.spielui.Urkunde
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.alsDomainRohstoffKosten
@@ -431,6 +434,14 @@ fun zeigeMarktplatz(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (fachzustand != null) {
+            val aktiv = fachzustand.aktiverSpieler
+            if (fachzustand.mk3 && aktiv != null) {
+                item(key = "frei", span = { GridItemSpan(maxLineSpan) }) {
+                    Text("${aktiv.wert} · Frei ${fachzustand.frei(aktiv).geld.zuMarkString()} · Regeln ${fachzustand.regelVersion}",
+                        Modifier.padding(12.dp))
+                }
+                items(fachzustand.belegeFuer(aktiv).asReversed(), key = { "urkunde:${it.nummer}" }) { Urkunde(it) }
+            }
             item(key = "geldpolitik", span = { GridItemSpan(maxLineSpan) }) {
                 WarenkorbStatus(
                     fachzustand.inflationsWarenkorb,

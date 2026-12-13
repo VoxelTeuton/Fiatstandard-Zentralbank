@@ -108,14 +108,13 @@ def pruefe_gitter():
     def ecken(i, j, t):
         return {(i + 1, j), (i, j + 1), (i + 1, j + 1) if t else (i, j)}
     dreiecke = {(i, j, t): ecken(i, j, t) for i in range(-5, 6) for j in range(-5, 6) for t in (0, 1)}
-    erwartet = {key for key, e in dreiecke.items() if (0, 0) in e}
     quelle = (DOCS / "regelwerk-einzugsfelder.tex").read_text()
     for stufe, name in enumerate(("i", "ii", "iii")):
-        if stufe:
-            erwartet = {k for k, e in dreiecke.items() if any(len(e & dreiecke[n]) >= 2 for n in erwartet)}
+        erwartet = {k for k, e in dreiecke.items()
+                    if max(max(abs(q), abs(r), abs(q + r)) for q, r in e) <= stufe + 2}
         macro = re.search(r"\\newcommand\{\\einzugsfelder" + name + r"\}\{%(.*?)(?=\\newcommand|\Z)", quelle, re.S).group(1)
         felder = [tuple(map(int, gruppe)) for gruppe in re.findall(r"\\gitterdreieck\{(-?\d+)\}\{(-?\d+)\}\{([01])\}", macro)]
-        assert len(felder) == len(set(felder)) == (6, 12, 24)[stufe]
+        assert len(felder) == len(set(felder)) == (24, 54, 96)[stufe]
         assert set(felder) == erwartet, f"Falsche Feldmenge in Einzugsstufe {stufe + 1}"
 
 

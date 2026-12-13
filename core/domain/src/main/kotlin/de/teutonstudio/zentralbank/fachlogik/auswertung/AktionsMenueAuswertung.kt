@@ -143,10 +143,15 @@ object AktionsMenueAuswertung {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler) return emptyList()
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return emptyList()
-        if (zug.phase == ZugPhase.Epizug) {
-            return if (ZugAuswertung.kannZugBeenden(zustand)) {
-                listOf(AktionsMenueEintrag("zug-ende", AktionsMenueAktion.ZUG_BEENDEN, "Zug beenden"))
-            } else emptyList()
+        if (zug.phase == ZugPhase.Epizug) return buildList {
+            AktionsAuswertung.erlaubteAktionenVomTyp(zustand, spieler, SpielAktion.VerarbeitungAusfuehren::class)
+                .aktionen.filterIsInstance<SpielAktion.VerarbeitungAusfuehren>().forEach {
+                    add(AktionsMenueEintrag("verarbeitung:${it.feld}", AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN,
+                        "Verarbeitung ausführen", feld = it.feld))
+                }
+            if (ZugAuswertung.kannZugBeenden(zustand)) {
+                add(AktionsMenueEintrag("zug-ende", AktionsMenueAktion.ZUG_BEENDEN, "Zug beenden"))
+            }
         }
         if (!zug.prozug.begonnen) return listOf(AktionsMenueEintrag("prozug-beginn", AktionsMenueAktion.PROZUG_BEGINNEN, "Prozug beginnen"))
         return buildList {

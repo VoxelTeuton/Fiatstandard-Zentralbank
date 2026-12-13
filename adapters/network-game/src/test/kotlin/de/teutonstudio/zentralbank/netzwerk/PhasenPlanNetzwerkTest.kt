@@ -20,6 +20,30 @@ class PhasenPlanNetzwerkTest {
     )
 
     @Test
+    fun rohstoffvorschauIstOptionalUndNurFuerDenEigenenPlanSichtbar() = runBlocking {
+        val ablage = ArbeitsspeicherSpielAblage()
+        ablage.spielSpeichern(GespeichertesSpiel(7, start.copy(dualzugRegelnAktiv = true)))
+        val dienst = SpielNetzwerkDienst(ablage)
+        val a = dienst.beitreten(7, SpielBeitretenAnfrageDto(spielerName = "Anna"))
+        val b = dienst.beitreten(7, SpielBeitretenAnfrageDto(spielerName = "Bert"))
+        val angebot = SpielAktion.HandelsangebotErstellen(anna, bert,
+            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1), geforderterGeldbetrag = Geld.mark(1))
+        val offen = dienst.aktionAusfuehren(7, a.sessionToken, AktionAusfuehrenAnfrageDto(
+            aktion = angebot.zuDto(), expectedRevision = 0))
+        val id = ablage.spielLaden(7)!!.aktuellerZustand().handelsAngebote.single().id
+        dienst.aktionAusfuehren(7, b.sessionToken, AktionAusfuehrenAnfrageDto(
+            aktion = SpielAktion.HandelsangebotAnnehmen(bert, id).zuDto(), expectedRevision = offen.revision))
+        assertNull(dienst.beobachten(7, a.sessionToken).rohstoffPlan)
+        assertNull(dienst.beobachten(7, b.sessionToken, mitRohstoffPlan = true).rohstoffPlan)
+        val eigeneSicht = dienst.beobachten(7, a.sessionToken, mitRohstoffPlan = true)
+        assertEquals(2, eigeneSicht.rohstoffPlan?.phasenstart?.get(Rohstoff.HOLZ))
+        assertEquals(1, eigeneSicht.rohstoffPlan?.mitPlan?.get(Rohstoff.HOLZ))
+        val aktualisiert = dienst.planAendern(7, a.sessionToken, null,
+            PlanAendernAnfrageDto(expectedRevision = eigeneSicht.revision), mitRohstoffPlan = true)
+        assertEquals(2, aktualisiert.rohstoffPlan?.mitPlan?.get(Rohstoff.HOLZ))
+    }
+
+    @Test
     fun lagerberichtUndBuchungVerwendenDenselbenWlanPlanstand() = runBlocking {
         val hexagon = KartenHexagon(radius = 4)
         val haupt = KartenEcke(0, 0)

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+@kotlinx.serialization.Serializable
 data class NetzwerkAnfrage(
     val methode: String,
     val pfad: String,
@@ -21,6 +22,7 @@ data class NetzwerkAnfrage(
     val inhalt: String = "",
 )
 
+@kotlinx.serialization.Serializable
 data class NetzwerkAntwort(
     val status: Int,
     val inhalt: String,
@@ -93,7 +95,8 @@ class SpielNetzwerkRouter(
                 teile.take(3) == listOf("api", "v1", "games") && teile[4] == "observation" -> runBlocking {
                 val id = freigegebeneSpielId(teile[3])
                 jsonAntwort(200, json.encodeToString(
-                    dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler")),
+                    dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"),
+                        mitRohstoffPlan = queryParameter(anfrage.pfad, "rohstoffPlan") == "1"),
                 ))
             }
 
@@ -133,6 +136,7 @@ class SpielNetzwerkRouter(
                 val dto = json.decodeFromString<PlanAendernAnfrageDto>(anfrage.inhalt)
                 jsonAntwort(200, json.encodeToString(dienst.planAendern(
                     id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto,
+                    mitRohstoffPlan = queryParameter(anfrage.pfad, "rohstoffPlan") == "1",
                 )))
             }
 

@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.pruefeReservierungen
 
 object SpielRegelwerk {
     fun wendeAn(
@@ -42,6 +43,7 @@ object SpielRegelwerk {
             is SpielEreignis.PartieBeendet -> PartieRegelwerk.partieBeenden(zustand, ereignis)
             SpielEreignis.BankUndOffshoreRegelnAktiviert ->
                 de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung.bankstandorteUebernehmen(zustand)
+            SpielEreignis.DualzugRegelnAktiviert -> zustand.copy(dualzugRegelnAktiv = true)
             is SpielEreignis.ProzugBegonnen ->
                 ProzugRegelwerk.beginnen(zustand, ereignis)
             is SpielEreignis.VerarbeitungAusgefuehrt ->
@@ -96,6 +98,7 @@ object SpielRegelwerk {
                 KartenRegelwerk.anlagenZustandAendern(zustand, ereignis)
             is SpielEreignis.LagerAktionAusgefuehrt -> LagerRegelwerk.ausfuehren(zustand, ereignis.aktion)
             is SpielEreignis.OffshoreAusgefuehrt -> OffshoreRegelwerk.ausfuehren(zustand, ereignis.aktion)
+            is SpielEreignis.FrachtschiffGebaut -> KartenRegelwerk.frachtschiffBauen(zustand, ereignis)
             is SpielEreignis.SeewegEingerichtet ->
                 KartenRegelwerk.seewegEinrichten(zustand, ereignis)
             is SpielEreignis.SeewegEntfernt ->
@@ -185,7 +188,7 @@ object SpielRegelwerk {
             }
             SpielEreignis.ZugBeendet -> ZugRegelwerk.zugBeenden(zustand)
         }
-        LagerRegelwerk.netzAbgleichen(zustand, neu.bereinigeZonenwirtschaft())
+        LagerRegelwerk.netzAbgleichen(zustand, neu.bereinigeZonenwirtschaft()).also { it.pruefeReservierungen() }
     }
 
     private fun SpielZustand.bereinigeZonenwirtschaft(): SpielZustand {

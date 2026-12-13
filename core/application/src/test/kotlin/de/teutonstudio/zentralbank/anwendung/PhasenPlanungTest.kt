@@ -25,6 +25,52 @@ class PhasenPlanungTest {
     private fun weitergeben() = SpielAktion.RohstoffHandeln(bert, anna, Rohstoff.HOLZ, 1, Geld.mark(1))
 
     @Test
+    fun rohstoffvorschauFolgtGespeichertemPlanUndSetztDenStartwertBeimPhasenwechsel() {
+        val sitzung = SpielSitzung(start(ZugPhase.Prozug))
+        fun anzeigen(s: SpielSitzung) = requireNotNull(s.phasenRohstoffBestand(anna))
+        assertEquals(emptyMap<Rohstoff, Int>(), anzeigen(sitzung).phasenstart)
+        sitzung.planungsAktionAnwenden(kaufen()).getOrThrow()
+        assertEquals(1, anzeigen(sitzung).mitPlan[Rohstoff.HOLZ])
+        assertEquals(emptyMap<Rohstoff, Int>(), anzeigen(sitzung).ohnePlan)
+        assertEquals(emptyMap<Rohstoff, Int>(), sitzung.zustand.spieler.first().rohstoffe)
+        assertNull(sitzung.phasenRohstoffBestand(bert))
+
+        fun laden(s: SpielSitzung) = Json.decodeFromString<GespeichertesSpiel>(
+            Json.encodeToString(s.alsGespeichertesSpiel(7)),
+        ).sitzung()
+        val geladen = laden(sitzung)
+        assertEquals(anzeigen(sitzung), anzeigen(geladen))
+        val eintrag = geladen.planFuer(anna)!!.eintraege.single()
+        geladen.planEintragAendern(anna, eintrag.id, (kaufen() as SpielAktion.RohstoffHandeln).copy(menge = 2)).getOrThrow()
+        assertEquals(2, anzeigen(geladen).mitPlan[Rohstoff.HOLZ])
+        geladen.planungsAktionAnwenden(SpielAktion.ProzugAbschliessen(1)).getOrThrow()
+        assertEquals(ZugPhase.Epizug, anzeigen(geladen).phase)
+        assertEquals(2, anzeigen(geladen).phasenstart[Rohstoff.HOLZ])
+        geladen.planungsAktionAnwenden(weitergeben()).getOrThrow()
+        assertEquals(1, anzeigen(geladen).mitPlan[Rohstoff.HOLZ])
+        val neuGeladen = laden(geladen)
+        assertEquals(anzeigen(geladen), anzeigen(neuGeladen))
+        neuGeladen.planZuruecksetzen(anna).getOrThrow()
+        assertEquals(2, anzeigen(neuGeladen).mitPlan[Rohstoff.HOLZ])
+    }
+
+    @Test
+    fun spielstand44AktiviertNeueRegelnImLaufendenEpizugUndErhaeltPlan() {
+        val sitzung = SpielSitzung(start(ZugPhase.Prozug))
+        sitzung.planungsAktionAnwenden(SpielAktion.ProzugAbschliessen(1)).getOrThrow()
+        sitzung.planungsAktionAnwenden(kaufen()).getOrThrow()
+        val alt = sitzung.alsGespeichertesSpiel(7).copy(engineVersion = "4.4.0-mk2")
+        val neu = alt.fuerAktuelleRegeln()
+
+        assertEquals(alt.ereignisse + de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.DualzugRegelnAktiviert,
+            neu.ereignisse)
+        assertEquals(alt.planungen, neu.planungen)
+        assertEquals(alt.aktuellerZustand().copy(dualzugRegelnAktiv = true), neu.aktuellerZustand())
+        assertEquals(sitzung.phasenRohstoffBestand(anna), neu.sitzung().phasenRohstoffBestand(anna))
+        assertEquals(neu, neu.fuerAktuelleRegeln())
+    }
+
+    @Test
     fun offeneWaffenstillstaendeBlockierenDenZugBisZurLetztenSofortigenEntscheidung() {
         val clara = SpielerId("Clara")
         val krieg = KriegId("krieg")

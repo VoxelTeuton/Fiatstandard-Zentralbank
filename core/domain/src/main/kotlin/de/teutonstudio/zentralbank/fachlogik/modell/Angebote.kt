@@ -27,6 +27,15 @@ data class HandelsAngebot(
     val erstelltInZug: Long,
     val erstelltInRunde: Int,
     val status: HandelsAngebotStatus = HandelsAngebotStatus.OFFEN,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val mindestabnahme: Int? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gegenangebotZu: HandelsAngebotId? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kuerzel: String = "",
 )
 
 @JvmInline

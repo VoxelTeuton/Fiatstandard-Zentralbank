@@ -1,8 +1,8 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
-import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.fortschreibenBis
@@ -22,7 +22,7 @@ internal object PartieRegelwerk {
         val ausgeschieden = zustand.ausgeschiedeneSpieler + ereignis.spieler
         val warAktiv = zustand.aktiverSpieler == ereignis.spieler
         val naechster = if (warAktiv) {
-            naechsterAktiverSpieler(zustand, ereignis.spieler, ausgeschieden)
+            ZugAuswertung.naechsterSpieler(zustand.copy(ausgeschiedeneSpieler = ausgeschieden), ereignis.spieler)?.id
         } else {
             zustand.aktiverSpieler
         }
@@ -98,15 +98,4 @@ internal object PartieRegelwerk {
         )
     }
 
-    private fun naechsterAktiverSpieler(
-        zustand: SpielZustand,
-        aktuell: SpielerId,
-        ausgeschieden: Set<SpielerId>,
-    ): SpielerId? {
-        val index = zustand.spieler.indexOfFirst { it.id == aktuell }
-        return (1..zustand.spieler.size)
-            .asSequence()
-            .map { versatz -> zustand.spieler[(index + versatz) % zustand.spieler.size].id }
-            .firstOrNull { kandidat -> kandidat !in ausgeschieden }
-    }
 }

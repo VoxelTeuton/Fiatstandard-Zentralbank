@@ -181,24 +181,26 @@ Gitterecke treffen sechs Dreiecksfelder zusammen.
 Ecken, Eisenbahnlinien Kanten und Wirtschaftsstandorte geeigneten Feldern
 zugeordnet. Die Kennzeichnung eines Feldes als Wasser begründet keine Landproduktion.
 \absatz{3}Für den Abstand zweier Ecken ist die geringste Zahl aufeinanderfolgender
-Gitterkanten maßgeblich. Für die Erweiterung eines Einzugsgebiets ist dagegen die
-Nachbarschaft von Dreiecksfeldern über eine gemeinsame Kante maßgeblich.
+Gitterkanten maßgeblich. Den Ring eines Feldes bestimmt der größte der drei
+Gitterabstände seiner Ecken vom Standort.
 \grafikGrundbegriffe
 
 \artikel{art:bauabstand}{Bauplätze und Mindestabstand}
 \absatz{1}Eine bereits bebaute Ecke darf nicht erneut mit einem weiteren
 Verwaltungsgebäude belegt werden. Zwischen zwei bebauten Ecken müssen auf dem
-kürzesten Gitterweg mindestens drei Kanten liegen; ein Umweg erfüllt die
-Abstandsanforderung nicht.
+kürzesten Gitterweg mindestens drei Kanten liegen. Ist eine der beiden Ecken
+ein Hauptbahnhof, beträgt der Abstand mindestens vier Kanten. Die sechs
+anliegenden Felder bleiben für geeignete Anlagen nutzbar.
 \absatz{2}Ein Hauptbahnhof darf nur in Runde null, nur einmal je Spieler und nur
 an einer Ecke mit sechs angrenzenden Landfeldern errichtet werden.
 \absatz{3}Ein Hafen benötigt mindestens zwei angrenzende Landfelder und mindestens
 zwei angrenzende Wasserfelder. Die Teichmitte eines besonders ausgewiesenen
 Spezialfelds darf nicht bebaut werden; zu ihr führende Innenkanten dürfen keine
 Eisenbahnlinien tragen.
-\absatz{4}Eine gewöhnliche neue Bahnhof- oder Hafenecke benötigt eine anliegende
-intakte Eisenbahnlinie. Großbahnhof und Großhafen entstehen durch Aufwertung
-ihres entsprechenden Grundgebäudes, nicht durch unmittelbaren Neubau.
+\absatz{4}Ein Bahnhof benötigt eine anliegende intakte Eisenbahnlinie.
+Ein Hafen darf nach der Gründung auch mit einem Seeanschluss nach
+\verweis{art:haefen} errichtet werden. Großbahnhof und Großhafen
+entstehen ausschließlich durch Aufwertung ihres Grundgebäudes.
 \grafikAbstand
 \grafikHaefen
 
@@ -228,7 +230,7 @@ Aufwertung zum Großbahnhof & 4 & 3 & 2 & 0\\
 Hafen & 1 & 2 & 2 & 0\\
 Aufwertung zum Großhafen & 2 & 3 & 4 & 0\\
 Wirtschaftseinheit oder Geschäftsbank & 3 & 2 & 0 & 0\\
-Frachtschiffverbindung & 0 & 0 & 2 & 0\\
+Frachtschiff & 0 & 0 & 2 & 0\\
 Panzer & 0 & 0 & 3 & 2 Diesel\\
 Kriegsschiff & 0 & 0 & 3 & 2 Schweröl\\\bottomrule
 \end{tabularx}
@@ -250,42 +252,58 @@ des Frachtschiffs genügt nicht.
 \absatz{3}Eine vorübergehende Blockade oder Ruinenbildung macht eine Verbindung
 unwirksam, ohne sie allein dadurch zu beseitigen. Die besondere Bereinigung
 ungültiger Endhäfen bei einem Schuldenstrich bleibt vorbehalten.
+\absatz{4}Der Bau eines Frachters kostet einmalig zwei Stahl. Ein freies Schiff
+kann aus einem früheren gültigen Planschritt stammen. Gewöhnliche Seewege und
+Ölaufträge teilen sich die Liegeplätze. Eine Blockade gibt das Schiff nicht
+frei. Nach Aufhebung einer Verbindung ist es ohne Erstattung erneut einsetzbar.
+Ein zur Ölabholung eingesetztes Schiff bleibt bis zum Zugende gebunden.
+\absatz{5}Beim Bau über See muss der eigene Gegenhafen bereits mit dem
+Hauptbahnhof verbunden sein. Der Transport führt vom neuen Hafen dorthin.
+Hafen, Schiffszuteilung und Verbindung werden gemeinsam geprüft und gebucht.
+\begin{beispiel}
+Der Osthafen hat Bahnanschluss und einen freien Liegeplatz. Mit freiem
+Frachter, passender Westküste und offenem Wasserweg kostet der Westhafen
+ein Holz, zwei Ziegel und zwei Stahl. Bei gesperrtem Wasserweg scheitert der
+ganze Auftrag. Zwei abgeschnittene Häfen können sich nicht gegenseitig den
+ersten Anschluss verschaffen.
+\end{beispiel}
 
 \chapter{Erschließung, Produktion und Versorgung}
 \label{kap:versorgung}
 
 \artikel{art:einzug}{Einzugsgebiet und örtliche Zuständigkeit}
-\absatz{1}Zum Einzugsgebiet eines Bahnhofs oder Hafens gehören die unmittelbar
-an seine Ecke angrenzenden Landdreiecke. Wasserfelder bleiben außer Ansatz.
-\absatz{2}Beim Großbahnhof und Großhafen werden außerdem alle Landdreiecke
-einbezogen, die mit einem dieser Anfangsfelder eine Kante gemeinsam haben.
-Beim Hauptbahnhof wird diese Erweiterung ein weiteres Mal vorgenommen.
-Jedes erreichte Feld zählt nur einmal.
-\absatz{3}Der Produktionsfaktor beträgt beim Bahnhof und Hafen eins, beim
-Großbahnhof und Großhafen zwei und beim Hauptbahnhof drei.
-Der größere Faktor bezeichnet keine zusätzliche Eigentumsbefugnis.
+\absatz{1}Alle drei Ecken eines Dreiecks müssen im regelmäßigen
+Gittersechseck um den Standort liegen. Die kleinste passende Seitenlänge
+ist seine Ringnummer. Die vier Ringe enthalten der Reihe nach 6, 18, 30
+und 42 zusätzliche Dreiecke. Es zählen nur vorhandene, geeignete Felder.
+\absatz{2}Bahnhof und Hafen erfassen zwei Ringe, Großbahnhof und Großhafen
+drei und der Hauptbahnhof vier. Der Baugrund bleibt gesondert zu prüfen.
+Ein Angler darf an einem Teich oder auf einem Landfeld mit Wasserkante stehen.
+\absatz{3}Die Produktionsfaktoren von innen nach außen sind beim Bahnhof und
+Hafen 2 und 1, beim Großbahnhof und Großhafen 3, 2 und 1 sowie beim
+Hauptbahnhof 3, 2, 2 und 1.
 \absatz{4}Erfassen mehrere eigene Verwaltungsstandorte dieselbe Anlage, ist der
 stärkste tatsächlich erreichbare Standort maßgeblich. Bei Unterbrechung seines
 Weges tritt die stärkste verbleibende zulässige Verbindung an seine Stelle.
 \grafikEinzugsgebiete
 \begin{erlaeuterung}
-Die schattierten Flächen der Abbildung bestehen aus einzelnen Dreiecken,
-nicht aus Kreisen. Eine bloße Berührung zweier Felder an einer Ecke genügt für
-die Erweiterung nicht. Die Darstellung setzt durchgehendes Land voraus;
-Wasser wird bei jeder Erweiterungsstufe ausgeschlossen.
+Im ersten Ring liegen sechs einzelne Dreiecke. Bei der Aufwertung steigt
+der Faktor der beiden inneren Ringe um eins. Im dritten Ring kommen
+30 Felder mit dem Faktor eins hinzu. Wasser zählt nicht zur Landproduktion.
 \end{erlaeuterung}
 
 \artikel{art:transport}{Durchgehender Transportweg}
-\absatz{1}Eine Anlage ist für einen Spieler nur nutzbar, wenn ein zuständiger
-eigener Verwaltungsstandort sie erfasst und ein durchgehender, intakter,
-unbelagerter Transportweg zu dessen Hauptbahnhof besteht.
+\absatz{1}Für den Transport zum Hauptbahnhof braucht eine Anlage einen
+zuständigen eigenen Verwaltungsstandort mit offenem Weg oder einen
+unmittelbaren Schienenanschluss nach Absatz 3.
 \absatz{2}Eigene Frachtschiffverbindungen dürfen Landstrecken verbinden.
 Feindlich blockierte Kanten und Häfen sowie zerstörte Verbindungen stehen dem
 Weg nicht zur Verfügung. Eine verbleibende zulässige Ausweichverbindung erhält
 die Erreichbarkeit.
-\absatz{3}Eine an einer Anlage vorbeiführende Eisenbahnlinie erschließt diese
-nicht allein. Ebenso verleiht eine Hafenverbindung keinen Zugriff auf Anlagen,
-die außerhalb sämtlicher wirksamer Einzugsgebiete liegen.
+\absatz{3}Eine erreichbare, intakte Schiene an der Kante eines geeigneten
+Feldes erschließt es mit Faktor eins. Dieser Zugang erhöht keinen bereits
+wirksamen höheren Faktor. Ein Hafen allein erschließt keine entfernten Anlagen.
+
 \grafikTransport
 
 \artikel{art:neutraleanlagen}{Gemeinsame Nutzung neutraler Anlagen}
@@ -322,13 +340,16 @@ Raffinerie & 2 Rohöl & 2 Diesel und 1 Schweröl\\
 Syntheseraffinerie & 3 Kohle & 2 Diesel und 1 Schweröl\\\bottomrule
 \end{tabularx}
 \end{center}
-\absatz{3}Je Anlage und Prozug gestattet ein wirksamer Bahnhof oder Hafen
-höchstens einen, ein Großbahnhof oder Großhafen höchstens zwei und ein
-Hauptbahnhof höchstens drei Läufe. Die Grenze gilt für die Anlage beim
-betreffenden Spieler, nicht als gemeinsames Kontingent aller Anlagen.
+\absatz{3}Der wirksame Feldfaktor begrenzt die vollständigen Läufe je Anlage
+und Prozug. Jeder Lauf verbraucht alle angegebenen Einsatzstoffe.
 \absatz{4}Verarbeitung setzt die Versorgung des zuständigen Verwaltungsstandorts
 voraus. Die zur Verfügung stehende Laufzahl begründet keinen Anspruch auf
 fehlende Einsatzstoffe.
+\absatz{5}Im Epizug ist je Verarbeitungsstandort genau ein freiwilliger Lauf
+zulässig, wenn am Standort im laufenden Prozug kein Lauf gebucht wurde.
+Die automatische Eigenversorgung zählt mit. Ein erst im Epizug errichtetes
+Verarbeitungsgebäude darf laufen, wenn der zuständige Verwaltungsstandort
+bereits versorgt ist und der Ertrag eingelagert werden kann.
 \grafikWirtschaft
 
 \artikel{art:versorgung}{Versorgung und Eigenversorgung}
@@ -367,8 +388,9 @@ Wären nur zwei Nahrung vorhanden, bliebe eine Nahrung aus dem Vorrat zu leisten
 Spieler in ihrer festgelegten Reihenfolge. Ein Spielzug besteht aus Prozug
 und Epizug.
 \absatz{2}Im Prozug werden die Erträge und konkreten Versorgungs- und
-Zahlungspflichten des Zuges festgestellt und erfüllt. Im Epizug werden die
-freien, für diese Phase zugelassenen Handlungen ausgeführt.
+Zahlungspflichten des Zuges festgestellt und erfüllt. Der Prozugabschluss
+übernimmt die geplanten Handlungen und eröffnet den Epizug desselben Spielers.
+Der Epizugabschluss übernimmt dessen Handlungen und beendet den Spielzug.
 \absatz{3}Die freie Entscheidung über die Reihenfolge zulässiger Handlungen
 beseitigt keine Fälligkeit. Freiwillige Verarbeitung muss nicht vollständig
 ausgeschöpft werden, um den Prozug beenden zu können.
@@ -378,8 +400,9 @@ ausgeschöpft werden, um den Prozug beenden zu können.
 einmal für diesen Zug ermittelt. Ein Zahlungsposten bestimmt die Anleihe,
 die Art der Leistung, den Betrag und den Empfänger.
 \absatz{2}Handel, Finanzierung und freiwillige Verarbeitung bleiben während
-der Pflichterfüllung nach ihren eigenen Voraussetzungen erreichbar.
-Ein offener Pflichtposten sperrt nicht schon den zu seiner Erfüllung nötigen Handel.
+der Pflichterfüllung nach ihren eigenen Voraussetzungen erreichbar. Ziviler Bau
+ist ebenfalls bei offenen Pflichten zulässig. Neu errichtete Verwaltungsstandorte
+werden im nächsten eigenen Prozug erstmals versorgt.
 \absatz{3}Der Prozug darf erst abgeschlossen werden, wenn sämtliche
 festgestellten Versorgungs- und Zahlungspflichten erfüllt sind. Eine bereits
 gebuchte Erfüllung darf nicht erneut ausgelöst werden.
@@ -387,7 +410,8 @@ gebuchte Erfüllung darf nicht erneut ausgelöst werden.
 
 \artikel{art:epizug}{Freie Handlungen und Rundenabschluss}
 \absatz{1}Im Epizug darf der zugberechtigte Spieler nach Maßgabe der besonderen
-Artikel bauen, aufwerten, handeln, Anleihen verwalten und Kriegshandlungen vornehmen.
+Artikel bauen, aufwerten, handeln, Anleihen verwalten, ungenutzte Anlagen betreiben
+und Kriegshandlungen vornehmen.
 Zustimmungen anderer Spieler bleiben dort erforderlich, wo sie vorgeschrieben sind.
 \absatz{2}Das erklärte Zugende übergibt die Zuständigkeit an den nächsten
 teilnehmenden Spieler. Nach Abschluss der Runde werden Marktpreise,
@@ -404,9 +428,12 @@ noch bereits erfüllte Verpflichtungen.
 \absatz{1}Zwei verschiedene Spieler dürfen Rohstoff, positive Menge und positiven
 Gesamtpreis frei vereinbaren. Der Verkäufer muss den angebotenen Rohstoff
 und der Käufer das zur vollständigen Zahlung erforderliche Geld besitzen.
-\absatz{2}Ein Angebot ist vom vollzogenen Geschäft zu unterscheiden.
-Erst die verbindliche Annahme unter den dann erfüllten Voraussetzungen
-bewirkt die Übertragung von Rohstoff und Geld.
+\absatz{2}Ein offenes Angebot reserviert die eigene Leistung. Gegenangebot,
+Ablehnung, Rücknahme und Ablauf beenden die bisherige Reservierung. Die
+Gegenzeichnung bindet das Geschäft im Plan. Bei Phasenabschluss erfolgt
+die Buchung. Beide Seiten sehen dieselbe Urkundennummer und die Leistungen.
+Ein Teilverkauf setzt einen centgenauen Stückpreis und eine Mindestabnahme
+voraus. Eine kleinere Restmenge wird freigegeben.
 \absatz{3}Spielerhandel schafft kein Geld. Der Zahlung des Käufers entspricht
 die Gutschrift des Verkäufers. Eine Preisbeobachtung entsteht aus dem
 vollzogenen Geschäft, nicht aus einer unverbindlichen Preisvorstellung.
@@ -504,7 +531,9 @@ Prozentpunkt, zwei Prozentpunkte und einen Prozentpunkt.
 \absatz{2}Bleibt der Betrag der Abweichung unter der gewöhnlichen Grenze,
 bleibt der Leitzins unverändert. Erreicht die Abweichung diese Grenze,
 ohne die starke Grenze zu erreichen, beträgt die Änderung einen Zinsschritt.
-Ab der starken Grenze beträgt sie zwei Zinsschritte.
+Ab der starken Grenze beträgt sie zwei Zinsschritte. Eigene Stufen dürfen
+diese Vorgabe bei Gründung ersetzen. Maßgeblich ist die höchste erreichte
+Schwelle vor Rundung der Anzeige.
 \absatz{3}Oberhalb des Inflationsziels wird der Leitzins erhöht, unterhalb
 vermindert. Er darf nicht unter null Prozent fallen.
 Eine Leitzinsänderung ersetzt nicht rückwirkend den vereinbarten
@@ -526,7 +555,9 @@ Anleihe; sie ist nicht mit einer gemeinsamen Schuldobergrenze gleichzusetzen.
 \absatz{3}Der Zinssatz darf den bei Ausgabe geltenden Leitzins nicht
 unterschreiten. Die Laufzeit muss positiv sein. Feste Wahlmöglichkeiten
 von drei, fünf oder zehn Runden sind keine allgemeine Beschränkung
-dieser Verfassung.
+dieser Verfassung. Bei der Ausgabe an die Bank sind der Leitzins und
+genau ein Zehntel des Marktwerts zulässig. Beim späteren Ankauf durch
+die Bank muss der Zins darüber und der Nennwert unter dieser Grenze liegen.
 \absatz{4}Nachträglicher Wertverlust oder der Verlust eines Bankanschlusses
 hebt einen bestehenden Vertrag nicht auf. Eine neue Ausgabe und eine
 Aufstockung sind gleichwohl nach den dann geltenden Voraussetzungen

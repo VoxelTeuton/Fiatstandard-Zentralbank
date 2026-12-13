@@ -91,6 +91,9 @@ sealed interface SpielAktion {
         val spieler: SpielerId,
         val ecke: KartenEcke,
         val typ: EckGebaeudeTyp,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val seeanschluss: de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss? = null,
     ) : SpielAktion
 
     @Serializable
@@ -121,11 +124,17 @@ sealed interface SpielAktion {
 
     /** Die Kennung wird vom Spielkern vergeben. */
     @Serializable
+    data class FrachtschiffBauen(val spieler: SpielerId, val hafen: KartenEcke) : SpielAktion
+
+    @Serializable
     data class SeewegEinrichten(
         val spieler: SpielerId,
         val hafenA: KartenEcke,
         val hafenB: KartenEcke,
         val richtung: FrachtRichtung,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val frachter: String? = null,
     ) : SpielAktion
 
     @Serializable
@@ -242,7 +251,7 @@ sealed interface SpielAktion {
         val entfernteBahnwege: Int = 0,
     ) : SpielAktion
 
-    /** Erstellt nur ein Angebot; Bestände werden dabei nicht reserviert oder übertragen. */
+    /** mk3 reserviert die Leistung bis zur Antwort oder zum Ablauf. */
     @Serializable
     data class HandelsangebotErstellen(
         val spieler: SpielerId,
@@ -251,12 +260,27 @@ sealed interface SpielAktion {
         val geforderteRohstoffe: Map<Rohstoff, Int> = emptyMap(),
         val angebotenerGeldbetrag: Geld = Geld.NULL,
         val geforderterGeldbetrag: Geld = Geld.NULL,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val mindestabnahme: Int? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val gegenangebotZu: HandelsAngebotId? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val kuerzel: String = "",
     ) : SpielAktion
 
     @Serializable
     data class HandelsangebotAnnehmen(
         val spieler: SpielerId,
         val angebot: HandelsAngebotId,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val teilmenge: Int? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val kuerzel: String = "",
     ) : SpielAktion
 
     @Serializable

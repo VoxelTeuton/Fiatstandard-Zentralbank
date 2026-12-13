@@ -68,9 +68,9 @@ class SpielAblageVertragTest {
         ablage.spielSpeichern(alt)
         val altzustand = alt.aktuellerZustand()
         val geladen = requireNotNull(SpielDienst(ablage).spielLaden(alt.id))
-        assertEquals(alt.ereignisse, geladen.ereignisse.dropLast(1))
-        assertEquals(SpielEreignis.BankUndOffshoreRegelnAktiviert, geladen.ereignisse.last())
-        assertEquals(altzustand.copy(bankUndOffshoreRegelnAktiv = true), geladen.aktuellerZustand())
+        assertEquals(alt.ereignisse + SpielEreignis.BankUndOffshoreRegelnAktiviert +
+            SpielEreignis.DualzugRegelnAktiviert, geladen.ereignisse)
+        assertEquals(altzustand.copy(bankUndOffshoreRegelnAktiv = true, dualzugRegelnAktiv = true), geladen.aktuellerZustand())
         assertEquals(geladen, geladen.fuerAktuelleRegeln())
     }
 

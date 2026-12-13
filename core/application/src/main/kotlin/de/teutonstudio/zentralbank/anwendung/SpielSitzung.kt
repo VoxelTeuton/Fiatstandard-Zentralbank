@@ -30,6 +30,8 @@ class SpielSitzung(
     planungen: Map<String, PhasenPlan> = emptyMap(),
     einigungen: List<PhasenEinigung> = emptyList(),
     planungsRevision: Long = 0L,
+    private val auftraege: Map<String, Auftragsbeleg> = emptyMap(),
+    private val herkunft: Herkunft? = null,
 ) {
     var botFortschritt: BotFortschritt = BotFortschritt()
         internal set
@@ -79,10 +81,27 @@ class SpielSitzung(
         wertePlanAus(zustand, it)
     }
 
-    private fun wertePlanAus(basis: SpielZustand, plan: PhasenPlan): PlanAuswertung {
+    @Synchronized
+    fun phasenRohstoffBestand(spieler: SpielerId): PhasenRohstoffBestand? {
+        val plan = planFuer(spieler) ?: return null
+        val auswertung = wertePlanAus(zustand, plan)
+        val start = ablauf.phasenStartZustand
+        val anfang = when {
+            start === zustand -> auswertung.rohstoffeVorPlan
+            plan.phase == ZugPhase.Prozug && start.zugStatus?.prozug?.begonnen == false ->
+                wertePlanAus(start, plan.copy(eintraege = emptyList()), cacheErgebnis = false).rohstoffeVorPlan
+            else -> start.spieler.first { it.id == spieler }.rohstoffe
+        }
+        return PhasenRohstoffBestand(
+            spieler, plan.zugId, plan.phase, anfang, auswertung.rohstoffeVorPlan,
+            auswertung.vorschau.spieler.first { it.id == spieler }.rohstoffe,
+        )
+    }
+
+    private fun wertePlanAus(basis: SpielZustand, plan: PhasenPlan, cacheErgebnis: Boolean = true): PlanAuswertung {
         vorschauCache?.takeIf { it.basis === basis && it.plan == plan }?.let { return it.auswertung }
         return PhasenPlanAuswertung.auswerten(basis, plan, engine).also {
-            vorschauCache = VorschauCache(basis, plan, it)
+            if (cacheErgebnis) vorschauCache = VorschauCache(basis, plan, it)
         }
     }
 
@@ -99,24 +118,31 @@ class SpielSitzung(
         val plan = requireNotNull(planFuer(spieler))
         when {
             aktion.istSofortigeVerhandlung() -> {
+                if (zustand.mk3 && plan.eintraege.isNotEmpty()) {
+                    val probe = engine.anwenden(zustand, aktion).getOrThrow().zustand
+                    pruefeAenderung(probe, plan)
+                }
                 val ergebnis = aktionAnwenden(aktion).getOrThrow()
                 return@runCatching ergebnis.copy(zustand = vorschauZustand)
             }
             aktion.istAnnahme() -> {
-                require(vereinbarungen.none { it.status == EinigungsStatus.AUSSTEHEND && gleicheEinigung(it.aktion, aktion) }) {
+                require((zustand.mk3 && aktion is SpielAktion.HandelsangebotAnnehmen &&
+                    zustand.handelsAngebote.singleOrNull { it.id == aktion.angebot }?.mindestabnahme != null) ||
+                    vereinbarungen.none { it.status == EinigungsStatus.AUSSTEHEND && gleicheEinigung(it.aktion, aktion) }) {
                     "Für dieses Angebot liegt bereits eine ausstehende Einigung vor."
                 }
                 val beteiligte = beteiligte(aktion)
-                val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion, UUID.randomUUID().toString())
+                val eintrag = PlanEintrag(UUID.randomUUID().toString(), aktion, UUID.randomUUID().toString(), fest = zustand.mk3)
                 val neu = plan.copy(eintraege = plan.eintraege + eintrag)
                 // Die Annahme wird auf der vollständigen Planung geprüft, führt aber noch nichts aus.
                 val pruefung = wertePlanAus(zustand, neu)
                 require(pruefung.konflikte.none { it.eintragId == eintrag.id }) {
                     pruefung.konflikte.firstOrNull { it.eintragId == eintrag.id }?.meldung.orEmpty()
                 }
-                vereinbarungen += PhasenEinigung(requireNotNull(eintrag.einigungId), aktion,
-                    spieler, plan.zugId, plan.phase, beteiligte)
-                plaene[spieler.wert] = neu
+                val beleg = if (zustand.mk3 && aktion is SpielAktion.HandelsangebotAnnehmen)
+                    pruefung.vorschau.handelsbelege.last().nummer else requireNotNull(eintrag.einigungId)
+                vereinbarungen += PhasenEinigung(beleg, aktion, spieler, plan.zugId, plan.phase, beteiligte)
+                plaene[spieler.wert] = neu.copy(eintraege = plan.eintraege + eintrag.copy(einigungId = beleg))
             }
             aktion is SpielAktion.ProzugBeginnen -> {
                 require(plan.phase == ZugPhase.Prozug && aktion.zugId == plan.zugId) { "Die Prozug-Auswahl ist veraltet." }
@@ -192,6 +218,20 @@ class SpielSitzung(
     }.onSuccess { _zustand.value = it.zustand }
 
     @Synchronized
+    fun lokalerVertrag(angebot: SpielAktion.HandelsangebotErstellen): Result<SpielSchrittErgebnis> = runCatching {
+        require(zustand.mk3 && angebot.spieler == zustand.aktiverSpieler)
+        val partner = requireNotNull(angebot.empfaenger)
+        val gegenzeichnung = SpielAktion.HandelsangebotAnnehmen(partner,
+            de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotId(zustand.naechsteAngebotsNummer))
+        // Erst nach Prüfung beider Erklärungen den von beiden Personen freigegebenen Handel eintragen.
+        val probe = alsGespeichertesSpiel(0).sitzung(engine)
+        probe.planungsAktionAnwenden(angebot).getOrThrow()
+        probe.planungsAktionAnwenden(gegenzeichnung).getOrThrow()
+        planungsAktionAnwenden(angebot).getOrThrow()
+        planungsAktionAnwenden(gegenzeichnung).getOrThrow()
+    }
+
+    @Synchronized
     fun planungsAktionenAnwenden(aktionen: List<SpielAktion>): Result<SpielSchrittErgebnis> = runCatching {
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return@runCatching aktionenAtomarAnwenden(aktionen).getOrThrow()
         require(aktionen.isNotEmpty() && aktionen.none { it.istPhasenSteuerung() || it.istSofortigeVerhandlung() || it.istAnnahme() }) {
@@ -255,9 +295,11 @@ class SpielSitzung(
             is SpielEreignis.AnleiheVerkauft -> legacy.copy(preis = preis)
             else -> error("Dieser Planschritt besitzt keinen bearbeitbaren Handelspreis.")
         }
-        plaene[spieler.wert] = plan.copy(eintraege = plan.eintraege.map {
+        val neu = plan.copy(eintraege = plan.eintraege.map {
             if (it.id == id) it.copy(legacyEreignis = ereignis) else it
         })
+        if (zustand.mk3) pruefeAenderung(zustand, neu)
+        plaene[spieler.wert] = neu
         planungsRevision++
         _zustand.value = vorschauZustand
     }
@@ -270,9 +312,12 @@ class SpielSitzung(
             "Diese Aktion ist kein bearbeitbarer Planschritt."
         }
         require(alt.einigungId == null || ersatz == null) { "Einigungen können aufgehoben, aber nicht einseitig geändert werden." }
-        plaene[spieler.wert] = plan.copy(eintraege = plan.eintraege.mapNotNull {
+        require(!alt.fest) { "Ein unterschriebener Vertrag bleibt verbindlich." }
+        val neu = plan.copy(eintraege = plan.eintraege.mapNotNull {
             if (it.id != id) it else ersatz?.let { aktion -> it.copy(aktion = aktion, legacyEreignis = null) }
         })
+        if (zustand.mk3) pruefeAenderung(zustand, neu)
+        plaene[spieler.wert] = neu
         alt.einigungId?.let { einigung -> vereinbarungen.replaceAll {
             if (it.id == einigung) it.copy(status = EinigungsStatus.AUFGEHOBEN) else it
         } }
@@ -280,13 +325,36 @@ class SpielSitzung(
         _zustand.value = vorschauZustand
     }
 
+    private fun pruefeAenderung(basis: SpielZustand, neu: PhasenPlan) {
+        val konflikt = wertePlanAus(basis, neu, cacheErgebnis = false).konflikte.firstOrNull() ?: return
+        val fehlt = konflikt.fehlmengen.entries.joinToString { (art, menge) -> "$menge ${art.name.lowercase()}" }
+        error("Schritt ${konflikt.position ?: 1} · ${konflikt.meldung}" +
+            if (fehlt.isBlank()) "" else " Es fehlen $fehlt.")
+    }
+
+    @Synchronized
+    fun planEintragVerschieben(spieler: SpielerId, id: String, ziel: Int): Result<Unit> = runCatching {
+        val plan = requireNotNull(planFuer(spieler))
+        val liste = plan.eintraege.toMutableList()
+        val index = liste.indexOfFirst { it.id == id }
+        require(index >= 0 && ziel in liste.indices && !liste[index].fest)
+        liste.add(ziel, liste.removeAt(index))
+        val neu = plan.copy(eintraege = liste)
+        pruefeAenderung(zustand, neu)
+        plaene[spieler.wert] = neu
+        planungsRevision++
+        _zustand.value = vorschauZustand
+    }
+
     @Synchronized
     fun planZuruecksetzen(spieler: SpielerId): Result<Unit> = runCatching {
         val plan = requireNotNull(planFuer(spieler)) { "Keine aktive Planung für diesen Spieler." }
-        val ids = plan.eintraege.mapNotNull { it.einigungId }.toSet()
+        val fest = plan.eintraege.filter { it.fest }
+        if (fest.isNotEmpty()) pruefeAenderung(zustand, plan.copy(eintraege = fest))
+        val ids = plan.eintraege.filterNot { it.fest }.mapNotNull { it.einigungId }.toSet()
         vereinbarungen.replaceAll { if (it.id in ids) it.copy(status = EinigungsStatus.AUFGEHOBEN) else it }
         val zug = requireNotNull(zustand.zugStatus)
-        plaene[spieler.wert] = PhasenPlan(spieler, zug.zugId, zug.phase, revision)
+        plaene[spieler.wert] = PhasenPlan(spieler, zug.zugId, zug.phase, revision, fest)
         planungsRevision++
         _zustand.value = vorschauZustand
     }
@@ -407,6 +475,8 @@ class SpielSitzung(
             planungen = planungen,
             einigungen = einigungen,
             planungsRevision = planungsRevision,
+            auftraege = auftraege,
+            herkunft = herkunft,
         )
 }
 

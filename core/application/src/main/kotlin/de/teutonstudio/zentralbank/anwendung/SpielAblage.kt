@@ -45,12 +45,30 @@ data class SpielstandUebersicht(
         get() = ladeFehler == null
 }
 
+/** Verweis auf die bei einer Annahme tatsächlich bestätigte Ereignisfolge. */
+@Serializable
+data class Auftragsbeleg(
+    val spieler: de.teutonstudio.zentralbank.fachlogik.modell.SpielerId,
+    val aktion: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion,
+    val basis: Long?,
+    val revision: Long,
+    val von: Int,
+    val bis: Int,
+)
+
+@Serializable
+data class Herkunft(val spielId: Long, val runde: Int, val ereignisse: Int)
+
 /** Persistierbarer, vom UI-Arbeitsbereich unabhängiger Planungsstand. */
 @Serializable
 data class SpielPlanungsDatensatz(
     val planungen: Map<String, PhasenPlan> = emptyMap(),
     val einigungen: List<PhasenEinigung> = emptyList(),
     val revision: Long = 0L,
+    val engineVersion: String? = null,
+    val seed: Long? = null,
+    val auftraege: Map<String, Auftragsbeleg> = emptyMap(),
+    val herkunft: Herkunft? = null,
 )
 
 @Serializable
@@ -60,16 +78,18 @@ data class GespeichertesSpiel(
     val ereignisse: List<SpielEreignis> = emptyList(),
     val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val schemaVersion: Int = AKTUELLE_SPIELSTAND_SCHEMA_VERSION,
-    val engineVersion: String = AKTUELLE_ENGINE_VERSION,
+    val engineVersion: String = startzustand.regelVersion,
     val seed: Long? = null,
     val planungen: Map<String, PhasenPlan> = emptyMap(),
     val einigungen: List<PhasenEinigung> = emptyList(),
     val planungsRevision: Long = 0L,
+    val auftraege: Map<String, Auftragsbeleg> = emptyMap(),
+    val herkunft: Herkunft? = null,
 ) {
     val revision: Long get() = ereignisse.size.toLong() + planungsRevision
 
     fun sitzung(engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(automatischenProzugBeginnen = false)): SpielSitzung =
-        SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision).also { sitzung ->
+        SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision, auftraege, herkunft).also { sitzung ->
             arbeitsbereiche["__bot_laufzeit_v1"]?.let {
                 sitzung.botFortschritt = kotlinx.serialization.json.Json.decodeFromJsonElement(BotFortschritt.serializer(), it.inhalt)
             }
@@ -80,7 +100,7 @@ data class GespeichertesSpiel(
     /** Die abgeschlossenen Züge werden nach ihrem ursprünglichen Ereignisverlauf rekonstruiert. */
     fun fuerAktuelleWaffenstillstandsregeln(): GespeichertesSpiel {
         if (schemaVersion != AKTUELLE_SPIELSTAND_SCHEMA_VERSION ||
-            engineVersion !in setOf(AKTUELLE_ENGINE_VERSION, "4.3.0-mk2", "4.2.0-mk2", "4.1.0-mk2") ||
+            engineVersion !in setOf(AKTUELLE_ENGINE_VERSION, "4.4.0-mk2", "4.3.0-mk2", "4.2.0-mk2", "4.1.0-mk2") ||
             startzustand.regelprofilId != de.teutonstudio.zentralbank.fachlogik.modell.Regelprofil.MK2_ID
         ) return this
         val ausstehendeAnnahmen = planungen.values.flatMap { it.eintraege }
@@ -109,11 +129,16 @@ data class GespeichertesSpiel(
 
     fun fuerAktuelleRegeln(): GespeichertesSpiel {
         val aktuell = fuerAktuelleWaffenstillstandsregeln()
-        val umstellung = SpielEreignis.BankUndOffshoreRegelnAktiviert
-        if (engineVersion == AKTUELLE_ENGINE_VERSION || aktuell.kompatibilitaetsFehler() != null ||
-            aktuell.startzustand.bankUndOffshoreRegelnAktiv || umstellung in aktuell.ereignisse
-        ) return aktuell
-        return aktuell.copy(ereignisse = aktuell.ereignisse + umstellung)
+        if (engineVersion == startzustand.regelVersion || engineVersion == AKTUELLE_ENGINE_VERSION || aktuell.kompatibilitaetsFehler() != null) return aktuell
+        val umstellungen = buildList {
+            val bankUmstellung = SpielEreignis.BankUndOffshoreRegelnAktiviert
+            if (engineVersion != "4.4.0-mk2" && !aktuell.startzustand.bankUndOffshoreRegelnAktiv &&
+                bankUmstellung !in aktuell.ereignisse
+            ) add(bankUmstellung)
+            val zugUmstellung = SpielEreignis.DualzugRegelnAktiviert
+            if (!aktuell.startzustand.dualzugRegelnAktiv && zugUmstellung !in aktuell.ereignisse) add(zugUmstellung)
+        }
+        return aktuell.copy(ereignisse = aktuell.ereignisse + umstellungen)
     }
 
     fun zuUebersicht(): SpielstandUebersicht {
@@ -139,14 +164,16 @@ data class GespeichertesSpiel(
         )
     }
 
-    internal fun kompatibilitaetsFehler(): String? = when {
+    fun kompatibilitaetsFehler(): String? = when {
         schemaVersion != AKTUELLE_SPIELSTAND_SCHEMA_VERSION ->
             "Spielstand $id verwendet Schema $schemaVersion; mk2 benötigt " +
                 "$AKTUELLE_SPIELSTAND_SCHEMA_VERSION. Der alte Spielstand bleibt unverändert erhalten."
-        engineVersion != AKTUELLE_ENGINE_VERSION ->
+        engineVersion != AKTUELLE_ENGINE_VERSION && engineVersion != startzustand.regelVersion ->
             "Spielstand $id verwendet $engineVersion; mk2 benötigt " +
                 "$AKTUELLE_ENGINE_VERSION. Der alte Spielstand bleibt unverändert erhalten."
-        startzustand.regelprofilId != de.teutonstudio.zentralbank.fachlogik.modell.Regelprofil.MK2_ID ->
+        startzustand.karte?.gitterringe?.let { it != startzustand.mk3 } == true ->
+            "Spielstand $id enthält eine Karte mit abweichendem Regelprofil."
+        !startzustand.mk3 && startzustand.regelprofilId != de.teutonstudio.zentralbank.fachlogik.modell.Regelprofil.MK2_ID ->
             "Spielstand $id verwendet kein kompatibles mk2-Regelprofil."
         else -> null
     }
@@ -158,6 +185,13 @@ interface SpielAblage {
     suspend fun spielLaden(id: Long): GespeichertesSpiel?
 
     suspend fun spielSpeichern(spiel: GespeichertesSpiel)
+
+    suspend fun speichernFallsAktuell(bisher: GespeichertesSpiel, neu: GespeichertesSpiel) {
+        require(bisher.id == neu.id && spielLaden(neu.id)?.fuerAktuelleRegeln() == bisher) {
+            "Spielstand wurde inzwischen geändert."
+        }
+        spielSpeichern(neu)
+    }
 
     suspend fun spielLoeschen(id: Long)
 }

@@ -9,7 +9,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.Serializable
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 
-const val AKTUELLE_JSON_SCHEMA_VERSION = 4
+const val AKTUELLE_JSON_SCHEMA_VERSION = 5
 
 @Serializable
 data class GespeichertesSpielFormat(
@@ -23,6 +23,8 @@ data class GespeichertesSpielFormat(
     val planungen: Map<String, PhasenPlan> = emptyMap(),
     val einigungen: List<PhasenEinigung> = emptyList(),
     val planungsRevision: Long = 0L,
+    val auftraege: Map<String, de.teutonstudio.zentralbank.anwendung.Auftragsbeleg> = emptyMap(),
+    val herkunft: de.teutonstudio.zentralbank.anwendung.Herkunft? = null,
 )
 
 internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
@@ -36,6 +38,8 @@ internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
         planungen = planungen,
         einigungen = einigungen,
         planungsRevision = planungsRevision,
+        auftraege = auftraege,
+        herkunft = herkunft,
     )
 
 internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel {
@@ -49,7 +53,7 @@ internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel
         startzustand = startzustand,
         ereignisse = ereignisse,
         arbeitsbereiche = arbeitsbereiche,
-        schemaVersion = if (schemaVersion == 3) {
+        schemaVersion = if (schemaVersion in 3..AKTUELLE_JSON_SCHEMA_VERSION) {
             AKTUELLE_SPIELSTAND_SCHEMA_VERSION
         } else {
             schemaVersion
@@ -59,5 +63,7 @@ internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel
         planungen = planungen,
         einigungen = einigungen,
         planungsRevision = planungsRevision,
+        auftraege = auftraege,
+        herkunft = herkunft,
     )
 }

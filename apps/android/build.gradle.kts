@@ -7,6 +7,10 @@ plugins {
 val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
 
 android {
+    if (providers.gradleProperty("geraetetest").orNull == "true") {
+        sourceSets.getByName("debug").res.srcDir("src/geraetetest/res")
+    }
+    sourceSets.getByName("androidTest").kotlin.srcDir(rootProject.file("testdaten/kotlin"))
     namespace = "de.teutonstudio.zentralbank"
     compileSdk {
         version = release(37)
@@ -16,8 +20,8 @@ android {
         applicationId = "de.teutonstudio.zentralbank"
         minSdk = 33
         targetSdk = 33
-        versionCode = 6
-        versionName = "3.1.2-mk2"
+        versionCode = 7
+        versionName = "3.2.0-mk3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -25,7 +29,9 @@ android {
     buildTypes {
         debug {
             // UI-Lasttests dürfen neben einer anders signierten Installation laufen.
-            if (providers.gradleProperty("uiLasttest").orNull == "true") {
+            if (providers.gradleProperty("geraetetest").orNull == "true") {
+                applicationIdSuffix = ".mk3test"
+            } else if (providers.gradleProperty("uiLasttest").orNull == "true") {
                 applicationIdSuffix = ".uitest"
             }
         }

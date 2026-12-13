@@ -40,10 +40,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,7 +57,9 @@ import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ROHSTOFF_ICON_SKALIERUNG
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeRohstoff
@@ -101,13 +107,15 @@ fun Spielmenü(
     beiVorraeten: (() -> Unit)? = null,
     phasenAktion: String = "Zug beenden",
     phasenAktionAktiv: Boolean = de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(zustand),
+    rohstoffPlan: PhasenRohstoffBestand? = null,
     kartenInhalt: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
+    val angezeigterSpieler = rohstoffPlan?.spieler ?: zustand.aktiverSpieler
     val aktiverSpieler = zustand.spieler.firstOrNull { spieler ->
-        spieler.id == zustand.aktiverSpieler
+        spieler.id == angezeigterSpieler
     }
     val aktiverSpielerIndex = zustand.spieler.indexOfFirst { spieler ->
-        spieler.id == zustand.aktiverSpieler
+        spieler.id == angezeigterSpieler
     }
     val leistenFarbe = if (aktiverSpielerIndex >= 0) {
         erhalteSpielerFarbe(aktiverSpielerIndex)
@@ -153,7 +161,8 @@ fun Spielmenü(
                         text = aktiverSpieler?.geldkonto?.zuMarkString() ?: "–",
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    val phase = when (zustand.zugStatus?.phase) {
+                    val phase = when ((rohstoffPlan?.phase ?: zustand.zugStatus?.phase)
+                        .takeIf { zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL }) {
                         ZugPhase.Prozug -> "Prozug"
                         ZugPhase.Epizug -> "Epizug"
                         null -> "Startaufbau"
@@ -169,7 +178,7 @@ fun Spielmenü(
                 }
             }
             if (beiVorraeten != null) OutlinedButton(onClick = beiVorraeten) { Text("Vorräte") }
-            RohstoffBestandsGruppen { rohstoff -> aktiverSpieler?.rohstoffe?.getOrDefault(rohstoff, 0) ?: 0 }
+            RohstoffBestandsGruppen(rohstoffPlan) { rohstoff -> aktiverSpieler?.rohstoffe?.getOrDefault(rohstoff, 0) ?: 0 }
         }
     }
     val kopfleiste: @Composable () -> Unit = {
@@ -225,11 +234,11 @@ fun Spielmenü(
 }
 
 @Composable
-internal fun RohstoffBestandsGruppen(bestand: (Rohstoff) -> Int) {
+internal fun RohstoffBestandsGruppen(rohstoffPlan: PhasenRohstoffBestand? = null, bestand: (Rohstoff) -> Int) {
     var katalogRohstoff by rememberSaveable { mutableStateOf<Rohstoff?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RohstoffBestandsGruppe("Verarbeitete Rohstoffe", verarbeiteteRohstoffe, bestand) { katalogRohstoff = it }
-        RohstoffBestandsGruppe("Unverarbeitete Rohstoffe", unverarbeiteteRohstoffe, bestand) { katalogRohstoff = it }
+        RohstoffBestandsGruppe("Verarbeitete Rohstoffe", verarbeiteteRohstoffe, rohstoffPlan, bestand) { katalogRohstoff = it }
+        RohstoffBestandsGruppe("Unverarbeitete Rohstoffe", unverarbeiteteRohstoffe, rohstoffPlan, bestand) { katalogRohstoff = it }
     }
     katalogRohstoff?.let { KatalogDialog(it) { katalogRohstoff = null } }
 }
@@ -238,6 +247,7 @@ internal fun RohstoffBestandsGruppen(bestand: (Rohstoff) -> Int) {
 private fun RohstoffBestandsGruppe(
     titel: String,
     rohstoffe: List<Rohstoff>,
+    rohstoffPlan: PhasenRohstoffBestand?,
     bestand: (Rohstoff) -> Int,
     beiRohstoff: (Rohstoff) -> Unit,
 ) {
@@ -250,7 +260,7 @@ private fun RohstoffBestandsGruppe(
             Text(titel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 rohstoffe.forEach { rohstoff ->
-                    RohstoffBestandsKarte(rohstoff, bestand(rohstoff)) { beiRohstoff(rohstoff) }
+                    RohstoffBestandsKarte(rohstoff, bestand(rohstoff), rohstoffPlan) { beiRohstoff(rohstoff) }
                 }
             }
         }
@@ -258,29 +268,57 @@ private fun RohstoffBestandsGruppe(
 }
 
 @Composable
-private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, beiKlick: () -> Unit) {
+private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: PhasenRohstoffBestand?, beiKlick: () -> Unit) {
     val darstellung = rohstoff.zuRohstoffe()
     val farbe = darstellung.farbe
     val name = darstellung.str.replaceFirstChar(Char::uppercase)
+    val oben = plan?.phasenstart?.getOrDefault(rohstoff, 0) ?: bestand
+    val unten = plan?.mitPlan?.getOrDefault(rohstoff, 0)
+    val richtung = unten?.compareTo(requireNotNull(plan).ohnePlan.getOrDefault(rohstoff, 0)) ?: 0
+    val farbschema = MaterialTheme.colorScheme
+    val vorschaufarbe = when {
+        richtung < 0 -> farbschema.error
+        richtung > 0 && farbschema.surface.luminance() < 0.5f -> Color(0xFF91E5A5)
+        richtung > 0 -> Color(0xFF146C2E)
+        else -> farbschema.onSurface
+    }
     Surface(
         modifier = Modifier.testTag("rohstoff-bestand:${rohstoff.name}")
-            .clickable(role = Role.Button, onClickLabel = "$name im Katalog öffnen", onClick = beiKlick),
+            .clickable(role = Role.Button, onClickLabel = "$name im Katalog öffnen", onClick = beiKlick)
+            .semantics {
+                stateDescription = if (unten == null) "$name, Bestand $oben" else {
+                    val aenderung = when {
+                        richtung > 0 -> "Zuwachs"
+                        richtung < 0 -> "Verbrauch"
+                        else -> "keine Planänderung"
+                    }
+                    "$name, Phasenbeginn $oben, nach Planung $unten, $aenderung"
+                }
+            },
         shape = MaterialTheme.shapes.medium,
-        color = farbe,
-        contentColor = farbe.lesbareSchriftfarbe(),
+        color = farbschema.surface,
+        contentColor = farbschema.onSurface,
+        border = BorderStroke(1.dp, farbe),
     ) {
-        Column(
-            modifier = Modifier.padding(5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(oben.toString(), Modifier.testTag("rohstoff-start:${rohstoff.name}"),
+                    style = MaterialTheme.typography.titleSmall)
+                if (unten != null) {
+                    Text(unten.toString(), Modifier.testTag("rohstoff-plan:${rohstoff.name}"),
+                        color = vorschaufarbe, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+            }
             Box(
-                modifier = Modifier.size(28.dp * ROHSTOFF_ICON_SKALIERUNG),
+                modifier = Modifier.size(28.dp * ROHSTOFF_ICON_SKALIERUNG).testTag("rohstoff-symbol:${rohstoff.name}"),
                 contentAlignment = Alignment.Center,
             ) {
                 zeigeRohstoff(rohstoff = darstellung, iconSize = 28.dp, text = false)
             }
-            Text(name, style = MaterialTheme.typography.labelSmall)
-            Text(bestand.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

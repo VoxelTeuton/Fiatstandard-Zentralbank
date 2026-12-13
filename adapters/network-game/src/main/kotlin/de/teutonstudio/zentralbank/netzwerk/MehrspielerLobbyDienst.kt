@@ -236,9 +236,11 @@ class MehrspielerLobbyDienst(
                     normaleAbweichung = Basispunkte(konfiguration.normaleAbweichungBasispunkte),
                     starkeAbweichung = Basispunkte(konfiguration.starkeAbweichungBasispunkte),
                     leitzinsSchritt = Basispunkte(konfiguration.leitzinsSchrittBasispunkte),
+                    stufen = konfiguration.zinsstufen,
                 ),
             )
-            spielDienst.spielErstellen(spielId, startzustand, konfiguration.seed)
+            spielDienst.spielErstellen(spielId, startzustand.neuesRegelprofil().copy(
+                geldpolitik = startzustand.geldpolitik, bankUndOffshoreRegelnAktiv = true), konfiguration.seed)
             lobby.status = Status.GESTARTET
             lobby.spielId = spielId
             lobby.revision++
@@ -281,7 +283,8 @@ class MehrspielerLobbyDienst(
         require(konfiguration.starkeAbweichungBasispunkte >= konfiguration.normaleAbweichungBasispunkte) {
             "Starke Inflationsabweichung muss mindestens so groß wie die normale sein."
         }
-        require(konfiguration.leitzinsSchrittBasispunkte >= 0) { "Leitzinsschritt darf nicht negativ sein." }
+        Geldpolitik(stufen = konfiguration.zinsstufen)
+        require(konfiguration.leitzinsSchrittBasispunkte in 0..Int.MAX_VALUE / 2) { "Leitzinsschritt darf nicht negativ sein." }
         require(konfiguration.warenkorb.zuRohstoffe().isNotEmpty()) {
             "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
         }
