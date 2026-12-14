@@ -56,6 +56,7 @@ fun SpielUiBildschirm(
     if (beobachtung == null || karte == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(ui.meldung ?: "Spielstand wird geladen …")
+            if (beobachtung?.ergebnis != null) WlanSpielabschluss(beobachtung)
         }
         return
     }
@@ -176,6 +177,7 @@ fun SpielUiBildschirm(
             }
             ui.meldung?.let { meldung -> Card(Modifier.fillMaxWidth()) { Text(meldung, Modifier.padding(10.dp)) } }
         }
+        if (beobachtung.ergebnis != null) WlanSpielabschluss(beobachtung)
     }
 }
 

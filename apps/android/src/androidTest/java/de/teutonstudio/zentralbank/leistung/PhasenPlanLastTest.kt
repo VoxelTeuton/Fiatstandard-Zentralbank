@@ -46,7 +46,7 @@ class PhasenPlanLastTest {
         val passende = List(2000) { SpielAktion.WarenkorbAendern(mapOf(Rohstoff.HOLZ to it + 1)) }
         compose.runOnIdle { antworten.getValue("p999")(passende) }
         compose.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2000)
-        compose.onAllNodes(hasClickAction() and hasText("Warenkorb", substring = true)).onLast().performClick()
+        compose.onAllNodes(hasClickAction() and hasText("Vergleichskorb", substring = true)).onLast().performClick()
         compose.runOnIdle { assertEquals(listOf("p999" to passende.last()), uebernommen) }
         compose.onNodeWithText("Weiterplanen").performClick()
     }
@@ -79,7 +79,7 @@ class PhasenPlanLastTest {
         compose.runOnIdle { assertEquals(listOf("p999"), bearbeitet) }
         compose.onNodeWithText("Keine Alternative verfügbar.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Zurück").performClick()
-        compose.onNodeWithText("Epizug beenden").assertIsNotEnabled()
+        compose.onNodeWithText("Abschluss prüfen").assertIsNotEnabled()
         compose.onNodeWithText("Weiterplanen").performClick()
     }
 
@@ -102,7 +102,7 @@ class PhasenPlanLastTest {
         val start = SystemClock.elapsedRealtimeNanos()
         compose.onNodeWithText("Planung ansehen (1000) · Konflikte").performClick()
         compose.onNodeWithText("Epizug planen").assertIsDisplayed()
-        compose.onNodeWithText("Epizug beenden").assertIsNotEnabled()
+        compose.onNodeWithText("Abschluss prüfen").assertIsNotEnabled()
         Log.i("UI_LASTTEST", "plan_1000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2_999)
         compose.onNodeWithText("Konflikt p999").assertIsDisplayed()
@@ -116,7 +116,7 @@ class PhasenPlanLastTest {
         compose.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(0)
         compose.onNode(hasSetTextAction()).assertTextContains("123")
         compose.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2_000)
-        compose.onAllNodes(hasClickAction() and hasText("Warenkorb", substring = true)).onLast().performClick()
+        compose.onAllNodes(hasClickAction() and hasText("Vergleichskorb", substring = true)).onLast().performClick()
         compose.runOnIdle { assertEquals("p999", geaendert) }
         compose.onNodeWithText("Weiterplanen").performClick()
         compose.onNodeWithText("Planung ansehen (1000) · Konflikte").assertIsDisplayed()

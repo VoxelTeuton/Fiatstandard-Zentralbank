@@ -2,6 +2,11 @@ package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.background
+import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -121,7 +126,7 @@ internal enum class SpielKartenWerkzeug(
     KANTE_ENTFERNEN("Entfernen", KartenZielModus.KANTE),
     GESCHAEFTSBANK("Geschäftsbank", KartenZielModus.FELD, BauteilTyp.GESCHAEFTSBANK),
     VIEHHOF("Viehhof", KartenZielModus.FELD, BauteilTyp.VIEHHOF),
-    ANGLER("Angler", KartenZielModus.FELD, BauteilTyp.ANGLER),
+    ANGLER("Fischer", KartenZielModus.FELD, BauteilTyp.ANGLER),
     ZIEGELBRENNER(
         "Ziegelbrenner",
         KartenZielModus.FELD,
@@ -609,7 +614,12 @@ fun KartenSpielBildschirm(
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val breiteAnsicht = maxWidth >= 840.dp
-            val planAmUnterenRand = kompakteZentrale && planungsmodus && maxWidth < 540.dp && maxHeight >= 500.dp
+            var auswahlOffen by rememberSaveable(aktiverSpieler.wert) { mutableStateOf(true) }
+            var unten by rememberSaveable { mutableStateOf(false) }
+            val wahl = kompakteZentrale && maxWidth >= 720.dp && maxHeight >= 500.dp
+            val startUnten = maxWidth < 540.dp && maxHeight >= 500.dp
+            val planAmUnterenRand = kompakteZentrale && planungsmodus && (startUnten || wahl && unten)
+            val startBreite = minOf(320.dp, maxWidth * .46f)
             val planHoehe = maxHeight * 0.44f
             val planBreite = if (kompakteZentrale && !planAmUnterenRand) minOf(340.dp, maxWidth * 0.45f) else 340.dp
             val planRandUnten = spielrandFreiraum.calculateBottomPadding() + 8.dp
@@ -617,6 +627,8 @@ fun KartenSpielBildschirm(
                 planungsmodus && maxWidth >= 1180.dp
             val werkzeugleiste: @Composable (Modifier) -> Unit = { leistenModifier ->
                 if (rundeNull) StartbauLeiste(
+                    offen = auswahlOffen,
+                    umschalten = { auswahlOffen = !auswahlOffen },
                     modifier = leistenModifier,
                     werkzeug = startWerkzeug,
                     werkzeuge = rundeNullWerkzeuge,
@@ -653,6 +665,9 @@ fun KartenSpielBildschirm(
                 BauwerkWarenkorb(
                     modifier = warenkorbModifier,
                     bauort = planungsOrt,
+                    vorschau = planungsErgebnis.getOrNull()?.takeIf { bauplanAktuell },
+                    positionWechseln = if (wahl) ({ unten = !unten }) else null,
+                    unten = planAmUnterenRand,
                     zweiterHafenGesucht = seewegStart != null,
                     bauauswahlAktiv = kartenDatenAktuell,
                     beiBauauswahl = {
@@ -751,9 +766,9 @@ fun KartenSpielBildschirm(
                             PaddingValues(
                                 start = seitenleistenFreiraum,
                                 top = kopfleistenFreiraum,
-                                end = if (planungsmodus && !planAmUnterenRand) planBreite + 12.dp else 0.dp,
+                                end = 0.dp,
                                 bottom = spielrandFreiraum.calculateBottomPadding() + when {
-                                    planAmUnterenRand -> planHoehe + 8.dp
+                                    planAmUnterenRand -> 8.dp
                                     planungsmodus || vorgewaehltesBauteil != null -> 56.dp
                                     else -> 0.dp
                                 },
@@ -929,7 +944,18 @@ fun KartenSpielBildschirm(
                 }
             }
             if (kompakteZentrale) {
-                brett(Modifier.fillMaxSize())
+                // Die freie Fläche ist der 3D-Viewport. Den vom Spieler gesetzten Zoom und Fokus nie überschreiben.
+                val rechts = when {
+                    rundeNull && startleisteOffen && auswahlOffen && !startUnten -> startBreite + 12.dp
+                    planungsmodus && !planAmUnterenRand -> planBreite + 12.dp
+                    else -> 0.dp
+                }
+                val untenFrei = when {
+                    rundeNull && startleisteOffen && auswahlOffen && startUnten -> maxHeight * .35f
+                    planAmUnterenRand -> planHoehe
+                    else -> 0.dp
+                }
+                brett(Modifier.fillMaxSize().background(blattFarben.grund).padding(end = rechts, bottom = untenFrei))
             } else if (breiteAnsicht) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -976,9 +1002,9 @@ fun KartenSpielBildschirm(
             }
             if (planungsmodus && !warenkorbEingebettet) {
                 warenkorb(
-                    if (planAmUnterenRand) Modifier.align(Alignment.BottomEnd)
+                    if (planAmUnterenRand) Modifier.align(Alignment.BottomCenter)
                         .padding(start = 8.dp, end = 8.dp, bottom = planRandUnten)
-                        .height(planHoehe).widthIn(max = 340.dp).fillMaxWidth()
+                        .height(planHoehe).widthIn(max = 940.dp).fillMaxWidth()
                     else Modifier
                         .align(Alignment.CenterEnd)
                         .padding(
@@ -1033,6 +1059,56 @@ fun KartenSpielBildschirm(
 }
 
 @Composable
+private fun Bauvorschau(
+    ort: KartenOrt,
+    ereignis: SpielEreignis?,
+    kosten: Map<Rohstoff, Int>,
+    fehlt: Map<Rohstoff, Int>,
+    vorschau: SpielZustand?,
+) {
+    Text(ort.anzeigeText(), style = MaterialTheme.typography.bodySmall)
+    if (ereignis is SpielEreignis.EckGebaeudeGebaut && ereignis.typ == EckGebaeudeTyp.HAFEN) {
+        Text(ereignis.seeanschluss?.let {
+            "Anschluss über See · ${it.frachter} · Gegenhafen (${it.gegenhafen.x}, ${it.gegenhafen.y})"
+        } ?: "Anschluss über Schiene")
+    }
+    if (kosten.isNotEmpty()) {
+        Text("Baukosten · ${kosten.alsKostenText()}", style = MaterialTheme.typography.bodySmall)
+        RohstoffKostenGrafik(kosten)
+    }
+    if (fehlt.isNotEmpty()) Text("Es fehlen ${fehlt.alsKostenText()}", color = blattFarben.warnung)
+    if (ereignis is SpielEreignis.EckGebaeudeAufgewertet && vorschau != null) {
+        AusbauErtraege(vorschau, ereignis)
+    }
+}
+
+@Composable
+private fun AusbauErtraege(stand: SpielZustand, ausbau: SpielEreignis.EckGebaeudeAufgewertet) {
+    val zone by androidx.compose.runtime.produceState<de.teutonstudio.zentralbank.fachlogik.beobachtung.ZonenBeobachtung?>(
+        null, stand, ausbau,
+    ) {
+        value = null
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val wirtschaft = WirtschaftsAuswertung.fuerSpieler(stand, ausbau.spieler)
+            (wirtschaft?.naechsterProzug ?: wirtschaft?.aktuell)?.zonen?.find { it.standort == ausbau.ecke }
+        }
+    }
+    zone?.let { standort ->
+        Text("Nach dem Ausbau · Standort", style = MaterialTheme.typography.titleSmall)
+        standort.gebaeude.forEach { gebaeude ->
+            val karte = gebaeude.alsKarte(standort)
+            Text(listOfNotNull(karte.titel, karte.status).joinToString(" · "))
+            if (gebaeude.minus.isNotEmpty()) {
+                Text("Verbrauch", style = MaterialTheme.typography.labelSmall)
+                AbrechnungsSymbole("Verbrauch", gebaeude.minus)
+            }
+            Text("Ertrag", style = MaterialTheme.typography.labelSmall)
+            AbrechnungsSymbole("Ertrag", gebaeude.plus)
+        }
+    }
+}
+
+@Composable
 private fun KartenAktionBestaetigung(
     titel: String,
     ziel: KartenOrt,
@@ -1059,9 +1135,11 @@ private fun KartenAktionBestaetigung(
     if (bauAufDerKarte) {
         BackHandler(onBack = beiAbbrechen)
         Surface(modifier, shape = MaterialTheme.shapes.large, tonalElevation = 6.dp, shadowElevation = 4.dp) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(titel, style = MaterialTheme.typography.titleMedium)
-                statusText()
+                val ereignis = lagerEreignis ?: finanziertesEreignis
+                Bauvorschau(ziel, ereignis, pruefung?.bauteil?.kosten.orEmpty(), pruefung?.fehlende.orEmpty(), pruefung?.ausbau)
+                if (ereignis !is SpielEreignis.EckGebaeudeGebaut || lagerEreignis == null) statusText()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = beiAbbrechen) { Text("Abbrechen") }
                     OutlinedButton(
@@ -1169,8 +1247,11 @@ private fun Rohstoff.anzeigeName(): String = name.lowercase().replace('_', ' ')
 
 @Composable
 private fun BauwerkWarenkorb(
+    vorschau: SpielZustand?,
     modifier: Modifier,
     bauort: KartenOrt?,
+    positionWechseln: (() -> Unit)?,
+    unten: Boolean,
     zweiterHafenGesucht: Boolean,
     bauauswahlAktiv: Boolean,
     beiBauauswahl: () -> Unit,
@@ -1242,6 +1323,9 @@ private fun BauwerkWarenkorb(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
+                    if (positionWechseln != null) TextButton(onClick = positionWechseln) {
+                        Text(if (unten) "Rechts" else "Unten")
+                    }
                     TextButton(onClick = beiSchliessen) { Text("Verwerfen") }
                 }
             }
@@ -1278,10 +1362,7 @@ private fun BauwerkWarenkorb(
                                 Text("Entfernen")
                             }
                         }
-                        Text(
-                            auftrag.ziel.anzeigeText(),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        Bauvorschau(auftrag.ziel, auftrag.ereignis, auftrag.kosten, emptyMap(), vorschau)
                         auftrag.werkzeug.startKriegsEinheit?.let { einheit ->
                             Text(
                                 "Bewegung: 1 × ${einheit.bewegungsRohstoff.anzeigeName()} je Kante",
@@ -1406,6 +1487,8 @@ private fun Geld?.alsPreisText(): String = this?.zuMarkString() ?: "nicht verfü
 
 @Composable
 private fun StartbauLeiste(
+    offen: Boolean,
+    umschalten: () -> Unit,
     modifier: Modifier,
     werkzeug: SpielKartenWerkzeug?,
     werkzeuge: List<SpielKartenWerkzeug>,
@@ -1418,13 +1501,28 @@ private fun StartbauLeiste(
     beiBestaetigen: () -> Unit,
 ) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Startaufstellung", style = MaterialTheme.typography.titleSmall)
+        val pflichten = anzahl + restbestand.values.sum() + freieWirtschaft
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Startaufstellung", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = umschalten) { Text(if (offen) "Einklappen" else "Auswahl") }
+        }
+        if (pflichten > 0) LinearProgressIndicator(progress = { anzahl.toFloat() / pflichten }, modifier = Modifier.fillMaxWidth())
         Text("$anzahl platziert · ${restbestand.values.sum() + freieWirtschaft} offen",
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall)
+        if (!offen) return@Column
         if (freieWirtschaft > 0) Text("Freie Wirtschaftsregionen: $freieWirtschaft",
             style = MaterialTheme.typography.bodySmall)
-        if (werkzeug != null) WerkzeugChips(werkzeuge, werkzeug, beiWerkzeug, restbestand)
+        if (werkzeug != null) {
+            werkzeuge.groupBy { it.ziel }.forEach { (ort, gruppe) ->
+                Text(when (ort) {
+                    KartenZielModus.ECKE -> "Standorte"
+                    KartenZielModus.KANTE -> "Verbindungen"
+                    else -> "Wirtschaft"
+                }, style = MaterialTheme.typography.labelLarge)
+                WerkzeugChips(gruppe, werkzeug, beiWerkzeug, restbestand)
+            }
+        }
         Text("Antippen zum Bauen. Erneut antippen zum Entfernen.",
             style = MaterialTheme.typography.bodySmall)
         fehlermeldung?.let {
@@ -1498,6 +1596,7 @@ private fun WerkzeugChips(
     ) {
         werkzeuge.forEach { eintrag ->
             FilterChip(
+                modifier = Modifier.heightIn(min = 48.dp),
                 selected = ausgewaehlt == eintrag,
                 onClick = { beiWerkzeug(eintrag) },
                 leadingIcon = eintrag.startBauteil?.bauteilIconPfadOderNull()?.let { iconPfad ->

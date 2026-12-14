@@ -217,12 +217,18 @@ class DialogLastTest {
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             SpielerPasswortDialog(namen, {}, { werte -> werte.values.all { it == "probe" }.also { bestaetigt = it } })
         } }
-        compose.onNodeWithText("Bestätigen").assertIsNotEnabled()
-        namen.forEach { compose.onNodeWithText("Passwort von $it").performTextReplacement("falsch") }
-        compose.onNodeWithText("Bestätigen").performClick()
+        compose.onNodeWithText("Weitergeben").assertIsNotEnabled()
+        namen.forEachIndexed { index, name ->
+            if (index > 0) compose.onNodeWithText("Passwort von ${namen[index - 1]}").assertDoesNotExist()
+            compose.onNodeWithText("Passwort von $name").performTextReplacement("falsch")
+            compose.onNodeWithText(if (index == namen.lastIndex) "Bestätigen" else "Weitergeben").performClick()
+        }
         compose.onNodeWithText("Mindestens ein Passwort ist falsch.").assertExists()
-        namen.forEach { compose.onNodeWithText("Passwort von $it").performTextReplacement("probe") }
-        compose.onNodeWithText("Bestätigen").performClick()
+        namen.forEachIndexed { index, name ->
+            if (index > 0) compose.onNodeWithText("Passwort von ${namen[index - 1]}").assertDoesNotExist()
+            compose.onNodeWithText("Passwort von $name").performTextReplacement("probe")
+            compose.onNodeWithText(if (index == namen.lastIndex) "Bestätigen" else "Weitergeben").performClick()
+        }
         compose.runOnIdle { assertTrue(bestaetigt) }
     }
 }

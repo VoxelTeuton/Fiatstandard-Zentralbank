@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,7 @@ fun zeigeBauteil(
             if (it == 0 && text) {
                 Text(
                     modifier = ModiPad5,
-                    text = bauteil.str.uppercase(),
+                    text = bauteil.anzeigeText.uppercase(),
                     fontSize = fontsize
                 )
             }
@@ -74,7 +75,7 @@ fun zeigeBauteil(
                     Image(
                         modifier = Modifier.fillMaxSize(),
                         painter = rememberSpielIcon(bauteil.zuPfad(), iconSize),
-                        contentDescription = bauteil.str.uppercase(),
+                        contentDescription = bauteil.anzeigeText.uppercase(),
                         contentScale = ContentScale.Fit
                     )
                 }
@@ -133,7 +134,7 @@ fun zeigeBauteilPreis(
                         modifier = Modifier.size(44.dp), contentScale = ContentScale.Fit)
                 }
                 Text(
-                    "${bauteil.str.replaceFirstChar { it.uppercase() }}: " + bauteil.kosten.zuPreis(marktpreise).zuMark(),
+                    "${bauteil.anzeigeText.replaceFirstChar { it.uppercase() }}: " + bauteil.kosten.zuPreis(marktpreise).zuMark(),
                     Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 25.sp,
                 )
             }

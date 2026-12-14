@@ -4,28 +4,22 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
+import de.teutonstudio.zentralbank.spielui.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -37,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,11 +53,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 
@@ -77,48 +67,25 @@ internal fun KatalogSchaltflaeche() {
 
 @Composable
 internal fun KatalogDialog(rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null, beiSchliessen: () -> Unit) {
-    val zustand = rememberSaveableStateHolder()
-    Dialog(
-        onDismissRequest = beiSchliessen,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Kataloge", Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = beiSchliessen) { Text("Schließen") }
-                }
-                zustand.SaveableStateProvider("kataloge") {
-                    KatalogInhalt(Modifier.weight(1f), rohstoff, startZiel)
-                }
-            }
-        }
+    SpielVollbildDialog("Regelbuch", beiSchliessen, darstellung = Darstellung.ARTIKEL, kontext = "Interaktiver Katalog") {
+        KatalogInhalt(Modifier.fillMaxSize(), rohstoff, startZiel)
     }
 }
 
 @Composable
 internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null) {
-    val startId = startZiel?.eintrag?.id
+    val startId = startZiel?.eintrag?.id ?: rohstoff?.name
     val startBereich = startZiel?.bereich ?: if (rohstoff == null) KatalogBereich.WIRTSCHAFT else KatalogBereich.ROHSTOFFE
-    var bereich by rememberSaveable(rohstoff, startBereich, startId) {
-        mutableStateOf(startBereich)
-    }
-    var auswahl by rememberSaveable(rohstoff, startBereich, startId) {
+    var bereich by rememberSaveable(startBereich, startId) { mutableStateOf(startBereich) }
+    var auswahl by rememberSaveable(startBereich, startId) {
         mutableStateOf(ArrayList(KatalogBereich.entries.map {
-            when {
-                it == startBereich && startId != null -> startId
-                it == KatalogBereich.ROHSTOFFE && rohstoff != null -> rohstoff.name
-                else -> it.eintraege().first().id
-            }
+            if (it == startBereich && startId != null) startId else it.eintraege().first().id
         }))
     }
     val zustand = rememberSaveableStateHolder()
     var suche by rememberSaveable { mutableStateOf("") }
-    var suchAuswahl by rememberSaveable(suche) { mutableStateOf<String?>(null) }
+    var artikelOffen by rememberSaveable { mutableStateOf(startId != null) }
+    var verlauf by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val eintraege = remember(bereich, suche) {
         val begriff = suche.trim()
         if (begriff.isEmpty()) bereich.eintraege()
@@ -130,131 +97,100 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
             }
         }
     }
-    var verlauf by rememberSaveable(rohstoff, startBereich, startId) { mutableStateOf(arrayListOf<String>()) }
-
+    val gewaehlt = eintraege.find { it.id == auswahl[bereich.ordinal] } ?: eintraege.firstOrNull()
+    val fokus = LocalFocusManager.current
     fun waehlen(ziel: KatalogZiel) {
-        auswahl = ArrayList(KatalogBereich.entries.map { option ->
-            if (option == ziel.bereich) ziel.eintrag.id
-            else auswahl.getOrNull(option.ordinal) ?: option.eintraege().first().id
-        })
-        if (!ziel.eintrag.passtZu(suche)) suche = ""
-        suchAuswahl = ziel.eintrag.id
+        fokus.clearFocus()
         bereich = ziel.bereich
+        auswahl = ArrayList(auswahl).apply { set(ziel.bereich.ordinal, ziel.eintrag.id) }
+        artikelOffen = true
     }
-
     fun zurueck() {
-        val zuletzt = verlauf.lastOrNull() ?: return
-        verlauf = ArrayList(verlauf.dropLast(1))
-        val vorherigerBereich = KatalogBereich.valueOf(zuletzt.substringBefore(':'))
-        val vorherigerEintrag = vorherigerBereich.eintraege().firstOrNull { it.id == zuletzt.substringAfter(':') }
-        if (vorherigerEintrag != null) waehlen(KatalogZiel(vorherigerBereich, vorherigerEintrag))
+        if (verlauf.isEmpty()) {
+            artikelOffen = false
+            return
+        }
+        val stand = verlauf.takeLast(3)
+        verlauf = ArrayList(verlauf.dropLast(3))
+        val vorher = KatalogBereich.valueOf(stand[0])
+        suche = stand[2]
+        waehlen(KatalogZiel(vorher, vorher.eintraege().first { it.id == stand[1] }))
     }
-
-    BackHandler(enabled = verlauf.isNotEmpty(), onBack = ::zurueck)
-
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            KatalogBereich.entries.forEach { option ->
-                val aktiv = option == bereich
-                val tabPosition = remember { BringIntoViewRequester() }
-                LaunchedEffect(aktiv) { if (aktiv) tabPosition.bringIntoView() }
-                val farben = MaterialTheme.colorScheme
-                Surface(
-                    color = if (aktiv) farben.primaryContainer else Color.Transparent,
-                    contentColor = if (aktiv) farben.onPrimaryContainer else farben.onSurface,
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Box(
-                        Modifier.selectable(selected = aktiv, role = Role.Tab, onClick = { bereich = option })
-                            .bringIntoViewRequester(tabPosition)
-                            .heightIn(min = 48.dp).padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(option.titel, style = MaterialTheme.typography.labelLarge)
+    BlattBereich(modifier.background(blattFarben.grund)) { mass ->
+        val navigation = mass.spalten || !artikelOffen || gewaehlt == null
+        val rueckweg = verlauf.isNotEmpty() || (!mass.spalten && artikelOffen)
+        BackHandler(rueckweg, onBack = ::zurueck)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(mass.rand)) {
+            if (navigation) Column(if (mass.spalten) Modifier.width(mass.seite) else Modifier.fillMaxWidth()) {
+                FlowRow(maxItemsInEachRow = 2, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().selectableGroup()) {
+                    KatalogBereich.entries.forEach { option ->
+                        val aktiv = option == bereich
+                        Surface(modifier = Modifier.weight(1f), color = if (aktiv) blattFarben.kopf else Color.Transparent,
+                            contentColor = if (aktiv) Gold else Elfenbein, shape = MaterialTheme.shapes.small) {
+                            Row(Modifier.selectable(aktiv, role = Role.Tab) {
+                                bereich = option
+                                verlauf = arrayListOf()
+                                artikelOffen = false
+                            }.heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (aktiv) Symbol(Zeichen.Ende, 16.dp)
+                                Text(option.titel, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    suche, { suche = it; verlauf = arrayListOf(); artikelOffen = false },
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true,
+                    label = { Text("Im Regelbuch suchen") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Elfenbein, unfocusedTextColor = Elfenbein,
+                        focusedLabelColor = Gold, unfocusedLabelColor = Elfenbein,
+                        focusedBorderColor = Gold, unfocusedBorderColor = Elfenbein.copy(alpha = .7f),
+                        cursorColor = Gold,
+                    ),
+                    trailingIcon = if (suche.isEmpty()) null else {
+                        { IconButton(onClick = { suche = ""; fokus.clearFocus() },
+                            modifier = Modifier.semantics { contentDescription = "Suche löschen" }) {
+                            CompositionLocalProvider(LocalContentColor provides Elfenbein) { Symbol(Zeichen.Schliessen) }
+                        } }
+                    },
+                )
+                if (gewaehlt == null) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Text("Keine Treffer in ${bereich.titel}. Wechsle den Bereich oder ändere den Suchbegriff.", color = Elfenbein)
+                        SpielTaste("Suche löschen", Zeichen.Zurueck) { suche = ""; fokus.clearFocus() }
+                    }
+                } else zustand.SaveableStateProvider("liste-${bereich.name}") {
+                    val liste = rememberLazyListState(eintraege.indexOf(gewaehlt))
+                    LaunchedEffect(gewaehlt.id, suche) {
+                        if (liste.layoutInfo.visibleItemsInfo.isNotEmpty() && liste.layoutInfo.visibleItemsInfo.none { it.key == gewaehlt.id }) {
+                            liste.scrollToItem(eintraege.indexOf(gewaehlt))
+                        }
+                    }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().selectableGroup().testTag("katalog-liste"),
+                        state = liste, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(eintraege, key = { it.id }) { eintrag ->
+                            KatalogListenEintrag(eintrag, eintrag == gewaehlt) {
+                                verlauf = arrayListOf()
+                                waehlen(KatalogZiel(bereich, eintrag))
+                            }
+                        }
                     }
                 }
             }
-        }
-        OutlinedTextField(
-            suche, { suche = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            label = { Text("Im Regelbuch suchen") }, singleLine = true,
-            trailingIcon = if (suche.isEmpty()) null else {
-                { TextButton(onClick = { suche = "" }) { Text("Leeren") } }
-            },
-        )
-        HorizontalDivider()
-        if (eintraege.isEmpty()) {
-            Text("Keine Treffer in ${bereich.titel}. Wechsle den Bereich oder ändere den Suchbegriff.", Modifier.padding(16.dp))
-            return@Column
-        }
-        val auswahlId = if (suche.isBlank()) auswahl.getOrNull(bereich.ordinal) else suchAuswahl
-        val gewaehlt = eintraege.firstOrNull { it.id == auswahlId } ?: eintraege.first()
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val kompakt = maxWidth < 560.dp
-            val breite = if (kompakt) (maxWidth * 0.30f).coerceIn(80.dp, 136.dp) else 208.dp
-            val vorschauHoehe = (maxHeight * 0.54f).coerceIn(156.dp, 300.dp)
-            Row(Modifier.fillMaxSize()) {
-                zustand.SaveableStateProvider("liste-${bereich.name}") {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        val listenStand = rememberLazyListState(eintraege.indexOf(gewaehlt))
-                        LaunchedEffect(gewaehlt.id, suche) {
-                            if (listenStand.layoutInfo.visibleItemsInfo.none { it.key == gewaehlt.id }) {
-                                listenStand.scrollToItem(eintraege.indexOf(gewaehlt))
-                            }
-                        }
-                        LazyColumn(
-                            Modifier.width(breite).fillMaxHeight().selectableGroup()
-                                .testTag("katalog-liste"),
-                            contentPadding = PaddingValues(6.dp),
-                            state = listenStand,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(eintraege, key = { it.id }) { eintrag ->
-                                KatalogListenEintrag(eintrag, eintrag == gewaehlt, kompakt) {
-                                    waehlen(KatalogZiel(bereich, eintrag))
-                                }
-                            }
-                        }
+            if (gewaehlt != null && (mass.spalten || artikelOffen)) {
+                Leseblatt(Modifier.weight(1f).testTag("katalog-detail")) {
+                    if (rueckweg) TextButton(onClick = ::zurueck, modifier = Modifier.testTag("graph-zurueck")) {
+                        Symbol(Zeichen.Zurueck)
+                        Text(if (verlauf.isEmpty()) "Zur Liste" else "Zurück")
                     }
-                }
-                VerticalDivider()
-                Box(Modifier.weight(1f).fillMaxHeight().testTag("katalog-detail")) {
                     zustand.SaveableStateProvider("detail-${bereich.name}-${gewaehlt.id}") {
                         val ziel = remember(bereich, gewaehlt) { KatalogZiel(bereich, gewaehlt) }
-                        val graphen = remember(ziel) {
-                            if (gewaehlt.modell == null) emptyList() else ziel.graphAbschnitte()
-                        }
-                        Column(Modifier.fillMaxSize()) {
-                            if (verlauf.isNotEmpty()) {
-                                TextButton(onClick = ::zurueck, modifier = Modifier.testTag("graph-zurueck")) {
-                                    Text("Zurück")
-                                }
-                            }
-                            if (graphen.isEmpty()) {
-                                KatalogDetail(
-                                    gewaehlt, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                                )
-                            } else {
-                                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("katalog-detail-liste")) {
-                                    item(key = "titel") {
-                                        Text(
-                                            gewaehlt.titel,
-                                            Modifier.padding(horizontal = 14.dp, vertical = 8.dp).semantics { heading() },
-                                            style = MaterialTheme.typography.titleLarge,
-                                        )
-                                    }
-                                    items(graphen, key = { it.id }) { abschnitt ->
-                                        KatalogKnotenGraph(ziel, abschnitt, vorschauHoehe) { knoten ->
-                                            verlauf = ArrayList(verlauf + "${bereich.name}:${gewaehlt.id}")
-                                            waehlen(knoten)
-                                        }
-                                    }
-                                    item(key = "angaben") { KatalogDetail(gewaehlt, Modifier.fillMaxWidth()) }
-                                }
-                            }
+                        KatalogArtikel(ziel) { knoten ->
+                            verlauf = ArrayList(verlauf + listOf(bereich.name, gewaehlt.id, suche))
+                            suche = ""
+                            waehlen(knoten)
                         }
                     }
                 }
@@ -264,89 +200,131 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
 }
 
 @Composable
-private fun KatalogListenEintrag(
-    eintrag: KatalogEintrag,
-    aktiv: Boolean,
-    kompakt: Boolean,
-    beiKlick: () -> Unit,
-) {
-    val farben = MaterialTheme.colorScheme
-    Surface(
-        color = if (aktiv) farben.secondaryContainer else Color.Transparent,
-        contentColor = if (aktiv) farben.onSecondaryContainer else farben.onSurface,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        val zeile = Modifier.fillMaxWidth().selectable(aktiv, role = Role.RadioButton, onClick = beiKlick)
-            .testTag("katalog-eintrag-${eintrag.id}").heightIn(min = 56.dp)
-            .padding(horizontal = if (kompakt) 4.dp else 8.dp, vertical = 6.dp)
-        if (kompakt) {
-            Column(zeile, horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                KatalogSymbol(eintrag, 30.dp)
-                Text(eintrag.kurzTitel, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+private fun KatalogListenEintrag(eintrag: KatalogEintrag, aktiv: Boolean, beiKlick: () -> Unit) {
+    Surface(color = if (aktiv) blattFarben.auswahl else Color.Transparent,
+        contentColor = if (aktiv) blattFarben.text else Elfenbein, shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth().selectable(aktiv, role = Role.RadioButton, onClick = beiKlick)
+            .testTag("katalog-eintrag-${eintrag.id}").heightIn(min = 60.dp).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            KatalogSymbol(eintrag, 42.dp)
+            Text(eintrag.kurzTitel, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (aktiv) Symbol(Zeichen.Ende, 18.dp)
+        }
+    }
+}
+
+@Composable
+private fun KatalogArtikel(ziel: KatalogZiel, oeffnen: (KatalogZiel) -> Unit) {
+    val eintrag = ziel.eintrag
+    if (eintrag.szenario != null) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(eintrag.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            KatalogSzenarioAnsicht(eintrag.szenario)
+            Text(eintrag.beschreibung)
+            eintrag.angaben.forEach { Text(it.titel, style = MaterialTheme.typography.titleMedium); Text(it.text) }
+        }
+        return
+    }
+    val graphen = remember(ziel) { if (eintrag.modell == null) emptyList() else ziel.graphAbschnitte() }
+    val kosten = eintrag.rohstoffe.firstOrNull { it.art == KatalogRohstoffArt.BAU }
+    val bank = ziel.istGeschaeftsbank
+    var gross by rememberSaveable { mutableStateOf<String?>(null) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val breit = maxWidth >= 600.dp * LocalDensity.current.fontScale
+        val hoehe = (maxHeight * .42f).coerceIn(156.dp, 280.dp)
+        val rand = if (breit) 28.dp else 12.dp
+        LazyColumn(Modifier.fillMaxWidth().testTag("katalog-detail-liste"), contentPadding = PaddingValues(rand),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item("titel") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(eintrag.titel, Modifier.semantics { heading() },
+                            style = if (breit) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall)
+                        Text(eintrag.beschreibung)
+                    }
+                    KatalogTitelModell(ziel, if (breit) 148.dp else 84.dp)
+                }
             }
-        } else {
-            Row(zeile, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                KatalogSymbol(eintrag, 38.dp)
-                Text(eintrag.kurzTitel, style = MaterialTheme.typography.labelLarge)
+            if (kosten != null) item("BAUKOSTEN") {
+                HorizontalDivider()
+                FlowRow(Modifier.fillMaxWidth().testTag("katalog-graph-BAUKOSTEN"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(kosten.titel, style = MaterialTheme.typography.titleMedium)
+                    kosten.mengen.forEach { (art, menge) ->
+                        TextButton(onClick = { oeffnen(rohstoffZiele.getValue(art)) },
+                            modifier = Modifier.testTag("graph-verbrauch-${art.name}").heightIn(min = 52.dp)) {
+                            Image(rememberSpielIcon(art.rohstoffIconPfad(), 34.dp), null, Modifier.size(34.dp))
+                            Text("$menge ${art.zuRohstoffe().str.replaceFirstChar(Char::uppercase)}", Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
+            if (bank) item("bank") {
+                Text("Wie funktioniert eine Anleihe?", style = MaterialTheme.typography.titleLarge)
+                FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), maxItemsInEachRow = if (breit) 2 else 1,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    KatalogBankPhase.entries.forEach { phase ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val graph = graphen.first { it.id == phase.name }.graph
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                KatalogSymbol(graph.verbrauch.first().eintrag, 34.dp)
+                                Symbol(Zeichen.Pfeil)
+                                KatalogSymbol(graph.ertrag.first().eintrag, 34.dp)
+                                Text(phase.titel, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(phase.hinweis)
+                        }
+                    }
+                }
+            }
+            if (!bank) items(graphen.filterNot { kosten != null && it.id == "BAUKOSTEN" }, key = { it.id }) { abschnitt ->
+                KatalogKnotenGraph(ziel, abschnitt, hoehe, vergroessern = { gross = abschnitt.id }, beiKnoten = oeffnen)
+            }
+            item("angaben") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    eintrag.angaben.forEach { angabe ->
+                        Text(angabe.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        Text(angabe.text)
+                    }
+                }
+            }
+        }
+    }
+    graphen.find { it.id == gross }?.let { abschnitt ->
+        SpielVollbildDialog(eintrag.titel, { gross = null }, darstellung = Darstellung.ARTIKEL, rueckweg = "Zum Artikel") {
+            BlattBereich {
+                Leseblatt(Modifier.fillMaxWidth()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).width(1200.dp)) {
+                        KatalogKnotenGraph(ziel, abschnitt, 600.dp, gross = true) { gross = null; oeffnen(it) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun KatalogDetail(eintrag: KatalogEintrag, modifier: Modifier) {
-    val farben = MaterialTheme.colorScheme
-    Column(
-        modifier.padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (eintrag.modell == null) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(color = farben.secondaryContainer, shape = MaterialTheme.shapes.medium) {
-                    Box(Modifier.padding(6.dp)) { KatalogSymbol(eintrag, 48.dp) }
-                }
-                Text(eintrag.titel, Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
-            }
-        }
-
-        eintrag.szenario?.let { KatalogSzenarioAnsicht(it) }
-        Text(eintrag.beschreibung, style = MaterialTheme.typography.bodyMedium)
-
-        eintrag.rohstoffe.filter { it.art != KatalogRohstoffArt.BAU }.takeIf { it.isNotEmpty() }?.let { gruppen ->
-            Text(gruppen.joinToString(" · ") { it.titel }, style = MaterialTheme.typography.labelLarge)
-        }
-        eintrag.rohstoffe.filter { it.art == KatalogRohstoffArt.BAU }.forEach { rohstoffe ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(rohstoffe.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    rohstoffe.mengen.forEach { (rohstoff, menge) ->
-                        Surface(color = farben.surfaceContainer, shape = MaterialTheme.shapes.small) {
-                            Row(
-                                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Image(rememberSpielIcon(rohstoff.rohstoffIconPfad(), 18.dp), null,
-                                    Modifier.size(18.dp))
-                                val name = rohstoff.zuRohstoffe().str.replaceFirstChar(Char::uppercase)
-                                Text("$menge $name", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        eintrag.angaben.forEach { angabe ->
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(angabe.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                Text(angabe.text, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+private fun KatalogTitelModell(ziel: KatalogZiel, groesse: Dp) {
+    if (ziel.eintrag.modell == null || LocalInspectionMode.current) {
+        KatalogSymbol(ziel.eintrag, groesse)
+        return
     }
+    val drehungen = rememberSaveable(saver = KatalogDrehungen.Saver) { KatalogDrehungen() }
+    val mitte = remember(ziel, groesse) {
+        KatalogKnotenPlatz("mitte", KatalogKnotenGruppe(listOf(ziel)), KatalogKnotenRolle.MITTE,
+            groesse / 2, groesse / 2, groesse, groesse)
+    }
+    KatalogModellVorschau(listOf(mitte), drehungen, groesse, groesse, blattFarben.papier,
+        Modifier.size(groesse).pointerInput(drehungen) {
+            val winkel = drehungen.winkel("mitte")
+            detectDragGestures { change, delta ->
+                change.consume()
+                winkel.value = winkel.value.verschoben(delta.x / density, delta.y / density)
+            }
+        })
 }
 
 @Composable

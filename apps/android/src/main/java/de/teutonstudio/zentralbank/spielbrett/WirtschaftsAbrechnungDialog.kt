@@ -191,7 +191,7 @@ private fun AbrechnungsBestand(titel: String, mengen: Map<Rohstoff, Int>) {
 }
 
 @Composable
-private fun AbrechnungsSymbole(titel: String, mengen: Map<Rohstoff, Int>) {
+internal fun AbrechnungsSymbole(titel: String, mengen: Map<Rohstoff, Int>) {
     val rohstoffe = remember(mengen) { Rohstoff.entries.filter { mengen.getOrDefault(it, 0) > 0 } }
     val beschreibung = remember(titel, mengen) {
         "$titel · " + if (rohstoffe.isEmpty()) "keine Rohstoffe"
@@ -205,7 +205,9 @@ private fun AbrechnungsSymbole(titel: String, mengen: Map<Rohstoff, Int>) {
         if (rohstoffe.isEmpty()) Text("—")
         rohstoffe.forEach { rohstoff ->
             val icon = rememberSpielIcon(rohstoff.rohstoffIconPfad(), 24.dp)
-            repeat(mengen.getValue(rohstoff)) {
+            val anzahl = mengen.getValue(rohstoff)
+            if (anzahl > 6) Text("$anzahl ×")
+            repeat(if (anzahl > 6) 1 else anzahl) {
                 Image(icon, null, Modifier.size(24.dp).testTag("abrechnung-rohstoff"))
             }
         }

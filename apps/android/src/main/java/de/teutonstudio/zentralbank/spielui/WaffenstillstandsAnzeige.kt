@@ -33,8 +33,9 @@ internal fun WaffenstillstandsAnzeige(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("Zugende wartet auf Waffenstillstandsangebote", style = MaterialTheme.typography.titleSmall)
-            offene.forEach { angebot ->
+            offene.sortedWith(compareBy({ namen[it.an] ?: it.an.wert }, { namen[it.von] ?: it.von.wert })).forEach { angebot ->
                 Text("${namen[angebot.von] ?: angebot.von.wert} an ${namen[angebot.an] ?: angebot.an.wert}")
+                Text("Antwort von ${namen[angebot.an] ?: angebot.an.wert} ausstehend", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val aktionen = listOf(
                         Triple(angebot.an, angebot.annehmen(), "Annehmen"),

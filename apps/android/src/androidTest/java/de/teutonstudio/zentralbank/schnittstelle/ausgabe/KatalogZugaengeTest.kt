@@ -29,6 +29,16 @@ class KatalogZugaengeTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             regelbuchOeffnen()
             warteAufModell("Geschäftsbank")
+            if (InstrumentationRegistry.getArguments().getString("bilder") == "true") {
+                val test = InstrumentationRegistry.getInstrumentation()
+                SystemClock.sleep(1600) // Auf den ersten gerenderten Filament-Frame warten.
+                test.uiAutomation.waitForIdle(400, 4000)
+                val bild = test.uiAutomation.takeScreenshot()
+                java.io.File(test.targetContext.getExternalFilesDir(null), "regelbuch.png").outputStream().use {
+                    bild.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bild.recycle()
+            }
             tippe("Infrastruktur")
             warteAufModell("Bahnhof")
             tippe("Großbahnhof")

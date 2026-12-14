@@ -351,6 +351,26 @@ fun Navigation(viewModel: GameViewModel) {
                     val aktiverKartenentwurf = aktivesEvent?.takeIf {
                         it.inhalt is SpielEventInhalt.Kartenentwurf
                     }
+                    val offeneAngebote = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
+                        .offeneAngebote(zustand)
+                    val angebote: @Composable (Modifier) -> Unit = { platz ->
+                        de.teutonstudio.zentralbank.spielui.WaffenstillstandsAnzeige(
+                            offene = offeneAngebote,
+                            namen = zustand.spieler.associate { it.id to it.name },
+                            darfHandeln = { id, aktion ->
+                                zustand.spieler.any { it.id == id && it.steuerung ==
+                                    de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.MENSCH } &&
+                                    (zustand.zugStatus?.phase == ZugPhase.Epizug ||
+                                        aktion !is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.WaffenstillstandAnnehmen)
+                            },
+                            beiEntscheidung = { id, aktion ->
+                                nachPasswort(listOf(zustand.spieler.single { it.id == id }.name)) {
+                                    viewModel.aktionAnwenden(aktion)
+                                }
+                            },
+                            modifier = platz,
+                        )
+                    }
                     SpielEventHost(
                         arbeitsbereich = arbeitsbereich,
                         beiAenderung = ::speichern,
@@ -474,6 +494,8 @@ fun Navigation(viewModel: GameViewModel) {
                                             beiAlternativen = { id, ergebnis -> planScope.launch { ergebnis(viewModel.planAlternativen(id)) } },
                                             verlauf = verlauf,
                                             belege = zustand.belegeFuer(plan.spieler),
+                                            runde = zustand.rundenzähler,
+                                            angebote = { angebote(Modifier) },
                                             abschlussSperre = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
                                                 .zugabschlussSperre(zustand).takeIf { _ -> plan.phase == ZugPhase.Epizug },
                                         )
@@ -572,24 +594,7 @@ fun Navigation(viewModel: GameViewModel) {
                                         }
                                     },
                                 )
-                                val offeneAngebote = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
-                                    .offeneAngebote(zustand)
-                                de.teutonstudio.zentralbank.spielui.WaffenstillstandsAnzeige(
-                                    offene = offeneAngebote,
-                                    namen = zustand.spieler.associate { it.id to it.name },
-                                    darfHandeln = { id, aktion ->
-                                        zustand.spieler.any { it.id == id && it.steuerung ==
-                                            de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.MENSCH } &&
-                                            (zustand.zugStatus?.phase == ZugPhase.Epizug ||
-                                                aktion !is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.WaffenstillstandAnnehmen)
-                                    },
-                                    beiEntscheidung = { id, aktion ->
-                                        nachPasswort(listOf(zustand.spieler.single { it.id == id }.name)) {
-                                            viewModel.aktionAnwenden(aktion)
-                                        }
-                                    },
-                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
-                                )
+                                angebote(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                                 fenster(freiraum)
                             }
                         },
@@ -742,6 +747,7 @@ fun Navigation(viewModel: GameViewModel) {
                                 )
                                 EventDatenseite.AUSSENHANDEL -> zeigeAussenhandel(
                                     spiel = spiel,
+                                    fachzustand = zustand,
                                     beiRohstoffKlick = { rohstoff, preis -> handelOeffnen(HandelsVorauswahl(rohstoff, preis)) },
                                 )
                             }
@@ -760,7 +766,7 @@ fun Navigation(viewModel: GameViewModel) {
                                     }
                                 }
                                 pruefung?.let { handel ->
-                                    VertragsPruefung(handel, { pruefung = null }) { abschliessen(handel, it) }
+                                    VertragsPruefung(handel, { pruefung = null }, aktiv?.name) { abschliessen(handel, it) }
                                 }
                                 HandelDialog(
                                     spiel = spiel,
@@ -832,14 +838,22 @@ fun Navigation(viewModel: GameViewModel) {
                             )
                             is SpielEventInhalt.Aktionsentwurf -> {
                                 val menue = aktionsMenueZustand
-                                val bestaetigung = menue?.bestaetigung
+                                val bestaetigung = menue?.bestaetigung?.takeIf { it.aktionsId == inhalt.aktionsart && !event.ungueltig }
+                                val eintrag = menue?.eintraege?.find { it.id == inhalt.aktionsart }
                                 androidx.compose.foundation.layout.Column {
                                     Text(bestaetigung?.titel ?: "Aktionsentwurf", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                                    Text(bestaetigung?.zusammenfassung ?: menue?.fehler ?: "Die Aktion ist nicht mehr verfügbar.")
+                                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                                        item {
+                                            Text(bestaetigung?.zusammenfassung ?: menue?.fehler ?: "Die Aktion ist nicht mehr verfügbar.")
+                                            if (bestaetigung != null) eintrag?.beschreibung?.let { Text(it) }
+                                        }
+                                    }
                                     androidx.compose.foundation.layout.Row {
                                         androidx.compose.material3.TextButton(onClick = {
-                                            viewModel.aktionsMenueAbbrechen()
-                                            speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                            if (bestaetigung != null) viewModel.aktionsMenueAbbrechen()
+                                            val rest = SpielEventReducer.schliessen(arbeitsbereich, event.id)
+                                            val phase = rest.events.firstOrNull { it.istPhase }
+                                            speichern(if (phase == null) rest else SpielEventReducer.umschalten(rest, phase.id))
                                         }) { Text("Abbrechen") }
                                         androidx.compose.material3.Button(
                                             enabled = bestaetigung != null,
@@ -878,6 +892,9 @@ fun Navigation(viewModel: GameViewModel) {
                             }
                         },
                     )
+                }
+                if (zustand?.ergebnis != null) {
+                    de.teutonstudio.zentralbank.spielui.LokalerSpielabschluss(zustand, rundenZustaende, ::nachPasswort)
                 }
                 passwortAnfrage?.let { anfrage ->
                     SpielerPasswortDialog(

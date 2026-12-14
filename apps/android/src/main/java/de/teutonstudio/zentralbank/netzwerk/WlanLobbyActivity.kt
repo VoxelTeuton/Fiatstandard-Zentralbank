@@ -493,7 +493,8 @@ private fun LobbyBildschirm(
             "${lobby.spieler.size}/${lobby.konfiguration.maximaleSpieler} Spieler · ${lobby.konfiguration.karte.name}",
             style = MaterialTheme.typography.titleMedium,
         )
-        Text("Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
+        val frei = (lobby.konfiguration.maximaleSpieler - lobby.spieler.size).coerceAtLeast(0)
+        Text("$frei frei · ${lobby.spieler.count { it.bereit }} bereit · Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
         if (zustand.host != null) {
             BluetoothAuswahl()
             Text("Host: ${zustand.host.adresse}:${zustand.host.port}", style = MaterialTheme.typography.bodySmall)
@@ -509,7 +510,7 @@ private fun LobbyBildschirm(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(spieler.name)
                             Text(spieler.farbe)
                         }

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -42,8 +43,8 @@ private fun definiereBauteilMenge(
         Mengenregler(
             anzahl = anzahl,
             beiAenderung = beiAenderung,
-            weniger = "${bauteil.str} verringern",
-            mehr = "${bauteil.str} erhöhen",
+            weniger = "${bauteil.anzeigeText} verringern",
+            mehr = "${bauteil.anzeigeText} erhöhen",
             bereich = bauteil.startMengenbereich,
         ) {
             zeigeBauteil(bauteil, 25.sp, 36.dp, modifier = ModiPad5)

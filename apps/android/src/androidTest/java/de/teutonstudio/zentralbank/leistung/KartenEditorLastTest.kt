@@ -36,17 +36,21 @@ class KartenEditorLastTest {
                 if (offen) KartenEditorDialog(ausgang, ablage, { offen = false }, { gespeichert = it; offen = false })
             } }
             val canvas = compose.onNode(hasContentDescription("Draufsicht der bearbeitbaren Karte", substring = true))
-            compose.onNodeWithText("Wasser").performClick()
+            compose.onNodeWithText("Werkzeuge ausblenden").performClick()
+            canvas.assertIsDisplayed()
+            compose.onNodeWithText("Wasser").assertDoesNotExist()
+            compose.onNodeWithText("Werkzeuge ·", substring = true).performClick()
+            compose.onNodeWithText("Wasser").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
             val start = SystemClock.elapsedRealtimeNanos()
             canvas.performTouchInput { click(center + Offset(13f, 17f)) }
             compose.waitForIdle()
             Log.i("UI_LASTTEST", "karteneditor_6144_feld_entfernen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
             canvas.assertContentDescriptionContains("6143 Geländedreiecken", substring = true)
-            compose.onNodeWithText("Rückgängig").performClick()
+            compose.onNodeWithText("Rückgängig").performScrollTo().assertIsDisplayed().performClick()
             canvas.assertContentDescriptionContains("6144 Geländedreiecken", substring = true)
-            compose.onNodeWithText("Wiederholen").performClick()
+            compose.onNodeWithText("Wiederholen").performScrollTo().assertIsDisplayed().performClick()
             canvas.assertContentDescriptionContains("6143 Geländedreiecken", substring = true)
-            compose.onNodeWithText("Wald").performClick()
+            compose.onNodeWithText("Wald").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
             canvas.performTouchInput { click(center + Offset(13f, 17f)) }
             canvas.assertContentDescriptionContains("6144 Geländedreiecken", substring = true)
             val vorher = canvas.fetchSemanticsNode().config[KartenEditorTransformation]
@@ -66,7 +70,7 @@ class KartenEditorLastTest {
                 messung.protokolliere("karteneditor_6144_verschieben")
             }
             canvas.assertContentDescriptionContains("6144 Geländedreiecken", substring = true)
-            compose.onNodeWithText("Zentrieren").performClick()
+            compose.onNodeWithText("Zentrieren").performScrollTo().assertIsDisplayed().performClick()
             assertEquals(vorher, canvas.fetchSemanticsNode().config[KartenEditorTransformation])
             val pixel = canvas.captureToImage().toPixelMap()
             var waldSichtbar = false

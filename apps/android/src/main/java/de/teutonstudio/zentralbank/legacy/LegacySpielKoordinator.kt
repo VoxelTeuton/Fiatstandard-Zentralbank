@@ -1424,7 +1424,7 @@ class LegacySpielKoordinator(
         }
         ausstehendeAktionsMenueAktion = id
         _aktionsMenueZustand.value = _aktionsMenueZustand.value?.copy(
-            bestaetigung = AktionsBestaetigung("Aktion bestätigen", eintrag.titel),
+            bestaetigung = AktionsBestaetigung("Aktion bestätigen", eintrag.titel, eintrag.id),
         )
     }
 
@@ -1465,6 +1465,28 @@ class LegacySpielKoordinator(
         }
     }
 
+    private fun diplomatieAnzeige(stand: SpielZustand, eintrag: DomainAktionsEintrag): AngezeigteAktion {
+        val namen = stand.spieler.associate { it.id to it.name }
+        val vertrag = eintrag.vertrag?.let { id -> stand.friedensvertraege.find { it.id.wert == id } }
+        val konflikt = eintrag.konflikt?.let { id -> stand.konflikte.find { it.id == id } }
+        val gruppe = eintrag.zielSpieler?.let { namen[it] ?: it.wert }
+            ?: (vertrag?.beteiligteSpieler ?: konflikt?.teilnehmer)?.map { namen[it] ?: it.wert }?.sorted()?.joinToString()
+        val beschreibung = when {
+            vertrag != null -> buildList {
+                add("Vertrag ${vertrag.id.wert} · ${vertrag.angenommenVon.size} von ${vertrag.beteiligteSpieler.size} zugestimmt")
+                val offen = vertrag.beteiligteSpieler - vertrag.angenommenVon
+                if (offen.isNotEmpty()) add("Ausstehend · " + offen.joinToString { namen[it] ?: it.wert })
+                vertrag.schuldUebertragungen.forEach { add("${namen[it.verlierer] ?: it.verlierer.wert} · ${it.betrag.zuMarkString()} Schulden") }
+            }.joinToString("\n")
+            eintrag.aktion == AktionsMenueAktion.WAFFENSTILLSTAND_ANNEHMEN ->
+                "Antwort ausstehend · Mit der Annahme beginnt der Waffenstillstand."
+            eintrag.aktion == AktionsMenueAktion.WAFFENSTILLSTAND_ANBIETEN ->
+                "Die Gegenseite muss vor Zugende antworten oder du ziehst das Angebot zurück."
+            else -> null
+        }
+        return AngezeigteAktion(eintrag.id, eintrag.titel, beschreibung, beteiligte = gruppe)
+    }
+
     private fun ladeAktionsBereich(bereich: AktionsBereich) {
         val zustand = _spielZustand.value ?: return
         val generation = ++aktionsMenueGeneration
@@ -1483,7 +1505,10 @@ class LegacySpielKoordinator(
                     if (generation == aktionsMenueGeneration && _spielZustand.value === zustand) {
                         aktionsMenueEintraege = eintraege.associateBy { it.id }
                         _aktionsMenueZustand.value = _aktionsMenueZustand.value?.copy(
-                            eintraege = eintraege.map { AngezeigteAktion(it.id, it.titel) },
+                            eintraege = eintraege.map { eintrag ->
+                                if (bereich == AktionsBereich.DIPLOMATIE) diplomatieAnzeige(zustand, eintrag)
+                                else AngezeigteAktion(eintrag.id, eintrag.titel)
+                            },
                             wirdGeladen = false,
                         )
                         protokolliereAktionsMenue("Bereich ${bereich.name}", beginn, eintraege.size, 0)

@@ -11,7 +11,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import de.teutonstudio.zentralbank.spielui.Wertetabelle
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +108,7 @@ private val hafenTarife = listOf(
 @Composable
 fun zeigeAussenhandel(
     spiel: Spiel,
+    fachzustand: SpielZustand? = null,
     beiRohstoffKlick: (Rohstoffe, Zahlungsmittel) -> Unit = { _, _ -> },
 ) {
     Column(
@@ -105,7 +116,7 @@ fun zeigeAussenhandel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AussenhandelsbilanzDiagramm(spiel)
-        HafenPreisKarte(spiel.aktuelleMarktpreise, beiRohstoffKlick)
+        HafenPreisKarte(spiel.aktuelleMarktpreise, fachzustand, beiRohstoffKlick)
     }
 }
 
@@ -280,6 +291,10 @@ private fun AussenhandelsbilanzDiagramm(spiel: Spiel) {
                 zoomState = rememberVicoZoomState(initialZoom = Zoom.Content),
             )
 
+            Wertetabelle("Außenhandelsbilanz", rundenAnzahl, darstellbareReihen.map { it.first.bezeichnung }) { runde, spalte ->
+                val mass = if (einheit == BilanzEinheit.PREIS) "ℳ" else "Stück"
+                darstellbareReihen[spalte].second.getOrNull(runde)?.let { "$it $mass" }
+            }
             UmschaltbareDiagrammLegende(
                 eintraege = if (einheit == BilanzEinheit.PREIS) {
                     legende
@@ -295,10 +310,12 @@ private fun AussenhandelsbilanzDiagramm(spiel: Spiel) {
 @Composable
 private fun HafenPreisKarte(
     marktpreise: Map<Rohstoffe, Zahlungsmittel>,
+    fachzustand: SpielZustand?,
     beiRohstoffKlick: (Rohstoffe, Zahlungsmittel) -> Unit,
 ) {
     var ausgewählterTarif by remember { mutableStateOf(hafenTarife.first()) }
     var tarifAuswahlOffen by remember { mutableStateOf(false) }
+    var vergleich by rememberSaveable { mutableStateOf<Rohstoffe?>(null) }
 
     Card(modifier = ModiPad5.fillMaxWidth()) {
         Column(modifier = ModiPad5) {
@@ -340,7 +357,11 @@ private fun HafenPreisKarte(
             }
 
             Rohstoffe.entries.forEach { rohstoff ->
-                val marktpreis = marktpreise[rohstoff] ?: Zahlungsmittel()
+                val marktpreis = marktpreise[rohstoff]
+                if (marktpreis == null) {
+                    Text("${rohstoff.str} · Kein Marktpreis verfügbar", modifier = ModiPad5)
+                    return@forEach
+                }
                 val importPreis = marktpreis * ausgewählterTarif.preisfaktor
                 val exportPreis = marktpreis / ausgewählterTarif.preisfaktor
 
@@ -385,9 +406,44 @@ private fun HafenPreisKarte(
                         Text(text = exportPreis.zuMark(), modifier = Modifier.weight(1f))
                     }
                 }
+                val sichtbar = vergleich == rohstoff
+                TextButton(onClick = { vergleich = if (sichtbar) null else rohstoff }) {
+                    Text(if (sichtbar) "Vergleich schließen" else "Häfen vergleichen · ${rohstoff.str}")
+                }
+                if (sichtbar) {
+                    if (fachzustand != null) EigenerHafenpreis(fachzustand, rohstoff)
+                    Text("Vergleichstarife für ${rohstoff.str} · Import / Export")
+                    hafenTarife.forEach { tarif ->
+                        TextButton(onClick = { ausgewählterTarif = tarif }, modifier = Modifier.fillMaxWidth()) {
+                            Text((if (ausgewählterTarif == tarif) "✓ " else "") + tarif.bezeichnung, Modifier.weight(1.4f))
+                            Text((marktpreis * tarif.preisfaktor).zuMark(), Modifier.weight(1f))
+                            Text((marktpreis / tarif.preisfaktor).zuMark(), Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun EigenerHafenpreis(stand: SpielZustand, rohstoff: Rohstoffe) {
+    val spieler = stand.aktiverSpieler ?: return
+    val anzeige by produceState<String?>(null, stand, rohstoff) {
+        value = null
+        value = withContext(Dispatchers.Default) {
+            fun preis(art: AussenhandelsArt) =
+                AussenhandelsAuswertung.gesamtpreis(stand, spieler, rohstoff.zuRohstoff(), 1, art).zuMarkString()
+            try {
+                "Eigene Häfen · 1 Stück · Import ${preis(AussenhandelsArt.IMPORT)} · Export ${preis(AussenhandelsArt.EXPORT)}"
+            } catch (fehler: IllegalArgumentException) {
+                fehler.message ?: "Keine Hafenverbindung verfügbar."
+            } catch (fehler: IllegalStateException) {
+                "Für ${rohstoff.str} ist noch kein Marktpreis verfügbar."
+            }
+        }
+    }
+    Text(anzeige ?: "Hafenverbindung wird geprüft …")
 }
 
 @Preview

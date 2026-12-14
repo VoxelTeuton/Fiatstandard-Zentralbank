@@ -128,6 +128,8 @@ internal fun KatalogKnotenGraph(
     mitte: KatalogZiel,
     abschnitt: KatalogGraphAbschnitt,
     vorschauHoehe: Dp,
+    vergroessern: (() -> Unit)? = null,
+    gross: Boolean = false,
     beiKnoten: (KatalogZiel) -> Unit,
 ) {
     val graph = abschnitt.graph
@@ -136,8 +138,8 @@ internal fun KatalogKnotenGraph(
     val linksGruppen = (if (rohstoffSeite) graph.produzenten else graph.verbrauch).alsKnotengruppen(mitte)
     val rechtsGruppen = (if (rohstoffSeite) graph.nutzer else graph.ertrag).alsKnotengruppen(mitte)
     val anzahlSeitenKnoten = maxOf(linksGruppen.size, rechtsGruppen.size)
-    val graphHoehe = maxOf(
-        42.dp * anzahlSeitenKnoten,
+    val graphHoehe = if (gross) maxOf(vorschauHoehe, 124.dp * anzahlSeitenKnoten) else maxOf(
+        66.dp * anzahlSeitenKnoten,
         minOf(vorschauHoehe, 96.dp + 46.dp * anzahlSeitenKnoten).coerceAtLeast(136.dp),
     )
     val hintergrund = MaterialTheme.colorScheme.surfaceContainerLow
@@ -150,11 +152,13 @@ internal fun KatalogKnotenGraph(
         color = hintergrund,
     ) {
         Column {
-            Text(
-                abschnitt.titel,
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(abschnitt.titel, Modifier.weight(1f).padding(12.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium)
+                if (vergroessern != null) androidx.compose.material3.TextButton(onClick = vergroessern) {
+                    Text("Vergrößern")
+                }
+            }
             HorizontalDivider()
             BoxWithConstraints(
                 Modifier.fillMaxWidth().height(graphHoehe)
@@ -173,7 +177,7 @@ internal fun KatalogKnotenGraph(
                 )
                 fun seitenKnoten(gruppen: List<KatalogKnotenGruppe>, rolle: KatalogKnotenRolle, x: Dp): List<KatalogKnotenPlatz> {
                     if (gruppen.isEmpty()) return emptyList()
-                    val abstand = minOf(84.dp, hoehe / gruppen.size)
+                    val abstand = minOf(if (gross) 150.dp else 84.dp, hoehe / gruppen.size)
                     val oberkante = (hoehe - abstand * gruppen.size) / 2
                     return gruppen.mapIndexed { index, gruppe ->
                         val ids = gruppe.gemeinsam.joinToString("-") { it.eintrag.id }

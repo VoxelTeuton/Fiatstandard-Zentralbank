@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -195,6 +196,9 @@ class LokaleSpielanlageTest {
         compose.onNodeWithTag(bahnhof).performTextReplacement("3")
 
         compose.onNodeWithText("Weiter").performClick()
+        compose.onNodeWithText("2 von 4 · Wirtschaft").assertIsDisplayed()
+        val zinsen = hasText("Leitzins ·", substring = true)
+        if (compose.onAllNodes(zinsen).fetchSemanticsNodes().isNotEmpty()) compose.onNode(zinsen).performClick()
         compose.onNodeWithText("Leitzinssatz").performTextReplacement("17.5")
         drehen(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
         compose.onNodeWithText("Inflationswarenkorb").assertIsDisplayed()

@@ -1,6 +1,11 @@
 package de.teutonstudio.zentralbank.schnittstelle
 
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.datenbank.Bauteil
+import de.teutonstudio.zentralbank.datenbank.Wirtschaftsregionen
+
+// str bleibt der Schlüssel älterer Spielstände.
+val Bauteil.anzeigeText: String get() = if (this == Wirtschaftsregionen.ANGLER) "fischer" else str
 
 val BauteilTyp.anzeigeText: String get() = when (this) {
     BauteilTyp.HAUPTBAHNHOF -> "hauptbahnhof"
@@ -12,7 +17,7 @@ val BauteilTyp.anzeigeText: String get() = when (this) {
     BauteilTyp.GROSSHAFEN -> "grosshafen"
     BauteilTyp.GESCHAEFTSBANK -> "geschaeftsbank"
     BauteilTyp.VIEHHOF -> "viehhof"
-    BauteilTyp.ANGLER -> "angler"
+    BauteilTyp.ANGLER -> "fischer"
     BauteilTyp.ZIEGELBRENNER -> "ziegelbrenner"
     BauteilTyp.LEHMINE -> "lehmmine"
     BauteilTyp.FOERSTER -> "foerster"

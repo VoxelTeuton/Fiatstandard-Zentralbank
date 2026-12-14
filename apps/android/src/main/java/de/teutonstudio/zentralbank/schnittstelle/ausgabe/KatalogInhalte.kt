@@ -85,7 +85,7 @@ private val wirtschaft = listOf(
             "Im ersten Drittel der Laufzeit zeigt die Bank Stufe 3, im zweiten Stufe 2 und im letzten Stufe 1. Nach der Tilgung zeigt sie Stufe 0."))
     },
     wirtschaftseinheit(BauteilTyp.VIEHHOF, "Viehhof", "Erzeugt Nahrung zur Versorgung von Verwaltungsstandorten."),
-    wirtschaftseinheit(BauteilTyp.ANGLER, "Angler", "Gewinnt Nahrung aus einem Teich."),
+    wirtschaftseinheit(BauteilTyp.ANGLER, "Fischer", "Gewinnt Nahrung aus einem Teich."),
     wirtschaftseinheit(BauteilTyp.FOERSTER, "Förster", "Gewinnt Holz für Gebäude und Schienen."),
     wirtschaftseinheit(BauteilTyp.LEHMINE, "Lehmmine", "Baut Lehm für den Ziegelbrenner ab."),
     wirtschaftseinheit(BauteilTyp.ZIEGELBRENNER, "Ziegelbrenner", "Verarbeitet Lehm zu Ziegeln für den Bau."),
@@ -267,7 +267,7 @@ private val militaer = listOf(
 )
 
 private val rohstoffBeschreibungen = mapOf(
-    Rohstoff.NAHRUNG to "Versorgt Verwaltungsstandorte im Prozug. Viehhöfe und Angler liefern Nahrung.",
+    Rohstoff.NAHRUNG to "Versorgt Verwaltungsstandorte im Prozug. Viehhöfe und Fischer liefern Nahrung.",
     Rohstoff.LEHM to "Lehmminen fördern Lehm aus einem Vorkommen. Ziegelbrenner verarbeiten ihn zu Ziegeln.",
     Rohstoff.ZIEGEL to "Ziegelbrenner stellen Ziegel aus Lehm her. Ziegel werden für Gebäude und Infrastruktur benötigt.",
     Rohstoff.HOLZ to "Förster gewinnen Holz im Wald. Holz wird unter anderem für Schienen und Gebäude benötigt.",
@@ -400,7 +400,7 @@ private val erloscheneAnleihe = anleihe.copy(eintrag = anleihe.eintrag.copy(
     id = "ANLEIHE_ERLOSCHEN", titel = "Anleihe erlischt", kurzTitel = "Anleihe erlischt",
 ))
 
-private val rohstoffZiele = rohstoffe.associate { Rohstoff.valueOf(it.id) to KatalogZiel(KatalogBereich.ROHSTOFFE, it) }
+internal val rohstoffZiele = rohstoffe.associate { Rohstoff.valueOf(it.id) to KatalogZiel(KatalogBereich.ROHSTOFFE, it) }
 
 internal fun KatalogZiel.graph(
     art: KatalogGraphArt,

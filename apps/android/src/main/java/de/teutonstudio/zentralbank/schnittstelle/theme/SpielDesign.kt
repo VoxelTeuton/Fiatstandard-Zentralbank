@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -114,4 +115,25 @@ internal fun MarkSymbol() {
             de.teutonstudio.zentralbank.R.drawable.katalog_mark, 30.dp),
         contentDescription = null, modifier = Modifier.size(30.dp),
     )
+}
+
+internal data class BlattFarben(
+    val kopf: Color, val grund: Color, val papier: Color, val urkunde: Color, val text: Color,
+    val auswahl: Color, val warnung: Color, val messing: Color,
+)
+
+private val TagBlatt = BlattFarben(Tannengruen, Tafelgruen, Color(0xFFF8F6ED), Elfenbein, Tinte,
+    Color(0xFFE1EFE7), Color(0xFF994220), Color(0xFF916A2D))
+private val NachtBlatt = BlattFarben(Color(0xFF0D2924), Color(0xFF112C26), Color(0xFF14231F),
+    Color(0xFF20342D), Elfenbein, Color(0xFF25483F), Color(0xFFFFB694), Gold)
+
+internal val blattFarben: BlattFarben
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < .5f) NachtBlatt else TagBlatt
+
+@Composable
+internal fun Leseblatt(modifier: Modifier = Modifier, inhalt: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier, color = blattFarben.papier, contentColor = blattFarben.text,
+        shape = RoundedCornerShape(4.dp), shadowElevation = 5.dp) {
+        Column(content = inhalt)
+    }
 }

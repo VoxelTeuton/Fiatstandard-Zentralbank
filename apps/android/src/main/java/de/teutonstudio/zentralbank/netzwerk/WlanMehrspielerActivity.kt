@@ -1,6 +1,6 @@
 package de.teutonstudio.zentralbank.netzwerk
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
+import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -95,7 +94,6 @@ private fun WlanMehrspielerBildschirm(
     var passwortRevision by remember { mutableStateOf<Long?>(null) }
     var passwortAktion by remember { mutableStateOf<SpielAktion?>(null) }
     var passwortSpieler by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var aktionsPasswoerter by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var passwortErgebnis by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
@@ -155,7 +153,6 @@ private fun WlanMehrspielerBildschirm(
             listOf(id to (beobachtung?.spieler?.firstOrNull { it.id.wert == id }?.name ?: id))
         }
         passwortSpieler = beteiligte
-        aktionsPasswoerter = beteiligte.associate { (id, _) -> id to "" }
         passwortAktion = aktion
         passwortRevision = spielUiZustand.revision.takeIf { aktion.istWaffenstillstandsAntwort() }
         passwortErgebnis = ergebnis
@@ -167,67 +164,11 @@ private fun WlanMehrspielerBildschirm(
         passwortAktion = null
         passwortRevision = null
         passwortSpieler = emptyList()
-        aktionsPasswoerter = emptyMap()
     }
 
     // Die Partieansicht verwendet ausschließlich Beobachtung und die vom
     // Host konkret erlaubten Aktionen. Handel bleibt unabhängig vom Zug.
     if (zustand.sitzung != null) {
-        if (passwortAktion != null) {
-            AlertDialog(
-                onDismissRequest = {
-                    passwortFreigabeSchliessen()
-                },
-                title = { RegelwerkDialogTitel("Aktion bestätigen", RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            if (passwortAktion == SpielAktion.ZugBeenden) {
-                                "Beim Spielerübergang bestätigen der bisherige und der nächste Spieler."
-                            } else {
-                                "Der beteiligte Spieler bestätigt die Aktion mit seinem Passwort."
-                            },
-                        )
-                        passwortSpieler.forEach { (id, name) ->
-                            OutlinedTextField(
-                                value = aktionsPasswoerter[id].orEmpty(),
-                                onValueChange = { eingabe ->
-                                    aktionsPasswoerter = aktionsPasswoerter + (id to eingabe)
-                                },
-                                label = { Text("Passwort von $name") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = aktionsPasswoerter.isNotEmpty() &&
-                            aktionsPasswoerter.values.all(String::isNotBlank),
-                        onClick = {
-                        val aktion = requireNotNull(passwortAktion)
-                        val eingaben = aktionsPasswoerter
-                        val gespeicherteRevision = passwortRevision
-                        scope.launch {
-                            val erfolgreich = WlanMehrspielerLaufzeit.aktionAusfuehren(
-                                aktion = aktion.zuDto(),
-                                spielerPasswoerter = eingaben,
-                                erwarteteRevision = gespeicherteRevision,
-                            )
-                            passwortFreigabeSchliessen(erfolgreich)
-                        }
-                    }) { Text("Bestätigen") }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        passwortFreigabeSchliessen()
-                    }) {
-                        Text("Abbrechen")
-                    }
-                },
-            )
-        }
         WlanPartieHud(
             ui = spielUiZustand,
             beiAktion = { interaktion ->
@@ -277,6 +218,31 @@ private fun WlanMehrspielerBildschirm(
                 }
             },
         )
+        passwortAktion?.let { aktion ->
+            val namen = passwortSpieler.toMap()
+            var gesendet by remember(aktion) { mutableStateOf(false) }
+            SpielerPasswortDialog(
+                spielerNamen = namen.keys.toList(),
+                anzeigeName = { namen.getValue(it) },
+                wartetAufAntwort = gesendet,
+                beiAbbruch = { if (!gesendet) passwortFreigabeSchliessen() },
+                beiBestaetigen = { eingaben ->
+                    if (!gesendet) {
+                        gesendet = true
+                        val gespeicherteRevision = passwortRevision
+                        scope.launch {
+                            val erfolgreich = WlanMehrspielerLaufzeit.aktionAusfuehren(
+                                aktion = aktion.zuDto(),
+                                spielerPasswoerter = eingaben,
+                                erwarteteRevision = gespeicherteRevision,
+                            )
+                            passwortFreigabeSchliessen(erfolgreich)
+                        }
+                    }
+                    true
+                },
+            )
+        }
         return
     }
 

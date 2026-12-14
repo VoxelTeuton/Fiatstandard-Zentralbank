@@ -41,6 +41,11 @@ class WlanMarktplatzLastTest {
         compose.onNode(hasText("Holz") and hasClickAction()).performScrollTo().performClick()
         val chart = compose.onNodeWithTag("wlan-preisdiagramm")
         assertFalse("wlan-preis:HOLZ" in chart.fetchSemanticsNode().config[WlanPreisReihen])
+        compose.onNodeWithText("Wertetabelle ·", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Preisverlauf").assertIsDisplayed()
+        compose.onNode(hasText("Holz") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        compose.onNodeWithText("Zum Diagramm").performClick()
+        assertFalse("wlan-preis:HOLZ" in chart.fetchSemanticsNode().config[WlanPreisReihen])
         liste.performScrollToIndex(1)
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithTag("wlan-preisplot").fetchSemanticsNodes().isNotEmpty() }
         val plot = compose.onNodeWithTag("wlan-preisplot")

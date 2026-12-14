@@ -8,8 +8,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.background
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,35 +116,34 @@ private fun SpielstandListe(
     auswahl: SpielstandUebersicht?,
     beiAuswahl: (SpielstandUebersicht) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        items(spielstaende, key = { it.id }, contentType = { "spielstand" }) { daten ->
-            Card(
-                modifier = Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(4.dp),
-                onClick = { beiAuswahl(daten) },
-                colors = if (auswahl == daten) {
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                } else {
-                    CardDefaults.cardColors()
-                },
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = if (daten.id == -1L) "Testspiel" else "Spielnummer: ${daten.id}",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text("Runde ${daten.runde}  ·  ${daten.spielerNamen.joinToString()}")
-                    daten.ladeFehler?.let { fehler ->
-                        Text(
-                            text = "Nicht ladbar: $fehler",
-                            color = MaterialTheme.colorScheme.error,
-                        )
+    Box(Modifier.fillMaxSize().background(blattFarben.grund).padding(12.dp), contentAlignment = Alignment.TopCenter) {
+        Leseblatt(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
+            if (spielstaende.isEmpty()) Text("Noch keine Spielstände vorhanden.", Modifier.padding(18.dp))
+            LazyColumn(Modifier.fillMaxWidth()) {
+                items(spielstaende, key = { it.id }, contentType = { "spielstand" }) { daten ->
+                    val aktiv = auswahl == daten
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { beiAuswahl(daten) },
+                        color = if (aktiv) blattFarben.auswahl else blattFarben.papier,
+                        contentColor = blattFarben.text,
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            if (aktiv) Text("✓ Ausgewählt", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = if (daten.id == -1L) "Testspiel" else "Spielnummer: ${daten.id}",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text("Runde ${daten.runde}  ·  ${daten.spielerNamen.joinToString()}")
+                            daten.ladeFehler?.let { fehler ->
+                                Text(
+                                    text = "Nicht ladbar: $fehler",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
+                    HorizontalDivider()
                 }
             }
         }

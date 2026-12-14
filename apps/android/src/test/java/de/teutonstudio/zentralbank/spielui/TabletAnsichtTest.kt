@@ -10,8 +10,31 @@ import de.teutonstudio.zentralbank.schnittstelle.eingabe.*
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.letztePartie
 import org.junit.Assert.*
 import org.junit.Test
+import androidx.compose.ui.unit.dp
 
 class TabletAnsichtTest {
+    @Test fun zweiSpaltenBrauchenGenugPlatzFuerBlattUndAktionen() {
+        for (breite in 320..1400) {
+            val mass = blattMass(breite.dp, 700.dp, 1f)
+            if (mass.spalten) {
+                assertTrue(breite.dp - mass.seite - mass.rand * 3 >= 440.dp)
+                assertTrue(mass.seite >= 260.dp)
+            }
+            if (breite >= 1000) assertTrue(mass.spalten && mass.seite in 300.dp..360.dp)
+            if (breite < 720) assertFalse(mass.spalten)
+        }
+        assertFalse(blattMass(1024.dp, 240.dp, 1f).spalten)
+        assertFalse(blattMass(800.dp, 960.dp, 2f).spalten)
+    }
+
+    @Test fun keinStueckpreisBeiTauschOderRundungsrest() {
+        val ware = VertragsLeistung("A", "B", Geld.NULL, mapOf(Rohstoff.STAHL to 3))
+        val geld = VertragsLeistung("B", "A", Geld.mark(30), emptyMap())
+        assertEquals(Geld.mark(10), ware.stueckpreis(geld))
+        assertNull(ware.stueckpreis(geld.copy(geld = Geld.mark(20))))
+        assertNull(ware.stueckpreis(geld.copy(waren = mapOf(Rohstoff.HOLZ to 1))))
+    }
+
     @Test fun fortsetzenIgnoriertTestspielUndDefekteEintraege() {
         val test = SpielstandUebersicht(-1, listOf("Test"), 1)
         val defekt = test.copy(id = 9, ladeFehler = "Inkompatibel")
@@ -41,6 +64,8 @@ class TabletAnsichtTest {
         assertEquals(listOf(Rohstoff.STAHL), betroffeneRohstoffe(zeilen))
         assertEquals(Geld.mark(-20), zeilen.first().aenderung?.geld)
         assertEquals(listOf(2, -2), zeilen.map { it.aenderung?.rohstoffe?.get(Rohstoff.STAHL) })
+        val luecke = planZeilen(plan, PlanVerlauf(anfang, mapOf("bau" to bau)))
+        assertTrue(luecke.all { it.aenderung == null })
     }
 
     @Test fun handschriftBleibtImSpeicherformatUndBehaeltStrichenden() {

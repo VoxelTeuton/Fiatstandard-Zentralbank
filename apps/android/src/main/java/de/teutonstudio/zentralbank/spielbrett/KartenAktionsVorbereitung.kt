@@ -35,6 +35,7 @@ internal class GepruefteKartenAktion(
     val fehlende: Map<Rohstoff, Int>,
     val finanziert: Result<SpielEreignis>?,
     val hinweis: String,
+    val ausbau: SpielZustand? = null,
 )
 
 private inline fun <T> aktionsPruefung(block: () -> T): Result<T> = runCatching(block).onFailure {
@@ -49,9 +50,11 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
             quelle.seewegStart, quelle.seewegBearbeitungId, quelle.truppenStart, quelle.truppenIds)
     }
     ensureActive()
+    var ausbau: SpielZustand? = null
     val lager = aktionsPruefung {
         val ereignis = entwurf.getOrThrow()
-        SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow()
+        val folge = SpielRegelwerk.wendeAn(zustand, ereignis).getOrThrow()
+        if (ereignis is SpielEreignis.EckGebaeudeAufgewertet) ausbau = folge
         ereignis
     }
     ensureActive()
@@ -70,7 +73,8 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
     val finanziert = bauteil?.let {
         aktionsPruefung {
             val ereignis = entwurf.getOrThrow()
-            SpielRegelwerk.wendeAn(zustand.mitZusaetzlichenRohstoffen(fehlende), ereignis).getOrThrow()
+            val folge = SpielRegelwerk.wendeAn(zustand.mitZusaetzlichenRohstoffen(fehlende), ereignis).getOrThrow()
+            if (ereignis is SpielEreignis.EckGebaeudeAufgewertet && ausbau == null) ausbau = folge
             ereignis
         }
     }
@@ -93,7 +97,7 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
         }
     } else ""
     ensureActive()
-    GepruefteKartenAktion(quelle, lager, bauteil, fehlende, finanziert, hinweis)
+    GepruefteKartenAktion(quelle, lager, bauteil, fehlende, finanziert, hinweis, ausbau)
 }
 
 private fun treibstoffHinweis(zustand: SpielZustand, id: String, menge: Int): String {

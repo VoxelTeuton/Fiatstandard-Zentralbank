@@ -82,6 +82,7 @@ class PlanUebernahmeLastTest {
         }
         compose.onNodeWithText("Planung ansehen (1001)").performClick()
         compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToIndex(1001)
+        compose.onNodeWithText("Abschluss prüfen").performClick()
         compose.onNodeWithText("Epizug beenden").assertIsEnabled().performClick()
         compose.onNodeWithText("Verbindlich übernommen").assertIsDisplayed()
         compose.runOnIdle {

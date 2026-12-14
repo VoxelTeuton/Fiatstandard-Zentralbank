@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.spielbrett
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material3.TextButton
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,6 +105,7 @@ fun KartenEditorDialog(
     var verlaufIndex by remember(ausgangsvorlage) { mutableIntStateOf(0) }
     val entwurf = verlauf[verlaufIndex]
     var name by remember(ausgangsvorlage) { mutableStateOf(ausgangsvorlage.name) }
+    var werkzeugeOffen by remember { mutableStateOf(true) }
     var polAuswahl by remember { mutableStateOf(false) }
     var werkzeug by remember { mutableStateOf(KartenWerkzeug.EBENE) }
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
@@ -194,14 +196,8 @@ fun KartenEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RegelwerkDialogTitel("Spielkarte – Draufsicht", RegelwerkAbschnitt.AUFBAU)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = true, onClick = {}, label = { Text("Bauen") })
-                        FilterChip(
-                            selected = false,
-                            enabled = false,
-                            onClick = {},
-                            label = { Text("Spielen") },
-                        )
+                    TextButton(onClick = { werkzeugeOffen = !werkzeugeOffen }) {
+                        Text(if (werkzeugeOffen) "Werkzeuge ausblenden" else "Werkzeuge · ${werkzeug.beschriftung}")
                     }
                 }
                 Text(
@@ -287,7 +283,7 @@ fun KartenEditorDialog(
                             modifier = Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            werkzeuge(Modifier.widthIn(max = 360.dp).fillMaxSize())
+                            if (werkzeugeOffen) werkzeuge(Modifier.widthIn(max = 360.dp).fillMaxSize())
                             editor(Modifier.weight(1f).fillMaxSize())
                         }
                     } else {
@@ -295,7 +291,7 @@ fun KartenEditorDialog(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            werkzeuge(Modifier.fillMaxWidth().heightIn(max = 330.dp))
+                            if (werkzeugeOffen) werkzeuge(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .45f))
                             editor(Modifier.weight(1f).fillMaxWidth())
                         }
                     }

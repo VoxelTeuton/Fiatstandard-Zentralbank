@@ -13,6 +13,7 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.planung.baukosten
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielTaste
 import de.teutonstudio.zentralbank.schnittstelle.theme.Zeichen
 import de.teutonstudio.zentralbank.fachlogik.planung.*
@@ -29,9 +30,10 @@ fun PhasenPlanUebersicht(
     modifier: Modifier = Modifier,
     beiLegacyPreisAendern: (String, de.teutonstudio.zentralbank.fachlogik.modell.Geld) -> Unit = { _, _ -> },
     abschlussSperre: String? = null,
-    eingebettet: Boolean = false,
+    runde: Int? = null,
     verlauf: PlanVerlauf? = null,
     belege: List<Handelsbeleg> = emptyList(),
+    angebote: (@Composable () -> Unit)? = null,
 ) {
     var offen by rememberSaveable(plan.spieler.wert, plan.zugId, plan.phase) { mutableStateOf(false) }
     var bearbeiten by remember(plan.spieler, plan.zugId, plan.phase) { mutableStateOf<String?>(null) }
@@ -41,31 +43,36 @@ fun PhasenPlanUebersicht(
         if (bearbeiten != null && bearbeiteterEintrag == null) bearbeiten = null
     }
     val phase = if (plan.phase == ZugPhase.Prozug) "Prozug" else "Epizug"
+    val kontext = listOfNotNull(plan.spieler.wert, runde?.let { "Runde $it" }, phase).joinToString(" · ")
     if (verlauf != null) {
         val zusatz = if (konflikte.isEmpty()) "" else " · ${konflikte.size} Konflikte"
         SpielTaste("Zugplan (${plan.eintraege.size})$zusatz", Zeichen.Pruefen, modifier) { offen = true }
-        if (offen) SpielVollbildDialog("$phase planen", { offen = false }) {
+        if (offen) SpielVollbildDialog("Zugplan", { offen = false }, darstellung = Darstellung.TABELLE,
+            kontext = kontext, rueckweg = "Weiterplanen") {
             PlanTabelle(plan, verlauf, belege, konflikte, abschlussSperre,
-                bearbeiten = { bearbeiten = it }, entfernen = { beiAendern(it, null) },
+                angebote = angebote, bearbeiten = { bearbeiten = it }, entfernen = { beiAendern(it, null) },
                 zuruecksetzen = beiZuruecksetzen, abschliessen = beiAbschluss, schliessen = { offen = false })
         }
     } else Column(modifier = modifier.padding(8.dp)) {
         Text("$phase · Planungsvorschau", style = MaterialTheme.typography.labelLarge)
         TextButton(onClick = { offen = !offen }) {
-            val beschriftung = if (offen && eingebettet) "Planung einklappen" else "Planung ansehen"
+            val beschriftung = "Planung ansehen"
             Text("$beschriftung (${plan.eintraege.size})" + if (konflikte.isEmpty()) "" else " · Konflikte")
         }
     }
     if (offen && verlauf == null) {
         val zeilen = remember(plan.eintraege, konflikte) { planUebersichtZeilen(plan.eintraege, konflikte) }
         val inhalt: @Composable () -> Unit = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (eingebettet) 145.dp else 480.dp)
+            LazyColumn(Modifier.fillMaxWidth().padding(16.dp)
                 .testTag("phasenplanung_liste"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "hinweis") {
-                    Text("Beim Abschluss wird die Phase gebucht. Unterzeichnete Verträge im neuen Regelprofil bleiben fest.")
+                    Text("Für diese Planung liegen keine Zwischenstände vor. Unterzeichnete Verträge bleiben fest.")
                     if (plan.phase == ZugPhase.Prozug) Text("Automatischer Abbau und Pflichtberechnungen sind Teil der Vorschau.")
                     if (plan.eintraege.isEmpty()) Text("Noch keine Aktionen geplant.")
-                    abschlussSperre?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    abschlussSperre?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                        angebote?.invoke()
+                    }
                 }
                 items(zeilen, key = { it.schluessel }, contentType = { it::class }) { zeile ->
                     when (zeile) {
@@ -74,15 +81,20 @@ fun PhasenPlanUebersicht(
                             HorizontalDivider()
                             Text("${zeile.nummer}. ${eintrag.aktion?.let(::planAktionsText) ?: "Anleihe handeln"}")
                             eintrag.aktion?.baukosten()?.takeIf { it.isNotEmpty() }?.let { Text("Kosten · ${it.warenText()}") }
+                            val beleg = belege.find { it.nummer == eintrag.einigungId &&
+                                (it.leistung.anbieter == plan.spieler || it.kaeuferOderPartner == plan.spieler) }
                             if (eintrag.einigungId != null) Text("${eintrag.einigungId} · ${if (eintrag.fest) "fest" else "Einigung"} · Buchung beim Abschluss")
+                            if (beleg != null) {
+                                var lesen by rememberSaveable(beleg.nummer) { mutableStateOf(false) }
+                                TextButton(onClick = { lesen = true }) { Text("Urkunde öffnen") }
+                                if (lesen) SpielVollbildDialog("Handelsvertrag · ${beleg.nummer}", { lesen = false },
+                                    darstellung = Darstellung.DOKUMENT, rueckweg = "Zum Zugplan") {
+                                    DokumentBereich({ Urkunde(beleg) }) { Text("Zugplan · Schritt ${zeile.nummer}") }
+                                }
+                            }
                         }
-                        is PlanUebersichtZeile.Konflikt -> Column {
-                            val konflikt = zeile.konflikt
-                            Text(konflikt.meldung, color = MaterialTheme.colorScheme.error)
-                            if (konflikt.fehlmengen.isNotEmpty()) Text("Es fehlen ${konflikt.fehlmengen.warenText()}")
-                            konflikt.alternativen.forEach { Text(it) }
-                        }
-                        is PlanUebersichtZeile.Aktionen -> Row(Modifier.testTag("plan_aktionen:${zeile.eintrag.id}")) {
+                        is PlanUebersichtZeile.Konflikt -> KonfliktHinweis(zeile.konflikt)
+                        is PlanUebersichtZeile.Aktionen -> if (!zeile.eintrag.fest) Row(Modifier.testTag("plan_aktionen:${zeile.eintrag.id}")) {
                             val eintrag = zeile.eintrag
                             if (eintrag.einigungId == null) TextButton(onClick = {
                                 bearbeiten = eintrag.id
@@ -98,19 +110,22 @@ fun PhasenPlanUebersicht(
                 }
             }
         }
-        val beenden: @Composable () -> Unit = {
-            Button(enabled = konflikte.isEmpty() && abschlussSperre == null, onClick = beiAbschluss) { Text("$phase beenden") }
+        var pruefen by remember(plan) { mutableStateOf(false) }
+        val erlaubt = konflikte.isEmpty() && abschlussSperre == null
+        SpielVollbildDialog("$phase planen", { offen = false }, darstellung = Darstellung.TABELLE,
+            kontext = kontext, rueckweg = "Weiterplanen") {
+            BlattBereich { mass ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(mass.rand)) {
+                    Leseblatt(Modifier.weight(1f, fill = false)) { inhalt() }
+                    SpielTaste("Abschluss prüfen", Zeichen.Ende, Modifier.fillMaxWidth(), betont = true, aktiv = erlaubt) { pruefen = true }
+                }
+            }
         }
-        if (eingebettet) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            inhalt()
-            beenden()
-        } else AlertDialog(
-            onDismissRequest = { offen = false },
-            title = { Text("$phase planen") },
-            text = inhalt,
-            confirmButton = beenden,
-            dismissButton = { TextButton(onClick = { offen = false }) { Text("Weiterplanen") } },
-        )
+        if (pruefen && erlaubt) AbschlussPruefung(plan, null, { pruefen = false }) {
+            pruefen = false
+            offen = false
+            beiAbschluss()
+        }
     }
     bearbeiten?.takeIf { bearbeiteterEintrag != null }?.let { id ->
         AlertDialog(

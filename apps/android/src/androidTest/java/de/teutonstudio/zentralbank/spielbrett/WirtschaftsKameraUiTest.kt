@@ -53,7 +53,7 @@ class WirtschaftsKameraUiTest {
                         beiKartenWerkzeugAusgewaehlt = { _, _ -> error("Bauplanung hat einen Einzelentwurf geöffnet.") })
                 }
             } }
-            tippe(warteAuf("Planen"))
+            tippe(warteAuf("Bau planen"))
             warteAuf("Eine Kante, Ecke oder Fläche auf der Karte wählen.")
             val spielfeld = IntArray(2)
             scenario.onActivity { it.findViewById<View>(android.R.id.content).getLocationOnScreen(spielfeld) }
@@ -65,6 +65,11 @@ class WirtschaftsKameraUiTest {
             assertTrue(suche(automation.rootInActiveWindow, "Bahnhof") { it.text } == null)
             tippe(warteAuf("Viehhof"))
             warteAuf("1 Vorhaben geplant")
+            tippe(warteAuf("Unten"))
+            warteAuf("Rechts")
+            warteAuf("1 Vorhaben geplant")
+            tippe(warteAuf("Rechts"))
+            warteAuf("Unten")
         }
     }
 
@@ -266,8 +271,9 @@ class WirtschaftsKameraUiTest {
             assertTrue(suche(automation.rootInActiveWindow, "Rohstoffkosten") { it.contentDescription } == null)
             assertTrue(suche(automation.rootInActiveWindow, "Objektdetails") { it.text } == null)
             tippe(warteAufKarteninhalt("Katalog: Geschäftsbank"))
-            warteAuf("Kataloge")
-            warteAuf("Wirtschaftsablauf · Ausgabe")
+            warteAuf("Regelbuch")
+            warteAuf("Ausgabe")
+            warteAuf("Tilgung")
         }
     }
 
@@ -326,7 +332,7 @@ class WirtschaftsKameraUiTest {
             assertEquals(vorher, warteAufKarteninhalt("Verbrauch · 1 Kohle"))
             warteAufKarteninhalt("Hauptbahnhof")
             tippe(warteAufKarteninhalt("Katalog: Hauptbahnhof"))
-            warteAuf("Kataloge")
+            warteAuf("Regelbuch")
             warteAuf("Ausgangspunkt des Aufbaus")
             tippe(warteAuf("Schließen"))
             val anker = warteAufProjektion(scenario, ort)

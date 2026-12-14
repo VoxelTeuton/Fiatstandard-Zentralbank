@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,13 +36,19 @@ data class AktionsMenueZustand(
     val kiStil: SpielerStil? = null,
 )
 
-data class AktionsBestaetigung(val titel: String, val zusammenfassung: String)
+data class AktionsBestaetigung(val titel: String, val zusammenfassung: String, val aktionsId: String? = null)
 
 enum class AktionsMenueNavigationZiel { HANDEL, ANLEIHEN }
 
 enum class AktionsBereich { KONFLIKT, DIPLOMATIE, TRUPPEN, HANDEL, ANLEIHEN, ZUG, KI }
 data class AktionsBereichEintrag(val bereich: AktionsBereich, val beschriftung: String, val verfuegbar: Boolean, val anzahl: Int? = null)
-data class AngezeigteAktion(val id: String, val titel: String, val beschreibung: String? = null, val aktiv: Boolean = true)
+data class AngezeigteAktion(
+    val id: String,
+    val titel: String,
+    val beschreibung: String? = null,
+    val aktiv: Boolean = true,
+    val beteiligte: String? = null,
+)
 
 @Composable
 fun AktionsMenue(
@@ -54,6 +64,7 @@ fun AktionsMenue(
     beiDebugOeffnen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val liste = rememberLazyListState()
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Aktiver Spieler: ${zustand.aktiverSpieler}", style = MaterialTheme.typography.titleMedium)
         RegelwerkSchaltflaeche(when (zustand.ausgewaehlterBereich) {
@@ -74,7 +85,7 @@ fun AktionsMenue(
             } ?: when (zustand.ausgewaehlterBereich) {
                 null -> AktionsBereiche(zustand.bereiche, beiBereichAuswaehlen)
                 AktionsBereich.KI -> KiBereich(zustand.kiStil, beiKiStil, debugZugaenglich, beiDebugOeffnen)
-                else -> AktionsEintraege(zustand, beiEintragAuswaehlen, beiErneutVersuchen)
+                else -> AktionsEintraege(zustand, beiEintragAuswaehlen, beiErneutVersuchen, liste)
             }
         }
         OutlinedButton(onClick = beiSchliessen, modifier = Modifier.fillMaxWidth()) { Text("Schließen") }
@@ -93,7 +104,7 @@ private fun AktionsBereiche(bereiche: List<AktionsBereichEintrag>, beiAuswaehlen
 }
 
 @Composable
-private fun AktionsEintraege(zustand: AktionsMenueZustand, beiAuswaehlen: (String) -> Unit, beiErneutVersuchen: () -> Unit) {
+private fun AktionsEintraege(zustand: AktionsMenueZustand, beiAuswaehlen: (String) -> Unit, beiErneutVersuchen: () -> Unit, liste: LazyListState) {
     if (zustand.wirdGeladen) {
         Text("Bereich wird geladen …")
         return
@@ -105,6 +116,26 @@ private fun AktionsEintraege(zustand: AktionsMenueZustand, beiAuswaehlen: (Strin
     }
     if (zustand.eintraege.isEmpty()) {
         Text("Für diesen Bereich sind aktuell keine Aktionen verfügbar.")
+        return
+    }
+    if (zustand.ausgewaehlterBereich == AktionsBereich.DIPLOMATIE) {
+        val gruppen = remember(zustand.eintraege) {
+            zustand.eintraege.groupBy { it.beteiligte ?: "Weitere Beteiligte" }.toSortedMap()
+        }
+        LazyColumn(state = liste, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            gruppen.forEach { (gruppe, eintraege) ->
+                item(key = "gruppe:$gruppe") { Text(gruppe, style = MaterialTheme.typography.titleMedium) }
+                items(eintraege, key = { it.id }) { eintrag ->
+                    OutlinedCard(onClick = { beiAuswaehlen(eintrag.id) }, enabled = eintrag.aktiv,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(eintrag.titel, style = MaterialTheme.typography.titleSmall)
+                            eintrag.beschreibung?.let { Text(it) }
+                        }
+                    }
+                }
+            }
+        }
         return
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -66,7 +66,7 @@ class KatalogBedienungTest {
         suche.performTextReplacement("xyzkeinTreffer")
         compose.onNodeWithText("Keine Treffer in Wirtschaft", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("katalog-detail").assertDoesNotExist()
-        compose.onNodeWithText("Leeren").performClick()
+        compose.onNodeWithText("Suche löschen").performClick()
         detail("Geschäftsbank").assertIsDisplayed()
     }
 
@@ -116,16 +116,18 @@ class KatalogBedienungTest {
         wiederherstellung.setContent { KatalogTestTheme { KatalogSchaltflaeche() } }
 
         compose.onNodeWithText("Kataloge").performClick()
-        scrolleZu("AUSGABE")
-        detail("Wirtschaftsablauf · Ausgabe").assertIsDisplayed().assertHasNoClickAction()
-        graphKnoten("AUSGABE", "graph-ertrag-MARK").performScrollTo().assertHasNoClickAction()
-        scrolleZu("TILGUNG")
-        detail("Wirtschaftsablauf · Tilgung").assertIsDisplayed().assertHasNoClickAction()
-        graphKnoten("TILGUNG", "graph-ertrag-ANLEIHE_ERLOSCHEN").performScrollTo().assertIsDisplayed()
+        val suche = compose.onNodeWithText("Im Regelbuch suchen")
+        suche.performTextReplacement("Bank")
+        detail("Ausgabe").assertIsDisplayed().assertHasNoClickAction()
+        detail("Tilgung").assertIsDisplayed().assertHasNoClickAction()
+        detail("3 Holz").assertIsDisplayed()
+        detail("2 Ziegel").assertIsDisplayed()
+        graphKnoten("BAUKOSTEN", "graph-verbrauch-HOLZ").performClick()
+        detail("Holz").assertIsDisplayed()
         wiederherstellung.emulateSavedInstanceStateRestore()
-        graphKnoten("TILGUNG", "graph-ertrag-ANLEIHE_ERLOSCHEN").assertIsDisplayed()
-
-        scrolleZu("BAUKOSTEN")
+        compose.onNodeWithTag("graph-zurueck").performClick()
+        suche.assertTextContains("Bank")
+        detail("Geschäftsbank").assertIsDisplayed()
         graphKnoten("BAUKOSTEN", "graph-verbrauch-HOLZ").performScrollTo().performClick()
         detail("Holz").assertIsDisplayed()
         scrolleZu("FIXKOSTEN")
@@ -170,7 +172,7 @@ class KatalogBedienungTest {
         waehlen("FRACHTSCHIFF")
         detail("Handelsschiff (Frachtschiff)").assertIsDisplayed()
 
-        compose.onNodeWithText("Militär").performScrollTo().performClick()
+        compose.onNodeWithText("Militär").assertIsDisplayed().performClick()
         waehlen("BELAGERUNG")
         repeat(3) { detail("Weiter").performScrollTo().performClick() }
         detail("1/3 volle Runden").performScrollTo().assertIsDisplayed()
@@ -181,7 +183,7 @@ class KatalogBedienungTest {
         detail("Weiter").performScrollTo().performClick()
         detail("Belagerungsbestand verworfen").performScrollTo().assertIsDisplayed()
 
-        compose.onNodeWithText("Wirtschaft").performScrollTo().performClick()
+        compose.onNodeWithText("Wirtschaft").assertIsDisplayed().performClick()
         compose.onNodeWithTag("katalog-eintrag-RAFFINERIE").assertIsSelected()
         compose.onNodeWithText("Infrastruktur").performClick()
         compose.onNodeWithTag("katalog-eintrag-FRACHTSCHIFF").assertIsSelected()
@@ -205,7 +207,7 @@ class KatalogBedienungTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Militär").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
-        compose.onNodeWithText("Militär").performScrollTo().performClick()
+        compose.onNodeWithText("Militär").assertIsDisplayed().performClick()
         waehlen("WIRTSCHAFTSTRENNUNG")
         detail("Partie mit Zonenwirtschaft").performScrollTo().assertIsDisplayed()
         repeat(5) { detail("Weiter").performScrollTo().performClick() }

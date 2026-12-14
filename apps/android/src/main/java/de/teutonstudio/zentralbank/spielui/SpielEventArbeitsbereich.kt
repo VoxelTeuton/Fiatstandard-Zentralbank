@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.spielui
 
 import androidx.activity.compose.BackHandler
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -406,12 +407,15 @@ fun SpielEventHost(
             },
             modifier = Modifier.testTag("spiel_datenseite_vollbild"),
             beiMinimieren = minimieren,
+            darstellung = Darstellung.TABELLE,
         ) {
-            Column(Modifier.fillMaxSize().padding(12.dp)) {
-                datenseite.meldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    holder.SaveableStateProvider(datenseite.id) {
-                        eventInhalt(datenseite) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+            BlattBereich {
+                Leseblatt(Modifier.fillMaxSize()) {
+                    datenseite.meldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
+                        holder.SaveableStateProvider(datenseite.id) {
+                            eventInhalt(datenseite) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+                        }
                     }
                 }
             }

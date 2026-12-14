@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -220,7 +221,7 @@ internal fun SpielerEinrichtung(entwurf: SpielanlageEntwurf) {
                     Ausstattungszeile(
                         wert = (entwurf.gemeinsameBauteile[bauteil] ?: 0).toString(),
                         beiEingabe = { entwurf.gemeinsameBauteile[bauteil] = it.toIntOrNull() ?: 0 },
-                        beschreibung = "${bauteil.str.replaceFirstChar(Char::uppercase)} für alle Spieler",
+                        beschreibung = "${bauteil.anzeigeText.replaceFirstChar(Char::uppercase)} für alle Spieler",
                         tag = "gemeinsames_bauteil_${bauteil.str}",
                         farbe = bauteil.farbe,
                         bereich = bauteil.startMengenbereich,

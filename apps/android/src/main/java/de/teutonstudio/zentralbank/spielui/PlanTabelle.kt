@@ -1,6 +1,16 @@
 package de.teutonstudio.zentralbank.spielui
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -25,7 +35,7 @@ import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.planung.*
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeRohstoff
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 
 internal enum class PlanFilter(val titel: String, val zeichen: Zeichen) {
@@ -56,17 +66,45 @@ internal data class PlanZeile(val nummer: Int, val eintrag: PlanEintrag, val aen
 
 /** Erst die Folge auswerten, dann filtern, damit ausgeblendete Schritte keine Summen verfälschen. */
 internal fun planZeilen(plan: PhasenPlan, verlauf: PlanVerlauf): List<PlanZeile> {
-    var vorher = verlauf.anfang
+    var vorher: PlanBestand? = verlauf.anfang
     return plan.eintraege.mapIndexed { index, eintrag ->
         val nachher = verlauf.nachSchritt[eintrag.id]
-        val delta = nachher?.differenz(vorher)
-        if (nachher != null) vorher = nachher
+        val delta = vorher?.let { nachher?.differenz(it) }
+        vorher = nachher
         PlanZeile(index + 1, eintrag, delta)
     }
 }
 
 internal fun betroffeneRohstoffe(zeilen: List<PlanZeile>) =
     Rohstoff.entries.filter { art -> zeilen.any { it.aenderung?.rohstoffe?.containsKey(art) == true } }
+
+internal fun PlanZeile.kurzname(beleg: Handelsbeleg?, spieler: SpielerId): String {
+    val ware = beleg?.leistungen()?.firstOrNull()
+    if (ware != null) return "${ware.text} " + if (ware.an == spieler.wert) "von ${ware.von}" else "an ${ware.an}"
+    val aktion = eintrag.aktion ?: return titel
+    val typ = aktion.zuBauteilTypOderNull()
+    if (typ != null && aktion !is SpielAktion.Offshore) {
+        val name = when (typ) {
+            BauteilTyp.GESCHAEFTSBANK -> "Geschäftsbank"
+            BauteilTyp.FOERSTER -> "Förster"
+            BauteilTyp.ANGLER -> "Fischer"
+            BauteilTyp.GROSSHAFEN -> "Großhafen"
+            BauteilTyp.GROSSBAHNHOF -> "Großbahnhof"
+            BauteilTyp.LEHMINE -> "Lehmmine"
+            BauteilTyp.SYNTHETIK_RAFFINERIE -> "Synthetik-Raffinerie"
+            else -> typ.name.lowercase().replaceFirstChar(Char::uppercase)
+        }
+        return when (aktion) {
+            is SpielAktion.EckGebaeudeAufwerten -> "Zum $name ausbauen"
+            is SpielAktion.HauptbahnhofPlatzieren -> "$name platzieren"
+            else -> "$name bauen"
+        }
+    }
+    return titel.substringBefore(" · ").replaceFirstChar(Char::uppercase)
+}
+
+internal fun PlanVerlauf.ergebnis(plan: PhasenPlan): PlanBestand? =
+    if (plan.eintraege.isEmpty()) anfang else nachSchritt[plan.eintraege.last().id]
 
 @Composable
 internal fun PlanTabelle(
@@ -80,158 +118,242 @@ internal fun PlanTabelle(
     zuruecksetzen: () -> Unit,
     abschliessen: () -> Unit,
     schliessen: () -> Unit,
+    angebote: (@Composable () -> Unit)? = null,
 ) {
     val zeilen = remember(plan, verlauf) { planZeilen(plan, verlauf) }
+    val archiv = remember(belege, plan.spieler) {
+        belege.filter { it.leistung.anbieter == plan.spieler || it.kaeuferOderPartner == plan.spieler }.associateBy { it.nummer }
+    }
+    val fehler = remember(konflikte) { konflikte.groupBy { it.eintragId } }
     var filter by rememberSaveable { mutableStateOf(PlanFilter.ALLE) }
     var alleWerte by rememberSaveable { mutableStateOf(false) }
     var auswahl by rememberSaveable { mutableStateOf<String?>(null) }
+    var detail by rememberSaveable { mutableStateOf(false) }
     val sichtbar = remember(zeilen, filter) { zeilen.filter { filter == PlanFilter.ALLE || it.eintrag.kategorie() == filter } }
-    val gewaehlt = remember(sichtbar, auswahl) { sichtbar.find { it.eintrag.id == auswahl } ?: sichtbar.firstOrNull() }
+    val gewaehlt = sichtbar.find { it.eintrag.id == auswahl } ?: sichtbar.firstOrNull()
     val spalten = remember(zeilen, alleWerte) { if (alleWerte) Rohstoff.entries else betroffeneRohstoffe(zeilen) }
-    val ergebnis = verlauf.nachSchritt.values.lastOrNull() ?: verlauf.anfang
+    val ergebnis = verlauf.ergebnis(plan)
     var bestaetigen by remember(plan) { mutableStateOf(false) }
     val erlaubt = konflikte.isEmpty() && sperre == null
-    val tabelle: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.padding(12.dp)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlanFilter.entries.forEach { option ->
-                    val anzahl = remember(zeilen, option) { zeilen.count { option == PlanFilter.ALLE || it.eintrag.kategorie() == option } }
-                    FilterChip(filter == option, { filter = option },
-                        label = { Text("${option.titel} · $anzahl") }, leadingIcon = { Symbol(option.zeichen, 17.dp) })
-                }
-                TextButton(onClick = { alleWerte = !alleWerte }) { Text(if (alleWerte) "Nur Änderungen" else "Alle Werte") }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                val breite = maxOf(maxWidth, minOf(maxWidth * .5f, 400.dp).coerceAtLeast(190.dp) + 86.dp * (spalten.size + 1))
-                Column(Modifier.horizontalScroll(rememberScrollState()).width(breite).fillMaxHeight()) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Planschritt", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
-                        Spaltentitel(null)
-                        spalten.forEach { Spaltentitel(it) }
-                    }
-                    HorizontalDivider()
-                    LazyColumn(Modifier.fillMaxWidth().testTag("phasenplanung_liste")) {
-                        item("start") { Bestandszeile("Phasenbeginn", verlauf.anfang, spalten) }
-                        if (sichtbar.isEmpty()) item("leer") {
-                            Text(if (zeilen.isEmpty()) "Noch keine Aktionen geplant." else "Keine Schritte in dieser Kategorie.",
-                                Modifier.padding(12.dp))
-                        }
-                        items(sichtbar, key = { "schritt:${it.eintrag.id}" }) { zeile ->
-                            val aktiv = zeile == gewaehlt
-                            Bestandszeile("${zeile.nummer}. ${zeile.titel}", zeile.aenderung, spalten,
-                                Modifier.background(if (aktiv) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-                                    .semantics { selected = aktiv }.clickable(role = Role.Button) { auswahl = zeile.eintrag.id },
-                                delta = true, hinweis = zeile.eintrag.einigungId?.let {
-                                    if (zeile.eintrag.fest) "Fest im Plan · $it" else "Einigung · $it"
-                                })
-                        }
-                        item("ende") {
-                            Bestandszeile("Mit Plan", ergebnis, spalten, Modifier.background(MaterialTheme.colorScheme.primaryContainer))
-                            if (filter != PlanFilter.ALLE) Text("Anfang und Ergebnis umfassen alle Schritte.", Modifier.padding(10.dp))
-                        }
-                        items(konflikte) { konflikt ->
-                            Column(Modifier.padding(10.dp)) {
-                                Text(konflikt.meldung, color = MaterialTheme.colorScheme.error)
-                                if (konflikt.fehlmengen.isNotEmpty()) Text("Es fehlen ${konflikt.fehlmengen.warenText()}")
-                                konflikt.alternativen.forEach { Text(it) }
-                            }
-                        }
-                        item("verwerfen") {
-                            TextButton(onClick = zuruecksetzen, enabled = plan.eintraege.any { !it.fest }) {
-                                Text("Freie Schritte verwerfen")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    val liste = rememberLazyListState()
+    val horizontal = rememberScrollState()
+    val optionen = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var sprung by rememberSaveable { mutableStateOf<String?>(null) }
+    fun waehlen(zeile: PlanZeile) {
+        if (zeile !in sichtbar) filter = PlanFilter.ALLE
+        auswahl = zeile.eintrag.id
+        sprung = zeile.eintrag.id
     }
 
-    val details: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.background(Tafelgruen).verticalScroll(rememberScrollState()).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (gewaehlt != null) {
-                val eintrag = gewaehlt.eintrag
-                UrkundenPapier {
-                    Text(if (eintrag.fest) "FEST IM PLAN" else "SCHRITT ${gewaehlt.nummer}", style = MaterialTheme.typography.labelMedium)
-                    Text(gewaehlt.titel, style = MaterialTheme.typography.titleLarge)
-                    eintrag.aktion?.baukosten()?.takeIf { it.isNotEmpty() }?.let { Text("Baukosten · ${it.warenText()}") }
-                    eintrag.einigungId?.let { id ->
-                        Text("Einigung · $id")
-                        belege.firstOrNull { it.nummer == id }?.let { BelegVerweis(it) }
+    BlattBereich { mass ->
+        BackHandler(!mass.spalten && detail) { detail = false }
+        val aktionen: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!mass.spalten && detail) SpielTaste("Zur Liste", Zeichen.Zurueck, Modifier.weight(1f)) { detail = false }
+                SpielTaste("Abschluss prüfen", Zeichen.Ende, Modifier.weight(1.5f), betont = true, aktiv = erlaubt) {
+                    bestaetigen = true
+                }
+            }
+        }
+        val tabelle: @Composable (Modifier) -> Unit = { modifier ->
+            Leseblatt(modifier) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val schrift = LocalDensity.current.fontScale
+                    val klein = maxHeight < 380.dp * schrift
+                    // Auf schmalen Geräten wird die Liste erst beim Rückweg wieder angelegt.
+                    LaunchedEffect(sprung, klein, sichtbar) {
+                        val id = sprung ?: return@LaunchedEffect
+                        val index = sichtbar.indexOfFirst { it.eintrag.id == id }
+                        if (index >= 0) liste.scrollToItem(index + if (klein) 1 else 0)
+                        sprung = null
                     }
-                    if (!eintrag.fest) FlowRow(Modifier.testTag("plan_aktionen:${eintrag.id}")) {
-                        if (eintrag.einigungId == null) TextButton(onClick = { bearbeiten(eintrag.id) }) { Text("Bearbeiten") }
-                        TextButton(onClick = { entfernen(eintrag.id) }) {
-                            Text(if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben")
+                    val schmal = maxWidth < 540.dp * schrift
+                    val rand = if (schmal) 8.dp else 18.dp
+                    val titelBreite = minOf(maxWidth * .50f, maxOf(185.dp * schrift, maxWidth - 96.dp * (spalten.size + 1) * schrift))
+                    val spalte = maxOf(76.dp * schrift, minOf(110.dp * schrift, (maxWidth - titelBreite) / (spalten.size + 1)))
+                    val matrix = Matrix(spalten, titelBreite, spalte, horizontal, klein)
+                    Column {
+                        if (!klein) Text("${plan.phase} planen", Modifier.padding(start = rand, top = 14.dp),
+                            style = if (schmal) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(optionen).padding(horizontal = rand, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PlanFilter.entries.forEach { option ->
+                                val anzahl = remember(zeilen, option) { zeilen.count { option == PlanFilter.ALLE || it.eintrag.kategorie() == option } }
+                                FilterChip(filter == option, {
+                                    filter = option
+                                    scope.launch { liste.scrollToItem(0) }
+                                }, modifier = Modifier.heightIn(min = 48.dp), label = { Text("${option.titel} · $anzahl") },
+                                    leadingIcon = { Symbol(if (filter == option) Zeichen.Ende else option.zeichen, 18.dp) })
+                            }
+                            TextButton(onClick = {
+                                alleWerte = !alleWerte
+                                scope.launch { horizontal.scrollTo(0) }
+                            }) { Text(if (alleWerte) "Nur Änderungen" else "Alle Werte") }
                         }
+                        if (!klein) {
+                            matrix.Kopf()
+                            matrix.Zeile("Phasenbeginn", verlauf.anfang)
+                        }
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("phasenplanung_liste"), state = liste) {
+                            if (klein) item("start") { matrix.Kopf(); matrix.Zeile("Phasenbeginn", verlauf.anfang) }
+                            if (sichtbar.isEmpty()) item("leer") {
+                                Text(if (zeilen.isEmpty()) "Noch keine Aktionen geplant." else "Keine Schritte in dieser Kategorie.",
+                                    Modifier.padding(16.dp))
+                            }
+                            items(sichtbar, key = { "schritt:${it.eintrag.id}" }) { zeile ->
+                                val eintrag = zeile.eintrag
+                                val aktiv = zeile == gewaehlt
+                                val beleg = archiv[eintrag.einigungId]
+                                val farben = blattFarben
+                                val linie = MaterialTheme.colorScheme.primary
+                                val untertitel = when {
+                                    eintrag.id in fehler -> "Gesperrt · Details ansehen"
+                                    eintrag.fest -> listOfNotNull("Fest im Plan", eintrag.einigungId).joinToString(" · ")
+                                    (eintrag.aktion as? SpielAktion.EckGebaeudeBauen)?.seeanschluss != null -> "Anschluss über See"
+                                    else -> eintrag.einigungId?.let { "Einigung · $it" }
+                                }
+                                matrix.Zeile("${zeile.nummer}. ${zeile.kurzname(beleg, plan.spieler)}", zeile.aenderung,
+                                    Modifier.testTag("plan_schritt:${eintrag.id}")
+                                        .background(if (aktiv) farben.auswahl else Color.Transparent)
+                                        .drawBehind { if (aktiv) drawRect(linie, size = Size(4.dp.toPx(), size.height)) }
+                                        .semantics { selected = aktiv }.clickable(role = Role.Button) {
+                                            auswahl = eintrag.id
+                                            detail = true
+                                        },
+                                    delta = true, hinweis = untertitel,
+                                    symbol = beleg?.leistungen()?.first()?.symbol ?: eintrag.aktion?.zuBauteilTypOderNull()?.bauteilIconPfadOderNull())
+                            }
+                        }
+                        matrix.Zeile("Mit Plan", ergebnis, Modifier.background(blattFarben.auswahl), summe = true)
+                        if (!klein || filter != PlanFilter.ALLE) Text(
+                            when {
+                                filter != PlanFilter.ALLE -> "Anfang und Ergebnis umfassen alle Schritte."
+                                !erlaubt -> "Der Abschluss ist gesperrt."
+                                zeilen.any { it.aenderung == null } -> "Für einzelne Schritte fehlen Zwischenstände."
+                                zeilen.any { it.eintrag.fest } -> "Unterzeichnete Verträge bleiben fest im Plan."
+                                else -> "Alle Änderungen sind eine Vorschau."
+                            }, Modifier.padding(horizontal = rand, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-            Text(sperre ?: if (konflikte.isEmpty()) "Beim Abschluss wird die gesamte Phase gebucht."
-                else "Vor dem Abschluss müssen alle Konflikte gelöst sein.", color = Elfenbein,
-                style = MaterialTheme.typography.bodyMedium)
-            SpielTaste("Abschluss prüfen", Zeichen.Pruefen, Modifier.fillMaxWidth(), betont = true, aktiv = erlaubt) {
-                bestaetigen = true
-            }
-            SpielTaste("Weiterplanen", Zeichen.Zurueck, Modifier.fillMaxWidth(), beiKlick = schliessen)
         }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 820.dp || (maxWidth >= 620.dp && maxHeight < 440.dp)) Row(Modifier.fillMaxSize()) {
-            tabelle(Modifier.weight(1f).fillMaxHeight())
-            details(Modifier.width(minOf(338.dp, this@BoxWithConstraints.maxWidth * .43f)).fillMaxHeight())
+        val details: @Composable ColumnScope.() -> Unit = {
+            val eintrag = gewaehlt?.eintrag
+            key(eintrag?.id) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (gewaehlt != null) item {
+                        PlanDetail(plan, verlauf, zeilen, gewaehlt, archiv[gewaehlt.eintrag.einigungId], bearbeiten, entfernen, ::waehlen)
+                    } else if (filter != PlanFilter.ALLE) item {
+                        SpielTaste("Alle Schritte zeigen", Zeichen.Ebenen) { filter = PlanFilter.ALLE; detail = false }
+                    }
+                    sperre?.let {
+                        item { Text(it, color = Gold) }
+                        if (angebote != null) item { angebote() }
+                    }
+                    items(konflikte.sortedBy { it.eintragId != eintrag?.id }) { konflikt ->
+                        val ursache = zeilen.find { it.eintrag.id == konflikt.eintragId }
+                        Leseblatt(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                KonfliktHinweis(konflikt)
+                                if (ursache != null && ursache != gewaehlt) TextButton(onClick = { waehlen(ursache) }) {
+                                    Text("Zu Schritt ${ursache.nummer}")
+                                }
+                            }
+                        }
+                    }
+                    if (plan.eintraege.any { !it.fest }) item {
+                        TextButton(onClick = zuruecksetzen) { Text("Freie Schritte verwerfen", color = Elfenbein) }
+                    }
+                }
+            }
+            if (mass.spalten) Text("Erst der Abschluss bucht die gesamte Phase.", Modifier.padding(vertical = 12.dp))
+        }
+        if (mass.spalten) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(mass.rand)) {
+                tabelle(Modifier.weight(1f))
+                Column(Modifier.fillMaxHeight().width(mass.seite)) { details(); aktionen() }
+            }
         } else Column(Modifier.fillMaxSize()) {
-            tabelle(Modifier.fillMaxWidth().weight(1.35f))
-            details(Modifier.fillMaxWidth().weight(1f))
+            if (detail) details() else {
+                Box(Modifier.weight(1f)) { tabelle(Modifier.fillMaxWidth()) }
+                if (!erlaubt || gewaehlt != null) SpielTaste(if (erlaubt) "Schrittdetails" else "Sperre ansehen",
+                    Zeichen.Blatt, Modifier.fillMaxWidth()) { detail = true }
+            }
+            aktionen()
         }
     }
-    if (bestaetigen && erlaubt) AlertDialog(
-        onDismissRequest = { bestaetigen = false }, title = { Text("${plan.phase} abschließen?") },
-        text = { Text("Alle ${zeilen.size} Planschritte werden gebucht. Unterzeichnete Verträge bleiben verbindlich.") },
-        confirmButton = { Button(onClick = { bestaetigen = false; schliessen(); abschliessen() }) { Text("${plan.phase} beenden") } },
-        dismissButton = { TextButton(onClick = { bestaetigen = false }) { Text("Weiterplanen") } },
-    )
-}
-
-@Composable
-private fun Spaltentitel(art: Rohstoff?) {
-    Column(Modifier.width(86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (art == null) MarkSymbol() else Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-            zeigeRohstoff(art.zuRohstoffe(), iconSize = 21.dp, text = false)
-        }
-        Text(art?.zuRohstoffe()?.str?.replaceFirstChar(Char::uppercase) ?: "Mark", style = MaterialTheme.typography.labelSmall)
+    if (bestaetigen && erlaubt) AbschlussPruefung(plan, ergebnis, { bestaetigen = false }) {
+        bestaetigen = false
+        schliessen()
+        abschliessen()
     }
 }
 
-@Composable
-private fun Bestandszeile(
-    titel: String, werte: PlanBestand?, spalten: List<Rohstoff>, modifier: Modifier = Modifier,
-    delta: Boolean = false, hinweis: String? = null,
-) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(titel, style = MaterialTheme.typography.titleSmall)
-            if (hinweis != null) Text(hinweis, style = MaterialTheme.typography.labelSmall)
+private data class Matrix(val arten: List<Rohstoff>, val titelBreite: Dp, val breite: Dp, val scroll: ScrollState, val klein: Boolean) {
+    @Composable
+    private fun Spalten(inhalt: @Composable (Rohstoff?, String) -> Unit) {
+        Row(Modifier.horizontalScroll(scroll)) {
+            inhalt(null, "Mark")
+            arten.forEach { inhalt(it, it.zuRohstoffe().str.replaceFirstChar(Char::uppercase)) }
         }
-        Wert(werte?.geld?.zuMarkString()?.removeSuffix(" ℳ")?.removeSuffix(",00"), delta)
-        spalten.forEach { Wert(werte?.rohstoffe?.getOrDefault(it, 0)?.toString(), delta) }
     }
-    HorizontalDivider()
+
+    @Composable
+    fun Kopf() {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Planschritt", Modifier.width(titelBreite).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Spalten { art, name ->
+                Column(Modifier.width(breite).padding(end = 10.dp), horizontalAlignment = Alignment.End) {
+                    if (!klein) {
+                        if (art == null) MarkSymbol() else Image(rememberSpielIcon(art.rohstoffIconPfad(), 32.dp), null, Modifier.size(32.dp))
+                    }
+                    Text(name, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+
+    @Composable
+    fun Zeile(titel: String, werte: PlanBestand?, modifier: Modifier = Modifier, delta: Boolean = false,
+              hinweis: String? = null, symbol: Int? = null, summe: Boolean = false) {
+        Row(modifier.fillMaxWidth().heightIn(min = if (klein) 48.dp else if (delta) 76.dp else 54.dp)
+            .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.width(titelBreite).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (symbol != null && titelBreite >= 240.dp) Image(rememberSpielIcon(symbol, 44.dp), null, Modifier.size(44.dp))
+                Column {
+                    Text(titel, style = MaterialTheme.typography.titleMedium)
+                    if (hinweis != null) Text(hinweis, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spalten { art, name ->
+                val zahl = if (art == null) werte?.geld?.kurz() else werte?.rohstoffe?.getOrDefault(art, 0)?.toString()
+                val wert = when {
+                    zahl == null -> "…"
+                    delta && zahl == "0" -> "–"
+                    delta && !zahl.startsWith("-") -> "+$zahl"
+                    else -> zahl
+                }
+                val gesprochen = when {
+                    zahl == null -> "nicht verfügbar"
+                    wert == "–" -> "unverändert"
+                    wert.startsWith("+") -> "plus $zahl"
+                    wert.startsWith("-") -> "minus ${wert.drop(1)}"
+                    else -> wert
+                }
+                Text(wert, Modifier.width(breite).padding(end = 12.dp).semantics { contentDescription = "$name, $gesprochen" },
+                    textAlign = TextAlign.End, fontWeight = if (summe) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), color = when {
+                        wert.startsWith("-") -> blattFarben.warnung
+                        wert.startsWith("+") -> MaterialTheme.colorScheme.primary
+                        else -> blattFarben.text
+                    })
+            }
+        }
+        if (!summe) HorizontalDivider()
+    }
 }
 
-@Composable
-private fun Wert(zahl: String?, delta: Boolean) {
-    val text = when {
-        zahl == null || delta && zahl == "0" -> "–"
-        delta && !zahl.startsWith("-") -> "+$zahl"
-        else -> zahl
-    }
-    Text(text, Modifier.width(86.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
-        style = MaterialTheme.typography.bodyMedium, color = when {
-            text.startsWith("-") -> MaterialTheme.colorScheme.error
-            text.startsWith("+") -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurface
-        })
-}
+internal fun Geld.kurz() = zuMarkString().removeSuffix(" ℳ").removeSuffix(",00")

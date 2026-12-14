@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalGridApi
 import androidx.compose.foundation.layout.Grid
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -863,7 +864,7 @@ private fun HeaderControls(
     onChangeView: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -1069,10 +1070,14 @@ fun AnleihenRegister(
             item(key = "emission", contentType = "emission") {
                 AnleiheEmissionKarte(modifier = ModiPad5.height(220.dp), beiKlick = beiEmission)
             }
+            if (filteredDebt.isEmpty()) item(key = "keine-anleihen") {
+                Text(if (anleihen.isEmpty()) "Noch keine Anleihen ausgegeben." else "Keine Anleihen für diese Auswahl.", ModiPad15)
+            }
             items(filteredDebt, key = { "anleihe:${it.index}" }, contentType = { "anleihe" }) { (_, eintrag) ->
                 AnleiheCard(
-                    modifier = ModiPad5.height(220.dp),
+                    modifier = ModiPad5,
                     eintrag = eintrag,
+                    offeneZinsen = spiel.offeneZinsen(eintrag, eingabeRunde),
                     status = spiel.erhalteAnleiheStatus(eintrag, eingabeRunde),
                     onShowAblauf = { geoeffneteAnleihe = eintrag },
                     onDelete = onDelete,
@@ -1137,8 +1142,16 @@ private fun AnleiheEmissionKarte(
 
 
 @OptIn(ExperimentalGridApi::class)
+internal fun Spiel.offeneZinsen(eintrag: AnleiheAnzeige, runde: Int): Zahlungsmittel {
+    // Zinsrunden beginnen nach der Emission und enden vor dem Rückkauf.
+    val schonGezahlt = erhalteZuggebundenenStatus(runde, eintrag.schuldiger.name, runde) == AnleiheStatus.GEZAHLT
+    val ersteOffene = maxOf(eintrag.emittiert + 1, if (schonGezahlt) runde + 1 else runde)
+    return eintrag.unvermoegen * (eintrag.faelligkeit - ersteOffene).coerceAtLeast(0)
+}
+
 @Composable
 private fun AnleiheCard(
+    offeneZinsen: Zahlungsmittel,
     modifier: Modifier,
     eintrag: AnleiheAnzeige,
     status: AnleiheStatus,
@@ -1159,38 +1172,15 @@ private fun AnleiheCard(
             contentColor = statusFarbe.lesbareSchriftfarbe(),
         ),
     ) {
-        Grid({
-                repeat(2) { column(100.dp) }
-                repeat(3) { row(20.dp) }
-                rowGap(5.dp)
-                columnGap(20.dp)
-            },ModiPad15) {
-                RightText(text = "Schuldiger:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.schuldiger.name, fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Besitzer:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.aktuellerBesitzer.name, fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Sondervermögen:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.sondervermoegen.zuMark(), fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Unvermögen:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.unvermoegen.zuMark(), fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Zinssatz:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.anleihe.erhalteZinssatz().zuZinssatz(), fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Fällig zu:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = eintrag.faelligkeit.toString(), fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                RightText(text = "Status:", fontSize = 12.sp,modifier = Modifier.fillMaxWidth())
-                LeftText(text = statusText,fontSize = 14.sp,modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = "Ablauf anzeigen",
-                    fontSize = 12.sp,
-                    modifier = Modifier.gridItem(columnSpan = 2).fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-                TextButton(
-                    onClick = { onDelete(eintrag) },
-                    modifier = Modifier.gridItem(columnSpan = 2).fillMaxWidth(),
-                ) {
-                    Text(text = "löschen", fontSize = 12.sp)
-                }
+        Column(ModiPad15, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(eintrag.schuldiger.name, style = MaterialTheme.typography.titleMedium)
+            Text("Halter · ${eintrag.aktuellerBesitzer.name}")
+            Text("Runde ${eintrag.faelligkeit} · $statusText")
+            Text("Tilgung · ${eintrag.sondervermoegen.zuMark()}", style = MaterialTheme.typography.titleMedium)
+            Text("Zins je Runde · ${eintrag.unvermoegen.zuMark()} (${eintrag.anleihe.erhalteZinssatz().zuZinssatz()})")
+            Text("Ausstehende Zinsen · ${offeneZinsen.zuMark()}")
+            Text("Ablauf anzeigen", style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = { onDelete(eintrag) }) { Text("löschen") }
         }
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -56,8 +58,8 @@ internal fun Vertragstisch(
                     (it is SpielAktion.HandelsangebotAblehnen && it.angebot == a.id) ||
                         (it is SpielAktion.HandelsangebotZurueckziehen && it.angebot == a.id)
                 }
-                var menge by remember(a) { mutableStateOf(a.mindestabnahme?.toString().orEmpty()) }
-                var zeichen by remember { mutableStateOf("") }
+                var menge by rememberSaveable(ich.wert, a) { mutableStateOf(a.mindestabnahme?.toString().orEmpty()) }
+                var pruefen by rememberSaveable(ich.wert, a.id.wert) { mutableStateOf(false) }
                 Text("${a.anbieter.wert} bietet ${leistung(a.angebotenerGeldbetrag, gibt)} für ${leistung(a.geforderterGeldbetrag, nimmt)}")
                 if (annehmen) {
                     a.mindestabnahme?.let { minimum ->
@@ -65,11 +67,34 @@ internal fun Vertragstisch(
                     }
                     val teil = menge.toIntOrNull()
                     val gueltig = a.mindestabnahme?.let { teil != null && teil in it..gibt.values.single() } ?: true
-                    if (gueltig && teil != null) Text("Gesamtpreis ${(a.geforderterGeldbetrag.geteiltDurch(gibt.values.single()) * teil).zuMarkString()}")
-                    VertragsZeichen(ich.wert, zeichen) { zeichen = it }
-                    Button(onClick = {
-                        senden(SpielInteraktionsKatalog.zuordnen(SpielAktion.HandelsangebotAnnehmen(ich, a.id, teil, zeichen)))
-                    }, enabled = gueltig) { Text("Verbindlich gegenzeichnen") }
+                    val preis = if (gueltig && teil != null) a.geforderterGeldbetrag.geteiltDurch(gibt.values.single()) * teil
+                        else a.geforderterGeldbetrag
+                    if (gueltig && teil != null) Text("Gesamtpreis ${preis.zuMarkString()}")
+                    Button(onClick = { pruefen = true }, enabled = gueltig) { Text("Vertrag prüfen") }
+                    if (pruefen && gueltig) {
+                        val lieferung = VertragsLeistung(a.anbieter.wert, ich.wert, a.angebotenerGeldbetrag,
+                            if (teil == null) gibt else gibt.mapValues { teil })
+                        val zahlung = VertragsLeistung(ich.wert, a.anbieter.wert, preis, nimmt)
+                        var zeichen by rememberSaveable(ich.wert, a.id.wert, teil) { mutableStateOf("") }
+                        SpielVollbildDialog("Gegenzeichnung", { pruefen = false }, darstellung = Darstellung.DOKUMENT,
+                            rueckweg = "Zum Angebot") {
+                            DokumentBereich({
+                                VertragsBlatt("Angebot ${a.id.wert}", "Runde ${sicht.runde}",
+                                    listOf(lieferung, zahlung).sortedBy { it.waren.isEmpty() })
+                            }) {
+                                Text(ich.wert, style = MaterialTheme.typography.headlineSmall)
+                                Kennzahl("Du gibst", zahlung.text)
+                                Kennzahl("Du erhältst", lieferung.text)
+                                Leseblatt(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp)) { VertragsZeichen(ich.wert, zeichen) { zeichen = it } }
+                                }
+                                SpielTaste("Verbindlich gegenzeichnen", Zeichen.Ende, Modifier.fillMaxWidth(), betont = true) {
+                                    pruefen = false
+                                    senden(SpielInteraktionsKatalog.zuordnen(SpielAktion.HandelsangebotAnnehmen(ich, a.id, teil, zeichen)))
+                                }
+                            }
+                        }
+                    }
                 }
                 Row {
                     if (antwort != null) TextButton(onClick = { senden(SpielInteraktionsKatalog.zuordnen(antwort)) }) {
@@ -82,11 +107,7 @@ internal fun Vertragstisch(
                 }
             }
         }
-        if (sicht.handelsbelege.isNotEmpty()) {
-            var archiv by remember { mutableStateOf(false) }
-            TextButton(onClick = { archiv = true }) { Text("Handelsurkunden (${sicht.handelsbelege.size})") }
-            if (archiv) UrkundenArchiv(sicht.handelsbelege) { archiv = false }
-        }
+        ArchivTaste(sicht.handelsbelege)
     }
     entwurf?.let { basis ->
         Handelsentwurf(basis, frei, { entwurf = null }) {

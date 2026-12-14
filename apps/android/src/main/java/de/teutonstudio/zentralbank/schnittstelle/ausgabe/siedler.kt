@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
+import de.teutonstudio.zentralbank.spielui.Wertetabelle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.height
@@ -200,6 +202,10 @@ fun SpielerBilanz(
                 zoomState = zoomState,
             )
 
+            Wertetabelle("Kontostände", geldverlauf.size, sichtbareSerien.map { it.first.name }) { runde, spalte ->
+                val name = sichtbareSerien[spalte].first.name
+                geldverlauf[runde].entries.firstOrNull { it.key.wert == name }?.value?.zuMarkString()
+            }
             if (legende.isNotEmpty()) {
                 UmschaltbareDiagrammLegende(
                     eintraege = legende,
@@ -451,7 +457,7 @@ fun zeigeSpielerDaten(
                     Bauteil.entries.forEach { bauteil ->
                         val amount = playerBauteilAmount[bauteil] ?: 0
                         BauteilMengenZeile(
-                            bezeichnung = bauteil.str,
+                            bezeichnung = bauteil.anzeigeText,
                             anzahl = amount,
                         ) {
                             val modi = Modifier.padding(horizontal = 5.dp)
@@ -485,7 +491,7 @@ fun zeigeSpielerDaten(
                     } else {
                         belegteBauteile.take(5).forEach { (bauteil, anzahl) ->
                             BauteilMengenZeile(
-                                bezeichnung = bauteil.str,
+                                bezeichnung = bauteil.anzeigeText,
                                 anzahl = anzahl,
                             )
                         }

@@ -232,6 +232,16 @@ fun WlanPartieHud(
     }
     val offeneWaffenstillstandsangebote = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
         .offeneAngebote(beobachtung)
+    val angebote: @Composable (Modifier) -> Unit = { platz ->
+        WaffenstillstandsAnzeige(
+            offene = offeneWaffenstillstandsangebote,
+            namen = beobachtung.spieler.associate { it.id to it.name },
+            darfHandeln = { id, aktion -> id == beobachtung.betrachtenderSpieler &&
+                aktion in ui.erlaubteAktionen },
+            beiEntscheidung = { _, aktion -> beiAktion(SpielInteraktionsKatalog.zuordnen(aktion)) },
+            modifier = platz,
+        )
+    }
     val eigeneWirtschaft = beobachtung.eigeneWirtschaft
     var vorraeteOffen by remember(beobachtung.betrachtenderSpieler) { mutableStateOf(false) }
     var pflichtFokus by remember(beobachtung.betrachtenderSpieler) { mutableStateOf<Pair<Int, KartenEcke>?>(null) }
@@ -389,14 +399,7 @@ fun WlanPartieHud(
                         }
                     }
                 }
-                WaffenstillstandsAnzeige(
-                    offene = offeneWaffenstillstandsangebote,
-                    namen = beobachtung.spieler.associate { it.id to it.name },
-                    darfHandeln = { id, aktion -> id == beobachtung.betrachtenderSpieler &&
-                        aktion in ui.erlaubteAktionen },
-                    beiEntscheidung = { _, aktion -> beiAktion(SpielInteraktionsKatalog.zuordnen(aktion)) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
-                )
+                angebote(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 fenster(freiraum)
             }
         },
@@ -414,7 +417,9 @@ fun WlanPartieHud(
                         )) },
                         beiAlternativen = beiPlanAlternativen,
                         beiLegacyPreisAendern = beiLegacyPreisAendern,
-                        eingebettet = true,
+                        runde = beobachtung.runde,
+                        belege = beobachtung.handelsbelege,
+                        angebote = { angebote(Modifier) },
                         abschlussSperre = "Offene Waffenstillstandsangebote müssen zuerst erledigt werden."
                             .takeIf { plan.phase == ZugPhase.Epizug && offeneWaffenstillstandsangebote.isNotEmpty() },
                     )
@@ -607,7 +612,7 @@ private fun WlanSaldo(beobachtung: SpielBeobachtung) {
             Text("Frei ${bestand.geld.zuMarkString()} · Reserviert ${(beobachtung.eigeneWirtschaft.geld - bestand.geld).zuMarkString()}")
             Text("Freie Frachter · " + beobachtung.freieFrachter.joinToString { it.id }.ifBlank { "keine" })
         }
-        beobachtung.handelsbelege.asReversed().forEach { Urkunde(it) }
+        ArchivTaste(beobachtung.handelsbelege)
         beobachtung.spieler.forEach { spieler ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -660,6 +665,7 @@ internal fun WlanSchulden(
             val von = papier.emissionsRunde + papier.geleisteteZinszahlungen + 1
             Column {
                 Text("${papier.id.wert} · ${papier.emittent.wert} → $empfaenger · offen ${reihe.offen.zuMarkString()}")
+                Text("Ausstehende Zinsen · ${(reihe.offen - papier.nennwert).zuMarkString()}")
                 if (von < papier.faelligkeitsRunde) Text("Runde $von bis ${papier.faelligkeitsRunde - 1} · je ${zins.zuMarkString()} Zins")
                 Text("Runde ${papier.faelligkeitsRunde} · ${papier.nennwert.zuMarkString()} Tilgung")
             }
@@ -825,6 +831,13 @@ private fun rememberWlanPreisDiagramm(beobachtung: SpielBeobachtung): @Composabl
                     zoomState = zoom,
                 )
             }
+            Wertetabelle("Preisverlauf", historie.size, sichtbare.map { it.bezeichnung }, zeitpunkt = { index ->
+                val zeit = historie[index].zeitpunkt
+                "Runde ${zeit.runde} · Sitz ${zeit.spielerSitz + 1}"
+            }) { index, spalte ->
+                val art = Rohstoff.valueOf(sichtbare[spalte].id.substringAfter(':'))
+                historie[index].preise.firstOrNull { it.rohstoff == art }?.preis?.takeUnless { it.istNull() }?.zuMarkString()
+            }
             UmschaltbareDiagrammLegende(legende, legendenStatus)
         }
     } }
@@ -904,10 +917,14 @@ private fun WlanAussenhandel(
                         Text(rohstoff.anzeigename(), style = MaterialTheme.typography.titleMedium)
                     }
                     Text("Marktpreis: ${preis?.zuMarkString() ?: "–"}")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rohstoffAktionen.forEach { aktion ->
+                    if (rohstoffAktionen.isEmpty()) Text("Kein Handel für diesen Rohstoff freigegeben.")
+                    rohstoffAktionen.forEach { aktion ->
+                        val einkauf = aktion.art == AussenhandelsArt.IMPORT
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${aktion.menge} Stück · ${if (einkauf) "Kosten" else "Erlös"} ${aktion.preis.zuMarkString()}",
+                                Modifier.weight(1f))
                             Button(onClick = { beiAktion(SpielInteraktionsKatalog.zuordnen(aktion)) }) {
-                                Text(if (aktion.art == AussenhandelsArt.IMPORT) "Import" else "Export")
+                                Text(if (einkauf) "Import" else "Export")
                             }
                         }
                     }
@@ -990,6 +1007,13 @@ internal fun WlanAussenhandelsBilanz(historie: List<AussenhandelsBilanzBeobachtu
                 scrollState = scroll,
                 zoomState = zoom,
             )
+            Wertetabelle("Außenhandelsbilanz", historie.size, sichtbare.map { it.bezeichnung },
+                zeitpunkt = { "Runde ${historie[it].runde}" }) { index, spalte ->
+                val art = Rohstoff.valueOf(sichtbare[spalte].id.substringAfter(':'))
+                historie[index].werte.firstOrNull { it.rohstoff == art }?.let {
+                    if (einheit == WlanBilanzEinheit.MARK) it.geld.zuMarkString() else "${it.menge} Stück"
+                }
+            }
             UmschaltbareDiagrammLegende(legende, status)
         }
     }
@@ -1077,7 +1101,7 @@ private fun String.anzeigename(): String = substringAfter(':').replace('_', ' ')
     .replaceFirstChar { it.uppercase() }
 
 private fun Rohstoff.anzeigename(): String = name.lowercase().anzeigename()
-private fun BauteilTyp.anzeigename(): String = name.lowercase().anzeigename()
+private fun BauteilTyp.anzeigename(): String = if (this == BauteilTyp.ANGLER) "Fischer" else name.lowercase().anzeigename()
 private fun EckGebaeudeTyp.anzeigename(): String = name.lowercase().anzeigename()
 private fun FeldAnlage.anzeigename(): String = when (this) {
     is FeldAnlage.Wirtschaftsregion -> bauteil.anzeigename()

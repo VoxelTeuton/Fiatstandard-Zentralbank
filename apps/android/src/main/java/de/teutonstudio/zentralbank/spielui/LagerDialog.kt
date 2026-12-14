@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -64,50 +67,50 @@ internal fun LagerDialog(
     val quelldaten = lager.firstOrNull { it.ort == quelle }
     val zieldaten = lager.firstOrNull { it.ort == ziel }
 
-    AlertDialog(
-        onDismissRequest = beiSchliessen,
-        title = { Text("Vorräte nach Lagerort") },
-        confirmButton = { TextButton(onClick = beiSchliessen) { Text("Schließen") } },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (lager.isEmpty()) Text("Keine Lager verfügbar.")
-                for (ort in lager) {
-                    Text(ort.ort.lagerTitel(), style = MaterialTheme.typography.titleSmall)
-                    Text("${ort.bestand.values.sum()} / ${ort.kapazitaet} Einheiten · " +
-                        if (ort.angeschlossen) "Angeschlossen" else "Abgetrennt")
-                    if (ort.bestand.isNotEmpty()) Text(ort.bestand.mengenText())
-                    if (epizug && ort.bestand.isNotEmpty() && lager.any { it.ort != ort.ort && it.frei > 0 }) {
-                        TextButton(onClick = {
-                            quelle = ort.ort
-                            ziel = null
-                        }) { Text("Von hier verlagern") }
-                    }
-                }
-                if (epizug && quelldaten != null) {
-                    HorizontalDivider()
-                    Text("Ziel für ${quelldaten.ort.lagerTitel()} wählen")
-                    lager.filter { it.ort != quelldaten.ort && it.frei > 0 }.forEach { ort ->
-                        TextButton(onClick = { ziel = ort.ort }) { Text("${ort.ort.lagerTitel()} · ${ort.frei} frei") }
-                    }
-                    if (zieldaten != null) LagerVerlagerung(spieler, quelldaten, zieldaten, saldo, beobachtung.rohstoffeMitPreis, standKennung, beiBericht) { aktion ->
-                        if (beiAktion(aktion)) {
-                            quelle = null
-                            ziel = null
+    SpielVollbildDialog("Vorräte nach Lagerort", beiSchliessen, darstellung = Darstellung.TABELLE,
+        kontext = listOfNotNull(spieler.wert, phase?.toString()).joinToString(" · ")) {
+        BlattBereich {
+            Leseblatt(Modifier.align(Alignment.TopCenter).widthIn(max = 850.dp).fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (lager.isEmpty()) Text("Keine Lager verfügbar.")
+                    for (ort in lager) {
+                        Text(ort.ort.lagerTitel(), style = MaterialTheme.typography.titleSmall)
+                        Text("${ort.bestand.values.sum()} / ${ort.kapazitaet} Einheiten · " +
+                            if (ort.angeschlossen) "Angeschlossen" else "Abgetrennt")
+                        if (ort.bestand.isNotEmpty()) Text(ort.bestand.mengenText())
+                        if (epizug && ort.bestand.isNotEmpty() && lager.any { it.ort != ort.ort && it.frei > 0 }) {
+                            TextButton(onClick = {
+                                quelle = ort.ort
+                                ziel = null
+                            }) { Text("Von hier verlagern") }
                         }
                     }
+                    if (epizug && quelldaten != null) {
+                        HorizontalDivider()
+                        Text("Ziel für ${quelldaten.ort.lagerTitel()} wählen")
+                        lager.filter { it.ort != quelldaten.ort && it.frei > 0 }.forEach { ort ->
+                            TextButton(onClick = { ziel = ort.ort }) { Text("${ort.ort.lagerTitel()} · ${ort.frei} frei") }
+                        }
+                        if (zieldaten != null) LagerVerlagerung(spieler, quelldaten, zieldaten, saldo, beobachtung.rohstoffeMitPreis, standKennung, beiBericht) { aktion ->
+                            if (beiAktion(aktion)) {
+                                quelle = null
+                                ziel = null
+                            }
+                        }
+                    }
+                    if (phase == ZugPhase.Prozug) LagerUeberschussInhalt(beobachtung, spieler, beiAktion)
+                    beobachtung.offeneBeute.forEach {
+                        Text("Beute an ${it.standort.x}/${it.standort.y} · ${it.mengen.mengenText()}")
+                    }
+                    beobachtung.beuteVerluste.forEach {
+                        Text("Runde ${it.runde} · Verlorene Beute · ${it.mengen.mengenText()}")
+                    }
+                    if (epizug) LagerPluenderInhalt(beobachtung, spieler, beiAktion)
                 }
-                if (phase == ZugPhase.Prozug) LagerUeberschussInhalt(beobachtung, spieler, beiAktion)
-                beobachtung.offeneBeute.forEach {
-                    Text("Beute an ${it.standort.x}/${it.standort.y} · ${it.mengen.mengenText()}")
-                }
-                beobachtung.beuteVerluste.forEach {
-                    Text("Runde ${it.runde} · Verlorene Beute · ${it.mengen.mengenText()}")
-                }
-                if (epizug) LagerPluenderInhalt(beobachtung, spieler, beiAktion)
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -164,12 +167,22 @@ private fun LagerVerlagerung(
     if (ohnePreis.isNotEmpty()) Text("Marktpreis fehlt · ${ohnePreis.joinToString { it.lagerName() }}",
         style = MaterialTheme.typography.bodySmall)
     LagerMengen(quelle.bestand.filterKeys { it in mitPreis }, eingaben) { eingaben = it }
-    bericht?.getOrNull()?.let { LagerBerichtInhalt(it) }
+    bericht?.getOrNull()?.let { angebot ->
+        Text("${quelle.ort.lagerTitel()} → ${ziel.ort.lagerTitel()}", style = MaterialTheme.typography.titleMedium)
+        angebot.mengen.forEach { (art, anzahl) ->
+            val start = quelle.bestand.getOrDefault(art, 0)
+            val ende = ziel.bestand.getOrDefault(art, 0)
+            Kennzahl("${art.lagerName()} · Quelle", "$start → ${start - anzahl}", art)
+            Kennzahl("${art.lagerName()} · Ziel", "$ende → ${ende + anzahl}", art)
+        }
+        Kennzahl("Mark nach Gebühr", "${saldo.kurz()} → ${(saldo - angebot.gebuehr).kurz()}")
+        LagerBerichtInhalt(angebot)
+    }
     bericht?.exceptionOrNull()?.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     val hatGeld = bericht?.getOrNull()?.let { quote ->
         saldo >= quote.gebuehr
     } == true
-    if (bericht?.isSuccess == true && !hatGeld) Text("Der Saldo reicht für die Gebühr nicht aus.")
+    bericht?.getOrNull()?.takeUnless { hatGeld }?.let { Text("Für die Gebühr fehlen ${(it.gebuehr - saldo).zuMarkString()}.", color = MaterialTheme.colorScheme.error) }
     Button(
         onClick = { bericht?.getOrNull()?.let { beiAktion(aktion.copy(erwarteteGebuehr = it.gebuehr)) } },
         enabled = hatGeld,

@@ -62,6 +62,45 @@ class EuropaDreierAppProbeTest {
     }
 
     @Test
+    fun gespeichertesSpielendeOeffnetRueckblickUndBleibtUnveraendert() {
+        check(context.packageName.endsWith(".uitest"))
+        val ende = asset("endzustand.json").bufferedReader().use {
+            json.decodeFromString<SpielZustand>(nativeNamen(it.readText()))
+        }
+        val db = AppDatabase.oeffnen(context)
+        val ablage = RaumSpielAblage(db)
+        val id = runBlocking(Dispatchers.IO) {
+            ZentralbankSpeicher(db).insertSpielSatz(ende.alsSchnellstartSpiel().zuSpeicherDaten())
+        }
+        try {
+            val vorher = runBlocking(Dispatchers.IO) {
+                ablage.spielSpeichern(GespeichertesSpiel(id, ende))
+                requireNotNull(ablage.spielLaden(id)).aktuellerZustand()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                activity = scenario
+                scenario.onActivity { host ->
+                    model = ViewModelProvider(host, GameViewModel.GameViewModelFactory(context.applicationContext as Application))[GameViewModel::class.java]
+                }
+                laden(id)
+                warte { sichtbar("Gewonnen · Ada") && sichtbar("Rückblick · Runde 15") }
+                warte { sichtbar("Vorschau des 3D-Spielbretts") }
+                if (InstrumentationRegistry.getArguments().getString("bilder") == "true") bild("spielende-geladen")
+                tippe("Runde 14")
+                warte { sichtbar("Rückblick · Runde 14") && sichtbar("Für diese Runde ist keine Karte verfügbar.") }
+                tippe("Zum Brett")
+                warte { !sichtbar("Zum Brett") && sichtbar("Spielergebnis") }
+                tippe("Spielergebnis")
+                warte { sichtbar("Rückblick · Runde 14") }
+            }
+            assertEquals(vorher, runBlocking(Dispatchers.IO) { requireNotNull(ablage.spielLaden(id)).aktuellerZustand() })
+        } finally {
+            runBlocking(Dispatchers.IO) { ablage.spielLoeschen(id) }
+            db.close()
+        }
+    }
+
+    @Test
     fun dreierpartie() {
         check(context.packageName.endsWith(".uitest"))
         File(dateien, "protokoll.txt").writeText("")
@@ -102,6 +141,7 @@ class EuropaDreierAppProbeTest {
                         assertEquals(ende.spieler, zustand().spieler)
                         warte { sichtbar("Mehr") && de.teutonstudio.zentralbank.spielbrett
                             .Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > 0 }
+                        tippe("Zum Brett")
                         tippe("Mehr")
                         tippe("Spielstand beenden")
                         laden(id)
@@ -141,6 +181,7 @@ class EuropaDreierAppProbeTest {
                             val sort = zeiten.sorted()
                             log("Native Aktionslaufzeit ms: Anzahl=" + sort.size + " p95=" + sort[((sort.size - 1) * .95).toInt()] + " max=" + sort.last())
                             log("Zugabschlüsse über die Oberfläche=" + beruehrungen + " automatische Prozugstarts=" + automatisch)
+                            tippe("Zum Brett")
                             tippe("Mehr")
                             tippe("Spielstand beenden")
                             laden(id)
@@ -272,6 +313,7 @@ class EuropaDreierAppProbeTest {
             }
         }
         tippe("Spielnummer: $id")
+        warte { sichtbar("✓ Ausgewählt") }
         tippe("Weiter")
     }
 

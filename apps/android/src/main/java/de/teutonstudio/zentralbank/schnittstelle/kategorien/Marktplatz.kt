@@ -1,11 +1,14 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
 import de.teutonstudio.zentralbank.fachlogik.modell.frei
-import de.teutonstudio.zentralbank.spielui.Urkunde
+import de.teutonstudio.zentralbank.spielui.ArchivTaste
+import de.teutonstudio.zentralbank.spielui.Wertetabelle
+import de.teutonstudio.zentralbank.datenbank.zuMark
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.alsDomainRohstoffKosten
@@ -295,7 +298,7 @@ fun zeigeMarktplatz(
     val bauwerkLegende = bauwerke.map { bauwerk ->
         DiagrammLegendenEintrag(
             id = "bauwerk:${bauwerk.str}",
-            bezeichnung = bauwerk.str,
+            bezeichnung = bauwerk.anzeigeText,
             farbe = bauwerk.farbe,
         )
     }
@@ -354,6 +357,14 @@ fun zeigeMarktplatz(
         legendenStatus.istSichtbar(legende[index].id)
     }
     val sichtbareLegende = sichtbareIndizes.map(legende::get)
+    val differenzen = if (marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ) {
+        ausgewaehlteHandelsperson?.let { person ->
+            when (handelsdifferenzEinheit) {
+                HandelsdifferenzEinheit.STUECK -> spiel.erhalteRohstoffHandelsstueckDifferenz(person)
+                HandelsdifferenzEinheit.MARK -> spiel.erhalteRohstoffHandelsmarkDifferenz(person)
+            }
+        }
+    } else null
     val chartModel = if (sichtbareIndizes.isEmpty()) {
         null
     } else {
@@ -362,19 +373,16 @@ fun zeigeMarktplatz(
                 .map(handelsgueterWerte::get)
                 .zuLinienChart(spiel.aktuellerZeitpunkt)
 
-            MarktpreisKategorie.HANDELSDIFFERENZ -> ausgewaehlteHandelsperson
-                ?.let { person ->
+            MarktpreisKategorie.HANDELSDIFFERENZ -> differenzen
+                ?.let { differenz ->
                     val ausgewaehlteRohstoffe = sichtbareIndizes.map(rohstoffe::get)
                     when (handelsdifferenzEinheit) {
-                        HandelsdifferenzEinheit.STUECK -> spiel
-                            .erhalteRohstoffHandelsstueckDifferenz(person)
+                        HandelsdifferenzEinheit.STUECK -> differenz
                             .zuStueckDifferenzChart(
                                 ausgewaehlteRohstoffe,
                             )
 
                         HandelsdifferenzEinheit.MARK -> {
-                            val differenz = spiel
-                                .erhalteRohstoffHandelsmarkDifferenz(person)
                             ausgewaehlteRohstoffe.map { rohstoff ->
                                 differenz.map { runde -> runde[rohstoff] ?: 0 }
                             }.zuLinienChart(spiel.aktuellerZeitpunkt)
@@ -440,7 +448,7 @@ fun zeigeMarktplatz(
                     Text("${aktiv.wert} · Frei ${fachzustand.frei(aktiv).geld.zuMarkString()} · Regeln ${fachzustand.regelVersion}",
                         Modifier.padding(12.dp))
                 }
-                items(fachzustand.belegeFuer(aktiv).asReversed(), key = { "urkunde:${it.nummer}" }) { Urkunde(it) }
+                item(key = "urkunden", span = { GridItemSpan(maxLineSpan) }) { ArchivTaste(fachzustand.belegeFuer(aktiv)) }
             }
             item(key = "geldpolitik", span = { GridItemSpan(maxLineSpan) }) {
                 WarenkorbStatus(
@@ -566,6 +574,16 @@ fun zeigeMarktplatz(
                         }
 
                         if (marktpreisKategorie == MarktpreisKategorie.HANDELSGUETER) {
+                            Wertetabelle("Preisverlauf", rundenAnzahl, sichtbareLegende.map { it.bezeichnung }) { runde, spalte ->
+                                val index = sichtbareIndizes[spalte]
+                                val werk = index - rohstoffe.size
+                                val preis = when {
+                                    index < rohstoffe.size -> marktpreise.getOrNull(runde)?.get(rohstoffe[index])
+                                    werk < bauwerke.size -> bauwerkMarktpreise.getOrNull(runde)?.get(bauwerke[werk])
+                                    else -> warenkorbpreise.getOrNull(runde)?.get(warenkorbReihen[werk - bauwerke.size])
+                                }
+                                preis?.zuMark()
+                            }
                             val gruppen = listOf(
                                 "Rohstoffe" to rohstoffLegende.map { it.id }.toSet(),
                                 "Land" to Wirtschaftsregionen.entries.map { "bauwerk:${it.str}" }.toSet(),
@@ -602,6 +620,13 @@ fun zeigeMarktplatz(
                                 )
                             }
                         } else {
+                            differenzen?.let { daten ->
+                                val einheit = if (handelsdifferenzEinheit == HandelsdifferenzEinheit.STUECK) "Stück" else "ℳ"
+                                Wertetabelle("Handelsdifferenz · ${ausgewaehlteHandelsperson?.name}", daten.size,
+                                    sichtbareLegende.map { it.bezeichnung }) { runde, spalte ->
+                                    "${daten[runde][rohstoffe[sichtbareIndizes[spalte]]] ?: 0} $einheit"
+                                }
+                            }
                             UmschaltbareDiagrammLegende(
                                 eintraege = legende,
                                 status = legendenStatus,
@@ -658,7 +683,7 @@ fun zeigeMarktplatz(
                     ),
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(bauteil.str, fontWeight = FontWeight.Bold)
+                        Text(bauteil.anzeigeText, fontWeight = FontWeight.Bold)
                         Text(
                             bauteil.kosten.entries
                                 .filter { it.value > 0 }
