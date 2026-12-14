@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -30,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -128,9 +128,9 @@ private fun AbweichungsText(
     abweichung: Double?,
 ) {
     val farbe = when {
-        abweichung == null || abs(abweichung) < 0.05 -> Color(0xFF6F6F6F)
-        abweichung > 0.0 -> Color(0xFF2E7D32)
-        else -> Color(0xFFB3261E)
+        abweichung == null || abs(abweichung) < 0.05 -> MaterialTheme.colorScheme.onSurfaceVariant
+        abweichung > 0.0 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
     }
     Text(
         text = "$label: ${abweichung?.let(::prozentText) ?: "–"}",
@@ -152,6 +152,8 @@ fun HandelDialog(
     initialerGesamtpreis: Zahlungsmittel? = null,
     initialeMenge: Int = 1,
     alsDialog: Boolean = true,
+    vertragsParteien: Set<String> = emptySet(),
+    handelnder: String? = null,
     beiZustandAenderung: (HandelsFormularZustand) -> Unit = {},
 ) {
     val rohstoffPersonen = remember(spiel.spielerListe) {
@@ -232,6 +234,9 @@ fun HandelDialog(
         besitzer !in personen || erwerber !in personen ->
             "Die gewählten Handelspartner dürfen dieses Handelsgut nicht handeln."
         besitzer == erwerber -> "Verkäufer und Erwerber müssen verschieden sein."
+        handelsgut is HandelsgutAuswahl.Rohstoff && handelnder != null &&
+            handelnder != besitzer?.name && handelnder != erwerber?.name ->
+            "$handelnder muss als Verkäufer oder Erwerber beteiligt sein."
         handelsgut is HandelsgutAuswahl.Rohstoff && (mengeWert == null || mengeWert <= 0) ->
             "Die Menge muss größer als 0 sein."
         preisWert == null || preisWert <= 0 -> "Der Gesamtpreis muss größer als 0 sein."
@@ -327,12 +332,14 @@ fun HandelDialog(
                 fehler?.let {
                     Text(
                         text = it,
-                        color = Color(0xFF9B3C3C),
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
     }
+    val vertrag = handelsgut is HandelsgutAuswahl.Rohstoff &&
+        besitzer?.name in vertragsParteien && erwerber?.name in vertragsParteien
     val speichern: @Composable () -> Unit = {
             Button(
                 enabled = fehler == null,
@@ -357,7 +364,7 @@ fun HandelDialog(
                         )
                     }
                 },
-            ) { Text("Speichern") }
+            ) { Text(if (vertrag) "Vertrag prüfen" else "Speichern") }
     }
     if (alsDialog) {
         AlertDialog(
@@ -369,7 +376,7 @@ fun HandelDialog(
         )
     } else {
         Column(Modifier.fillMaxWidth()) {
-            formular()
+            Box(Modifier.weight(1f, fill = false)) { formular() }
             Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { speichern() }
         }
     }
@@ -589,7 +596,7 @@ fun AnleiheDialog(
                 fehler?.let {
                     Text(
                         text = it,
-                        color = Color(0xFF9B3C3C),
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -631,7 +638,7 @@ fun AnleiheDialog(
         )
     } else {
         Column(Modifier.fillMaxWidth()) {
-            formular()
+            Box(Modifier.weight(1f, fill = false)) { formular() }
             Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { speichern() }
         }
     }

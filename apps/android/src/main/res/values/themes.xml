@@ -4,35 +4,35 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
 
-        <item name="colorPrimary">#6750A4</item>
+        <item name="colorPrimary">#056452</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#EADDFF</item>
-        <item name="colorOnPrimaryContainer">#21005D</item>
+        <item name="colorPrimaryContainer">#E1EFE7</item>
+        <item name="colorOnPrimaryContainer">#075643</item>
 
-        <item name="colorSecondary">#625B71</item>
+        <item name="colorSecondary">#465F54</item>
         <item name="colorOnSecondary">#FFFFFF</item>
-        <item name="colorSecondaryContainer">#E8DEF8</item>
-        <item name="colorOnSecondaryContainer">#1D192B</item>
+        <item name="colorSecondaryContainer">#E0E9DB</item>
+        <item name="colorOnSecondaryContainer">#172F2A</item>
 
-        <item name="colorTertiary">#7D5260</item>
+        <item name="colorTertiary">#795119</item>
         <item name="colorOnTertiary">#FFFFFF</item>
-        <item name="colorTertiaryContainer">#FFD8E4</item>
-        <item name="colorOnTertiaryContainer">#31111D</item>
+        <item name="colorTertiaryContainer">#FFDB8F</item>
+        <item name="colorOnTertiaryContainer">#412B08</item>
 
-        <item name="colorSurface">#FFFBFE</item>
-        <item name="colorOnSurface">#1C1B1F</item>
-        <item name="colorSurfaceVariant">#E7E0EC</item>
-        <item name="colorOnSurfaceVariant">#49454F</item>
+        <item name="colorSurface">#F8F6ED</item>
+        <item name="colorOnSurface">#172F2A</item>
+        <item name="colorSurfaceVariant">#E5E9DF</item>
+        <item name="colorOnSurfaceVariant">#495F56</item>
 
         <item name="colorError">#B3261E</item>
         <item name="colorOnError">#FFFFFF</item>
         <item name="colorErrorContainer">#F9DEDC</item>
         <item name="colorOnErrorContainer">#410E0B</item>
 
-        <item name="colorOutline">#79747E</item>
-        <item name="colorOutlineVariant">#CAC4D0</item>
+        <item name="colorOutline">#6D8075</item>
+        <item name="colorOutlineVariant">#D4D9CB</item>
 
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFFBFE</item>
+        <item name="android:navigationBarColor">#F8F6ED</item>
     </style>
 </resources>

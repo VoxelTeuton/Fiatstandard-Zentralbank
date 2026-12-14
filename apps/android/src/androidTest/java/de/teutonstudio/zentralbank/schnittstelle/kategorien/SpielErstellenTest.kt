@@ -178,7 +178,8 @@ class LokaleSpielanlageTest {
     @Test
     fun drehenErhaeltSpielerUndGemeinsameAusstattungSamtAktuellerSeite() {
         drehen(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
-        compose.onNodeWithText("Neues Spiel (Lokal)").performClick()
+        compose.onNodeWithText("Partie gründen").performClick()
+        compose.onNodeWithText("Auf diesem Gerät").performClick()
         compose.onNodeWithText("Gleiche Rohstoffe").performClick()
         compose.onNodeWithText("Gleiche Standardgebäude").performClick()
         val liste = compose.onNodeWithTag("spielereinrichtung")

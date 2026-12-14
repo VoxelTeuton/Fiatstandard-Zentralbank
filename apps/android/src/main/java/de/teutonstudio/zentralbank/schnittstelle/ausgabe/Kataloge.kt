@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -116,8 +117,19 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
         }))
     }
     val zustand = rememberSaveableStateHolder()
-    val eintraege = bereich.eintraege()
-    val gewaehlt = eintraege.firstOrNull { it.id == auswahl.getOrNull(bereich.ordinal) } ?: eintraege.first()
+    var suche by rememberSaveable { mutableStateOf("") }
+    var suchAuswahl by rememberSaveable(suche) { mutableStateOf<String?>(null) }
+    val eintraege = remember(bereich, suche) {
+        val begriff = suche.trim()
+        if (begriff.isEmpty()) bereich.eintraege()
+        else bereich.eintraege().filter { it.passtZu(begriff) }.sortedBy {
+            when {
+                it.titel.equals(begriff, ignoreCase = true) -> 0
+                it.titel.contains(begriff, ignoreCase = true) -> 1
+                else -> 2
+            }
+        }
+    }
     var verlauf by rememberSaveable(rohstoff, startBereich, startId) { mutableStateOf(arrayListOf<String>()) }
 
     fun waehlen(ziel: KatalogZiel) {
@@ -125,6 +137,8 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
             if (option == ziel.bereich) ziel.eintrag.id
             else auswahl.getOrNull(option.ordinal) ?: option.eintraege().first().id
         })
+        if (!ziel.eintrag.passtZu(suche)) suche = ""
+        suchAuswahl = ziel.eintrag.id
         bereich = ziel.bereich
     }
 
@@ -164,7 +178,20 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        OutlinedTextField(
+            suche, { suche = it }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            label = { Text("Im Regelbuch suchen") }, singleLine = true,
+            trailingIcon = if (suche.isEmpty()) null else {
+                { TextButton(onClick = { suche = "" }) { Text("Leeren") } }
+            },
+        )
+        HorizontalDivider()
+        if (eintraege.isEmpty()) {
+            Text("Keine Treffer in ${bereich.titel}. Wechsle den Bereich oder ändere den Suchbegriff.", Modifier.padding(16.dp))
+            return@Column
+        }
+        val auswahlId = if (suche.isBlank()) auswahl.getOrNull(bereich.ordinal) else suchAuswahl
+        val gewaehlt = eintraege.firstOrNull { it.id == auswahlId } ?: eintraege.first()
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val kompakt = maxWidth < 560.dp
             val breite = if (kompakt) (maxWidth * 0.30f).coerceIn(80.dp, 136.dp) else 208.dp
@@ -173,7 +200,7 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
                 zustand.SaveableStateProvider("liste-${bereich.name}") {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         val listenStand = rememberLazyListState(eintraege.indexOf(gewaehlt))
-                        LaunchedEffect(gewaehlt.id) {
+                        LaunchedEffect(gewaehlt.id, suche) {
                             if (listenStand.layoutInfo.visibleItemsInfo.none { it.key == gewaehlt.id }) {
                                 listenStand.scrollToItem(eintraege.indexOf(gewaehlt))
                             }

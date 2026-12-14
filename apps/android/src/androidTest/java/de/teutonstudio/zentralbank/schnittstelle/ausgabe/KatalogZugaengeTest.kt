@@ -27,7 +27,7 @@ class KatalogZugaengeTest {
     @Test
     fun modellvorschauWechseltZwischenGebaeudenUndBleibtNachDemSchliessenVerfuegbar() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            tippe("Kataloge")
+            regelbuchOeffnen()
             warteAufModell("Geschäftsbank")
             tippe("Infrastruktur")
             warteAufModell("Bahnhof")
@@ -45,10 +45,11 @@ class KatalogZugaengeTest {
     @Test
     fun katalogeSindImHauptmenueUndInLokalenPartienErreichbar() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            warteAufSichtbarenText("Jetzt spielen")
+            warteAufSichtbarenText("Schnellspiel")
             katalogOeffnenUndSchliessen()
-            tippe("Jetzt spielen")
-            warteAufSichtbarenText("Bot-Mitspieler")
+            tippe("Schnellspiel")
+            warteAufSichtbarenText("Brett")
+            tippe("Mehr")
             katalogOeffnenUndSchliessen()
         }
     }
@@ -56,9 +57,9 @@ class KatalogZugaengeTest {
     @Test
     fun testspielLaesstSichLadenUndMilitaerkatalogOeffnen() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            warteAufSichtbarenText("Jetzt spielen")
-            scrolleBisSichtbar("Spiel laden")
-            tippe("Spiel laden")
+            warteAufSichtbarenText("Schnellspiel")
+            scrolleBisSichtbar("Spielstände")
+            tippe("Spielstände")
             warteAufSichtbarenText("Testspiel")
             SystemClock.sleep(750)
             tippe("Testspiel")
@@ -72,7 +73,8 @@ class KatalogZugaengeTest {
             }
             assertTrue("Das 3D-Spielbrett des Testspiels wurde nicht aufgebaut.",
                 Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > gelaendeVorher)
-            tippe("Kataloge")
+            tippe("Mehr")
+            regelbuchOeffnen()
             tippe("Militär")
             tippe("Belagerung")
             warteAufSichtbarenText("Beispiel · Belagerung eines Bahnhofs")
@@ -110,7 +112,7 @@ class KatalogZugaengeTest {
                 assertTrue(WlanMehrspielerLaufzeit.zustand.value.fehler.orEmpty(), verbunden)
                 ActivityScenario.launch(WlanMehrspielerActivity::class.java).use {
                     warteAufSichtbarenText("Ansicht: WLAN-Test")
-                    katalogOeffnenUndSchliessen()
+                    katalogOeffnenUndSchliessen(wlan = true)
                 }
             }
         } finally {
@@ -119,8 +121,13 @@ class KatalogZugaengeTest {
         }
     }
 
-    private fun katalogOeffnenUndSchliessen() {
-        tippe("Kataloge")
+    private fun regelbuchOeffnen() {
+        tippe("Regelbuch")
+        tippe("Interaktiver Katalog")
+    }
+
+    private fun katalogOeffnenUndSchliessen(wlan: Boolean = false) {
+        if (wlan) tippe("Kataloge") else regelbuchOeffnen()
         warteAufModell("Geschäftsbank")
         tippe("Schließen")
     }

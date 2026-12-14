@@ -25,7 +25,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
 import de.teutonstudio.zentralbank.datenbank.GameViewModel
+import de.teutonstudio.zentralbank.datenbank.RohstoffHandel
+import de.teutonstudio.zentralbank.spielui.VertragsPruefung
 import de.teutonstudio.zentralbank.datenbank.Ausland
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
 import de.teutonstudio.zentralbank.datenbank.Spiel
@@ -34,6 +37,7 @@ import de.teutonstudio.zentralbank.datenbank.toZahlungsmittel
 import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
@@ -113,6 +117,7 @@ sealed class Screen(val route: String) {
     object NewGame: Screen(route = "new_game")
     object LoadGame: Screen(route = "load_game")
     object Lebensraeume: Screen(route = "lebensraeume")
+    object Vorlagen: Screen(route = "vorlagen")
     object Spielstaende: Screen(route = "spielstaende")
     object Game: Screen(route = "game")
     object GameMap: Screen(route = "game_map")
@@ -155,7 +160,10 @@ fun Navigation(viewModel: GameViewModel) {
         }
     }
 
-    RegelwerkRahmen(abschnitt = regelwerkAbschnitt) {
+    RegelwerkRahmen(
+        abschnitt = regelwerkAbschnitt,
+        leiste = aktuelleRoute != null && aktuelleRoute != Screen.StartScreen.route && aktuelleRoute != Screen.Game.route,
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -166,11 +174,23 @@ fun Navigation(viewModel: GameViewModel) {
                 modifier = Modifier.padding(innenabstand),
             ) {
             composable(route = Screen.StartScreen.route) {
+                val spielstaende = viewModel.spielstaende.collectAsReferenzState().value
                 Hauptmenü(
                     Screen.NewGame.navigiere(navController),
                     Screen.LoadGame.navigiere(navController),
                     Screen.Lebensraeume.navigiere(navController),
-                    Screen.Spielstaende.navigiere(navController),
+                    beiVorlagen = Screen.Vorlagen.navigiere(navController),
+                    letzte = remember(spielstaende) {
+                        de.teutonstudio.zentralbank.schnittstelle.kategorien.letztePartie(spielstaende)
+                    },
+                    beiFortsetzen = { id ->
+                        viewModel.ladeSpiel(id) {
+                            navController.navigate(Screen.Game.route) {
+                                popUpTo(Screen.StartScreen.route)
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     beiJetztSpielen = {
                         viewModel.erstelleSchnellspiel {
                             navController.navigate(Screen.Game.route) {
@@ -179,8 +199,14 @@ fun Navigation(viewModel: GameViewModel) {
                             }
                         }
                     },
-                    schnellstartLaeuft = viewModel.schnellstartLaeuft.collectAsReferenzState().value,
+                    spielstartLaeuft = viewModel.spielstartLaeuft.collectAsReferenzState().value,
                 )
+            }
+
+            composable(route = Screen.Vorlagen.route) {
+                Titel(beiZurück = { navController.popBackStack() }) {
+                    LebensraeumeVerwalten(nurVorlagen = true)
+                }
             }
 
             composable(route = Screen.Lebensraeume.route) {
@@ -214,10 +240,12 @@ fun Navigation(viewModel: GameViewModel) {
 
             composable(route = Screen.LoadGame.route) {
                 SpielLaden(
-                    Screen.StartScreen.navigiere(navController),
+                    { navController.popBackStack() },
                     viewModel.ladeSpiel,
                     Screen.Game.navigiere(navController),
-                    viewModel.spielstaende.collectAsReferenzState().value
+                    viewModel.spielstaende.collectAsReferenzState().value,
+                    beiVerwalten = Screen.Spielstaende.navigiere(navController),
+                    laedt = viewModel.spielstartLaeuft.collectAsReferenzState().value,
                 )
             }
 
@@ -247,10 +275,10 @@ fun Navigation(viewModel: GameViewModel) {
                         ) else neu,
                     )
                 }
-                fun handelOeffnen(vorauswahl: HandelsVorauswahl? = null) {
+                fun handelOeffnen(vorauswahl: HandelsVorauswahl? = null, ausland: Boolean = true) {
                     entwurfOeffnen(
                         SpielEventInhalt.Handelsentwurf(
-                            besitzer = vorauswahl?.let { Ausland.name },
+                            besitzer = vorauswahl?.takeIf { ausland }?.let { Ausland.name },
                             erwerber = vorauswahl?.let { spielZustand?.aktiverSpieler?.wert },
                             gegenstand = vorauswahl?.rohstoff?.name,
                             menge = vorauswahl?.menge ?: 1,
@@ -285,6 +313,8 @@ fun Navigation(viewModel: GameViewModel) {
                     }
                 } else {
                     val phasenPlan = viewModel.phasenPlan.collectAsReferenzState().value
+                    val verlauf = viewModel.planVerlauf.collectAsReferenzState().value
+                    val konflikte = viewModel.planKonflikte.collectAsReferenzState().value
                     val phasenwechselGeplant = phasenPlan != null &&
                         (zustand.zugStatus?.zugId != phasenPlan.zugId || zustand.zugStatus?.phase != phasenPlan.phase)
                     var brettWirdGeschlossen by remember { mutableStateOf(false) }
@@ -310,6 +340,8 @@ fun Navigation(viewModel: GameViewModel) {
                             )
                         }
                     }
+                    val rundeNull = zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL
+                    var startleisteOffen by remember(zustand.aktiverSpieler, rundeNull) { mutableStateOf(true) }
                     val aktiverIndex = zustand.spieler.indexOfFirst { it.id == zustand.aktiverSpieler }
                     val zugZeitText = zustand.takeIf { aktiverIndex >= 0 && it.spieler.isNotEmpty() }
                         ?.let { spielzugZeitfenster(aktiverIndex, it.spieler.size).text }
@@ -346,7 +378,9 @@ fun Navigation(viewModel: GameViewModel) {
                                     phasenPlan.phase == ZugPhase.Prozug ||
                                     de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(zustand)),
                                 beiBereich = { bereich ->
-                                    if (bereich == SpielmenueBereich.AKTIONEN) {
+                                    if (bereich == SpielmenueBereich.AKTIONEN && rundeNull) {
+                                        startleisteOffen = !startleisteOffen
+                                    } else if (bereich == SpielmenueBereich.AKTIONEN) {
                                         arbeitsbereich.events.firstOrNull { it.istPhase }?.let {
                                             speichern(SpielEventReducer.umschalten(arbeitsbereich, it.id))
                                             if (arbeitsbereich.aktivesEventId != it.id) viewModel.aktionsMenueOeffnen()
@@ -412,6 +446,39 @@ fun Navigation(viewModel: GameViewModel) {
                                     ).distinct()
                                     nachPasswort(uebergabeSpieler, viewModel::beendeZug)
                                 },
+                                beiBrett = {
+                                    if (rundeNull) startleisteOffen = false
+                                    speichern(SpielEventReducer.minimieren(arbeitsbereich))
+                                },
+                                beiHandel = if (phasenPlan == null) null else ({ handelOeffnen() }),
+                                planTaste = if (verlauf == null || phasenPlan == null) null else ({
+                                    phasenPlan.let { plan ->
+                                        de.teutonstudio.zentralbank.spielui.PhasenPlanUebersicht(
+                                            plan = plan,
+                                            konflikte = konflikte,
+                                            beiAendern = viewModel::planEintragAendern,
+                                            beiLegacyPreisAendern = viewModel::planLegacyPreisAendern,
+                                            beiZuruecksetzen = viewModel::planZuruecksetzen,
+                                            beiAbschluss = {
+                                                val index = zustand.spieler.indexOfFirst { spieler -> spieler.id == plan.spieler }
+                                                val naechster = if (plan.phase == ZugPhase.Epizug) {
+                                                    de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
+                                                        .naechsterSpieler(zustand, plan.spieler)
+                                                } else null
+                                                nachPasswort(listOfNotNull(zustand.spieler.getOrNull(index)?.name, naechster?.name)) {
+                                                    viewModel.aktionAnwenden(if (plan.phase == ZugPhase.Prozug)
+                                                        de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ProzugAbschliessen(plan.zugId)
+                                                    else de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ZugBeenden)
+                                                }
+                                            },
+                                            beiAlternativen = { id, ergebnis -> planScope.launch { ergebnis(viewModel.planAlternativen(id)) } },
+                                            verlauf = verlauf,
+                                            belege = zustand.belegeFuer(plan.spieler),
+                                            abschlussSperre = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
+                                                .zugabschlussSperre(zustand).takeIf { _ -> plan.phase == ZugPhase.Epizug },
+                                        )
+                                    }
+                                }),
                                 beiSpielBeenden = { brettWirdGeschlossen = true },
                                 modifier = Modifier.fillMaxSize(),
                                 kopfRechts = if (zustand.spieler.any { it.steuerung == SpielerSteuerung.BOT }) {
@@ -441,6 +508,7 @@ fun Navigation(viewModel: GameViewModel) {
                                     kompakteZentrale = true,
                                     pflichtFokus = pflichtFokus,
                                     spielrandFreiraum = freiraum,
+                                    startleisteOffen = startleisteOffen,
                                     nachtFortschritt = nachtFortschritt,
                                     szeneAktiv = !brettWirdGeschlossen,
                                     vorgewaehltesBauteil = bauauftrag,
@@ -448,6 +516,9 @@ fun Navigation(viewModel: GameViewModel) {
                                         aktivesEvent?.takeIf { it.inhalt is SpielEventInhalt.Kartenentwurf }?.let {
                                             speichern(SpielEventReducer.schliessen(arbeitsbereich, it.id))
                                         }
+                                    },
+                                    beiBeschaffung = { art, menge ->
+                                        handelOeffnen(HandelsVorauswahl(art.zuRohstoffe(), Zahlungsmittel(), menge), ausland = false)
                                     },
                                     beiBauAusFinanzmitteln = viewModel::baueMitAuslandseinkauf,
                                     beiBauplanAusLager = viewModel::bauplanAnwenden,
@@ -534,32 +605,6 @@ fun Navigation(viewModel: GameViewModel) {
                                     }
                                     if (zustand.lagerwirtschaft != null) {
                                         androidx.compose.material3.TextButton(onClick = { vorraeteOffen = true }) { Text("Vorräte und Überschuss") }
-                                    }
-                                    val konflikte = viewModel.planKonflikte.collectAsReferenzState().value
-                                    phasenPlan?.let {
-                                        de.teutonstudio.zentralbank.spielui.PhasenPlanUebersicht(
-                                            plan = it,
-                                            konflikte = konflikte,
-                                            beiAendern = viewModel::planEintragAendern,
-                                            beiLegacyPreisAendern = viewModel::planLegacyPreisAendern,
-                                            beiZuruecksetzen = viewModel::planZuruecksetzen,
-                                            beiAbschluss = {
-                                                val index = zustand.spieler.indexOfFirst { spieler -> spieler.id == it.spieler }
-                                                val naechster = if (it.phase == ZugPhase.Epizug) {
-                                                    de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
-                                                        .naechsterSpieler(zustand, it.spieler)
-                                                } else null
-                                                nachPasswort(listOfNotNull(zustand.spieler.getOrNull(index)?.name, naechster?.name)) {
-                                                    viewModel.aktionAnwenden(if (it.phase == ZugPhase.Prozug)
-                                                        de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ProzugAbschliessen(it.zugId)
-                                                    else de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.ZugBeenden)
-                                                }
-                                            },
-                                            beiAlternativen = { id, ergebnis -> planScope.launch { ergebnis(viewModel.planAlternativen(id)) } },
-                                            eingebettet = true,
-                                            abschlussSperre = de.teutonstudio.zentralbank.fachlogik.auswertung.WaffenstillstandsAuswertung
-                                                .zugabschlussSperre(zustand).takeIf { _ -> it.phase == ZugPhase.Epizug },
-                                        )
                                     }
                                 if (inhalt.phase.contains("Prozug", ignoreCase = true)) {
                                     val prozug = zustand.takeIf { rundenwechselZustand == null }
@@ -701,15 +746,32 @@ fun Navigation(viewModel: GameViewModel) {
                                 )
                             }
                             is SpielEventInhalt.Handelsentwurf -> {
-                                val aktiverSpieler = spiel.spielerListe.firstOrNull { it.name == zustand.aktiverSpieler?.wert }
+                                val aktiv = zustand.spieler.firstOrNull { it.id == zustand.aktiverSpieler }
+                                val aktiverSpieler = spiel.spielerListe.firstOrNull { it.name == aktiv?.name }
+                                val menschen = if (zustand.mk3 && phasenPlan != null) zustand.spieler
+                                    .filter { it.steuerung == SpielerSteuerung.MENSCH }.map { it.name }.toSet() else emptySet()
+                                var pruefung by remember(event.id) { mutableStateOf<RohstoffHandel?>(null) }
+                                fun abschliessen(handel: RohstoffHandel, zeichnungen: Map<String, String> = emptyMap()) {
+                                    pruefung = null
+                                    nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
+                                        if (viewModel.erfasseRohstoffhandel(handel, zeichnungen)) {
+                                            speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                                        }
+                                    }
+                                }
+                                pruefung?.let { handel ->
+                                    VertragsPruefung(handel, { pruefung = null }) { abschliessen(handel, it) }
+                                }
                                 HandelDialog(
                                     spiel = spiel,
                                     onDismiss = { speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id)) },
                                     onCreateRohstoff = { handel ->
-                                        nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
-                                            if (viewModel.erfasseRohstoffhandel(handel)) speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
-                                        }
+                                        if (handel.besitzer.name in menschen && handel.erwerber.name in menschen) {
+                                            pruefung = handel
+                                        } else abschliessen(handel)
                                     },
+                                    vertragsParteien = menschen,
+                                    handelnder = aktiv?.name?.takeIf { zustand.mk3 && phasenPlan != null },
                                     onCreateAnleihe = { handel ->
                                         nachPasswort(listOf(handel.besitzer.name, handel.erwerber.name)) {
                                             if (viewModel.erfasseAnleihenhandel(handel)) speichern(SpielEventReducer.schliessen(arbeitsbereich, event.id))
@@ -717,7 +779,8 @@ fun Navigation(viewModel: GameViewModel) {
                                     },
                                     initialerRohstoff = inhalt.gegenstand?.let { runCatching { Rohstoffe.valueOf(it) }.getOrNull() },
                                     initialerBesitzer = if (inhalt.besitzer == Ausland.name) Ausland
-                                        else spiel.spielerListe.firstOrNull { it.name == inhalt.besitzer },
+                                        else spiel.spielerListe.firstOrNull { it.name == inhalt.besitzer }
+                                            ?: spiel.spielerListe.firstOrNull { it != aktiverSpieler },
                                     initialerErwerber = spiel.spielerListe.firstOrNull { it.name == inhalt.erwerber }
                                         ?: aktiverSpieler?.takeIf { inhalt.erwerber == null },
                                     initialerGesamtpreis = inhalt.gesamtpreisCent.toIntOrNull()?.toZahlungsmittel(),

@@ -10,11 +10,17 @@ SDK. Der Web-Client benötigt eine aktuelle Node.js-/npm-Installation.
 
 ## Lokal spielen mit mk3
 
-Im Hauptmenü **Neues Spiel (Lokal)** wählen und die Spielplätze als Menschen
+Im Hauptmenü **Partie gründen → Auf diesem Gerät** wählen und die Spielplätze als Menschen
 einrichten. Anschließend die Ausstattung, den Warenkorb und die Karte festlegen.
 In Runde null platziert jeder seinen Hauptbahnhof und den Startbestand. Ab der
 ersten regulären Runde werden die Versorgung und die freien Aktionen getrennt
 bestätigt. Beim Spielerwechsel wird das Tablet weitergegeben.
+
+**Fortsetzen** öffnet die zuletzt angelegte, ladbare Partie. Unter **Spielstände**
+kannst du eine andere Partie auswählen und deine Spielstände verwalten.
+Auf dem Brett führt **Mehr → Regelbuch** zum durchsuchbaren Katalog und zur PDF.
+Der **Zugplan** zeigt die Änderungen an Geld und Rohstoffen für jeden Schritt.
+Über **Handel → Handelsurkunden** kannst du abgeschlossene Verträge nachlesen.
 
 Die Debug-Variante für Tabletproben wird mit
 `./gradlew :apps:android:assembleDebug -Pgeraetetest=true` gebaut. Sie heißt
@@ -80,12 +86,12 @@ Browser gespeichert.
 
 ## Lokale Bot-Mitspieler
 
-„Jetzt spielen“ im Android-Hauptmenü startet direkt eine lokale Partie mit
+„Schnellspiel“ im Android-Hauptmenü startet direkt eine lokale Partie mit
 einem Menschen und zwei bis sechs Bots. Karte und Kartengröße, Bot-Profile,
 Startgeld und Versorgungsvorräte werden automatisch gewählt. Alle Spieler
 erhalten dieselben Ressourcen, einen Hauptbahnhof, neun Schienen und drei
 frei wählbare Wirtschaftsregionen für Runde 0. Der Seed wird mit dem Spielstand
-gespeichert; die manuelle Einrichtung bleibt über „Neues Spiel (Lokal)“ erreichbar.
+gespeichert. Die manuelle Einrichtung öffnet sich über „Partie gründen“.
 
 Bei der Android-Spielanlage können Plätze als Mensch oder Bot eingerichtet werden.
 Drei bis sieben Spieler; auch ausschließlich Bots mit der Einstellung

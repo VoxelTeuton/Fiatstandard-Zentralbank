@@ -218,11 +218,11 @@ class SpielSitzung(
     }.onSuccess { _zustand.value = it.zustand }
 
     @Synchronized
-    fun lokalerVertrag(angebot: SpielAktion.HandelsangebotErstellen): Result<SpielSchrittErgebnis> = runCatching {
+    fun lokalerVertrag(angebot: SpielAktion.HandelsangebotErstellen, gegenkuerzel: String = ""): Result<SpielSchrittErgebnis> = runCatching {
         require(zustand.mk3 && angebot.spieler == zustand.aktiverSpieler)
         val partner = requireNotNull(angebot.empfaenger)
         val gegenzeichnung = SpielAktion.HandelsangebotAnnehmen(partner,
-            de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotId(zustand.naechsteAngebotsNummer))
+            de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotId(zustand.naechsteAngebotsNummer), kuerzel = gegenkuerzel)
         // Erst nach Prüfung beider Erklärungen den von beiden Personen freigegebenen Handel eintragen.
         val probe = alsGespeichertesSpiel(0).sitzung(engine)
         probe.planungsAktionAnwenden(angebot).getOrThrow()

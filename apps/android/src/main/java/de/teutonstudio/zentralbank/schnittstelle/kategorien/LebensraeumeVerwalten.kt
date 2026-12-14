@@ -42,7 +42,7 @@ import de.teutonstudio.zentralbank.spielbrett.zu3DModell
 import kotlinx.coroutines.launch
 
 @Composable
-fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
+fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = false) {
     val kontext = LocalContext.current
     val ablage = remember(kontext) { KartenAblage(kontext) }
     val scope = rememberCoroutineScope()
@@ -55,15 +55,15 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
     var wirdGeladen by remember { mutableStateOf(true) }
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ablage, neuladen) {
+    LaunchedEffect(ablage, neuladen, nurVorlagen) {
         wirdGeladen = true
         fehlermeldung = null
         runCatching { ablage.alleKartenLaden() }
             .onSuccess { geladen ->
-                eintraege = geladen
+                eintraege = if (nurVorlagen) geladen.filter { it.quelle == KartenQuelle.VORLAGE } else geladen
                 ausgewaehlt = ausgewaehlt?.let { bisher ->
-                    geladen.firstOrNull { it.vorlage.id == bisher.vorlage.id }
-                } ?: geladen.firstOrNull()
+                    eintraege.firstOrNull { it.vorlage.id == bisher.vorlage.id }
+                } ?: eintraege.firstOrNull()
                 wirdGeladen = false
             }
             .onFailure { fehler ->
@@ -81,13 +81,13 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column {
-                Text("Lebensräume verwalten", style = MaterialTheme.typography.headlineSmall)
+                Text(if (nurVorlagen) "Kartenvorlagen" else "Lebensräume verwalten", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Eigene Karten erstellen, bearbeiten und löschen.",
+                    if (nurVorlagen) "Karte ansehen oder als eigenen Lebensraum bearbeiten." else "Eigene Karten erstellen, bearbeiten und löschen.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            FlowRow(
+            if (!nurVorlagen) FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -103,12 +103,6 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier) {
                     },
                 ) {
                     Text("Neu")
-                }
-                OutlinedButton(onClick = {}, enabled = false) {
-                    Text("Empfangen – später")
-                }
-                OutlinedButton(onClick = {}, enabled = false) {
-                    Text("Senden – später")
                 }
             }
         }

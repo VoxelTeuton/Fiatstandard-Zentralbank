@@ -90,7 +90,7 @@ class EuropaDreierAppProbeTest {
                 meldungen.launch { model.spielFehler.collect { fehler.add(it); log("App-Meldung: " + it) } }
                 try {
                     laden(id)
-                    warte { model.spielZustand.value != null && sichtbar("Marktplatz") }
+                    warte { model.spielZustand.value != null && sichtbar("Brett") }
                     assertEquals(46, zustand().karte?.hexagon?.radius)
                     assertEquals(1885, zustand().karte?.gelaendefelder?.size)
                     assertEquals(12696, zustand().karte?.hexagon?.felder()?.count())
@@ -100,11 +100,12 @@ class EuropaDreierAppProbeTest {
                         assertEquals(ende.ergebnis, zustand().ergebnis)
                         assertEquals(ende.karte, zustand().karte)
                         assertEquals(ende.spieler, zustand().spieler)
-                        warte { sichtbar("Spielstand beenden") && de.teutonstudio.zentralbank.spielbrett
+                        warte { sichtbar("Mehr") && de.teutonstudio.zentralbank.spielbrett
                             .Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > 0 }
+                        tippe("Mehr")
                         tippe("Spielstand beenden")
                         laden(id)
-                        warte { sichtbar("Marktplatz") && zustand().ergebnis == ende.ergebnis }
+                        warte { sichtbar("Brett") && zustand().ergebnis == ende.ergebnis }
                         log("Gespeichertes Spiel über die Oberfläche geschlossen und wieder geöffnet, Runde ${zustand().rundenzähler}.")
                         return@use
                     }
@@ -140,9 +141,10 @@ class EuropaDreierAppProbeTest {
                             val sort = zeiten.sorted()
                             log("Native Aktionslaufzeit ms: Anzahl=" + sort.size + " p95=" + sort[((sort.size - 1) * .95).toInt()] + " max=" + sort.last())
                             log("Zugabschlüsse über die Oberfläche=" + beruehrungen + " automatische Prozugstarts=" + automatisch)
+                            tippe("Mehr")
                             tippe("Spielstand beenden")
                             laden(id)
-                            warte { sichtbar("Marktplatz") && zustand().ergebnis == ende.ergebnis }
+                            warte { sichtbar("Brett") && zustand().ergebnis == ende.ergebnis }
                             log("Gespeichertes Spiel über die Oberfläche wieder geöffnet.")
                         } finally {
                             runCatching { bilder.protokolliere("europa_native") }.onFailure { log("FrameMetrics: " + it.message) }
@@ -254,13 +256,13 @@ class EuropaDreierAppProbeTest {
     }
 
     private fun laden(id: Long) {
-        warte { sichtbar("Jetzt spielen") || sichtbar("Spiel laden") }
-        if (!sichtbar("Spiel laden")) swipe()
-        warte { sichtbar("Spiel laden") }
+        warte { sichtbar("Schnellspiel") || sichtbar("Spielstände") }
+        if (!sichtbar("Spielstände")) swipe()
+        warte { sichtbar("Spielstände") }
         // NavHost blendet standardmäßig 700 ms über; platzierte Knoten können
         // vorher bereits vorhanden sein, während die alte Route noch Eingaben hält.
         SystemClock.sleep(800)
-        tippe("Spiel laden")
+        tippe("Spielstände")
         warte { sichtbar("Testspiel") }
         repeat(5) {
             if (!sichtbar("Spielnummer: $id")) {

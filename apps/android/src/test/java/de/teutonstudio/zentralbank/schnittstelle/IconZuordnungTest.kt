@@ -15,7 +15,6 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.verwaltungsstandortIcon
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.wirtschaftseinheitIconPfad
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.wirtschaftseinheitIconPfadOderNull
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +53,7 @@ class IconZuordnungTest {
     )
 
     private val verwaltungsstandortZuordnungen = listOf(
+        Verwaltungsstandort.HAUPTBAHNHOF to BauteilTyp.HAUPTBAHNHOF,
         Verwaltungsstandort.BAHNHOF to BauteilTyp.BAHNHOF,
         Verwaltungsstandort.GROSSBAHNHOF to BauteilTyp.GROSSBAHNHOF,
         Verwaltungsstandort.HAFEN to BauteilTyp.HAFEN,
@@ -93,11 +93,11 @@ class IconZuordnungTest {
         assertEquals(lagerIcon, BauteilTyp.LAGER.wirtschaftseinheitIconPfadOderNull())
         assertEquals(lagerIcon, BauteilTyp.LAGER.bauteilIconPfadOderNull())
         assertEquals(
-            regionaleBauteile.size - 1,
+            regionaleBauteile.size,
             (iconPfade + lagerIcon).filterNot { it == de.teutonstudio.zentralbank.R.drawable.leer }.distinct().size,
         )
         assertEquals(
-            de.teutonstudio.zentralbank.R.drawable.leer,
+            de.teutonstudio.zentralbank.R.drawable.wirtschaftseinheit_angler,
             Wirtschaftsregionen.ANGLER.wirtschaftseinheitIconPfad(),
         )
         assertTrue(
@@ -142,9 +142,6 @@ class IconZuordnungTest {
         }
 
         assertEquals(verwaltungsstandortZuordnungen.size, iconPfade.distinct().size)
-        assertNull(Verwaltungsstandort.HAUPTBAHNHOF.verwaltungsstandortIconPfadOderNull())
-        assertNull(Verwaltungsstandort.HAUPTBAHNHOF.bauteilIconPfadOderNull())
-        assertNull(BauteilTyp.HAUPTBAHNHOF.verwaltungsstandortIconPfadOderNull())
-        assertNull(BauteilTyp.HAUPTBAHNHOF.bauteilIconPfadOderNull())
+        assertEquals(Verwaltungsstandort.entries.size, iconPfade.size)
     }
 }

@@ -42,7 +42,7 @@ class KatalogBedienungTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun wirtschaftskatalogZeigtDasLagerMitSeinemVektorsymbol() {
+    fun wirtschaftskatalogZeigtDasLagerMitSeinemModell() {
         compose.setContent {
             KatalogTestTheme { KatalogSchaltflaeche() }
         }
@@ -56,16 +56,31 @@ class KatalogBedienungTest {
     }
 
     @Test
+    fun sucheZeigtNurTrefferUndLaesstSichZuruecksetzen() {
+        compose.setContent {
+            KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) }
+        }
+        val suche = compose.onNodeWithText("Im Regelbuch suchen")
+        suche.performTextReplacement("Stahlfabrik")
+        detail("Stahlfabrik").assertIsDisplayed()
+        suche.performTextReplacement("xyzkeinTreffer")
+        compose.onNodeWithText("Keine Treffer in Wirtschaft", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("katalog-detail").assertDoesNotExist()
+        compose.onNodeWithText("Leeren").performClick()
+        detail("Geschäftsbank").assertIsDisplayed()
+    }
+
+    @Test
     fun rohstoffInDerKopfleisteOeffnetDenPassendenEintrag() {
         compose.setContent {
             KatalogTestTheme { RohstoffBestandsGruppen { 0 } }
         }
-        compose.onNodeWithText("Diesel").performClick()
+        compose.onNodeWithTag("rohstoff-bestand:DIESEL").performClick()
         compose.onNodeWithText("Rohstoffe").assertIsSelected()
         compose.onNodeWithTag("katalog-eintrag-DIESEL").assertIsSelected()
         detail("Diesel").assertIsDisplayed()
         compose.onNodeWithText("Schließen").performClick()
-        compose.onNodeWithText("Ziegel").performClick()
+        compose.onNodeWithTag("rohstoff-bestand:ZIEGEL").performClick()
         detail("Ziegel").assertIsDisplayed()
     }
 

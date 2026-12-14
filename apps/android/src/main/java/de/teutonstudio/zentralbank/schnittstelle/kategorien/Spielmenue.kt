@@ -1,38 +1,15 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkSchaltflaeche
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.LocalRegelwerkAbschnitt
-
-import de.teutonstudio.zentralbank.schnittstelle.farbe
-
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.*
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
+import de.teutonstudio.zentralbank.spielui.UrkundenArchiv
+import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,11 +35,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ROHSTOFF_ICON_SKALIERUNG
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeRohstoff
-import de.teutonstudio.zentralbank.schnittstelle.erhalteSpielerFarbe
-import de.teutonstudio.zentralbank.schnittstelle.lesbareSchriftfarbe
 
 enum class SpielmenueBereich(
     val beschriftung: String,
@@ -108,169 +78,139 @@ fun Spielmenü(
     phasenAktion: String = "Zug beenden",
     phasenAktionAktiv: Boolean = de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(zustand),
     rohstoffPlan: PhasenRohstoffBestand? = null,
+    beiBrett: () -> Unit = {},
+    beiHandel: (() -> Unit)? = null,
+    planTaste: (@Composable () -> Unit)? = null,
     kartenInhalt: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
-    val angezeigterSpieler = rohstoffPlan?.spieler ?: zustand.aktiverSpieler
-    val aktiverSpieler = zustand.spieler.firstOrNull { spieler ->
-        spieler.id == angezeigterSpieler
+    val spielerId = rohstoffPlan?.spieler ?: zustand.aktiverSpieler
+    val spieler = zustand.spieler.firstOrNull { it.id == spielerId }
+    val phase = when ((rohstoffPlan?.phase ?: zustand.zugStatus?.phase)
+        .takeIf { zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL }) {
+        ZugPhase.Prozug -> "Prozug"
+        ZugPhase.Epizug -> "Epizug"
+        null -> "Startaufbau"
     }
-    val aktiverSpielerIndex = zustand.spieler.indexOfFirst { spieler ->
-        spieler.id == angezeigterSpieler
-    }
-    val leistenFarbe = if (aktiverSpielerIndex >= 0) {
-        erhalteSpielerFarbe(aktiverSpielerIndex)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val leistenInhaltFarbe = leistenFarbe.lesbareSchriftfarbe()
-
-    val bestand: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .horizontalScroll(rememberScrollState())
-
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(min = 120.dp)
-                    .fillMaxHeight(),
-                shape = MaterialTheme.shapes.large,
-                tonalElevation = 5.dp,
-                shadowElevation = 4.dp,
-                color = leistenFarbe,
-                contentColor = leistenInhaltFarbe,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = aktiverSpieler?.name ?: "Kein Spieler",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = aktiverSpieler?.geldkonto?.zuMarkString() ?: "–",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    val phase = when ((rohstoffPlan?.phase ?: zustand.zugStatus?.phase)
-                        .takeIf { zustand.spielabschnitt != Spielabschnitt.RUNDE_NULL }) {
-                        ZugPhase.Prozug -> "Prozug"
-                        ZugPhase.Epizug -> "Epizug"
-                        null -> "Startaufbau"
+    var offen by rememberSaveable(spielerId?.wert) { mutableStateOf<BrettMenue?>(null) }
+    var regelbuch by rememberSaveable { mutableStateOf(false) }
+    var urkunden by rememberSaveable(spielerId?.wert) { mutableStateOf(false) }
+    val kopf: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            BoxWithConstraints(Modifier.fillMaxWidth().background(Tannengruen)) {
+                val kompakt = maxWidth < 720.dp
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!kompakt) MarkSiegel(klein = true)
+                    Column(Modifier.widthIn(max = if (kompakt) 155.dp else 295.dp).padding(end = 14.dp)) {
+                        Text(if (kompakt) spieler?.name ?: "Spiel" else "Der Fiatstandard",
+                            color = Elfenbein, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = if (kompakt) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                        val name = if (kompakt || spieler == null) "" else "${spieler.name} · "
+                        Text("${name}Runde ${zustand.rundenzähler} · $phase", color = Gold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Runde ${zustand.rundenzähler} · $phase", style = MaterialTheme.typography.labelSmall)
-                    Text("Leitzins ${zustand.leitzins.zuProzentString()}", style = MaterialTheme.typography.labelSmall)
-                    zugZeitText?.let { zeit ->
-                        Text(
-                            text = "$zeit Uhr",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-            }
-            if (beiVorraeten != null) OutlinedButton(onClick = beiVorraeten) { Text("Vorräte") }
-            RohstoffBestandsGruppen(rohstoffPlan) { rohstoff -> aktiverSpieler?.rohstoffe?.getOrDefault(rohstoff, 0) ?: 0 }
-        }
-    }
-    val kopfleiste: @Composable () -> Unit = {
-        if (kopfRechts == null) {
-            bestand()
-        } else {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 640.dp) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) { bestand() }
-                        Box(Modifier.padding(top = 8.dp, end = 8.dp).heightIn(max = 132.dp)) { kopfRechts() }
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                        bestand()
-                        Box(Modifier.padding(end = 8.dp).heightIn(max = 112.dp)) { kopfRechts() }
-                    }
-                }
-            }
-        }
-    }
-
-    val unterleiste: @Composable () -> Unit = {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    val bereiche = listOf(SpielmenueBereich.MARKTPLATZ, SpielmenueBereich.AUSSENHANDEL,
-                        SpielmenueBereich.AKTIONEN, SpielmenueBereich.SALDO, SpielmenueBereich.SCHULDEN)
-                    bereiche.forEach { bereich ->
-                        if (bereich == aktiverBereich) {
-                            OutlinedButton(onClick = { beiBereich(bereich) }, modifier = Modifier.testTag("spiel-bereich:${bereich.name}")) {
-                                Text(bereich.beschriftung)
-                            }
-                        } else {
-                            TextButton(onClick = { beiBereich(bereich) }, modifier = Modifier.testTag("spiel-bereich:${bereich.name}")) {
-                                Text(bereich.beschriftung)
+                    SpielTaste("Brett", Zeichen.Karte, betont = offen == null && aktiverBereich == null, beiKlick = beiBrett)
+                    BrettMenue.entries.forEach { ziel ->
+                        if (ziel == BrettMenue.BOTS && kopfRechts == null) return@forEach
+                        Box {
+                            SpielTaste(ziel.titel, ziel.symbol, betont = offen == ziel) { offen = ziel }
+                            if (ziel == BrettMenue.BOTS) {
+                                if (offen == ziel) Dialog(onDismissRequest = { offen = null }) {
+                                    Surface(shape = MaterialTheme.shapes.large) {
+                                        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
+                                            kopfRechts?.invoke()
+                                            TextButton(onClick = { offen = null }) { Text("Schließen") }
+                                        }
+                                    }
+                                }
+                            } else DropdownMenu(expanded = offen == ziel, onDismissRequest = { offen = null }) {
+                                @Composable fun eintrag(text: String, tag: String = text, aktion: () -> Unit) {
+                                    DropdownMenuItem(text = { Text(text) }, modifier = Modifier.testTag(tag),
+                                        onClick = { offen = null; aktion() })
+                                }
+                                @Composable fun bereich(b: SpielmenueBereich) {
+                                    eintrag(b.beschriftung, "spiel-bereich:${b.name}") { beiBereich(b) }
+                                }
+                                when (ziel) {
+                                    BrettMenue.HANDEL -> {
+                                        if (beiHandel != null) eintrag("Handel vereinbaren", aktion = beiHandel)
+                                        bereich(SpielmenueBereich.MARKTPLATZ)
+                                        bereich(SpielmenueBereich.AUSSENHANDEL)
+                                        if (spielerId != null) eintrag("Handelsurkunden") { urkunden = true }
+                                    }
+                                    BrettMenue.FINANZEN -> {
+                                        Text("Leitzins ${zustand.leitzins.zuProzentString()}", Modifier.padding(16.dp),
+                                            style = MaterialTheme.typography.labelLarge)
+                                        bereich(SpielmenueBereich.SALDO)
+                                        bereich(SpielmenueBereich.SCHULDEN)
+                                    }
+                                    BrettMenue.MEHR -> {
+                                        Text(listOfNotNull(zugText.takeIf { it.isNotBlank() }, zugZeitText?.let { "$it Uhr" })
+                                            .joinToString(" · "), Modifier.padding(16.dp).widthIn(max = 240.dp),
+                                            style = MaterialTheme.typography.bodySmall)
+                                        eintrag("Regelbuch") { regelbuch = true }
+                                        HorizontalDivider()
+                                        eintrag("Spielstand beenden", aktion = beiSpielBeenden)
+                                    }
+                                    BrettMenue.BOTS -> Unit
+                                }
                             }
                         }
                     }
-                    TextButton(onClick = beiSpielBeenden) { Text("Spielstand beenden") }
                 }
-                Button(onClick = beiZugBeenden, enabled = phasenAktionAktiv) { Text(phasenAktion) }
+            }
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bestand", style = MaterialTheme.typography.bodySmall)
+                    MarkSymbol()
+                    Text(spieler?.geldkonto?.zuMarkString() ?: "–", style = MaterialTheme.typography.bodyMedium)
+                    RohstoffBestandsGruppen(rohstoffPlan) { spieler?.rohstoffe?.get(it) ?: 0 }
+                }
             }
         }
     }
+    val fuss: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().background(Tannengruen).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                SpielTaste("Aktionen", Zeichen.Ebenen, Modifier.testTag("spiel-bereich:AKTIONEN"),
+                    betont = aktiverBereich == SpielmenueBereich.AKTIONEN) { beiBereich(SpielmenueBereich.AKTIONEN) }
+                if (beiVorraeten != null) SpielTaste("Vorräte", Zeichen.Lager, beiKlick = beiVorraeten)
+                planTaste?.invoke()
+            }
+            SpielTaste(phasenAktion, Zeichen.Ende, betont = phasenAktionAktiv, aktiv = phasenAktionAktiv, beiKlick = beiZugBeenden)
+        }
+    }
+    SpielrandLayout(kopf, { Box(Modifier.size(0.dp)) }, modifier, unterleiste = fuss, spielbrett = kartenInhalt)
+    if (regelbuch) Regelbuch { regelbuch = false }
+    if (urkunden && spielerId != null) {
+        UrkundenArchiv(zustand.belegeFuer(spielerId)) { urkunden = false }
+    }
+}
 
-    SpielrandLayout(kopfleiste, { Box(Modifier.size(0.dp)) }, modifier,
-        unterleiste = unterleiste, spielbrett = kartenInhalt)
+private enum class BrettMenue(val titel: String, val symbol: Zeichen) {
+    HANDEL("Handel", Zeichen.Handel),
+    FINANZEN("Finanzen", Zeichen.Finanzen),
+    MEHR("Mehr", Zeichen.Menue),
+    BOTS("Bots", Zeichen.Spieler),
 }
 
 @Composable
 internal fun RohstoffBestandsGruppen(rohstoffPlan: PhasenRohstoffBestand? = null, bestand: (Rohstoff) -> Int) {
     var katalogRohstoff by rememberSaveable { mutableStateOf<Rohstoff?>(null) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RohstoffBestandsGruppe("Verarbeitete Rohstoffe", verarbeiteteRohstoffe, rohstoffPlan, bestand) { katalogRohstoff = it }
-        RohstoffBestandsGruppe("Unverarbeitete Rohstoffe", unverarbeiteteRohstoffe, rohstoffPlan, bestand) { katalogRohstoff = it }
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Rohstoff.entries.forEach { art ->
+            RohstoffBestandsKarte(art, bestand(art), rohstoffPlan) { katalogRohstoff = art }
+        }
     }
     katalogRohstoff?.let { KatalogDialog(it) { katalogRohstoff = null } }
 }
 
 @Composable
-private fun RohstoffBestandsGruppe(
-    titel: String,
-    rohstoffe: List<Rohstoff>,
-    rohstoffPlan: PhasenRohstoffBestand?,
-    bestand: (Rohstoff) -> Int,
-    beiRohstoff: (Rohstoff) -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        tonalElevation = 2.dp,
-    ) {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(titel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                rohstoffe.forEach { rohstoff ->
-                    RohstoffBestandsKarte(rohstoff, bestand(rohstoff), rohstoffPlan) { beiRohstoff(rohstoff) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: PhasenRohstoffBestand?, beiKlick: () -> Unit) {
     val darstellung = rohstoff.zuRohstoffe()
-    val farbe = darstellung.farbe
     val name = darstellung.str.replaceFirstChar(Char::uppercase)
     val oben = plan?.phasenstart?.getOrDefault(rohstoff, 0) ?: bestand
     val unten = plan?.mitPlan?.getOrDefault(rohstoff, 0)
@@ -296,15 +236,20 @@ private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: Phasen
                 }
             },
         shape = MaterialTheme.shapes.medium,
-        color = farbschema.surface,
+        color = Color.Transparent,
         contentColor = farbschema.onSurface,
-        border = BorderStroke(1.dp, farbe),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier.size(44.dp).testTag("rohstoff-symbol:${rohstoff.name}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                zeigeRohstoff(rohstoff = darstellung, iconSize = 48.dp, text = false)
+            }
             Column(horizontalAlignment = Alignment.End) {
                 Text(oben.toString(), Modifier.testTag("rohstoff-start:${rohstoff.name}"),
                     style = MaterialTheme.typography.titleSmall)
@@ -312,12 +257,6 @@ private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: Phasen
                     Text(unten.toString(), Modifier.testTag("rohstoff-plan:${rohstoff.name}"),
                         color = vorschaufarbe, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
-            }
-            Box(
-                modifier = Modifier.size(28.dp * ROHSTOFF_ICON_SKALIERUNG).testTag("rohstoff-symbol:${rohstoff.name}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                zeigeRohstoff(rohstoff = darstellung, iconSize = 28.dp, text = false)
             }
         }
     }

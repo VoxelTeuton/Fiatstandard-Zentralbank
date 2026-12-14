@@ -77,7 +77,7 @@ fun Handelslinie.handelslinieIconPfad(): Int = when (this) {
 fun Wirtschaftsregionen.wirtschaftseinheitIconPfad(): Int = when (this) {
     Wirtschaftsregionen.GESCHÄFTSBANK -> R.drawable.wirtschaftseinheit_geschaeftsbank
     Wirtschaftsregionen.VIEHHOF -> R.drawable.wirtschaftseinheit_viehhof
-    Wirtschaftsregionen.ANGLER -> R.drawable.leer
+    Wirtschaftsregionen.ANGLER -> R.drawable.wirtschaftseinheit_angler
     Wirtschaftsregionen.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     Wirtschaftsregionen.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
     Wirtschaftsregionen.FÖRSTER -> R.drawable.wirtschaftseinheit_foerster
@@ -90,7 +90,7 @@ fun Wirtschaftsregionen.wirtschaftseinheitIconPfad(): Int = when (this) {
 }
 
 fun Verwaltungsstandort.verwaltungsstandortIconPfadOderNull(): Int? = when (this) {
-    Verwaltungsstandort.HAUPTBAHNHOF -> null
+    Verwaltungsstandort.HAUPTBAHNHOF -> R.drawable.verwaltungsstandort_hauptbahnhof
     Verwaltungsstandort.BAHNHOF -> R.drawable.verwaltungsstandort_bahnhof
     Verwaltungsstandort.GROSSBAHNHOF -> R.drawable.verwaltungsstandort_grossbahnhof
     Verwaltungsstandort.HAFEN -> R.drawable.verwaltungsstandort_hafen
@@ -111,7 +111,7 @@ fun BauteilTyp.handelslinieIconPfadOderNull(): Int? = when (this) {
 fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
     BauteilTyp.GESCHAEFTSBANK -> R.drawable.wirtschaftseinheit_geschaeftsbank
     BauteilTyp.VIEHHOF -> R.drawable.wirtschaftseinheit_viehhof
-    BauteilTyp.ANGLER -> R.drawable.leer
+    BauteilTyp.ANGLER -> R.drawable.wirtschaftseinheit_angler
     BauteilTyp.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     BauteilTyp.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
     BauteilTyp.FOERSTER -> R.drawable.wirtschaftseinheit_foerster
@@ -126,6 +126,7 @@ fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
 }
 
 fun BauteilTyp.verwaltungsstandortIconPfadOderNull(): Int? = when (this) {
+    BauteilTyp.HAUPTBAHNHOF -> R.drawable.verwaltungsstandort_hauptbahnhof
     BauteilTyp.BAHNHOF -> R.drawable.verwaltungsstandort_bahnhof
     BauteilTyp.GROSSBAHNHOF -> R.drawable.verwaltungsstandort_grossbahnhof
     BauteilTyp.HAFEN -> R.drawable.verwaltungsstandort_hafen

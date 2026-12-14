@@ -7,8 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ViewRootForTest
@@ -120,16 +118,20 @@ class KoordinatorSpeicherLastTest {
                 assertEquals(50030, gespeichert.ereignisse.size)
                 assertEquals(ereignisse, gespeichert.ereignisse.take(50000))
                 val vorBeenden = gespeichert.sitzung()
+                tippe("Schließen")
+                tippe("Mehr")
                 tippe("Spielstand beenden")
-                warte { sichtbar("Spiel laden") }
+                warte { sichtbar("Spielstände") }
                 laden(id)
                 warte { sichtbar("Fortsetzen") }
                 assertEquals(vorBeenden.zustand, viewModel.spielZustand.value)
                 assertTrue(viewModel.botStatus.value.pausiert)
                 val nachLaden = runBlocking(Dispatchers.IO) { requireNotNull(ablage.spielLaden(id)) }
                 assertEquals(vorBeenden.fachEreignisse, nachLaden.sitzung().fachEreignisse)
+                tippe("Schließen")
+                tippe("Mehr")
                 tippe("Spielstand beenden")
-                warte { sichtbar("Spiel laden") }
+                warte { sichtbar("Spielstände") }
             }
         } finally {
             runBlocking(Dispatchers.IO) { ablage.spielLoeschen(id) }
@@ -138,18 +140,19 @@ class KoordinatorSpeicherLastTest {
     }
 
     private fun laden(id: Long) {
-        warte { sichtbar("Spiel laden") }
+        warte { sichtbar("Spielstände") }
         // NavHost blendet standardmäßig 700 ms über; platzierte Knoten können
         // vorher bereits vorhanden sein, während die alte Route noch Eingaben hält.
         SystemClock.sleep(800)
-        tippe("Spiel laden")
+        tippe("Spielstände")
         warte { sichtbar("Spielnummer: $id") }
         tippe("Spielnummer: $id")
         tippe("Weiter")
+        tippe("Bots")
     }
 
     private fun mitKnoten(aktion: (List<SemanticsNode>) -> Unit) {
-        activity.onActivity { host ->
+        activity.onActivity {
             val nodes = mutableListOf<SemanticsNode>()
             fun sammeln(node: SemanticsNode) {
                 if (!node.layoutInfo.isPlaced || node.layoutInfo.isDeactivated) return
@@ -160,7 +163,7 @@ class KoordinatorSpeicherLastTest {
                 if (view is ViewRootForTest) sammeln(view.semanticsOwner.unmergedRootSemanticsNode)
                 if (view is ViewGroup) for (index in 0 until view.childCount) besuchen(view.getChildAt(index))
             }
-            besuchen(host.window.decorView)
+            android.view.inspector.WindowInspector.getGlobalWindowViews().forEach(::besuchen)
             aktion(nodes)
         }
     }
@@ -178,18 +181,14 @@ class KoordinatorSpeicherLastTest {
 
     private fun tippe(text: String) {
         warte { sichtbar(text) }
-        var x = Float.NaN
-        var y = Float.NaN
-        mitKnoten { nodes -> nodes.firstOrNull { passend(it, text) }?.let {
-            x = it.boundsInWindow.center.x; y = it.boundsInWindow.center.y
-        } }
-        assertTrue(x.isFinite() && y.isFinite())
-        val start = SystemClock.uptimeMillis()
-        for (aktion in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), aktion, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
-            if (aktion == MotionEvent.ACTION_DOWN) SystemClock.sleep(32)
+        var geklickt = false
+        mitKnoten { nodes ->
+            val passend = nodes.firstOrNull { passend(it, text) }
+            val klick = generateSequence(passend) { it.parent }
+                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+            geklickt = klick?.invoke() == true
         }
+        assertTrue("Klickaktion fehlt für `$text`", geklickt)
     }
 
     private fun warte(bedingung: () -> Boolean) {

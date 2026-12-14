@@ -1,8 +1,9 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
 import android.content.Intent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -21,10 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.sp
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerActivity
-import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
 
 @Composable
@@ -33,42 +32,31 @@ fun SpielLaden(
     beiLaden: (Long, () -> Unit) -> Unit,
     nachLaden: () -> Unit,
     spielstaende: List<SpielstandUebersicht>,
+    beiVerwalten: (() -> Unit)? = null,
+    laedt: Boolean = false,
 ) {
     val context = LocalContext.current
-    var spielstand by remember { mutableStateOf<SpielstandUebersicht?>(null) }
-    Titel(
-        beiZurück = beiAbbruch,
-        beiWeiter = {
-            spielstand
-                ?.takeIf { it.istLadbar }
-                ?.let { beiLaden(it.id, nachLaden) }
-        },
-        anleitung = remember { mutableStateOf(false) },
-    ) {
-        SpielstandListe(
-            spielstaende = spielstaende,
-            auswahl = spielstand,
-            beiAuswahl = { spielstand = it },
-        )
-        if (spielstand?.ladeFehler != null) {
-            Text(
-                text = "Dieser Spielstand kann mit dem aktuellen Regelwerk nicht geladen werden. " +
-                    "Er bleibt unter Spielstände verwalten löschbar.",
-                color = MaterialTheme.colorScheme.error,
-            )
+    var auswahl by rememberSaveable { mutableStateOf<Long?>(null) }
+    val spielstand = spielstaende.firstOrNull { it.id == auswahl }
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Spielstände", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (beiVerwalten != null) TextButton(onClick = beiVerwalten, enabled = !laedt) { Text("Verwalten") }
         }
-        spielstand
-            ?.takeIf { it.id >= 0 && it.istLadbar }
-            ?.let {
-                Button(
-                    onClick = {
-                        context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
-                    },
-                    modifier = ModiPad5,
-                ) {
-                    Text("Bestehendes Spiel im WLAN fortsetzen")
-                }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            SpielstandListe(spielstaende, spielstand) { if (!laedt) auswahl = it.id }
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = beiAbbruch, enabled = !laedt) { Text("Zurück") }
+            if (spielstand != null && spielstand.id >= 0 && spielstand.istLadbar) {
+                TextButton(enabled = !laedt, onClick = {
+                    context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
+                }) { Text("Im WLAN fortsetzen") }
             }
+            Button(enabled = !laedt && spielstand?.istLadbar == true, onClick = {
+                spielstand?.let { beiLaden(it.id, nachLaden) }
+            }) { Text(if (laedt) "Lädt …" else "Weiter") }
+        }
     }
 }
 
@@ -131,7 +119,7 @@ private fun SpielstandListe(
     ) {
         items(spielstaende, key = { it.id }, contentType = { "spielstand" }) { daten ->
             Card(
-                modifier = ModiPad5,
+                modifier = Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(4.dp),
                 onClick = { beiAuswahl(daten) },
                 colors = if (auswahl == daten) {
                     CardDefaults.cardColors(
@@ -142,13 +130,12 @@ private fun SpielstandListe(
                     CardDefaults.cardColors()
                 },
             ) {
-                Column(modifier = ModiPad5, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Text(
                         text = if (daten.id == -1L) "Testspiel" else "Spielnummer: ${daten.id}",
-                        fontSize = 25.sp,
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                    Text(text = "Die Siedler: ${daten.spielerNamen.joinToString(", ")}")
-                    Text(text = "Siedeln seit: ${daten.runde} Runden")
+                    Text("Runde ${daten.runde}  ·  ${daten.spielerNamen.joinToString()}")
                     daten.ladeFehler?.let { fehler ->
                         Text(
                             text = "Nicht ladbar: $fehler",

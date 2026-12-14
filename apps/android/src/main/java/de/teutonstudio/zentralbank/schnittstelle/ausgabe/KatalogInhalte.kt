@@ -64,8 +64,7 @@ private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: Str
         id = typ.name,
         titel = titel,
         beschreibung = beschreibung,
-        symbol = if (typ == BauteilTyp.ANGLER) null else typ.bauteilIconPfadOderNull(),
-        piktogramm = if (typ == BauteilTyp.ANGLER) KatalogPiktogramm.FISCH else null,
+        symbol = typ.bauteilIconPfadOderNull(),
         modell = SpielbrettModellAsset.fuerBauteil(typ),
         rohstoffe = buildList {
             add(KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", typ.kosten))
@@ -133,7 +132,6 @@ private fun verwaltungsstandort(
         titel = titel,
         beschreibung = beschreibung,
         symbol = bauteil.bauteilIconPfadOderNull(),
-        piktogramm = if (typ == EckGebaeudeTyp.HAUPTBAHNHOF) KatalogPiktogramm.BAHNHOF else null,
         modell = SpielbrettModellAsset.fuerBauteil(bauteil),
         rohstoffe = buildList {
             if (bauteil.kosten.isNotEmpty()) {
@@ -443,4 +441,11 @@ internal fun KatalogZiel.graph(
         verbrauch = knoten(KatalogRohstoffArt.FIX, KatalogRohstoffArt.VARIABEL),
         ertrag = knoten(KatalogRohstoffArt.FIXER_ERTRAG, KatalogRohstoffArt.VARIABLER_ERTRAG),
     )
+}
+
+internal fun KatalogEintrag.passtZu(suche: String): Boolean {
+    val begriff = suche.trim()
+    return begriff.isEmpty() || titel.contains(begriff, ignoreCase = true) ||
+        beschreibung.contains(begriff, ignoreCase = true) ||
+        angaben.any { it.titel.contains(begriff, true) || it.text.contains(begriff, true) }
 }

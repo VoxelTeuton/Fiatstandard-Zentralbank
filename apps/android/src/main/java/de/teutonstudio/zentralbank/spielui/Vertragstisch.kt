@@ -8,32 +8,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.AngebotBeobachtung.RohstoffHandel
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 internal fun Map<Rohstoff, Int>.warenText() = entries.joinToString { (art, menge) ->
-    "$menge ${art.name.lowercase().replace('_', ' ')}"
+    "$menge ${art.zuRohstoffe().str.replaceFirstChar(Char::uppercase)}"
 }
 
-private fun leistung(geld: Geld, waren: Map<Rohstoff, Int>) =
+internal fun leistung(geld: Geld, waren: Map<Rohstoff, Int>) =
     listOf(geld.takeUnless { it.istNull() }?.zuMarkString(), waren.warenText().takeIf { it.isNotBlank() })
         .filterNotNull().joinToString(" und ")
-
-@Composable
-internal fun Urkunde(beleg: Handelsbeleg) {
-    val angebot = beleg.leistung
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${beleg.nummer} · Runde ${beleg.runde} · ${beleg.phase}", style = MaterialTheme.typography.titleMedium)
-            Text("${angebot.anbieter.wert} gibt ${leistung(angebot.angebotenerGeldbetrag, angebot.angeboteneRohstoffe)}")
-            Text("${beleg.kaeuferOderPartner.wert} gibt ${leistung(angebot.geforderterGeldbetrag, angebot.geforderteRohstoffe)}")
-            Text("Gezeichnet von ${angebot.kuerzel.ifBlank { angebot.anbieter.wert }} und " +
-                beleg.gegenzeichnung.ifBlank { beleg.kaeuferOderPartner.wert })
-        }
-    }
-}
 
 @Composable
 internal fun Vertragstisch(
@@ -79,7 +66,7 @@ internal fun Vertragstisch(
                     val teil = menge.toIntOrNull()
                     val gueltig = a.mindestabnahme?.let { teil != null && teil in it..gibt.values.single() } ?: true
                     if (gueltig && teil != null) Text("Gesamtpreis ${(a.geforderterGeldbetrag.geteiltDurch(gibt.values.single()) * teil).zuMarkString()}")
-                    OutlinedTextField(zeichen, { zeichen = it.take(24) }, label = { Text("Kürzel (optional)") }, singleLine = true)
+                    VertragsZeichen(ich.wert, zeichen) { zeichen = it }
                     Button(onClick = {
                         senden(SpielInteraktionsKatalog.zuordnen(SpielAktion.HandelsangebotAnnehmen(ich, a.id, teil, zeichen)))
                     }, enabled = gueltig) { Text("Verbindlich gegenzeichnen") }
@@ -95,7 +82,11 @@ internal fun Vertragstisch(
                 }
             }
         }
-        sicht.handelsbelege.lastOrNull()?.let { Urkunde(it) }
+        if (sicht.handelsbelege.isNotEmpty()) {
+            var archiv by remember { mutableStateOf(false) }
+            TextButton(onClick = { archiv = true }) { Text("Handelsurkunden (${sicht.handelsbelege.size})") }
+            if (archiv) UrkundenArchiv(sicht.handelsbelege) { archiv = false }
+        }
     }
     entwurf?.let { basis ->
         Handelsentwurf(basis, frei, { entwurf = null }) {
@@ -145,7 +136,7 @@ private fun Handelsentwurf(
                     OutlinedTextField(ausgabe, { ausgabe = it }, Modifier.weight(1f).testTag("vertrag:preis"), label = { Text("Ich gebe ℳ") }, singleLine = true)
                     OutlinedTextField(einnahme, { einnahme = it }, Modifier.weight(1f), label = { Text("Ich erhalte ℳ") }, singleLine = true)
                 }
-                OutlinedTextField(zeichen, { zeichen = it.take(24) }, label = { Text("Kürzel (optional)") }, singleLine = true)
+                VertragsZeichen(basis.spieler.wert, zeichen) { zeichen = it }
                 OutlinedTextField(minimum, { minimum = it }, label = { Text("Mindestabnahme bei Teilverkauf") }, singleLine = true)
                 Rohstoff.entries.sortedByDescending { it in basis.geforderteRohstoffe || it in basis.angeboteneRohstoffe }.forEach { art ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

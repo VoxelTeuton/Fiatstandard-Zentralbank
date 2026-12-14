@@ -80,7 +80,7 @@ class SpielrandLayoutTest {
     }
 
     @Test
-    fun rohstoffkarteZeigtAbsolutenPlanbestandUnterDemStartUndDasSymbolRechts() {
+    fun rohstoffkarteZeigtAbsolutenPlanbestandUnterDemStartUndDasSymbolLinks() {
         val anfang = mapOf(Rohstoff.HOLZ to 20, Rohstoff.ZIEGEL to 3)
         val plan = PhasenRohstoffBestand(spieler.id, 1, ZugPhase.Prozug, anfang, anfang,
             mapOf(Rohstoff.HOLZ to 16, Rohstoff.ZIEGEL to 4))
@@ -101,38 +101,42 @@ class SpielrandLayoutTest {
         val symbol = compose.onNodeWithTag("rohstoff-symbol:HOLZ", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(start.bottom <= vorschau.top)
-        assertTrue(vorschau.right <= symbol.left)
+        assertTrue(symbol.right <= vorschau.left)
         compose.onNodeWithTag("rohstoff-bestand:ZIEGEL").performScrollTo().assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
                 "Ziegel, Phasenbeginn 3, nach Planung 4, Zuwachs"))
     }
 
     @Test
-    fun botKarteStehtAufBreitemBildschirmNebenDenRohstoffen() {
+    fun botDialogIstAufBreitemBildschirmErreichbar() {
         zeigeSpielMitBot(900.dp)
-        val bestand = compose.onNodeWithText("23").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val bot = compose.onNodeWithTag("bot-spielleiste").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Bot-Karte hat neben den Rohstoffen Platz", bestand.right <= bot.left)
-        assertTrue("Bot-Karte bleibt kompakt", bot.width <= with(compose.density) { 264.dp.roundToPx() })
+        pruefeBotDialog()
+    }
+
+    private fun pruefeBotDialog() {
+        compose.onNodeWithTag("bot-spielleiste").assertDoesNotExist()
+        compose.onNodeWithText("Bots").performScrollTo().performClick()
+        compose.onNodeWithTag("bot-spielleiste").assertIsDisplayed()
+        compose.onNodeWithText("Schließen").performClick()
+        compose.onNodeWithTag("bot-spielleiste").assertDoesNotExist()
     }
 
     @Test
-    fun botKarteUndFensterleisteLassenAufSchmalemBildschirmAlleInfosErreichbar() {
+    fun botDialogUndFensterleisteLassenAufSchmalemBildschirmAlleInfosErreichbar() {
         zeigeSpielMitBot(420.dp)
-        val bestand = compose.onNodeWithText("23").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val bot = compose.onNodeWithTag("bot-spielleiste").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Bot-Karte beginnt unterhalb der Rohstoffe", bestand.bottom <= bot.top)
+        pruefeBotDialog()
+        val bestand = compose.onNodeWithTag("rohstoff-bestand:HOLZ").performScrollTo()
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val fensterkopf = compose.onNodeWithText("Minimieren").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Geöffnetes Fenster bleibt unterhalb des Kopfs", bot.bottom <= fensterkopf.top)
-
-        val info = compose.onNodeWithTag("spiel-bereich:MARKTPLATZ")
+        assertTrue("Geöffnetes Fenster bleibt unterhalb des Kopfs", bestand.bottom <= fensterkopf.top)
+        val info = compose.onNodeWithTag("spiel-bereich:AKTIONEN")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val fensterleiste = compose.onNodeWithTag("spiel_eventleiste").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("Unterleiste endet oberhalb der Fensterleiste", info.bottom <= fensterleiste.top)
     }
 
     @Test
-    fun erneuterTippUndSchliessenEntfernenDenselbenArbeitsbereich() {
+    fun handelLaesstSichMinimierenWiederOeffnenUndSchliessen() {
         compose.setContent {
             CZBOracleRechnerTheme(darkTheme = false) {
                 Box(Modifier.size(620.dp, 420.dp)) {
@@ -147,13 +151,17 @@ class SpielrandLayoutTest {
                 }
             }
         }
-        val marktplatz = compose.onNodeWithTag("spiel-bereich:MARKTPLATZ")
-        marktplatz.performClick()
+        val handel = compose.onNodeWithText("Handel")
+        handel.performScrollTo().performClick()
+        compose.onNodeWithTag("spiel-bereich:MARKTPLATZ").performClick()
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertIsDisplayed()
-        marktplatz.performClick()
+        compose.onNodeWithText("Minimieren").performClick()
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertDoesNotExist()
-        val aussenhandel = compose.onNodeWithTag("spiel-bereich:AUSSENHANDEL")
-        aussenhandel.performClick()
+        compose.onNodeWithText("Marktplatz").performClick()
+        compose.onNodeWithText("Aktiver Arbeitsbereich").assertIsDisplayed()
+        compose.onNodeWithText("Schließen").performClick()
+        handel.performScrollTo().performClick()
+        compose.onNodeWithTag("spiel-bereich:AUSSENHANDEL").performClick()
         compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertDoesNotExist()
     }
@@ -175,15 +183,13 @@ class SpielrandLayoutTest {
     }
 
     private fun pruefeLeisten() {
-        compose.onNodeWithText("Verarbeitete Rohstoffe").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("21").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Unverarbeitete Rohstoffe").performScrollTo().assertIsDisplayed()
-        val bestand = compose.onNodeWithText("23").performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bestand = compose.onNodeWithTag("rohstoff-bestand:HOLZ").performScrollTo()
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         Rohstoff.entries.forEach { rohstoff ->
             compose.onNodeWithTag("rohstoff-bestand:${rohstoff.name}").performScrollTo().assertIsDisplayed()
         }
-        val marktplatz = compose.onNodeWithTag("spiel-bereich:MARKTPLATZ").performScrollTo()
+        val aktionen = compose.onNodeWithTag("spiel-bereich:AKTIONEN").performScrollTo()
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Unterleiste liegt unter den Beständen", bestand.bottom <= marktplatz.top)
+        assertTrue("Unterleiste liegt unter den Beständen", bestand.bottom <= aktionen.top)
     }
 }

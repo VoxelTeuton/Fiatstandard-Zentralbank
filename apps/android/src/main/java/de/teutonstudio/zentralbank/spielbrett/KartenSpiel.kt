@@ -225,7 +225,9 @@ fun KartenSpielBildschirm(
     spielrandFreiraum: PaddingValues = PaddingValues(),
     beiAnleihenregisterOeffnen: (() -> Unit)? = null,
     startaufstellungAktiv: Boolean = true,
+    startleisteOffen: Boolean = true,
     startaufstellungFehler: String? = null,
+    beiBeschaffung: ((Rohstoff, Int) -> Unit)? = null,
 ) {
     val karte = zustand.karte
     if (karte == null) {
@@ -665,6 +667,7 @@ fun KartenSpielBildschirm(
                     marktpreise = zustand.marktpreise,
                     rohstoffkosten = geplanteRohstoffkosten,
                     fehlendeRohstoffe = fehlendePlanRohstoffe,
+                    beiBeschaffung = beiBeschaffung,
                     wirdGeprueft = !bauplanAktuell,
                     fehlermeldung = planungsFehler
                         ?: planungsErgebnis.exceptionOrNull()?.message,
@@ -781,7 +784,7 @@ fun KartenSpielBildschirm(
                             ausgewaehlteTruppenIds = ids
                             ausgewaehltesZiel = null
                         },
-                        beiBauwerkBeruehrt = if (rundeNull) {
+                        beiBauwerkBeruehrt = if (rundeNull && startleisteOffen) {
                             { ort -> kartenDatenAktuell && startbauEntfernen(ort) }
                         } else null,
                         gewaehlterPlanungsOrt = planungsOrt.takeIf { planungsmodus },
@@ -801,6 +804,7 @@ fun KartenSpielBildschirm(
                         onDreieckBeruehrt = beruehrung@ { treffer ->
                             if (!kartenDatenAktuell) return@beruehrung
                             if (rundeNull) {
+                                if (!startleisteOffen) return@beruehrung
                                 val werkzeug = startWerkzeug ?: return@beruehrung
                                 val ziel = treffer.zuKartenOrt(werkzeug.ziel) ?: return@beruehrung
                                 if (!startbauEntfernen(ziel)) startaufstellung.platziere(werkzeug, ziel).fold(
@@ -841,7 +845,7 @@ fun KartenSpielBildschirm(
                     }
                     if (direkteAuswahlAktiv && !rundeNull && !planungsmodus && !baubestaetigung) {
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = planRandUnten).padding(horizontal = 8.dp),
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                         ) {
@@ -919,7 +923,7 @@ fun KartenSpielBildschirm(
                         }
                     }
                     if (baubestaetigung) {
-                        bestaetigen(Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                        bestaetigen(Modifier.align(Alignment.BottomCenter).padding(bottom = planRandUnten).padding(horizontal = 8.dp)
                             .widthIn(max = 420.dp).fillMaxWidth())
                     }
                 }
@@ -946,16 +950,13 @@ fun KartenSpielBildschirm(
                     brett(Modifier.weight(1f).fillMaxWidth())
                 }
             }
-            if (kompakteZentrale && rundeNull) {
+            if (kompakteZentrale && rundeNull && startleisteOffen) {
                 Surface(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(
-                            top = kopfleistenFreiraum,
-                            end = 8.dp,
-                            bottom = 8.dp,
-                        )
-                        .widthIn(max = minOf(320.dp, maxWidth * 0.46f))
+                        .align(if (maxWidth < 540.dp && maxHeight >= 500.dp) Alignment.BottomCenter else Alignment.CenterEnd)
+                        .padding(top = kopfleistenFreiraum, end = 8.dp, start = 8.dp, bottom = planRandUnten)
+                        .then(if (maxWidth < 540.dp && maxHeight >= 500.dp) Modifier.heightIn(max = maxHeight * .35f)
+                            else Modifier.widthIn(max = minOf(320.dp, maxWidth * 0.46f)))
                         .fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     tonalElevation = 6.dp,
@@ -970,7 +971,7 @@ fun KartenSpielBildschirm(
                     onClick = { setzePlanungsmodus(true) },
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
                 ) {
-                    Text("Planen")
+                    Text("Bau planen")
                 }
             }
             if (planungsmodus && !warenkorbEingebettet) {
@@ -1178,6 +1179,7 @@ private fun BauwerkWarenkorb(
     marktpreise: Map<Rohstoff, Geld>,
     rohstoffkosten: Map<Rohstoff, Int>,
     fehlendeRohstoffe: Map<Rohstoff, Int>,
+    beiBeschaffung: ((Rohstoff, Int) -> Unit)?,
     fehlermeldung: String?,
     wirdGeprueft: Boolean,
     lagerBauMoeglich: Boolean,
@@ -1312,6 +1314,11 @@ private fun BauwerkWarenkorb(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
+                            if (beiBeschaffung != null) fehlendeRohstoffe.forEach { (art, menge) ->
+                                OutlinedButton(onClick = { beiBeschaffung(art, menge) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("$menge ${art.anzeigeName()} beschaffen")
+                                }
+                            }
                         }
                     }
                 }

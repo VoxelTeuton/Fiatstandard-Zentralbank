@@ -281,7 +281,7 @@ fun SpielEventHost(
                 randEvent?.let { event ->
                     if ((event.inhalt as? SpielEventInhalt.Kartenentwurf)?.ortsauswahlAktiv == true) {
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(start = links, end = 8.dp, bottom = 8.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(start = links, end = 8.dp, bottom = freiraum.calculateBottomPadding() + 8.dp),
                             shape = MaterialTheme.shapes.large,
                             tonalElevation = 8.dp,
                         ) {
@@ -319,7 +319,7 @@ fun SpielEventHost(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(eventTitel(event, arbeitsbereich), style = MaterialTheme.typography.titleLarge)
+                                    Text(eventTitel(event, arbeitsbereich), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Row {
                                         TextButton(onClick = minimieren) {
                                             Text("Minimieren")

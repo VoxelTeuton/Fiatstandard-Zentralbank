@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,14 +40,13 @@ internal fun SpielVollbildDialog(
         Surface(modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                    Modifier.fillMaxWidth().background(Tannengruen).heightIn(min = 60.dp).padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(titel, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    if (beiMinimieren != null) TextButton(onClick = beiMinimieren) { Text("Minimieren") }
-                    TextButton(onClick = beiSchliessen) { Text("Schließen") }
+                    Text(titel, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = Elfenbein)
+                    if (beiMinimieren != null) TextButton(onClick = beiMinimieren) { Text("Minimieren", color = Elfenbein) }
+                    SpielTaste("Schließen", Zeichen.Schliessen, beiKlick = beiSchliessen)
                 }
-                HorizontalDivider()
                 Box(Modifier.weight(1f).fillMaxWidth()) { inhalt() }
             }
         }

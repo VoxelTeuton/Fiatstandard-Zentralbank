@@ -39,11 +39,20 @@ data class PlanKonflikt(
     val alternativen: List<String> = emptyList(),
 )
 
+/** Kontostände der Vorschau, ohne Rückverweise auf die vollständigen Spielzustände. */
+data class PlanBestand(val geld: Geld, val rohstoffe: Map<Rohstoff, Int>)
+
+data class PlanVerlauf(
+    val anfang: PlanBestand,
+    val nachSchritt: Map<String, PlanBestand>,
+)
+
 data class PlanAuswertung(
     val vorschau: SpielZustand,
     val konflikte: List<PlanKonflikt>,
     val ereignisse: List<SpielEreignis> = emptyList(),
     val rohstoffeVorPlan: Map<Rohstoff, Int> = emptyMap(),
+    val verlauf: PlanVerlauf? = null,
 )
 
 @Serializable
@@ -73,7 +82,11 @@ object PhasenPlanAuswertung {
                 onFailure = { konflikte += PlanKonflikt("", it.message ?: "Prozug kann nicht vorbereitet werden.") },
             )
         }
-        val rohstoffeVorPlan = vorschau.spieler.firstOrNull { it.id == plan.spieler }?.rohstoffe.orEmpty()
+        fun bestand() = vorschau.spieler.firstOrNull { it.id == plan.spieler }?.let {
+            PlanBestand(it.geldkonto, it.rohstoffe)
+        }
+        val anfang = bestand()
+        val schritte = linkedMapOf<String, PlanBestand>()
         plan.eintraege.forEach { eintrag ->
             val aktuellerZug = vorschau.zugStatus
             if (vorschau.ergebnis != null || aktuellerZug == null || aktuellerZug.zugId != plan.zugId ||
@@ -109,8 +122,10 @@ object PhasenPlanAuswertung {
                     },
                 )
             }
+            bestand()?.let { schritte[eintrag.id] = it }
         }
-        return PlanAuswertung(vorschau, konflikte, ereignisse, rohstoffeVorPlan)
+        return PlanAuswertung(vorschau, konflikte, ereignisse, anfang?.rohstoffe.orEmpty(),
+            anfang?.let { PlanVerlauf(it, schritte) })
     }
 }
 

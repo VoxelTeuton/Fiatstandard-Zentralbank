@@ -13,13 +13,13 @@ internal val MarkZeichenSchrift = FontFamily(Font(R.font.zentralbank_mark_symbol
 private val materialTypografie = Typography()
 
 val Typography = Typography(
-    displayLarge = materialTypografie.displayLarge.copy(fontFamily = MarkZeichenSchrift),
-    displayMedium = materialTypografie.displayMedium.copy(fontFamily = MarkZeichenSchrift),
-    displaySmall = materialTypografie.displaySmall.copy(fontFamily = MarkZeichenSchrift),
-    headlineLarge = materialTypografie.headlineLarge.copy(fontFamily = MarkZeichenSchrift),
-    headlineMedium = materialTypografie.headlineMedium.copy(fontFamily = MarkZeichenSchrift),
-    headlineSmall = materialTypografie.headlineSmall.copy(fontFamily = MarkZeichenSchrift),
-    titleLarge = materialTypografie.titleLarge.copy(fontFamily = MarkZeichenSchrift),
+    displayLarge = materialTypografie.displayLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    displayMedium = materialTypografie.displayMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    displaySmall = materialTypografie.displaySmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    headlineLarge = materialTypografie.headlineLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    headlineMedium = materialTypografie.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    headlineSmall = materialTypografie.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    titleLarge = materialTypografie.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
     titleMedium = materialTypografie.titleMedium.copy(fontFamily = MarkZeichenSchrift),
     titleSmall = materialTypografie.titleSmall.copy(fontFamily = MarkZeichenSchrift),
     bodyLarge = TextStyle(

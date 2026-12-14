@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.planung.baukosten
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielTaste
+import de.teutonstudio.zentralbank.schnittstelle.theme.Zeichen
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 
 /** Gemeinsame Übersicht für lokale Partie und WLAN; Schließen verändert keinen Entwurf. */
@@ -27,8 +30,10 @@ fun PhasenPlanUebersicht(
     beiLegacyPreisAendern: (String, de.teutonstudio.zentralbank.fachlogik.modell.Geld) -> Unit = { _, _ -> },
     abschlussSperre: String? = null,
     eingebettet: Boolean = false,
+    verlauf: PlanVerlauf? = null,
+    belege: List<Handelsbeleg> = emptyList(),
 ) {
-    var offen by remember(plan.spieler, plan.zugId, plan.phase) { mutableStateOf(false) }
+    var offen by rememberSaveable(plan.spieler.wert, plan.zugId, plan.phase) { mutableStateOf(false) }
     var bearbeiten by remember(plan.spieler, plan.zugId, plan.phase) { mutableStateOf<String?>(null) }
     val bearbeiteterEintrag = remember(plan.eintraege, bearbeiten) { plan.eintraege.firstOrNull { it.id == bearbeiten } }
     val alternativen = rememberPlanAlternativen(plan, bearbeiten, beiAlternativen).value
@@ -36,14 +41,22 @@ fun PhasenPlanUebersicht(
         if (bearbeiten != null && bearbeiteterEintrag == null) bearbeiten = null
     }
     val phase = if (plan.phase == ZugPhase.Prozug) "Prozug" else "Epizug"
-    Column(modifier = modifier.padding(8.dp)) {
+    if (verlauf != null) {
+        val zusatz = if (konflikte.isEmpty()) "" else " · ${konflikte.size} Konflikte"
+        SpielTaste("Zugplan (${plan.eintraege.size})$zusatz", Zeichen.Pruefen, modifier) { offen = true }
+        if (offen) SpielVollbildDialog("$phase planen", { offen = false }) {
+            PlanTabelle(plan, verlauf, belege, konflikte, abschlussSperre,
+                bearbeiten = { bearbeiten = it }, entfernen = { beiAendern(it, null) },
+                zuruecksetzen = beiZuruecksetzen, abschliessen = beiAbschluss, schliessen = { offen = false })
+        }
+    } else Column(modifier = modifier.padding(8.dp)) {
         Text("$phase · Planungsvorschau", style = MaterialTheme.typography.labelLarge)
         TextButton(onClick = { offen = !offen }) {
             val beschriftung = if (offen && eingebettet) "Planung einklappen" else "Planung ansehen"
             Text("$beschriftung (${plan.eintraege.size})" + if (konflikte.isEmpty()) "" else " · Konflikte")
         }
     }
-    if (offen) {
+    if (offen && verlauf == null) {
         val zeilen = remember(plan.eintraege, konflikte) { planUebersichtZeilen(plan.eintraege, konflikte) }
         val inhalt: @Composable () -> Unit = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (eingebettet) 145.dp else 480.dp)

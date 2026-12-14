@@ -102,6 +102,8 @@ class LegacySpielKoordinator(
     val phasenPlan = _phasenPlan.asStateFlow()
     private val _phasenRohstoffBestand = MutableStateFlow<de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand?>(null)
     val phasenRohstoffBestand = _phasenRohstoffBestand.asStateFlow()
+    private val _planVerlauf = MutableStateFlow<de.teutonstudio.zentralbank.fachlogik.planung.PlanVerlauf?>(null)
+    val planVerlauf = _planVerlauf.asStateFlow()
     private val _planKonflikte = MutableStateFlow<List<de.teutonstudio.zentralbank.fachlogik.planung.PlanKonflikt>>(emptyList())
     val planKonflikte = _planKonflikte.asStateFlow()
 
@@ -502,7 +504,9 @@ class LegacySpielKoordinator(
         return true
     }
 
-    private fun wendeAktionAn(aktion: SpielAktion): Boolean {
+    private fun wendeAktionAn(aktion: SpielAktion): Boolean = wendeAktionAn(aktion, emptyMap())
+
+    private fun wendeAktionAn(aktion: SpielAktion, zeichnungen: Map<String, String>): Boolean {
         val antwortender = when (aktion) {
             is SpielAktion.HandelsangebotAnnehmen -> aktion.spieler
             is SpielAktion.HandelsangebotAblehnen -> aktion.spieler
@@ -557,7 +561,8 @@ class LegacySpielKoordinator(
         }
         val ergebnis = if (vorher.mk3 && aktion is SpielAktion.RohstoffHandeln &&
             absicht is SpielAktion.HandelsangebotErstellen && !istBot(aktion.kaeufer) && !istBot(aktion.verkaeufer)) {
-            sitzung.lokalerVertrag(absicht)
+            fun zeichen(id: SpielerId?) = zeichnungen[vorher.spieler.firstOrNull { it.id == id }?.name].orEmpty()
+            sitzung.lokalerVertrag(absicht.copy(kuerzel = zeichen(absicht.spieler)), zeichen(absicht.empfaenger))
         } else sitzung.planungsAktionAnwenden(absicht)
         return ergebnis.fold(
             onSuccess = { ergebnis ->
@@ -619,10 +624,14 @@ class LegacySpielKoordinator(
             .mapKeys { (rohstoff, _) -> rohstoff.zuRohstoff() }))
     }
 
-    fun erfasseRohstoffhandel(handel: RohstoffHandel): Boolean {
+    fun erfasseRohstoffhandel(handel: RohstoffHandel, zeichnungen: Map<String, String> = emptyMap()): Boolean {
         val fachEreignis = runCatching { handel.zuFachEreignis() }.getOrElse { fehler ->
             _spielFehler.tryEmit(fehler.message ?: "Handel kann nicht zugeordnet werden.")
             return false
+        }
+        if (zeichnungen.isNotEmpty() && fachEreignis is SpielEreignis.RohstoffHandel) {
+            return wendeAktionAn(SpielAktion.RohstoffHandeln(fachEreignis.kaeufer, fachEreignis.verkaeufer,
+                fachEreignis.rohstoff, fachEreignis.menge, fachEreignis.preis), zeichnungen)
         }
         return erfasseHandel(
             handel = handel,
@@ -953,7 +962,9 @@ class LegacySpielKoordinator(
         aktuellesSpielOderNull?.aktualisiereWarenkorb(zustand.warenkorb.mapKeys { (rohstoff, _) -> rohstoff.zuRohstoffe() })
         _phasenPlan.value = spieler?.let { spielAblauf?.planFuer(it) }
         _phasenRohstoffBestand.value = spieler?.let { spielAblauf?.phasenRohstoffBestand(it) }
-        _planKonflikte.value = spieler?.let { spielAblauf?.planAuswertung(it)?.konflikte }.orEmpty()
+        val auswertung = spieler?.let { spielAblauf?.planAuswertung(it) }
+        _planKonflikte.value = auswertung?.konflikte.orEmpty()
+        _planVerlauf.value = auswertung?.verlauf
         val verbindlich = spielAblauf?.zustand ?: zustand
         gleicheLegacyRundenAn(verbindlich)
         aktuellesSpielOderNull?.aktualisiereAktivenSpieler(verbindlich.zugStatus?.spieler?.wert)
@@ -1176,12 +1187,11 @@ class LegacySpielKoordinator(
         }
     }
 
-    private val _schnellstartLaeuft = MutableStateFlow(false)
-    val schnellstartLaeuft: StateFlow<Boolean> = _schnellstartLaeuft.asStateFlow()
+    private val _spielstartLaeuft = MutableStateFlow(false)
+    val spielstartLaeuft: StateFlow<Boolean> = _spielstartLaeuft.asStateFlow()
 
     fun erstelleSchnellspiel(nachErstellen: () -> Unit) {
-        if (_schnellstartLaeuft.value) return
-        _schnellstartLaeuft.value = true
+        if (!_spielstartLaeuft.compareAndSet(false, true)) return
         scope.launch {
             try {
                 val seed = kotlin.random.Random.nextLong()
@@ -1195,7 +1205,7 @@ class LegacySpielKoordinator(
             } catch (fehler: Exception) {
                 _spielFehler.emit("Schnellstart konnte nicht angelegt werden: ${fehler.message}")
             } finally {
-                _schnellstartLaeuft.value = false
+                _spielstartLaeuft.value = false
             }
         }
     }
@@ -1258,16 +1268,21 @@ class LegacySpielKoordinator(
         ladeSpiel(id, nachLaden)
     }
     private fun ladeSpiel(id: Long, nachLaden: () -> Unit) {
+        if (!_spielstartLaeuft.compareAndSet(false, true)) return
         scope.launch(Dispatchers.IO) {
             try {
                 datenbankBereit.await()
                 ladeSpielDaten(id)
                 withContext(Dispatchers.Main) { nachLaden() }
+            } catch (abbruch: java.util.concurrent.CancellationException) {
+                throw abbruch
             } catch (throwable: Throwable) {
                 _spielFehler.emit(
                     throwable.message?.let { "Spielstand konnte nicht geladen werden: $it" }
                         ?: "Spielstand konnte nicht geladen werden."
                 )
+            } finally {
+                _spielstartLaeuft.value = false
             }
         }
     }

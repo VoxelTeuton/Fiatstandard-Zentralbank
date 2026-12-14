@@ -41,12 +41,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val aktionsMenueZustand: StateFlow<AktionsMenueZustand?> = koordinator.aktionsMenueZustand
     val aktionsMenueNavigation: StateFlow<AktionsMenueNavigationZiel?> = koordinator.aktionsMenueNavigation
     val botStatus = koordinator.botStatus
-    val schnellstartLaeuft = koordinator.schnellstartLaeuft
+    val spielstartLaeuft = koordinator.spielstartLaeuft
     fun erstelleSchnellspiel(nachErstellen: () -> Unit) = koordinator.erstelleSchnellspiel(nachErstellen)
     fun botPause(pausiert: Boolean) = koordinator.botPause(pausiert)
 
     val phasenPlan = koordinator.phasenPlan
     val phasenRohstoffBestand = koordinator.phasenRohstoffBestand
+    val planVerlauf = koordinator.planVerlauf
     val planKonflikte = koordinator.planKonflikte
     fun planEintragAendern(id: String, ersatz: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion? = null) = koordinator.planEintragAendern(id, ersatz)
     fun planLegacyPreisAendern(id: String, preis: de.teutonstudio.zentralbank.fachlogik.modell.Geld) = koordinator.planLegacyPreisAendern(id, preis)
@@ -116,8 +117,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun rundenwechselAngezeigt() = koordinator.rundenwechselAngezeigt()
     fun aktualisiereWarenkorb(warenkorb: Map<Rohstoffe, Int>) =
         koordinator.aktualisiereWarenkorb(warenkorb)
-    fun erfasseRohstoffhandel(handel: RohstoffHandel): Boolean =
-        koordinator.erfasseRohstoffhandel(handel)
+    fun erfasseRohstoffhandel(handel: RohstoffHandel, zeichnungen: Map<String, String> = emptyMap()): Boolean =
+        koordinator.erfasseRohstoffhandel(handel, zeichnungen)
     fun emittiereAnleihe(handel: Anleihenhandel): Boolean = koordinator.emittiereAnleihe(handel)
     fun erfasseAnleihenhandel(handel: Anleihenhandel): Boolean =
         koordinator.erfasseAnleihenhandel(handel)

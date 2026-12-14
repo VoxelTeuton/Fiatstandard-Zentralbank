@@ -165,7 +165,7 @@ fun StiftCard(
     }
 }
 
-private fun DrawScope.drawStiftStrich(
+internal fun DrawScope.drawStiftStrich(
     strich: StiftStrich,
     farbe: Color,
     canvasSize: Size

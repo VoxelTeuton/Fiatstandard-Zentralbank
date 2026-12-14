@@ -83,11 +83,12 @@ fun RegelwerkDialogTitel(titel: String, abschnitt: RegelwerkAbschnitt) {
 fun RegelwerkRahmen(
     abschnitt: RegelwerkAbschnitt,
     modifier: Modifier = Modifier,
+    leiste: Boolean = true,
     inhalt: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalRegelwerkAbschnitt provides abschnitt) {
         Column(modifier.fillMaxSize()) {
-            Surface(tonalElevation = 2.dp) {
+            if (leiste) Surface(tonalElevation = 2.dp) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), horizontalArrangement = Arrangement.End) {
                     KatalogSchaltflaeche()
                     RegelwerkSchaltflaeche(abschnitt)
@@ -95,5 +96,25 @@ fun RegelwerkRahmen(
             }
             Box(Modifier.weight(1f)) { inhalt() }
         }
+    }
+}
+
+@Composable
+internal fun Regelbuch(schliessen: () -> Unit) {
+    var katalog by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    when (katalog) {
+        true -> KatalogDialog(beiSchliessen = schliessen)
+        false -> RegelwerkDialog(LocalRegelwerkAbschnitt.current, schliessen)
+        null -> AlertDialog(
+            onDismissRequest = schliessen,
+            title = { Text("Regelbuch") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { katalog = true }, modifier = Modifier.fillMaxWidth()) { Text("Interaktiver Katalog") }
+                    OutlinedButton(onClick = { katalog = false }, modifier = Modifier.fillMaxWidth()) { Text("Regelwerk als PDF") }
+                }
+            },
+            confirmButton = { TextButton(onClick = schliessen) { Text("Schließen") } },
+        )
     }
 }
