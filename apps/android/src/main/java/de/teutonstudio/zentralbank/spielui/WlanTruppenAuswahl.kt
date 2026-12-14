@@ -9,8 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielDialog
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import kotlinx.coroutines.CancellationException
 
@@ -43,7 +43,7 @@ internal fun WlanTruppenAuswahl(
             catch (fehler: Exception) { Result.failure(fehler) }
         }
     }
-    Dialog(onDismissRequest = beiSchliessen, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    SpielDialog(onDismissRequest = beiSchliessen, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Truppen bewegen", style = MaterialTheme.typography.titleLarge)

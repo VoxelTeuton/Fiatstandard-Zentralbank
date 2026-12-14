@@ -79,9 +79,15 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.schnittstelle.DiagrammLegendenEintrag
 import de.teutonstudio.zentralbank.schnittstelle.UmschaltbareDiagrammLegende
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.SaldoBauwerke
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebauteBauteile
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.bauteilIconPfadOderNull
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.RohstoffBestandsGruppen
+import de.teutonstudio.zentralbank.schnittstelle.theme.Elfenbein
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielTaste
+import de.teutonstudio.zentralbank.schnittstelle.theme.Zeichen
+import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
 import de.teutonstudio.zentralbank.spielbrett.KartenSpielBildschirm
 import de.teutonstudio.zentralbank.spielbrett.alsStartbauAktion
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielrandLayout
@@ -533,9 +539,9 @@ private fun WlanKopfLeiste(
     rohstoffPlan: de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand?,
 ) {
     Surface(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+        color = blattFarben.kopf,
+        contentColor = Elfenbein,
     ) {
         Row(
             modifier = Modifier.padding(8.dp).horizontalScroll(rememberScrollState()),
@@ -556,7 +562,8 @@ private fun WlanKopfLeiste(
                 Text("Leitzins ${Basispunkte(beobachtung.markt.leitzinsBasispunkte).zuProzentString()}",
                     style = MaterialTheme.typography.labelSmall)
             }
-            if (beiVorraeten != null) OutlinedButton(onClick = beiVorraeten) { Text("Vorräte") }
+            LocalEntwuerfeOeffnen.current?.let { SpielTaste("Entwürfe", Zeichen.Blatt, beiKlick = it) }
+            if (beiVorraeten != null) SpielTaste("Vorräte", Zeichen.Lager, beiKlick = beiVorraeten)
             RohstoffBestandsGruppen(rohstoffPlan) { rohstoff ->
                 spieler.rohstoffe.firstOrNull { it.rohstoff == rohstoff }?.menge ?: 0
             }
@@ -619,7 +626,10 @@ private fun WlanSaldo(beobachtung: SpielBeobachtung) {
                     Text(spieler.name, style = MaterialTheme.typography.titleMedium)
                     Text("Geld: ${spieler.geld.zuMarkString()} · Marktwert: ${spieler.marktwert.zuMarkString()}")
                     Text("Rohstoffe: ${spieler.rohstoffe.filter { it.menge > 0 }.joinToString { "${it.rohstoff.anzeigename()} ${it.menge}" }.ifBlank { "keine" }}")
-                    Text("Bauteile: ${spieler.bauteile.filter { it.menge > 0 }.joinToString { "${it.bauteil.anzeigename()} ${it.menge}" }.ifBlank { "keine" }}")
+                    SaldoBauwerke(gebauteBauteile(
+                        spieler.bauteile.associate { it.bauteil to it.menge },
+                        beobachtung.startaufstellung?.restbestand?.get(spieler.id),
+                    ))
                 }
             }
         }

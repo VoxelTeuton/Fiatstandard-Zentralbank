@@ -6,9 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
+import de.teutonstudio.zentralbank.spielui.BlattBereich
+import de.teutonstudio.zentralbank.spielui.Darstellung
+import de.teutonstudio.zentralbank.spielui.SpielVollbildDialog
 
 /** Fachliche Kennungen bleiben bei Textänderungen stabil; Seiten entstehen beim PDF-Satz. */
 enum class RegelwerkAbschnitt(val kennung: String) {
@@ -44,17 +47,10 @@ fun zeigeHandbuch(
 /** Der Inhalt bleibt während des Lesens im Bestand, einschließlich unbestätigter Eingaben. */
 @Composable
 fun RegelwerkDialog(abschnitt: RegelwerkAbschnitt, beiSchliessen: () -> Unit) {
-    Dialog(
-        onDismissRequest = beiSchliessen,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Verfassung des Lebensraums", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = beiSchliessen) { Text("Schließen") }
-                }
-                zeigeHandbuch(Modifier.weight(1f), abschnitt)
+    SpielVollbildDialog("Verfassung des Lebensraums", beiSchliessen, darstellung = Darstellung.REGELBUCH) {
+        BlattBereich {
+            Leseblatt(Modifier.fillMaxSize()) {
+                zeigeHandbuch(Modifier.fillMaxSize(), abschnitt)
             }
         }
     }
@@ -64,9 +60,10 @@ fun RegelwerkDialog(abschnitt: RegelwerkAbschnitt, beiSchliessen: () -> Unit) {
 fun RegelwerkSchaltflaeche(
     abschnitt: RegelwerkAbschnitt = LocalRegelwerkAbschnitt.current,
     modifier: Modifier = Modifier,
+    farbe: Color = MaterialTheme.colorScheme.primary,
 ) {
     var offen by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { offen = true }, modifier = modifier) { Text("Regelwerk") }
+    TextButton(onClick = { offen = true }, modifier = modifier) { Text("Regelwerk", color = farbe) }
     if (offen) RegelwerkDialog(abschnitt) { offen = false }
 }
 
@@ -88,10 +85,10 @@ fun RegelwerkRahmen(
 ) {
     CompositionLocalProvider(LocalRegelwerkAbschnitt provides abschnitt) {
         Column(modifier.fillMaxSize()) {
-            if (leiste) Surface(tonalElevation = 2.dp) {
+            if (leiste) Surface(color = blattFarben.kopf, contentColor = Elfenbein) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), horizontalArrangement = Arrangement.End) {
                     KatalogSchaltflaeche()
-                    RegelwerkSchaltflaeche(abschnitt)
+                    RegelwerkSchaltflaeche(abschnitt, farbe = Elfenbein)
                 }
             }
             Box(Modifier.weight(1f)) { inhalt() }
@@ -107,14 +104,17 @@ internal fun Regelbuch(schliessen: () -> Unit) {
         false -> RegelwerkDialog(LocalRegelwerkAbschnitt.current, schliessen)
         null -> AlertDialog(
             onDismissRequest = schliessen,
+            containerColor = blattFarben.kopf,
+            titleContentColor = Elfenbein,
+            textContentColor = Elfenbein,
             title = { Text("Regelbuch") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { katalog = true }, modifier = Modifier.fillMaxWidth()) { Text("Interaktiver Katalog") }
-                    OutlinedButton(onClick = { katalog = false }, modifier = Modifier.fillMaxWidth()) { Text("Regelwerk als PDF") }
+                    SpielTaste("Interaktiver Katalog", Zeichen.Buch, Modifier.fillMaxWidth(), betont = true) { katalog = true }
+                    SpielTaste("Regelwerk als PDF", Zeichen.Blatt, Modifier.fillMaxWidth(), rahmen = Gold) { katalog = false }
                 }
             },
-            confirmButton = { TextButton(onClick = schliessen) { Text("Schließen") } },
+            confirmButton = { TextButton(onClick = schliessen) { Text("Schließen", color = Elfenbein) } },
         )
     }
 }

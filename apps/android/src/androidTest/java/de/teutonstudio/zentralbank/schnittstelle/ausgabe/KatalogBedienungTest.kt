@@ -64,7 +64,7 @@ class KatalogBedienungTest {
         suche.performTextReplacement("Stahlfabrik")
         detail("Stahlfabrik").assertIsDisplayed()
         suche.performTextReplacement("xyzkeinTreffer")
-        compose.onNodeWithText("Keine Treffer in Wirtschaft", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Keine Treffer im Regelbuch", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("katalog-detail").assertDoesNotExist()
         compose.onNodeWithText("Suche löschen").performClick()
         detail("Geschäftsbank").assertIsDisplayed()
@@ -184,7 +184,10 @@ class KatalogBedienungTest {
         detail("Belagerungsbestand verworfen").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("Wirtschaft").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("katalog-eintrag-RAFFINERIE").assertDoesNotExist()
+        compose.onNodeWithText("Wirtschaft").performClick()
         compose.onNodeWithTag("katalog-eintrag-RAFFINERIE").assertIsSelected()
+        compose.onNodeWithText("Infrastruktur").performClick()
         compose.onNodeWithText("Infrastruktur").performClick()
         compose.onNodeWithTag("katalog-eintrag-FRACHTSCHIFF").assertIsSelected()
 
@@ -214,6 +217,39 @@ class KatalogBedienungTest {
         detail("Ins Reichslager übertragen · 1 Kohle").performScrollTo().assertIsDisplayed()
         detail("Zurück").performScrollTo().performClick()
         detail("Örtliches Lager · 1 Kohle").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun gruppenLassenSichUnabhaengigOeffnenUndDurchsuchen() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) } }
+        val wirtschaft = compose.onNodeWithTag("katalog-gruppe-WIRTSCHAFT")
+        val infrastruktur = compose.onNodeWithTag("katalog-gruppe-INFRASTRUKTUR")
+        val bank = compose.onNodeWithTag("katalog-eintrag-GESCHAEFTSBANK")
+        val bahnhof = compose.onNodeWithTag("katalog-eintrag-BAHNHOF")
+        bank.assertIsDisplayed()
+        bahnhof.assertDoesNotExist()
+        infrastruktur.performClick()
+        bank.assertIsDisplayed()
+        bahnhof.assertIsDisplayed()
+        restore.emulateSavedInstanceStateRestore()
+        bank.assertIsDisplayed()
+        bahnhof.assertIsDisplayed()
+        wirtschaft.performClick()
+        bank.assertDoesNotExist()
+        bahnhof.assertIsDisplayed()
+        infrastruktur.performClick()
+        bahnhof.assertDoesNotExist()
+        val suche = compose.onNodeWithText("Im Regelbuch suchen")
+        suche.performTextReplacement("Bohrinsel")
+        compose.onNodeWithTag("katalog-eintrag-BOHRINSEL").assertIsDisplayed().assertIsSelected()
+        detail("Bohrinsel").assertIsDisplayed()
+        suche.performTextReplacement("")
+        bank.assertDoesNotExist()
+        bahnhof.assertDoesNotExist()
+        wirtschaft.performClick()
+        waehlen("BOHRINSEL")
+        detail("Bohrinsel").assertIsDisplayed()
     }
 
     private fun waehlen(id: String) {

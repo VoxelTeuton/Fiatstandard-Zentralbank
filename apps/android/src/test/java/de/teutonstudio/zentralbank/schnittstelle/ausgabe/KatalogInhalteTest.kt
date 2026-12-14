@@ -27,6 +27,8 @@ class KatalogInhalteTest {
             KriegsEinheitTyp.entries.map { it.name }.toSet() + setOf("BELAGERUNG", "WIRTSCHAFTSTRENNUNG"),
             KatalogBereich.MILITAER.eintraege().map { it.id }.toSet(),
         )
+        assertEquals(de.teutonstudio.zentralbank.R.drawable.wirtschaftseinheit_bohrinsel,
+            wirtschaft.single { it.id == "BOHRINSEL" }.symbol)
         for (bereich in KatalogBereich.entries) {
             val eintraege = bereich.eintraege()
             assertEquals(eintraege.size, eintraege.distinctBy { it.id }.size)

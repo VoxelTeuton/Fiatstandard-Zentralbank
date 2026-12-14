@@ -42,8 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielDialog
 import de.teutonstudio.zentralbank.daten.karten.KartenAblage
 import de.teutonstudio.zentralbank.daten.karten.KartenReferenz
 import de.teutonstudio.zentralbank.daten.karten.KartenReferenzMetadaten
@@ -178,7 +178,7 @@ fun KartenEditorDialog(
         verlaufIndex = verlauf.lastIndex
     }
 
-    Dialog(
+    SpielDialog(
         onDismissRequest = { if (!wirdGespeichert) abbrechen() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,

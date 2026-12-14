@@ -78,6 +78,7 @@ fun CZBOracleRechnerTheme(
         else -> LightColorScheme
     }
 
+    Vollbildmodus()
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,

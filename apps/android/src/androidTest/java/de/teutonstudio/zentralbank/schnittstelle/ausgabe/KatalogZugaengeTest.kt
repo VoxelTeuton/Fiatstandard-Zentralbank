@@ -4,6 +4,8 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.WindowInsets
+import android.view.inspector.WindowInspector
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,20 +31,18 @@ class KatalogZugaengeTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             regelbuchOeffnen()
             warteAufModell("Geschäftsbank")
-            if (InstrumentationRegistry.getArguments().getString("bilder") == "true") {
-                val test = InstrumentationRegistry.getInstrumentation()
-                SystemClock.sleep(1600) // Auf den ersten gerenderten Filament-Frame warten.
-                test.uiAutomation.waitForIdle(400, 4000)
-                val bild = test.uiAutomation.takeScreenshot()
-                java.io.File(test.targetContext.getExternalFilesDir(null), "regelbuch.png").outputStream().use {
-                    bild.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-                }
-                bild.recycle()
-            }
+            pruefeVollbild("Katalog")
+            bild("regelbuch")
+            scrolleBisSichtbar("Bohrinsel")
+            tippe("Bohrinsel")
+            warteAufModell("Bohrinsel")
+            bild("bohrinsel")
             tippe("Infrastruktur")
             warteAufModell("Bahnhof")
             tippe("Großbahnhof")
             warteAufModell("Großbahnhof")
+            bild("gruppen")
+            tippe("Wirtschaft")
             tippe("Militär")
             warteAufModell("Panzer")
             tippe("Belagerung")
@@ -56,9 +56,12 @@ class KatalogZugaengeTest {
     fun katalogeSindImHauptmenueUndInLokalenPartienErreichbar() {
         ActivityScenario.launch(MainActivity::class.java).use {
             warteAufSichtbarenText("Schnellspiel")
+            pruefeVollbild("Hauptmenü")
             katalogOeffnenUndSchliessen()
             tippe("Schnellspiel")
             warteAufSichtbarenText("Brett")
+            pruefeVollbild("Brett")
+            bild("ressourcen")
             tippe("Mehr")
             katalogOeffnenUndSchliessen()
         }
@@ -122,6 +125,7 @@ class KatalogZugaengeTest {
                 assertTrue(WlanMehrspielerLaufzeit.zustand.value.fehler.orEmpty(), verbunden)
                 ActivityScenario.launch(WlanMehrspielerActivity::class.java).use {
                     warteAufSichtbarenText("Ansicht: WLAN-Test")
+                    pruefeVollbild("WLAN")
                     katalogOeffnenUndSchliessen(wlan = true)
                 }
             }
@@ -129,6 +133,52 @@ class KatalogZugaengeTest {
             WlanMehrspielerLaufzeit.verbindungVerlassen()
             runBlocking { ablage.spielLoeschen(spielId) }
         }
+    }
+
+    @Test
+    fun regelbuchUndPdfBehaltenBeimFensterwechselDasVollbild() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tippe("Regelbuch")
+            warteAufSichtbarenText("Regelwerk als PDF")
+            bild("regelbuch-auswahl")
+            pruefeVollbild("Regelbuch-Auswahl")
+            tippe("Regelwerk als PDF")
+            warteAufSichtbarenText("Inhalt")
+            pruefeVollbild("Regelwerk")
+            bild("regelwerk-pdf")
+            tippe("Schließen")
+            warteAufSichtbarenText("Schnellspiel")
+            pruefeVollbild("Zurück im Hauptmenü")
+        }
+    }
+
+    private fun pruefeVollbild(ort: String) {
+        val test = InstrumentationRegistry.getInstrumentation()
+        val frist = SystemClock.uptimeMillis() + 4000
+        do {
+            var vollbild = false
+            test.runOnMainSync {
+                val fenster = WindowInspector.getGlobalWindowViews().firstOrNull { it.hasWindowFocus() }
+                val abstand = fenster?.rootWindowInsets ?: return@runOnMainSync
+                vollbild = !abstand.isVisible(WindowInsets.Type.statusBars()) &&
+                    !abstand.isVisible(WindowInsets.Type.navigationBars())
+            }
+            if (vollbild) return
+            SystemClock.sleep(100)
+        } while (SystemClock.uptimeMillis() < frist)
+        error("Kein fokussiertes Vollbild ohne Status- und Navigationsleiste bei $ort")
+    }
+
+    private fun bild(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("bilder") != "true") return
+        val test = InstrumentationRegistry.getInstrumentation()
+        SystemClock.sleep(1600) // Auf den ersten gerenderten Filament-Frame warten.
+        test.uiAutomation.waitForIdle(400, 4000)
+        val bild = test.uiAutomation.takeScreenshot()
+        java.io.File(test.targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+            bild.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bild.recycle()
     }
 
     private fun regelbuchOeffnen() {

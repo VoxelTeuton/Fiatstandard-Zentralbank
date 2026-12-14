@@ -74,6 +74,9 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import de.teutonstudio.zentralbank.R
 
 import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
+import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.datenbank.Bauteil
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
 import de.teutonstudio.zentralbank.datenbank.Spiel
@@ -260,10 +263,17 @@ fun zeigeSpieler(
             ) {
                 spiel.spielerListe.forEach { spieler ->
                     val farbe = siedlerFarben[spieler] ?: Color.Black
+                    val fachSpieler = spielZustand?.spieler?.firstOrNull { it.name == spieler.name }
+                    val rest = if (spielZustand?.spielabschnitt == Spielabschnitt.RUNDE_NULL && fachSpieler != null) {
+                        spielZustand.rundeNullRestbestand?.get(fachSpieler.id)
+                    } else null
                     zeigeSpielerDaten(
                         siedlerName = spieler.name,
                         siedlerFarbe = farbe,
-                        siedlerBauteile = spieler.erhalteBauSaldoZurRunde(),
+                        bauwerke = gebauteBauteile(
+                            fachSpieler?.bauteile ?: spieler.erhalteBauSaldoZurRunde().mapKeys { it.key.zuBauteilTyp() },
+                            rest,
+                        ),
                         ablauf = spiel.erhalteSpielerAblauf(spieler),
                         laufendeKriege = spielZustand?.laufendeKriegeFuer(spieler.name).orEmpty(),
                         istBearbeitbar = false,
@@ -414,6 +424,7 @@ fun zeigeSpielerDaten(
     ablauf: List<SpielerAblaufEintrag> = emptyList(),
     laufendeKriege: List<LaufenderKriegAnzeige> = emptyList(),
     istBearbeitbar: Boolean = true,
+    bauwerke: Map<BauteilTyp, Int>? = null,
     onManipulateData: (String, Bauteil, Boolean) -> Unit
 ) {
     val isPlayerExpanded = remember { mutableStateOf(false) }
@@ -482,27 +493,7 @@ fun zeigeSpielerDaten(
                         }
                     }
                 } else {
-                    val belegteBauteile = Bauteil.entries
-                        .map { it to (playerBauteilAmount[it] ?: 0) }
-                        .filter { (_, anzahl) -> anzahl != 0 }
-
-                    if (belegteBauteile.isEmpty()) {
-                        Text(text = "Keine Bauteile", modifier = ModiPad5.fillMaxWidth())
-                    } else {
-                        belegteBauteile.take(5).forEach { (bauteil, anzahl) ->
-                            BauteilMengenZeile(
-                                bezeichnung = bauteil.anzeigeText,
-                                anzahl = anzahl,
-                            )
-                        }
-
-                        if (belegteBauteile.size > 5) {
-                            Text(
-                                text = "+ ${belegteBauteile.size - 5} weitere",
-                                modifier = ModiPad5.fillMaxWidth(),
-                            )
-                        }
-                    }
+                    SaldoBauwerke(bauwerke ?: playerBauteilAmount.mapKeys { it.key.zuBauteilTyp() })
                 }
             }
         }

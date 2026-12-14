@@ -2,8 +2,7 @@ package de.teutonstudio.zentralbank.spielui
 
 import androidx.activity.compose.BackHandler
 import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,18 +17,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,14 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import de.teutonstudio.zentralbank.R
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import java.util.UUID
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -256,6 +249,9 @@ object SpielEventReducer {
     )
 }
 
+// Datenseiten und die laufende Phase bleiben über ihre normalen Menüpunkte erreichbar.
+internal val LocalEntwuerfeOeffnen = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun SpielEventHost(
     arbeitsbereich: SpielEventArbeitsbereich,
@@ -272,8 +268,13 @@ fun SpielEventHost(
     val minimieren = { beiAenderung(SpielEventReducer.minimieren(arbeitsbereich)) }
     BackHandler(enabled = randEvent != null, onBack = minimieren)
 
-    Column(modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+    val entwuerfe = arbeitsbereich.events.filter {
+        it.id != aktiv?.id && !it.istPhase && it.inhalt !is SpielEventInhalt.Datenseite
+    }
+    var auswahlOffen by remember(arbeitsbereich.aktivesEventId) { mutableStateOf(false) }
+    val oeffnen: (() -> Unit)? = if (entwuerfe.isEmpty()) null else ({ auswahlOffen = true })
+    CompositionLocalProvider(LocalEntwuerfeOeffnen provides oeffnen) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
             val breit = maxWidth >= 640.dp
             val panelBreite = if (breit) 375.dp else maxWidth
             val panelHoehe = if (breit) maxHeight else maxHeight * 0.55f
@@ -350,52 +351,31 @@ fun SpielEventHost(
                 }
             }
         }
+    }
 
-        if (arbeitsbereich.events.isNotEmpty()) Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            shape = MaterialTheme.shapes.large,
-            tonalElevation = 8.dp,
-            shadowElevation = 8.dp,
-        ) {
-            LazyRow(
-                modifier = Modifier.testTag("spiel_eventleiste").padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(arbeitsbereich.events, key = { it.id }) { event ->
-                    val ausgewaehlt = event.id == arbeitsbereich.aktivesEventId
-                    val schaltflaeche: @Composable () -> Unit = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = rememberSpielIcon(eventIcon(event), 24.dp),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit,
-                            )
-                            Text(
-                                eventTitel(event, arbeitsbereich),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (event.veraendert) FontWeight.Bold else FontWeight.Normal,
-                            )
-                            if (event.veraendert || event.ungueltig) {
-                                Badge(containerColor = if (event.ungueltig) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) {
-                                    Text(if (event.ungueltig) "!" else "•")
-                                }
-                            }
+    if (auswahlOffen && entwuerfe.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { auswahlOffen = false },
+            title = { Text("Entwürfe") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().testTag("spiel_entwuerfe")) {
+                    items(entwuerfe, key = { it.id }) { event ->
+                        TextButton(
+                            onClick = {
+                                auswahlOffen = false
+                                beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(eventTitel(event, arbeitsbereich), Modifier.weight(1f))
+                            if (event.ungueltig) Text("Ungültig", color = MaterialTheme.colorScheme.error)
+                            else if (event.veraendert) Text("Geändert")
                         }
                     }
-                    if (ausgewaehlt) Button(onClick = { beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id)) }) {
-                        schaltflaeche()
-                    } else OutlinedButton(onClick = { beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id)) }) {
-                        schaltflaeche()
-                    }
                 }
-            }
-        }
+            },
+            confirmButton = { TextButton(onClick = { auswahlOffen = false }) { Text("Zurück") } },
+        )
     }
 
     if (datenseite != null) {
@@ -436,18 +416,6 @@ fun SpielEventHost(
             },
             dismissButton = { TextButton(onClick = { verwerfen = null }) { Text("Behalten") } },
         )
-    }
-}
-
-private fun eventIcon(event: SpielEvent): Int = when (val inhalt = event.inhalt) {
-    is SpielEventInhalt.Phase, is SpielEventInhalt.Aktionsentwurf, is SpielEventInhalt.Kartenentwurf -> R.drawable.dice
-    is SpielEventInhalt.Handelsentwurf -> R.drawable.handel
-    is SpielEventInhalt.Anleiheentwurf -> R.drawable.anleihe
-    is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
-        EventDatenseite.SALDO -> R.drawable.saldo
-        EventDatenseite.SCHULDEN -> R.drawable.debt
-        EventDatenseite.MARKTPLATZ -> R.drawable.market
-        EventDatenseite.AUSSENHANDEL -> R.drawable.foreign
     }
 }
 

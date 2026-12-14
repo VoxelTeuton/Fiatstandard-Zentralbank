@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import de.teutonstudio.zentralbank.datenbank.*
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.Spielmenü
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.HandelDialog
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.AnleiheDialog
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
@@ -46,12 +48,21 @@ class EventArbeitsbereichLastTest {
             compose.onNodeWithText("Minimieren").performClick()
             compose.onNode(isDialog()).assertDoesNotExist()
             compose.onNodeWithText("Spielbrett").assertIsDisplayed()
-            compose.onNode(hasText(name) and hasClickAction()).performClick()
+            compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
+            compose.runOnIdle { bereich = SpielEventReducer.datenseiteOeffnen(bereich, seite) }
             compose.onNodeWithText("${seite.name} 1").assertIsDisplayed()
             compose.onNodeWithText("Schließen").performClick()
             compose.onNode(isDialog()).assertDoesNotExist()
             compose.onNodeWithText(name).assertDoesNotExist()
         }
+    }
+
+    private fun entwurfOeffnen(id: String, titel: String) {
+        compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
+        compose.onNodeWithText("Mehr").performScrollTo().performClick()
+        compose.onNodeWithText("Entwürfe").performClick()
+        compose.onNodeWithTag("spiel_entwuerfe").performScrollToKey(id)
+        compose.onNode(hasClickAction() and hasText(titel)).performClick()
     }
 
     @Test
@@ -61,8 +72,9 @@ class EventArbeitsbereichLastTest {
         var bereich by mutableStateOf(SpielEventArbeitsbereich("a0", events))
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
-                Text("Spielbrett")
-                fenster(PaddingValues())
+                Spielmenü(SpielZustand(spieler = emptyList()), "", null, {
+                    bereich = SpielEventReducer.umschalten(bereich, "phase")
+                }, {}, {}, phasenAktionAktiv = false, kartenInhalt = fenster)
             }) { event, aendern ->
                 val inhalt = event.inhalt as? SpielEventInhalt.Anleiheentwurf
                 if (inhalt == null) Text("Phaseninhalt") else AnleiheDialog(
@@ -78,12 +90,9 @@ class EventArbeitsbereichLastTest {
         compose.onNodeWithText("Sondervermögen / Nennwert (ℳ)").performTextReplacement("2147483648")
         compose.onNodeWithText("Unvermögen / Zahlung je Runde (ℳ)").performTextClearance()
         compose.onNodeWithText("Laufzeit (Runden)").performTextReplacement("7")
-        val leiste = compose.onNodeWithTag("spiel_eventleiste")
-        leiste.performScrollToIndex(63)
-        compose.onNode(hasClickAction() and hasText("Anleihe 63")).performClick()
+        entwurfOeffnen("a62", "Anleihe 63")
         compose.onNodeWithText("Sondervermögen / Nennwert (ℳ)").performTextReplacement("999")
-        leiste.performScrollToIndex(1)
-        compose.onNode(hasClickAction() and hasText("Anleihe 1")).performClick()
+        entwurfOeffnen("a0", "Anleihe 1")
         compose.onNodeWithText("Sondervermögen / Nennwert (ℳ)").assertTextContains("2147483648")
         val zins = compose.onNodeWithText("Unvermögen / Zahlung je Runde (ℳ)").fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
@@ -102,8 +111,9 @@ class EventArbeitsbereichLastTest {
         val start = SystemClock.elapsedRealtimeNanos()
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             SpielEventHost(bereich, { bereich = it }, spielbrett = { fenster ->
-                Text("Spielbrett")
-                fenster(PaddingValues())
+                Spielmenü(SpielZustand(spieler = emptyList()), "", null, {
+                    bereich = SpielEventReducer.umschalten(bereich, "phase")
+                }, {}, {}, phasenAktionAktiv = false, kartenInhalt = fenster)
             }) { event, aendern ->
                 val inhalt = event.inhalt as? SpielEventInhalt.Handelsentwurf
                 if (inhalt == null) Text("Phaseninhalt") else HandelDialog(
@@ -122,26 +132,23 @@ class EventArbeitsbereichLastTest {
             }
         } }
         compose.waitForIdle()
-        Log.i("UI_LASTTEST", "eventleiste_64_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
+        Log.i("UI_LASTTEST", "entwuerfe_64_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         val menge = compose.onNodeWithText("Menge (Stk)")
         menge.performTextReplacement("37")
         compose.onNodeWithText("Gesamtpreis (ℳ)").performTextReplacement("12345")
         // Noch unvollständige Eingabe muss ebenso wie gültige Daten erhalten bleiben.
         menge.performTextClearance()
         val wechselStart = SystemClock.elapsedRealtimeNanos()
-        val leiste = compose.onNodeWithTag("spiel_eventleiste")
-        leiste.performScrollToIndex(63)
-        compose.onNode(hasClickAction() and hasText("Handel 63")).performClick()
+        entwurfOeffnen("h62", "Handel 63")
         compose.waitForIdle()
-        Log.i("UI_LASTTEST", "eventleiste_64_letzter_editor_ms=${(SystemClock.elapsedRealtimeNanos() - wechselStart) / 1e6}")
+        Log.i("UI_LASTTEST", "entwuerfe_64_letzter_editor_ms=${(SystemClock.elapsedRealtimeNanos() - wechselStart) / 1e6}")
         compose.onNodeWithText("Menge (Stk)").performTextReplacement("43")
-        leiste.performScrollToIndex(1)
-        compose.onNode(hasClickAction() and hasText("Handel 1")).performClick()
+        entwurfOeffnen("h0", "Handel 1")
         // Das Textfeld darf die zuvor gelöschte Zahl nicht aus dem Entwurfsmodell restaurieren.
         val eingabe = compose.onNodeWithText("Menge (Stk)").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
         assertEquals("", eingabe)
         compose.onNodeWithText("Gesamtpreis (ℳ)").assertTextContains("12345")
-        val bild = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "eventleiste-64.png")
+        val bild = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "entwuerfe-64.png")
         bild.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
         compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithText("Entwurf verwerfen?").assertIsDisplayed()
@@ -149,10 +156,11 @@ class EventArbeitsbereichLastTest {
         compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithText("Verwerfen").performClick()
         compose.runOnIdle { assertEquals(63, bereich.events.size); assertFalse(bereich.events.any { it.id == "h0" }) }
-        leiste.performScrollToIndex(0)
-        compose.onNode(hasClickAction() and hasText("Epizug")).performClick()
+        compose.onNodeWithTag("spiel-bereich:AKTIONEN").performClick()
+        compose.onNodeWithText("Phaseninhalt").assertIsDisplayed()
         compose.onAllNodesWithText("Schließen").assertCountEquals(0)
         compose.onNodeWithText("Minimieren").performClick()
-        compose.onNodeWithText("Spielbrett").assertIsDisplayed()
+        compose.onNodeWithText("Brett").assertIsDisplayed()
+        compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
     }
 }

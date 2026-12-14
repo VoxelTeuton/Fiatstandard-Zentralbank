@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELLE = ROOT / "assets/3d/spielbrett/glb"
 AUSGABE = ROOT / "apps/android/src/main/res/drawable"
 GRUPPEN = {
-    "wirtschaftseinheit": ("bohrturm", "eisenmine", "foerster", "geschaeftsbank", "kohlemine",
+    "wirtschaftseinheit": ("bohrinsel", "bohrturm", "eisenmine", "foerster", "geschaeftsbank", "kohlemine",
                            "lehmmine", "raffinerie", "stahlfabrik", "synthetik_raffinerie",
                            "viehhof", "ziegelbrenner", "angler", "lager"),
     "verwaltungsstandort": ("bahnhof", "grossbahnhof", "hafen", "grosshafen", "hauptbahnhof"),

@@ -49,6 +49,12 @@ class WlanArbeitsbereichLastTest {
             assertEquals(direkte.last().toString(), (aktiv.inhalt as SpielEventInhalt.Aktionsentwurf).felder["aktion"])
         }
         compose.onNodeWithText("Minimieren").performClick()
+        compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
+        compose.onNodeWithText("Entwürfe").performScrollTo().performClick()
+        compose.onNodeWithTag("spiel_entwuerfe").assertIsDisplayed()
+        compose.onNodeWithText("Aktion").performClick()
+        compose.onNodeWithText("Übernehmen").assertIsDisplayed()
+        compose.onNodeWithText("Minimieren").performClick()
         compose.onNodeWithText("Aktionen").performClick()
         // 6.144 ortsgebundene Aktionen bilden weiterhin ein gemeinsames Werkzeug.
         liste.performScrollToIndex(10002)

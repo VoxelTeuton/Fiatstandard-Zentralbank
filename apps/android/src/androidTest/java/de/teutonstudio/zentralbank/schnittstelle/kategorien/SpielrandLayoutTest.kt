@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
@@ -37,6 +40,7 @@ import de.teutonstudio.zentralbank.spielui.SpielEventHost
 import de.teutonstudio.zentralbank.spielui.SpielEventReducer
 import de.teutonstudio.zentralbank.spielui.SpielUiZustand
 import de.teutonstudio.zentralbank.spielui.WlanPartieHud
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +61,27 @@ class SpielrandLayoutTest {
             }
         }
         pruefeLeisten()
+    }
+
+    @Test
+    fun kopfUndBestandHabenBeiTagUndNachtDieselbeFarbe() {
+        val nacht = mutableStateOf(false)
+        compose.setContent {
+            CZBOracleRechnerTheme(darkTheme = nacht.value) {
+                Spielmenü(zustand, "", null, {}, {}, {}) {}
+            }
+        }
+        fun zeilenmitte(text: String) = compose.onNodeWithText(text).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.center.y.toInt()
+
+        for (dunkel in listOf(false, true)) {
+            compose.runOnIdle { nacht.value = dunkel }
+            val kopf = zeilenmitte("Brett")
+            val bestand = zeilenmitte("Bestand")
+            // Links neben den Texten bleibt der Innenabstand frei von Symbolen und Schrift.
+            val bild = compose.onRoot().captureToImage().asAndroidBitmap()
+            assertEquals("Leistenfarbe bei Nachtmodus $dunkel", bild.getPixel(2, kopf), bild.getPixel(2, bestand))
+        }
     }
 
     @Test
@@ -122,17 +147,17 @@ class SpielrandLayoutTest {
     }
 
     @Test
-    fun botDialogUndFensterleisteLassenAufSchmalemBildschirmAlleInfosErreichbar() {
+    fun schmalesSpielZeigtBotDialogUndSpielaktionenOhneZweiteLeiste() {
         zeigeSpielMitBot(420.dp)
         pruefeBotDialog()
         val bestand = compose.onNodeWithTag("rohstoff-bestand:HOLZ").performScrollTo()
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val fensterkopf = compose.onNodeWithText("Minimieren").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("Geöffnetes Fenster bleibt unterhalb des Kopfs", bestand.bottom <= fensterkopf.top)
-        val info = compose.onNodeWithTag("spiel-bereich:AKTIONEN")
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val fensterleiste = compose.onNodeWithTag("spiel_eventleiste").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("Unterleiste endet oberhalb der Fensterleiste", info.bottom <= fensterleiste.top)
+        compose.onNodeWithTag("spiel-bereich:AKTIONEN").assertIsDisplayed()
+        compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
+        compose.onNodeWithText("Mehr").performScrollTo().performClick()
+        compose.onNodeWithText("Entwürfe").assertDoesNotExist()
     }
 
     @Test
@@ -157,7 +182,9 @@ class SpielrandLayoutTest {
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertIsDisplayed()
         compose.onNodeWithText("Minimieren").performClick()
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertDoesNotExist()
-        compose.onNodeWithText("Marktplatz").performClick()
+        compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
+        handel.performScrollTo().performClick()
+        compose.onNodeWithTag("spiel-bereich:MARKTPLATZ").performClick()
         compose.onNodeWithText("Aktiver Arbeitsbereich").assertIsDisplayed()
         compose.onNodeWithText("Schließen").performClick()
         handel.performScrollTo().performClick()

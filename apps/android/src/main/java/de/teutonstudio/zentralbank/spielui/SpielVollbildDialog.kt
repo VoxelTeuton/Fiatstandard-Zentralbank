@@ -16,11 +16,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 
-internal enum class Darstellung { STANDARD, DOKUMENT, TABELLE, ARTIKEL }
+internal enum class Darstellung { STANDARD, DOKUMENT, TABELLE, ARTIKEL, REGELBUCH }
 
 @Composable
 internal fun SpielVollbildDialog(
@@ -34,13 +33,18 @@ internal fun SpielVollbildDialog(
     inhalt: @Composable () -> Unit,
 ) {
     val zustand = rememberSaveableStateHolder()
-    Dialog(
+    SpielDialog(
         onDismissRequest = beiMinimieren ?: beiSchliessen,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val standard = darstellung == Darstellung.STANDARD
         val farben = blattFarben
-        Surface(modifier.fillMaxSize(), color = if (standard) MaterialTheme.colorScheme.surface else farben.grund,
+        val grund = when (darstellung) {
+            Darstellung.STANDARD -> MaterialTheme.colorScheme.surface
+            Darstellung.REGELBUCH -> farben.kopf
+            else -> farben.grund
+        }
+        Surface(modifier.fillMaxSize(), color = grund,
             contentColor = if (standard) MaterialTheme.colorScheme.onSurface else Elfenbein) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().background(if (standard) Tannengruen else farben.kopf)) {

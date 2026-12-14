@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Bohrinsel
@@ -20,7 +21,7 @@ internal enum class KatalogBereich(val titel: String) {
 }
 
 internal enum class KatalogPiktogramm {
-    BAHNHOF, FISCH, BOHRINSEL, PANZER, KRIEGSSCHIFF, BELAGERUNG, TRENNUNG, MARK, ANLEIHE,
+    BAHNHOF, FISCH, PANZER, KRIEGSSCHIFF, BELAGERUNG, TRENNUNG, MARK, ANLEIHE,
 }
 
 internal data class KatalogAngabe(val titel: String, val text: String)
@@ -100,7 +101,7 @@ private val wirtschaft = listOf(
         id = "BOHRINSEL",
         titel = "Bohrinsel",
         beschreibung = "Fördert zu Beginn des eigenen Prozugs Rohöl. Eigene Bohrinseln mit einer gemeinsamen Feldkante bilden eine Gruppe. Ein Frachter bringt das Rohöl der ganzen Gruppe zu einem eigenen Hafen.",
-        piktogramm = KatalogPiktogramm.BOHRINSEL,
+        symbol = R.drawable.wirtschaftseinheit_bohrinsel,
         modell = SpielbrettModellAsset.BOHRINSEL,
         rohstoffe = listOf(
             KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", BauteilTyp.BOHRTURM.kosten),
@@ -300,6 +301,9 @@ internal data class KatalogZiel(val bereich: KatalogBereich, val eintrag: Katalo
 
 private val gebaeudeKatalogziele = listOf(KatalogBereich.WIRTSCHAFT, KatalogBereich.INFRASTRUKTUR)
     .flatMap { bereich -> bereich.eintraege().map { KatalogZiel(bereich, it) } }
+
+internal val BauteilTyp.katalogTitel: String
+    get() = gebaeudeKatalogziele.first { it.eintrag.id == name }.eintrag.titel
 
 internal fun gebaeudeKatalogziel(modell: SpielbrettModellAsset?, name: String): KatalogZiel? =
     gebaeudeKatalogziele.firstOrNull { modell != null && it.eintrag.modell == modell }

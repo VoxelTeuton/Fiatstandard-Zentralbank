@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielDialog
 
 fun Modifier.mitAblaufRundentrenner(aktiv: Boolean): Modifier =
     if (!aktiv) {
@@ -62,7 +62,7 @@ fun AblaufDialog(
     val minimaleDialogbreite = minOf(360.dp, maximaleDialogbreite)
     val minimaleDialoghoehe = minOf(360.dp, bildschirmhoehe * 0.60f)
     val maximaleDialoghoehe = bildschirmhoehe * 0.88f
-    Dialog(
+    SpielDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {

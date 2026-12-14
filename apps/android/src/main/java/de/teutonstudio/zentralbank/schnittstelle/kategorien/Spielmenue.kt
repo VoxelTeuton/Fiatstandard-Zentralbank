@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
+import de.teutonstudio.zentralbank.spielui.LocalEntwuerfeOeffnen
 import de.teutonstudio.zentralbank.spielui.UrkundenArchiv
 import de.teutonstudio.zentralbank.fachlogik.modell.belegeFuer
 import androidx.compose.runtime.Composable
@@ -18,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
@@ -96,7 +95,7 @@ fun Spielmenü(
     var urkunden by rememberSaveable(spielerId?.wert) { mutableStateOf(false) }
     val kopf: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
-            BoxWithConstraints(Modifier.fillMaxWidth().background(Tannengruen)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().background(blattFarben.kopf)) {
                 val kompakt = maxWidth < 720.dp
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +114,7 @@ fun Spielmenü(
                         Box {
                             SpielTaste(ziel.titel, ziel.symbol, betont = offen == ziel) { offen = ziel }
                             if (ziel == BrettMenue.BOTS) {
-                                if (offen == ziel) Dialog(onDismissRequest = { offen = null }) {
+                                if (offen == ziel) SpielDialog(onDismissRequest = { offen = null }) {
                                     Surface(shape = MaterialTheme.shapes.large) {
                                         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
                                             kopfRechts?.invoke()
@@ -148,6 +147,7 @@ fun Spielmenü(
                                         Text(listOfNotNull(zugText.takeIf { it.isNotBlank() }, zugZeitText?.let { "$it Uhr" })
                                             .joinToString(" · "), Modifier.padding(16.dp).widthIn(max = 240.dp),
                                             style = MaterialTheme.typography.bodySmall)
+                                        LocalEntwuerfeOeffnen.current?.let { eintrag("Entwürfe", aktion = it) }
                                         eintrag("Regelbuch") { regelbuch = true }
                                         HorizontalDivider()
                                         eintrag("Spielstand beenden", aktion = beiSpielBeenden)
@@ -159,11 +159,11 @@ fun Spielmenü(
                     }
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = blattFarben.kopf, contentColor = Elfenbein) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 48.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bestand", style = MaterialTheme.typography.bodySmall)
+                    Text("Bestand", color = Gold, style = MaterialTheme.typography.bodySmall)
                     MarkSymbol()
                     Text(spieler?.geldkonto?.zuMarkString() ?: "–", style = MaterialTheme.typography.bodyMedium)
                     RohstoffBestandsGruppen(rohstoffPlan) { spieler?.rohstoffe?.get(it) ?: 0 }
@@ -172,7 +172,7 @@ fun Spielmenü(
         }
     }
     val fuss: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().background(Tannengruen).padding(horizontal = 8.dp, vertical = 4.dp),
+        Row(Modifier.fillMaxWidth().background(blattFarben.kopf).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 SpielTaste("Aktionen", Zeichen.Ebenen, Modifier.testTag("spiel-bereich:AKTIONEN"),
@@ -215,12 +215,10 @@ private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: Phasen
     val oben = plan?.phasenstart?.getOrDefault(rohstoff, 0) ?: bestand
     val unten = plan?.mitPlan?.getOrDefault(rohstoff, 0)
     val richtung = unten?.compareTo(requireNotNull(plan).ohnePlan.getOrDefault(rohstoff, 0)) ?: 0
-    val farbschema = MaterialTheme.colorScheme
     val vorschaufarbe = when {
-        richtung < 0 -> farbschema.error
-        richtung > 0 && farbschema.surface.luminance() < 0.5f -> Color(0xFF91E5A5)
-        richtung > 0 -> Color(0xFF146C2E)
-        else -> farbschema.onSurface
+        richtung < 0 -> Color(0xFFFFB694)
+        richtung > 0 -> Color(0xFF91E5A5)
+        else -> LocalContentColor.current
     }
     Surface(
         modifier = Modifier.testTag("rohstoff-bestand:${rohstoff.name}")
@@ -237,7 +235,7 @@ private fun RohstoffBestandsKarte(rohstoff: Rohstoff, bestand: Int, plan: Phasen
             },
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
-        contentColor = farbschema.onSurface,
+        contentColor = LocalContentColor.current,
     ) {
         Row(
             modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
@@ -269,7 +267,7 @@ fun SpielmenueDialog(
     regelwerkAbschnitt: RegelwerkAbschnitt = LocalRegelwerkAbschnitt.current,
     inhalt: @Composable () -> Unit,
 ) {
-    Dialog(
+    SpielDialog(
         onDismissRequest = beiSchliessen,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
