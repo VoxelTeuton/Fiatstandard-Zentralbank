@@ -85,9 +85,23 @@ Ertrag, Versorgung der gesamten Verwaltung, Aufbauressourcen, verfügbare
 Verarbeitungseinsätze und die Erreichbarkeit späterer Kohleproduktion.
 Eine einzelne, isoliert günstig wirkende Platzierung genügt nicht.
 
-Die Suche verwendet bis zu zehn nach Startertrag bewertete Hauptbahnhofkandidaten
-und bis zu sechs zusätzliche Kandidaten mit freien Kohleflächen im Einzugsgebiet,
-sechs Verwaltungsrouten je Kandidat und einen Strahl aus sechs Wirtschaftsaufstellungen. Pro Anlagentyp
+Für den Hauptbahnhof zählt auch der Abstand zum nächsten bereits gesetzten
+Hauptbahnhof eines Menschen oder eines anderen Bots. Der Richtwert in Gitterkanten
+beträgt `2 × √(Landfelder / (6 × Spielerzahl))`. So wächst der gewünschte
+Abstand mit der Landfläche pro Spieler. Stark überlappende Einzugsgebiete
+kosten Punkte. Oberhalb des Richtwerts bringt jeder weitere Schritt weniger
+Punkte. Bei knappen Vorkommen darf ein Bot näher an einem Mitspieler gründen.
+Die Bauabstände der Spielregeln bleiben unverändert.
+
+Bis zu zehn Standorte gelangen nach Rohstoffangebot und Abstand in die engere
+Wahl. Bei frei wählbaren Startanlagen berücksichtigt der Bot dabei verschiedene
+Regionen und bevorzugt Nahrung, Kohle und Holz im ersten Ring. In der fertigen
+Aufstellung zählt die Deckung des Bedarfs stärker als ein Überschuss aus den
+Anlagen eines Nachbarn. Bis zu sechs weitere Standorte mit Kohle im
+Einzugsgebiet werden unabhängig von der ersten Auswahl geprüft.
+
+Je Kandidat prüft der Bot bis zu sechs Verwaltungsrouten und behält bei jedem
+Schritt bis zu sechs Wirtschaftsaufstellungen im Vergleich. Pro Anlagentyp
 werden bis zu drei angeschlossene Flächen untersucht. Verbindungen dürfen bis
 zu sechs neue Schienen umfassen; weitere vorgeschriebene Startschienen werden
 in die vollständige Aufstellung aufgenommen. Alle Schritte einer ausgewählten

@@ -10,13 +10,13 @@ import de.teutonstudio.zentralbank.fachlogik.modell.*
  * Eine getestete Partnerentscheidung ist eine Momentaufnahme, keine Liefergarantie. */
 internal class BotBauBeschaffung(
     private val pruefeProjekt: (SpielZustand,SpielerId) -> Pair<SpielAktion,Pair<Int,String>>? = { stand,id ->
-        val schienen=AktionsAuswertung.erlaubteAktionenVomTyp(stand,id,SpielAktion.SchieneBauen::class).aktionen
-        BotBauPlaner(stand,stand.spieler.single { it.id==id }).schienenProjekt(schienen) ?: run {
+        val aufbau = BotAktionsAuswahl.erlaubteAufbauAktionen(stand, id)
+        BotBauPlaner(stand,stand.spieler.single { it.id==id }).schienenProjekt(aufbau) ?: run {
             // Der Hafenneubauplan prueft bereits die gesamte Strecke, den Bau,
             // echte Importe und zwei eigene Verwaltungszyklen samt Zahlungen.
             // Dieselbe Kandidatensicht wie nach dem echten Kauf: erreichbarer
             // Versorgungsabbau darf in der Hafenprobe nicht verschwinden.
-            BotHafenPlaner().planen(stand,id,BotAktionsAuswahl.erlaubteAufbauAktionen(stand,id))?.takeIf { it.hafenBau!=null }?.let { hafen ->
+            BotHafenPlaner().planen(stand,id,aufbau)?.takeIf { it.hafenBau!=null }?.let { hafen ->
                 hafen.ersteAktion to (6800-hafen.schienen.size*50 to
                     "Importhafen samt Strecke und zwei bezahlbaren Versorgungszyklen erschliessen.")
             }

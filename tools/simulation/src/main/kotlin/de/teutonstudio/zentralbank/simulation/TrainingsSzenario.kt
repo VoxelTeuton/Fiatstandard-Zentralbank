@@ -64,6 +64,7 @@ class KleineWirtschaftsBaseline(
         val ids = spielerNamen.indices.map { SpielerId("spieler-${it + 1}") }
         val karte = kompakteKarte(seed, ids, optionen.startInRundeNull)
         val basis = SpielZustand(
+            dualzugRegelnAktiv = true,
             spieler = spielerNamen.mapIndexed { index, name ->
                 Spieler(
                     id = ids[index],
@@ -174,6 +175,7 @@ class VorlagenSzenario(
             ),
         )
         val basis = SpielZustand(
+            dualzugRegelnAktiv = true,
             spieler = ids.mapIndexed { index, spieler ->
                 Spieler(
                     spieler,

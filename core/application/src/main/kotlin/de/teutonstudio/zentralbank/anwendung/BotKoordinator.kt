@@ -71,7 +71,7 @@ class BotKoordinator(
             return synchronized(sitzung) {
                 if (revision != sitzung.revision || fort != sitzung.botFortschritt) return true
                 sitzung.botFortschritt = fort.copy(
-                    pausiert = true,
+                    pausiert = false,
                     wartetAufMenschen = true,
                     meldung = "Der Bot wartet auf die Antwort auf ein Waffenstillstandsangebot.",
                 )
@@ -106,7 +106,9 @@ class BotKoordinator(
                 if (eigen) sitzung.vorschauZustand else basis
             }
             val phase = "${basis.rundenzähler}:${basis.aktiverSpieler}:${basis.zugStatus?.zugId}:${basis.zugStatus?.phase}:${basis.spielabschnitt}"
-            val aktuell = if (fort.phase == phase) fort else fort.copy(phase = phase, schritte = 0, ausgefuehrt = emptySet(), bauPlan = emptyList())
+            val aktuell = if (fort.phase == phase) fort.copy(wartetAufMenschen = false)
+                else fort.copy(phase = phase, schritte = 0, ausgefuehrt = emptySet(),
+                    bauPlan = emptyList(), wartetAufMenschen = false)
             // Insolvenz/Sieg können bereits in der Vorschau den Spieler oder die Phase wechseln.
             // Dann muss die ursprüngliche Phase atomar gebucht werden, bevor ein weiterer Bot entscheidet.
             val phaseBeendet = eigen && basis.spielabschnitt == Spielabschnitt.REGULAER &&

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.anwendung
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.radiusFuer
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
@@ -118,8 +119,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     }
     private val abbauTypen = BauteilTyp.entries.filter { it.produktionsArt == ProduktionsArt.ABBAU }
     private val einsatzFelder by lazy(LazyThreadSafetyMode.NONE) {
-        k.belegung.ecken.filter { it.besitzer==p.id && it.zustand==BauwerkZustand.INTAKT }
-            .flatMap { KartenAuswertung.felderImEinzugsgebiet(k,it.position,3) }.toSet()
+        k.baufelder(p.id, s.konflikte)
             .filter { it in k.landNachPosition && it !in k.belegung.felderNachPosition }
     }
     private val abbauPlaetze=mutableMapOf<Rohstoff,List<KartenFeld>>()
@@ -182,7 +182,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
 
     fun bewerten(a: SpielAktion): Pair<Int, String>? = when (a) {
         is SpielAktion.HauptbahnhofPlatzieren -> {
-            val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, a.ecke, 3)
+            val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, a.ecke, k.radiusFuer(EckGebaeudeTyp.HAUPTBAHNHOF))
             val grund = potential(gebiet, nurStart = true)
             val versorgung = listOf(BauteilTyp.VIEHHOF, BauteilTyp.KOHLEMINE).sumOf { typ ->
                 if (gebiet.any { geeignet(it, typ) }) 2500 else 0
@@ -205,7 +205,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
                 if (delta > 0 && zukunftVersorgt(neu)) (700 + delta) to
                     "Verwaltung erschließt zusätzlichen Ertrag nach Abzug ihrer Versorgung."
                 else if (start && a is SpielAktion.EckGebaeudeBauen) {
-                    val gebiet = KartenAuswertung.felderImEinzugsgebiet(nk, a.ecke, 1)
+                    val gebiet = KartenAuswertung.felderImEinzugsgebiet(nk, a.ecke, nk.radiusFuer(a.typ))
                     (800 + potential(gebiet, nurStart = true)) to "Vorgegebenen Startbahnhof an nutzbare Flächen anschließen."
                 } else null
             }
@@ -588,8 +588,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         repeat(3) {
             val kandidaten = strahl.flatMap { stand ->
                 val nk = requireNotNull(stand.karte)
-                val felder = nk.belegung.ecken.filter { it.besitzer == p.id && it.zustand == BauwerkZustand.INTAKT }
-                    .flatMap { KartenAuswertung.felderImEinzugsgebiet(nk, it.position, 3) }.toSet()
+                val felder = nk.baufelder(p.id, stand.konflikte)
                 felder.filter { feld -> feld !in nk.belegung.felderNachPosition &&
                     (KartenAuswertung.transportWeg(nk, feld, p.id, stand.konflikte)?.anschlussStaerke ?: 0) > staerke(feld)
                 }.flatMap { feld -> abbauTypen.filter { typ -> geeignet(feld, typ) && typ.ertrag.keys.any { gewicht(it) > 0 } }
@@ -740,9 +739,9 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             }
         }
         val kandidaten = routen.filter { route ->
-            k.belegung.ecken.none { kantenAbstand(it.position, route.ziel, 2) != null }
+            k.freierVerwaltungsstandort(route.ziel)
         }.map { route ->
-            val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, route.ziel, 1)
+            val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, route.ziel, k.radiusFuer(EckGebaeudeTyp.BAHNHOF))
             val vorhandene = gebiet.filter { staerke(it) == 0 }.sumOf { feld ->
                 val typ = (k.belegung.felderNachPosition[feld]?.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
                 typ?.ertrag?.entries?.sumOf { (r, n) -> gewicht(r) * n } ?: 0

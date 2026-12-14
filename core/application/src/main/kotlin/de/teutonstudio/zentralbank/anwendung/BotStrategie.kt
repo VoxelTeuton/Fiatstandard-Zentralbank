@@ -221,12 +221,17 @@ class BotStrategie {
             is SpielAktion.ProzugVarianteAnwenden -> return null // Schrittweise planen und nach jeder Änderung neu prüfen.
             is SpielAktion.VerarbeitungAusfuehren -> {
                 val fehlend = plan?.fehlendeRohstoffe.orEmpty()
-                val produkt = plan?.produktionsStandorte?.find { it.standort.feld == a.feld }
+                val ertragsarten = if (prozug) {
+                    plan?.produktionsStandorte?.find { it.standort.feld == a.feld }?.ertragJeLauf.orEmpty().keys
+                } else {
+                    val anlage = s.karte?.belegung?.felderNachPosition?.get(a.feld)?.anlage as? FeldAnlage.Wirtschaftsregion
+                    anlage?.bauteil?.ertrag.orEmpty().keys
+                }
                 val verwaltung=zug?.prozug?.verwaltungsVerpflichtungen.orEmpty().flatMap { it.bedarf.entries }
                     .groupBy({it.key},{it.value}).mapValues { it.value.sum() }
-                val benoetigt=produkt?.ertragJeLauf?.keys?.any { r -> vorrat(r)<produktionsVorratsZiel(r,verwaltung,grundReserve.value) }==true
+                val benoetigt=ertragsarten.any { r -> vorrat(r)<produktionsVorratsZiel(r,verwaltung,grundReserve.value) }
                 if (benoetigt && sicher(a)) return 8500 to "Verarbeitung für einen begrenzten Vorrat mit verfügbaren Einsatzstoffen ausführen."
-                if (produkt?.ertragJeLauf?.keys?.any { it in fehlend } == true) return 9600 to "Verarbeitung deckt noch offene Versorgung."
+                if (ertragsarten.any { it in fehlend }) return 9600 to "Verarbeitung deckt noch offene Versorgung."
                 return null
             }
             is SpielAktion.HandelsangebotAnnehmen -> {

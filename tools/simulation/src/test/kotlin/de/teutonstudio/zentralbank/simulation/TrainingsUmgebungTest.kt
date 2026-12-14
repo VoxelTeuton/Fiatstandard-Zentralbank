@@ -52,7 +52,7 @@ class TrainingsUmgebungTest {
         val umgebung = StandardTrainingsUmgebung(maximaleEntscheidungen = 1)
         val punkt = umgebung.reset(szenario, 1)
         val uebergang = umgebung.step(
-            punkt.aktionsRaum.aktionen.first(),
+            punkt.aktionsRaum.aktionen.first { it is SpielAktion.HandelsangebotErstellen },
         )
 
         assertTrue(uebergang.truncated)

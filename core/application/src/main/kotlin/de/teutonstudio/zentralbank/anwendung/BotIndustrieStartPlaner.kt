@@ -103,8 +103,7 @@ internal class BotIndustrieStartPlaner {
 
     private fun bauten(s: SpielZustand,id: SpielerId,typ: BauteilTyp): List<SpielAktion.AnlageErrichten> {
         val k=s.karte!!
-        val felder=k.belegung.ecken.filter { it.besitzer==id && it.zustand==BauwerkZustand.INTAKT }
-            .flatMap { KartenAuswertung.felderImEinzugsgebiet(k,it.position,3) }.toSet()
+        val felder=k.baufelder(id, s.konflikte)
         val planer=BotBauPlaner(s,s.spieler.single { it.id==id })
         return felder.asSequence().filter { it in k.landNachPosition && it !in k.belegung.felderNachPosition }
             .map { SpielAktion.AnlageErrichten(id,it,FeldAnlage.Wirtschaftsregion(typ)) }

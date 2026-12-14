@@ -18,6 +18,31 @@ class BotKoordinatorTest {
             steuerung = if (i == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH) },
         zugStatus = ZugStatus(1, bot, ZugPhase.Prozug),
     )
+    @Test fun antwortEinesMenschenBlockiertNurBisZurEntscheidung() {
+        val krieg = KriegId("angebot")
+        val basis = start().copy(
+            zugStatus = ZugStatus(1, bot, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)),
+            konflikte = setOf(Konflikt(bot, mensch, krieg)),
+        )
+        val sitzung = SpielSitzung(basis)
+        sitzung.planungsAktionAnwenden(SpielAktion.WaffenstillstandAnbieten(bot, krieg, mensch)).getOrThrow()
+        val wartend = BotKoordinator(sitzung)
+        val revision = sitzung.revision
+        assertFalse(wartend.schritt())
+        assertFalse(sitzung.botFortschritt.pausiert)
+        assertTrue(sitzung.botFortschritt.wartetAufMenschen)
+        assertEquals(revision, sitzung.revision)
+        val wiederDa = sitzung.alsGespeichertesSpiel(1).sitzung()
+        assertTrue(wiederDa.botFortschritt.wartetAufMenschen)
+        wiederDa.planungsAktionAnwenden(SpielAktion.WaffenstillstandAblehnen(mensch, krieg, bot)).getOrThrow()
+        val fortsetzen = BotKoordinator(wiederDa) { _, _, aktionen, _ ->
+            BotEntscheidung(aktionen.single { it == SpielAktion.ZugBeenden }, "Abschluss nach Antwort")
+        }
+        assertTrue(fortsetzen.schritt())
+        assertFalse(wiederDa.botFortschritt.wartetAufMenschen)
+        assertEquals(mensch, wiederDa.zustand.aktiverSpieler)
+    }
+
     @Test fun dreiUndSiebenSpielerUebergebenAnDenMenschenOhneDessenZugAuszufuehren() {
         for (n in listOf(3, 7)) {
             val sitzung = SpielSitzung(start(n))

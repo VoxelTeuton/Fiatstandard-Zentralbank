@@ -2,39 +2,109 @@ package de.teutonstudio.zentralbank.anwendung
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.gitterAbstand
+import de.teutonstudio.zentralbank.fachlogik.auswertung.radiusFuer
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import java.util.ArrayDeque
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Vergleicht vollständige Aufstellungen, nicht isolierte Gebäude.
  * Deterministische Strahlsuche mit endlichem Kandidatenbudget; kein Optimalitätsversprechen. */
 internal class BotStartPlaner {
     private val engine = StandardSpielEngine(false)
     private val standortCache = mutableMapOf<Pair<KartenFeld, BauteilTyp>, Boolean>()
-    private data class Plan(val stand: SpielZustand, val aktionen: List<SpielAktion> = emptyList())
+    private data class Plan(
+        val stand: SpielZustand,
+        val aktionen: List<SpielAktion> = emptyList(),
+        val standort: Standort? = null,
+    )
+    private data class Standort(
+        val aktion: SpielAktion.HauptbahnhofPlatzieren,
+        val rohstoffwert: Int,
+        val kohle: Int,
+        val platzwert: Int,
+        val abstand: Long?,
+    )
+
     private fun schritt(plan: Plan, a: SpielAktion): Plan? = engine.anwenden(plan.stand, a).getOrNull()
-        ?.let { Plan(it.zustand, plan.aktionen + a) }
+        ?.let { plan.copy(stand = it.zustand, aktionen = plan.aktionen + a) }
+
+    private fun startplaene(s: SpielZustand, p: Spieler, erlaubt: List<SpielAktion>): List<Plan> {
+        val hbf = erlaubt.filterIsInstance<SpielAktion.HauptbahnhofPlatzieren>()
+        if (hbf.isEmpty()) return listOf(Plan(s)) // Bereits gesetzter Hauptbahnhof beim Fortsetzen.
+        val karte = requireNotNull(s.karte)
+        val bewerter = BotBauPlaner(s, p)
+        val nachbarn = karte.belegung.ecken.filter {
+            it.typ == EckGebaeudeTyp.HAUPTBAHNHOF && it.besitzer != null && it.besitzer != p.id
+        }.map { it.position }
+        val abstaende = if (nachbarn.isEmpty()) emptyMap() else hbf.associate { aktion ->
+            aktion.ecke to nachbarn.minOf { it.gitterAbstand(aktion.ecke) }
+        }
+        val maximum = abstaende.values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+        // Ein Hexagon mit Radius r enthält 6*r² Felder. Als Richtwert dient der
+        // Durchmesser des Landanteils pro Spieler, unabhängig von leerem Meer.
+        val ziel = (2 * sqrt(karte.landNachPosition.size / (6.0 * s.spieler.size))).roundToInt().coerceAtLeast(1)
+        val radius = karte.radiusFuer(EckGebaeudeTyp.HAUPTBAHNHOF)
+        fun platzwert(abstand: Long?): Int {
+            if (abstand == null) return 0
+            // Besonders enge Nachbarschaft kostet nutzbare Ringe. Bis zum
+            // Richtwert zählt Platz stark, danach vor allem die Versorgung.
+            val ueberlappung = (minOf(2 * radius, ziel) - abstand).coerceAtLeast(0)
+            val flaeche = 1800 * minOf(abstand, ziel.toLong()) / ziel
+            return (flaeche + 800 * abstand / maximum - 225 * ueberlappung).toInt()
+        }
+        val freieWahl = s.rundeNullFreieWirtschaftseinheiten.getOrDefault(p.id, 0) > 0
+        val standorte = hbf.map { aktion ->
+            val abstand = abstaende[aktion.ecke]
+            val gebiet = KartenAuswertung.felderImEinzugsgebiet(karte, aktion.ecke, radius)
+            val kohle = gebiet.count { feld ->
+                geeignet(karte, feld, BauteilTyp.KOHLEMINE) ||
+                    karte.belegung.felderNachPosition[feld]?.let {
+                        it.zustand != AnlagenZustand.ZERSTOERT &&
+                            it.anlage == FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE)
+                    } == true
+            }.coerceAtMost(2)
+            var rohstoffwert = bewerter.bewerten(aktion)?.first ?: 0
+            if (karte.gitterringe && freieWahl) {
+                // Im ersten Ring kann je eine Anlage die gesamte Grundversorgung
+                // des Hauptbahnhofs mit Nahrung bzw. Kohle übernehmen.
+                val innen = angrenzendeFelder(aktion.ecke)
+                if (innen.any { geeignet(karte, it, BauteilTyp.KOHLEMINE) }) rohstoffwert += 1200
+                if (innen.any { geeignet(karte, it, BauteilTyp.VIEHHOF) || geeignet(karte, it, BauteilTyp.ANGLER) }) rohstoffwert += 1200
+                if (innen.any { geeignet(karte, it, BauteilTyp.FOERSTER) }) rohstoffwert += 350
+            }
+            Standort(aktion, rohstoffwert, kohle, platzwert(abstand), abstand)
+        }
+        val rangfolge = standorte.sortedWith(compareByDescending<Standort> { it.rohstoffwert + it.platzwert }
+            .thenBy { it.aktion.ecke })
+        // Für große Partien mehrere Regionen prüfen, auch wenn besonders
+        // viele gut bewertete Ecken um dasselbe Vorkommen liegen.
+        val regionen = mutableListOf<Standort>()
+        if (freieWahl) {
+            for (ort in rangfolge) {
+                if (regionen.none { it.aktion.ecke.gitterAbstand(ort.aktion.ecke) < radius }) regionen += ort
+                if (regionen.size == 6) break
+            }
+        }
+        val auswahl = (regionen + rangfolge.take(10)).distinctBy { it.aktion.ecke }.take(10)
+        // Unabhängige Reserve für knappe Kohle und vorgegebene Startanlagen.
+        val mitKohle = standorte.filter { it.kohle > 0 }.sortedWith(compareByDescending<Standort> { it.kohle }
+            .thenByDescending { it.rohstoffwert }.thenByDescending { it.platzwert }.thenBy { it.aktion.ecke }).take(6)
+        return (auswahl + mitKohle).distinctBy { it.aktion.ecke }
+            .mapNotNull { schritt(Plan(s, standort = it), it.aktion) }
+    }
 
     fun planen(s: SpielZustand, p: Spieler, erlaubt: List<SpielAktion>): BotEntscheidung? {
-        val hbf = erlaubt.filterIsInstance<SpielAktion.HauptbahnhofPlatzieren>()
-        val bewerter = BotBauPlaner(s, p)
-        val bewertet = hbf.map { it to (bewerter.bewerten(it)?.first ?: 0) }.sortedWith(
-            compareByDescending<Pair<SpielAktion.HauptbahnhofPlatzieren, Int>> { it.second }
-                .thenBy { it.first.ecke })
-        // Sofortiger Startertrag allein kann alle Kandidaten vom später nötigen
-        // Kohleabbau wegdrängen. Ein begrenzter zusätzlicher Strahl hält solche
-        // Standorte bis zur Prüfung der vollständigen Aufstellung im Vergleich.
-        val karte = requireNotNull(s.karte)
-        val kohleKandidaten = bewertet.map { kandidat ->
-            kandidat to KartenAuswertung.felderImEinzugsgebiet(karte,kandidat.first.ecke,3)
-                .count { feld -> geeignet(karte,feld,BauteilTyp.KOHLEMINE) ||
-                    karte.belegung.felderNachPosition[feld]?.let { it.zustand!=AnlagenZustand.ZERSTOERT &&
-                        it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE) }==true }.coerceAtMost(2)
-        }.filter { it.second>0 }.sortedWith(compareByDescending<Pair<Pair<SpielAktion.HauptbahnhofPlatzieren,Int>,Int>> { it.second }
-            .thenByDescending { it.first.second }.thenBy { it.first.first.ecke }).take(6).map { it.first }
-        val anfaenge = if (hbf.isEmpty()) listOf(Plan(s)) else
-            (bewertet.take(10) + kohleKandidaten).distinctBy { it.first.ecke }
-                .mapNotNull { schritt(Plan(s), it.first) }
+        val anfaenge = startplaene(s, p, erlaubt)
+        val ohneStartanlagen = s.rundeNullFreieWirtschaftseinheiten.getOrDefault(p.id, 0) == 0 &&
+            s.rundeNullRestbestand?.get(p.id).orEmpty().none { (typ, n) -> n > 0 && typ.art == BauteilArt.WIRTSCHAFTSREGION }
+        fun gesamtwert(plan: Plan): Int {
+            val ertrag = wert(plan.stand, p.id)
+            val ort = plan.standort ?: return ertrag
+            return ertrag + ort.platzwert + if (ohneStartanlagen) ort.rohstoffwert else 0
+        }
         fun suche(nurAngeschlossen: Boolean): Plan? {
             var bester: Plan? = null
             var bestwert = Int.MIN_VALUE
@@ -44,7 +114,7 @@ internal class BotStartPlaner {
                     for (wirtschaft in wirtschaftsPlaene(netz, p.id, nurAngeschlossen)) {
                         val fertig = restSchienen(wirtschaft, p.id) ?: continue
                         if (hatRest(fertig.stand, p.id)) continue
-                        val wert = wert(fertig.stand, p.id)
+                        val wert = gesamtwert(fertig)
                         if (wert > bestwert) { bester = fertig; bestwert = wert }
                     }
                 }
@@ -60,22 +130,24 @@ internal class BotStartPlaner {
             if (kohleErreichbar(stand, p.id)) angeschlossen else {
                 val alternative = suche(nurAngeschlossen = false)
                 if (alternative != null && kohleErreichbar(alternative.stand, p.id) &&
-                    wert(alternative.stand, p.id) > wert(stand, p.id)) alternative else angeschlossen
+                    gesamtwert(alternative) > gesamtwert(angeschlossen)) alternative else angeschlossen
             }
         } ?: return null
         val erste = plan.aktionen.firstOrNull()?.takeIf { it in erlaubt } ?: return null
         val k = requireNotNull(plan.stand.karte)
         val ertrag = KartenAuswertung.abbauErtrag(k, p.id, plan.stand.konflikte)
+        val hinweis = plan.standort?.abstand?.let { " Der nächste fremde Hauptbahnhof ist $it Kanten entfernt." }.orEmpty()
         return BotEntscheidung(erste,
-            "Gesamte Startaufstellung verglichen: ${plan.aktionen.size} Schritte; geplanter Ertrag $ertrag. Versorgung und erreichbare Ausbauflächen berücksichtigt.",
+            "Startaufstellung mit ${plan.aktionen.size} Schritten und geplantem Ertrag $ertrag.$hinweis",
             plan.aktionen.drop(1))
     }
 
     private fun kohleErreichbar(s: SpielZustand, id: SpielerId): Boolean {
         val k = requireNotNull(s.karte)
         return KartenAuswertung.abbauErtrag(k, id, s.konflikte).getOrDefault(Rohstoff.KOHLE, 0) > 0 ||
-            k.landNachPosition.keys.any { feld -> geeignet(k, feld, BauteilTyp.KOHLEMINE) &&
-                KartenAuswertung.transportWeg(k, feld, id, s.konflikte) != null }
+            KartenAuswertung.anschlussStaerkenFuerSpieler(k, id, s.konflikte).keys.any {
+                geeignet(k, it, BauteilTyp.KOHLEMINE)
+            }
     }
 
     private fun hatRest(s: SpielZustand, id: SpielerId) =
@@ -116,10 +188,10 @@ internal class BotStartPlaner {
                 if (besucht.add(n)) offen.add(Route(n, r.kanten + kante))
             }
         }
-        val hbfFelder = KartenAuswertung.felderImEinzugsgebiet(k, hbf.position, 3)
-        val kandidaten = routen.filter { r -> k.belegung.ecken.none { kantenAbstand(it.position, r.ecke, 2) != null } }
+        val hbfFelder = KartenAuswertung.felderImEinzugsgebiet(k, hbf.position, k.radiusFuer(EckGebaeudeTyp.HAUPTBAHNHOF))
+        val kandidaten = routen.filter { r -> k.freierVerwaltungsstandort(r.ecke) }
             .map { r ->
-                val felder = KartenAuswertung.felderImEinzugsgebiet(k, r.ecke, 1)
+                val felder = KartenAuswertung.felderImEinzugsgebiet(k, r.ecke, k.radiusFuer(EckGebaeudeTyp.BAHNHOF))
                 // Erweiterungen mit komplementären Standorten für die gesamte Ausstattung bevorzugen.
                 fun abdeckung(fs: Set<KartenFeld>) = rest.keys.count { t -> fs.any { geeignet(k, it, t) } }
                 r to (abdeckung(felder + hbfFelder) * 1000 + felder.count { it !in hbfFelder } * 10 - r.kanten.size)
@@ -143,13 +215,13 @@ internal class BotStartPlaner {
         if (typen.isEmpty()) return listOf(plan)
         // Feldanlagen verändern weder Schienennetz noch Einzugsgebiete dieser Aufstellung.
         val k = requireNotNull(plan.stand.karte)
-        val erreichbar = k.belegung.ecken.filter { it.besitzer == id && it.zustand == BauwerkZustand.INTAKT }
+        val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(k, id, plan.stand.konflikte)
+        val erreichbar = if (k.gitterringe) staerken.keys else k.belegung.ecken.filter { it.besitzer == id && it.zustand == BauwerkZustand.INTAKT }
             .flatMap { KartenAuswertung.felderImEinzugsgebiet(k, it.position, when (it.typ) {
                 EckGebaeudeTyp.HAUPTBAHNHOF -> 3
                 EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.GROSSHAFEN -> 2
                 else -> 1
             }) }.toSet()
-        val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(k, id, plan.stand.konflikte)
         val angeschlossen = erreichbar.mapNotNull { feld -> staerken[feld]?.let { feld to it } }
         val standorte = if (nurAngeschlossen) angeschlossen else angeschlossen +
             (k.landNachPosition.keys - angeschlossen.map { it.first }.toSet()).map { it to 0 }
@@ -174,10 +246,13 @@ internal class BotStartPlaner {
         var probe = plan
         repeat(probe.stand.rundeNullRestbestand?.get(id)?.getOrDefault(BauteilTyp.EISENBAHNLINIE, 0) ?: 0) {
             val k = requireNotNull(probe.stand.karte)
-            val belegt = k.belegung.kanten.map { it.position }.toSet()
-            val kanten = k.belegung.ecken.filter { it.besitzer == id }.map { it.position } +
-                k.belegung.kanten.flatMap { listOf(it.position.anfang, it.position.ende) }
-            val ziele = kanten.flatMap { e -> benachbarteEcken(e).map { KartenKante.zwischen(e, it) } }.distinct()
+            // Nur eigene Anschlüsse verlängern. Auf weit verteilten Karten
+            // gehören die meisten vorhandenen Gleise zu fremden Netzen.
+            val linien = KartenAuswertung.handelslinienKontrolle(k)
+            val belegt = linien.keys
+            val anschluesse = k.belegung.ecken.filter { it.besitzer == id }.map { it.position } +
+                linien.filterValues { id in it.verbundeneSpieler }.keys.flatMap { listOf(it.anfang, it.ende) }
+            val ziele = anschluesse.distinct().flatMap { e -> benachbarteEcken(e).map { KartenKante.zwischen(e, it) } }.distinct()
                 .filter { it !in belegt }
                 .map { e -> e to (angrenzendeFelder(e).count { f -> k.vorkommenAn(f) == VorkommensArt.KOHLE } * 100 +
                     listOf(e.anfang, e.ende).sumOf { end -> angrenzendeFelder(end).count { f -> f in k.landNachPosition } }) }
@@ -193,23 +268,26 @@ internal class BotStartPlaner {
         val ertrag = KartenAuswertung.abbauErtrag(k, id, s.konflikte)
         val bedarf = KartenAuswertung.verwaltungsStandorte(k, id).flatMap { it.bedarf.entries }
             .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
-        var wert = ertrag.entries.sumOf { (r, q) -> q * when (r) {
-            Rohstoff.NAHRUNG, Rohstoff.KOHLE -> 200
-            Rohstoff.HOLZ -> 180
-            else -> 80
-        } }
-        wert -= bedarf.entries.sumOf { (r, q) -> (q - ertrag.getOrDefault(r, 0)).coerceAtLeast(0) * 700 }
-        val kohleBedarf=bedarf.getOrDefault(Rohstoff.KOHLE,0)
-        if(kohleBedarf>0) {
-            var deckung=ertrag.getOrDefault(Rohstoff.KOHLE,0)
-            for(feld in k.landNachPosition.keys) {
-                if(deckung>=kohleBedarf) break
-                if(geeignet(k,feld,BauteilTyp.KOHLEMINE))
-                    deckung+=KartenAuswertung.transportWeg(k,feld,id,s.konflikte)?.anschlussStaerke ?: 0
-            }
-            // Potenzial nur zur Bewertung; weder Abbauertrag noch Vorräte werden vorweg gebucht.
-            wert+=minOf(kohleBedarf,deckung)*600
+        var wert = ertrag.entries.sumOf { (r, q) ->
+            // Gemeinsam nutzbare Nachbaranlagen dürfen mit Überschüssen nicht
+            // die eigene Versorgung und freie Ausbaufläche verdrängen.
+            val nutzbar = if (k.gitterringe) minOf(q, maxOf(3, bedarf.getOrDefault(r, 0))) else q
+            nutzbar * when (r) {
+                Rohstoff.NAHRUNG, Rohstoff.KOHLE -> 200
+                Rohstoff.HOLZ -> 180
+                else -> 80
+            } + (q - nutzbar) * 30
         }
+        wert -= bedarf.entries.sumOf { (r, q) -> (q - ertrag.getOrDefault(r, 0)).coerceAtLeast(0) * 700 }
+        val kohleBedarf = bedarf.getOrDefault(Rohstoff.KOHLE, 0)
+        var deckung = ertrag.getOrDefault(Rohstoff.KOHLE, 0)
+        if (deckung < kohleBedarf) {
+            for ((feld, staerke) in KartenAuswertung.anschlussStaerkenFuerSpieler(k, id, s.konflikte)) {
+                if (geeignet(k, feld, BauteilTyp.KOHLEMINE)) deckung += staerke
+                if (deckung >= kohleBedarf) break
+            }
+        }
+        wert += minOf(kohleBedarf, deckung) * 600
         // Vermeidet, dass Verarbeitung ohne erreichbare Einsatzstoffe die Startausstattung verbraucht.
         KartenAuswertung.verarbeitungsStandorte(k, id, s.konflikte).forEach { standort ->
             if (standort.einsatzJeLauf.all { (r, q) -> ertrag.getOrDefault(r, 0) - bedarf.getOrDefault(r, 0) >= q }) wert += 500

@@ -34,8 +34,7 @@ internal class BotAbsatzPlaner(private val s: SpielZustand,private val id: Spiel
             typ.kosten.all { (stoff,q) -> spieler.rohstoffe.getOrDefault(stoff,0)>=q }
         }
         if(typen.isEmpty()) return@getOrPut false
-        val felder=karte.belegung.ecken.filter { it.besitzer==wer && it.zustand==BauwerkZustand.INTAKT }
-            .flatMap { KartenAuswertung.felderImEinzugsgebiet(karte,it.position,3) }.distinct()
+        val felder=karte.baufelder(wer, stand.konflikte)
             .filter { it !in karte.belegung.felderNachPosition }
             .mapNotNull { feld -> KartenAuswertung.transportWeg(karte,feld,wer,stand.konflikte)?.let { feld to it.anschlussStaerke } }
             .filter { it.second>=netto }

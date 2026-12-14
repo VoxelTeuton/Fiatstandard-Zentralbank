@@ -71,7 +71,7 @@ internal class BotHafenPlaner {
             }
         }
         val ziele=if(neubau) routen.keys.filter { ort -> KartenAuswertung.istHafenstandort(k,ort) &&
-            k.belegung.ecken.none { kantenAbstand(it.position,ort,2)!=null } }.toSet() else haefen
+            k.freierVerwaltungsstandort(ort) }.toSet() else haefen
         val kandidaten=ziele.mapNotNull { h -> routen[h]?.takeIf { neubau || it.isNotEmpty() }?.let { h to it } }
             .sortedWith(compareBy<Pair<KartenEcke,List<KartenKante>>> { it.second.size }.thenBy { it.first }).take(12)
         for((ort,weg) in kandidaten) {
