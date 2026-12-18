@@ -60,7 +60,7 @@ object WaffenstillstandsAuswertung {
     fun antworten(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> =
         offeneAngebote(zustand).flatMap { angebot ->
             when (spieler) {
-                angebot.an -> if (zustand.zugStatus?.phase == ZugPhase.Epizug) {
+                angebot.an -> if (zustand.zugStatus?.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug)) {
                     listOf(angebot.annehmen(), angebot.ablehnen())
                 } else listOf(angebot.ablehnen())
                 angebot.von -> listOf(angebot.zurueckziehen())

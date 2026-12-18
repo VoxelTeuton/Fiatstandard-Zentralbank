@@ -20,10 +20,10 @@ class BotAbsatzBauTest {
             .sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
         val fremde=angrenzendeFelder(fremd).last()
         val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER)
-        val anlagen=eigene.zip(typen).toMap()+(fremde to BauteilTyp.KOHLEMINE)
+        val anlagen=eigene.zip(typen).toMap()+(eigene.last() to BauteilTyp.SCHREINER)+(fremde to BauteilTyp.KOHLEMINE)
         val feld=eigene[typen.size]
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Anbieter",steuerung=SpielerSteuerung.BOT,botProfil=BotProfil.WIRTSCHAFTSORIENTIERT,geldkonto=Geld.mark(100),
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)),
             Spieler(kunde,"Kunde",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 3))),
             rundenzähler=1,aktiverSpieler=bot,marktpreise=Rohstoff.entries.associateWith { Geld.mark(5) },
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
@@ -71,7 +71,7 @@ class BotAbsatzBauTest {
             KartenAuswertung.transportWeg(k,it.position,kunde)?.anschlussStaerke==3 &&
             KartenAuswertung.transportWeg(k,it.position,bot)==null }.position
         val s=basis.copy(spieler=basis.spieler.map { if(it.id==kunde) it.copy(
-            rohstoffe=it.rohstoffe+mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)) else it },
+            rohstoffe=it.rohstoffe+mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)) else it },
             karte=k.copy(belegung=k.belegung.copy(felder=k.belegung.felder.filter { it.position!=feld })))
         val engine=StandardSpielEngine(false)
         var probe=engine.anwenden(s,SpielAktion.ZugBeenden).getOrThrow().zustand
@@ -96,7 +96,7 @@ class BotAbsatzBauTest {
         assertFalse(sitzung.botFortschritt.pausiert)
         assertEquals(sitzung.zustand,sitzung.alsGespeichertesSpiel(1).sitzung().zustand)
         val materialFehlt=s.copy(spieler=s.spieler.map { if(it.id==kunde) it.copy(
-            rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 2)) else it })
+            rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 2)) else it })
         assertNotNull("Ein nur geometrisch moeglicher, unbezahlbarer Bau darf echten Absatz nicht entfernen",
             BotBauPlaner(materialFehlt,materialFehlt.spieler.first()).bewerten(bau))
     }
@@ -111,7 +111,7 @@ class BotAbsatzBauTest {
             s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.NAHRUNG to 6)) else it }),
             s.copy(spieler=s.spieler.map { if(it.id==kunde) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.NAHRUNG to 0)) else it }),
             s.copy(anleihen=mapOf(anleihe.id to anleihe),bankAnleihen=listOf(anleihe.id)),
-            s.copy(marktpreise=s.marktpreise-Rohstoff.HOLZ),
+            s.copy(marktpreise=s.marktpreise-Rohstoff.BRETTER),
             s.copy(spieler=s.spieler+konkurrenz,naechsteAngebotsNummer=2,handelsAngebote=listOf(HandelsAngebot(
                 HandelsAngebotId(1),konkurrenz.id,kunde,angeboteneRohstoffe=mapOf(Rohstoff.NAHRUNG to 3),
                 geforderterGeldbetrag=Geld.mark(1),erstelltInZug=1,erstelltInRunde=1))),

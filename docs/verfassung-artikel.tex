@@ -148,11 +148,11 @@ Fälligkeiten ergeben sich ausschließlich aus \verweis{art:faelligkeit}.
 
 \artikel{art:gruendung}{Gründungsbestand und vereinbarte Ausgangslage}
 \absatz{1}Im gewöhnlichen Aufbau erhält jeder Spieler 100 Mark, einen
-Hauptbahnhof, neun Eisenbahnlinien, drei frei wählbare Wirtschaftseinheiten,
+Hauptbahnhof, neun Eisenbahnlinien, fünf frei wählbare Wirtschaftseinheiten,
 sechs Einheiten Nahrung und sechs Einheiten Kohle.
 \absatz{2}Der anfängliche Leitzins beträgt zwei Prozent. Rohstoffmarktpreise
 sind zu Beginn noch nicht festgestellt. Der gewöhnliche Warenkorb enthält jeden
-der zehn Rohstoffe einmal. Er enthält mindestens einen Rohstoff mit positiver
+der sechzehn Rohstoffe einmal. Er enthält mindestens einen Rohstoff mit positiver
 Menge und wird bei der Gründung verbindlich festgelegt.
 \absatz{3}Soweit die Partie vor ihrem Beginn eine ausdrücklich angezeigte
 abweichende Ausgangsausstattung oder Geldpolitik vereinbart, gilt diese für die
@@ -169,8 +169,7 @@ jeweiligen Aufbaus.
 \absatz{2}Die Platzierung eines Gegenstands des Anfangsbestands verursacht keine
 Baukosten. Sie bleibt an die geltenden Standort-, Abstands- und Anschlussregeln
 gebunden. Die Unentgeltlichkeit erweitert nicht die räumliche Zulässigkeit.
-\absatz{3}Nach Abschluss sämtlicher Gründungsplatzierungen beginnt die gewöhnliche
-Folge aus Prozug und Epizug. Während Runde null besteht keine zusätzliche
+\absatz{3}Nach Abschluss sämtlicher Gründungsplatzierungen beginnt der erste reguläre Zug. Während Runde null besteht keine zusätzliche
 Produktions- oder Zahlungsphase.
 
 \artikel{art:spielfeld}{Dreiecksfelder, Ecken und Kanten}
@@ -205,9 +204,14 @@ entstehen ausschließlich durch Aufwertung ihres Grundgebäudes.
 \grafikHaefen
 
 \artikel{art:schienen}{Schienenrichtungen und Anschluss}
-\absatz{1}Eine Eisenbahnlinie darf nur eine freie Kante zwischen zwei Landfeldern
-belegen und muss an einen für den bauenden Spieler zulässigen Verkehrsanschluss
-anknüpfen. Aus der sichtbaren Nähe zweier Strecken folgt kein Anschluss.
+\absatz{1}Eine Eisenbahnlinie darf eine freie Kante zwischen zwei Landfeldern belegen.
+Eine Strecke darf bis zu zwei aufeinanderfolgende Kanten zwischen Land und Wasser
+enthalten. Nach einer Kante zwischen zwei Landfeldern oder einer Brücke beginnt
+die Zählung erneut. Diese Grenze gilt nur für Schienen.
+Zwischen zwei Wasserfeldern entsteht zum selben Preis eine Brücke, wenn an
+jeder ihrer beiden Ecken eine Kante zwischen zwei Landfeldern endet.
+Der Seeweg bleibt offen. Jede Linie muss an das für den Spieler zulässige
+Verkehrsnetz anschließen.
 \absatz{2}An einer unbebauten Ecke dürfen höchstens zwei Schienenrichtungen
 zusammentreffen. Dasselbe gilt für Hafen und Großhafen. Ein Bahnhof erlaubt drei,
 ein Großbahnhof vier und ein Hauptbahnhof sechs Schienenrichtungen.
@@ -223,7 +227,7 @@ zu deren Erwerb dienen. Wirtschaftseinheiten werden als konkrete Anlagentypen
 gemäß \verweis{art:produktion} errichtet.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{Xrrrr}
-\toprule Gegenstand & Holz & Ziegel & Stahl & Treibstoff\\\midrule
+\toprule Gegenstand & Bretter & Ziegel & Stahl & Treibstoff\\\midrule
 Eisenbahnlinie & 1 & 0 & 1 & 0\\
 Bahnhof & 2 & 2 & 1 & 0\\
 Aufwertung zum Großbahnhof & 4 & 3 & 2 & 0\\
@@ -257,15 +261,16 @@ kann aus einem früheren gültigen Planschritt stammen. Gewöhnliche Seewege und
 Ölaufträge teilen sich die Liegeplätze. Eine Blockade gibt das Schiff nicht
 frei. Nach Aufhebung einer Verbindung ist es ohne Erstattung erneut einsetzbar.
 Ein zur Ölabholung eingesetztes Schiff bleibt bis zum Zugende gebunden.
-\absatz{5}Beim Bau über See muss der eigene Gegenhafen bereits mit dem
-Hauptbahnhof verbunden sein. Der Transport führt vom neuen Hafen dorthin.
-Hafen, Schiffszuteilung und Verbindung werden gemeinsam geprüft und gebucht.
+\absatz{5}Ein freier Frachter darf von seinem eigenen, intakten und ungesperrten
+Heimathafen mit freiem Liegeplatz eine geeignete freie Küstenecke anfahren.
+Dort darf der Spieler ohne Eisenbahnlinie einen Hafen errichten. Hafenbau,
+Zuteilung des Frachters und Seeweg in beiden Richtungen werden gemeinsam
+geprüft und gebucht.
 \begin{beispiel}
-Der Osthafen hat Bahnanschluss und einen freien Liegeplatz. Mit freiem
-Frachter, passender Westküste und offenem Wasserweg kostet der Westhafen
-ein Holz, zwei Ziegel und zwei Stahl. Bei gesperrtem Wasserweg scheitert der
-ganze Auftrag. Zwei abgeschnittene Häfen können sich nicht gegenseitig den
-ersten Anschluss verschaffen.
+Vom Osthafen erreicht der Frachter die freie Westküste über Wasser. Der
+Westhafen kostet ein Brett, zwei Ziegel und zwei Stahl. Der Frachter bleibt
+auf dem Seeweg gebunden. Fehlt ein zulässiger Wasserweg, entfällt der gesamte
+Auftrag.
 \end{beispiel}
 
 \chapter{Erschließung, Produktion und Versorgung}
@@ -278,7 +283,7 @@ ist seine Ringnummer. Die vier Ringe enthalten der Reihe nach 6, 18, 30
 und 42 zusätzliche Dreiecke. Es zählen nur vorhandene, geeignete Felder.
 \absatz{2}Bahnhof und Hafen erfassen zwei Ringe, Großbahnhof und Großhafen
 drei und der Hauptbahnhof vier. Der Baugrund bleibt gesondert zu prüfen.
-Ein Angler darf an einem Teich oder auf einem Landfeld mit Wasserkante stehen.
+Ackerbau ist nur auf einer Ebene möglich. Ein Fischer darf an einem Teich oder auf einem Landfeld mit Wasserkante stehen.
 \absatz{3}Die Produktionsfaktoren von innen nach außen sind beim Bahnhof und
 Hafen 2 und 1, beim Großbahnhof und Großhafen 3, 2 und 1 sowie beim
 Hauptbahnhof 3, 2, 2 und 1.
@@ -303,6 +308,12 @@ die Erreichbarkeit.
 \absatz{3}Eine erreichbare, intakte Schiene an der Kante eines geeigneten
 Feldes erschließt es mit Faktor eins. Dieser Zugang erhöht keinen bereits
 wirksamen höheren Faktor. Ein Hafen allein erschließt keine entfernten Anlagen.
+\absatz{4}Liegt ein Verarbeitungsbetrieb im Einzugsgebiet eines Bahnhofs oder
+Hafens, benötigt der Spieler dort einen eigenen zuständigen Standort. Bei
+überlappenden Einzugsgebieten können mehrere Spieler den Betrieb nutzen.
+Eine Schiene zu einem fremden Hauptbahnhof genügt nicht. Bei einer Eroberung
+wird der übernommene Standort erst nach dem Wiederaufbau nutzbar.
+Für Geschäftsbanken gilt \verweis{art:bankanleihe}.
 
 \grafikTransport
 
@@ -323,94 +334,120 @@ der Grundbetrag wird mit dem wirksamen Produktionsfaktor vervielfacht.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{XlXl}
 \toprule Anlage & Grundertrag & Anlage & Grundertrag\\\midrule
-Viehhof & 1 Nahrung & Angler & 1 Nahrung\\
-Lehmgrube & 1 Lehm & Forstbetrieb & 1 Holz\\
-Bohrturm & 1 Rohöl & Kohlebergwerk & 1 Kohle\\
-Eisenbergwerk & 1 Eisen & Geschäftsbank & kein Rohstoff\\\bottomrule
+Viehhof & 1 Fleisch und 1 Wolle & Förster & 1 Stamm\\
+Lehmgrube & 1 Lehm & Kohlebergwerk & 1 Kohle\\
+Bohrturm & 1 Rohöl & Eisenbergwerk & 1 Eisen\\
+Ackerbau & 1 Getreide & & \\\bottomrule
 \end{tabularx}
 \end{center}
-\absatz{2}Verarbeitung ist freiwillig und setzt den vollständigen Einsatz
-je Lauf voraus. Ein Teilertrag gegen Teileinsatz ist ausgeschlossen.
+\absatz{2}Außerhalb der Eigenversorgung ist die Verarbeitung freiwillig.
+Für jeden Lauf müssen alle Einsatzstoffe vorliegen.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{lXX}
 \toprule Anlage & Einsatz je Lauf & Ertrag je Lauf\\\midrule
+Fischer & 1 Wolle für die Netze & 1 Fisch\\
+Metzger & 1 Fleisch oder 1 Fisch & 1 Nahrung\\
+Windmühle & 1 Getreide & 1 Mehl\\
+Bäcker & 1 Mehl & 1 Nahrung (Brot)\\
+Schreiner & 1 Stamm & 2 Bretter\\
 Ziegelbrennerei & 1 Lehm & 1 Ziegel\\
 Stahlwerk & 1 Eisen und 1 Kohle & 2 Stahl\\
 Raffinerie & 2 Rohöl & 2 Diesel und 1 Schweröl\\
 Syntheseraffinerie & 3 Kohle & 2 Diesel und 1 Schweröl\\\bottomrule
 \end{tabularx}
 \end{center}
-\absatz{3}Der wirksame Feldfaktor begrenzt die vollständigen Läufe je Anlage
-und Prozug. Jeder Lauf verbraucht alle angegebenen Einsatzstoffe.
-\absatz{4}Verarbeitung setzt die Versorgung des zuständigen Verwaltungsstandorts
-voraus. Die zur Verfügung stehende Laufzahl begründet keinen Anspruch auf
-fehlende Einsatzstoffe.
-\absatz{5}Im Epizug ist je Verarbeitungsstandort genau ein freiwilliger Lauf
-zulässig, wenn am Standort im laufenden Prozug kein Lauf gebucht wurde.
-Die automatische Eigenversorgung zählt mit. Ein erst im Epizug errichtetes
-Verarbeitungsgebäude darf laufen, wenn der zuständige Verwaltungsstandort
-bereits versorgt ist und der Ertrag eingelagert werden kann.
+\absatz{3}Der Metzger hat drei Grundläufe je Zug, jede andere Anlage
+einen. Der Feldfaktor vervielfacht die Grundläufe. Beide Metzgerrezepte
+teilen sich das Kontingent. Die Zutat ist je Lauf frei wählbar.
+\absatz{4}Für die Eigenversorgung mahlt die Windmühle örtliches Getreide zu
+Mehl, wenn der Bäcker daraus Brot für den Standort backen kann.
+Der Metzger nutzt zuerst örtliches Fleisch.
+Bei weiterem Bedarf fängt der Fischer mit örtlicher Wolle Fisch für den Metzger.
+Jeder Lauf zur Eigenversorgung beansprucht einen Lauf des Kontingents.
+Die Eigenversorgung darf mehrere verfügbare Läufe nutzen.
+\absatz{5}Freiwillige Produktion nutzt das verbleibende Kontingent. Eine neu
+geplante Verarbeitungsanlage an einem bereits versorgten Standort kann
+im selben Zug produzieren. Ein weiterer Lauf setzt einen entsprechenden
+Bonus oder einen noch freien Grundlauf voraus.
 \grafikWirtschaft
 
-\artikel{art:versorgung}{Versorgung und Eigenversorgung}
-\absatz{1}Jeder eigene intakte Verwaltungsstandort begründet je Prozug die
-nachstehende Versorgungspflicht.
+\artikel{art:versorgung}{Instandhaltung und Eigenversorgung}
+\absatz{1}Zu Beginn jedes eigenen Zugs trägt der Zugplan für jeden intakten
+Bahnhof und Hafen automatisch den folgenden Bedarf unter „Fixkosten“ ein.
 \begin{center}
 \begin{tabular}{lcc}
 \toprule Standort & Nahrung & Betriebsstoff\\\midrule
 Hauptbahnhof & 3 & 3 Kohle\\
 Bahnhof & 1 & 1 Kohle\\
 Großbahnhof & 2 & 2 Kohle\\
-Hafen & 1 & 1 Schweröl\\
-Großhafen & 2 & 2 Schweröl\\\bottomrule
+Hafen & 1 & 2 Schweröl\\
+Großhafen & 2 & 5 Schweröl\\\bottomrule
 \end{tabular}
 \end{center}
 \absatz{2}Der dem Standort zugeordnete verfügbare Abbauertrag darf zunächst
 seine Eigenversorgung decken. Nur der verbleibende Bedarf ist aus dem Vorrat
 zu leisten; nur der verbleibende Ertrag darf dem Vorrat zufließen. Derselbe
 Rohstoff darf nicht gleichzeitig als verbraucht und als frei verfügbar gelten.
-\absatz{3}Eine Versorgung erfüllt genau die Pflicht eines bestimmten Standorts
-im bestimmten Zug. Weder erneutes Öffnen einer Ansicht noch Laden einer Partie
-begründet eine zweite Versorgung oder einen zweiten Ertrag.
+\absatz{3}Wer einen Standort in diesem Zug nicht versorgen möchte, klappt
+„Fixkosten“ auf und entfernt den Haken in der Zeile des Standorts.
+Damit entfallen der Bedarf, die Eigenversorgung, alle Abbauerträge und die
+Verarbeitung dieses Standorts. Die betroffenen Zeilen bleiben ausgegraut
+im Plan. Beim erneuten Einplanen des Standorts bleiben einzeln abgewählte
+Läufe ausgesetzt. Im nächsten Zug ist die Versorgung wieder eingeplant.
 \begin{beispiel}
-Ein Hauptbahnhof hat Anspruch auf vier Nahrung und drei Kohle und benötigt
-selbst drei Nahrung und drei Kohle. Seine Eigenversorgung verbraucht sechs
-Rohstoffeinheiten; allein eine Nahrung bleibt als frei verfügbarer Ertrag.
-Wären nur zwei Nahrung vorhanden, bliebe eine Nahrung aus dem Vorrat zu leisten.
+Ein Viehhof liefert zwei Fleisch und zwei Wolle. Der Fischer erzeugt
+aus einer Wolle einen Fisch. In drei Läufen verarbeitet der Metzger
+zwei Fleisch und einen Fisch zu drei Nahrung. Damit ist der Nahrungsbedarf
+des Hauptbahnhofs gedeckt. Eine Wolle bleibt übrig.
 \end{beispiel}
 \grafikVersorgung
 
 \chapter{Ordnung der Zeit und der Pflichterfüllung}
 \label{kap:zug}
 
-\artikel{art:zug}{Spielrunde, Prozug und Epizug}
-\absatz{1}Eine Spielrunde umfasst die gewöhnlichen Züge aller noch teilnehmenden
-Spieler in ihrer festgelegten Reihenfolge. Ein Spielzug besteht aus Prozug
-und Epizug.
-\absatz{2}Im Prozug werden die Erträge und konkreten Versorgungs- und
-Zahlungspflichten des Zuges festgestellt und erfüllt. Der Prozugabschluss
-übernimmt die geplanten Handlungen und eröffnet den Epizug desselben Spielers.
-Der Epizugabschluss übernimmt dessen Handlungen und beendet den Spielzug.
-\absatz{3}Die freie Entscheidung über die Reihenfolge zulässiger Handlungen
-beseitigt keine Fälligkeit. Freiwillige Verarbeitung muss nicht vollständig
-ausgeschöpft werden, um den Prozug beenden zu können.
+\artikel{art:zug}{Spielrunde und Zugplan}
+\absatz{1}In jeder Spielrunde planen die teilnehmenden Spieler in der
+festgelegten Reihenfolge je einen Zug. Jeder Spieler schließt seinen gesamten
+Plan mit allen Bereichen auf einmal ab.
+\absatz{2}Eigene Standorte bilden einen Bereich, wenn nutzbare Schienen oder
+Frachtschiffe sie verbinden. Blockaden und die vorübergehende Bindung eines
+Frachters zur Ölabholung können die Verbindung unterbrechen. Jeder Bereich
+nutzt seine eigenen Erträge, Vorräte und Lager. Das Geldkonto gilt reichsweit.
+\absatz{3}Eine geplante Verbindung vereinigt die Bereiche sofort. Auch die
+Baukosten dieser Verbindung können aus den gemeinsamen Vorräten gedeckt werden.
+Der freiwillige Rückbau darf das eigene Netz nicht trennen. Eine geschützte
+Verbindung im Plan lässt sich in einem Schritt durch eine andere Verbindung
+ersetzen. Eine Auflösung verwirft nach Bestätigung alle freien Schritte des
+vereinigten Bereichs. Fixkosten und verbindliche Einigungen bleiben bestehen.
 
-\artikel{art:prozug}{Feststellung und Erfüllung der Pflichten}
-\absatz{1}Erträge und Verpflichtungen werden zu Beginn des Prozuges genau
-einmal für diesen Zug ermittelt. Ein Zahlungsposten bestimmt die Anleihe,
-die Art der Leistung, den Betrag und den Empfänger.
-\absatz{2}Handel, Finanzierung und freiwillige Verarbeitung bleiben während
-der Pflichterfüllung nach ihren eigenen Voraussetzungen erreichbar. Ziviler Bau
-ist ebenfalls bei offenen Pflichten zulässig. Neu errichtete Verwaltungsstandorte
-werden im nächsten eigenen Prozug erstmals versorgt.
-\absatz{3}Der Prozug darf erst abgeschlossen werden, wenn sämtliche
-festgestellten Versorgungs- und Zahlungspflichten erfüllt sind. Eine bereits
-gebuchte Erfüllung darf nicht erneut ausgelöst werden.
+\artikel{art:prozug}{Fixkosten und Zugabschluss}
+\absatz{1}Der Zugplan ermittelt Erträge und Pflichten einmal zu Zugbeginn.
+Die aufklappbare Summe der Fixkosten enthält für jeden Bahnhof und Hafen
+den Restbedarf nach örtlicher Eigenversorgung. Überschüsse erscheinen getrennt.
+Fällige Zinsen und Rückkäufe stehen im Hauptbereich.
+\absatz{2}Ein Haken in einer freien Zeile bestimmt, ob der Schritt zählt.
+„Ungeplant“ zeigt die ausgegrauten Einträge, „Geplant“ die aktiven und
+„Alles“ beide zusammen. Nur aktive Zeilen zählen in Vorschau und Buchung.
+Die Gruppierung nach Zone, Aktivität oder Rohstoffen ändert die Zugfolge nicht.
+Setzt der Spieler den Bau einer Verbindung aus, werden die getrennten
+Bereiche wieder einzeln abgerechnet. Fällige Zahlungen bleiben bestehen.
+\absatz{3}Ein beiderseits unterzeichneter Vertrag im Zugplan bindet beide
+Parteien, bis sie einen Rückabwicklungsvertrag unterzeichnen. Erst die
+zweite Unterschrift entfernt den vereinbarten Schritt. Eine Ablehnung oder
+Rücknahme des Antrags lässt den Vertrag bestehen. Bereits gebuchte
+Geschäfte bleiben unberührt.
+\absatz{4}Während der Planung dürfen Geld und Rohstoffe vorübergehend fehlen.
+Neue Verwaltungsstandorte begründen erstmals im nächsten eigenen Zug eine
+Versorgungspflicht. Auch der Ertrag einer neuen Abbauanlage beginnt dann.
+\absatz{5}Bei Abschluss müssen das Reichskonto und jeder einzelne Rohstoff
+in jedem Bereich mindestens null erreichen. Reservierungen sind zu beachten,
+Lagerüberschüsse aufzulösen und offene Vereinbarungen zu klären. Ein bereits
+gebuchter Pflichtposten wird beim Laden nicht erneut belastet.
 \grafikZugfolge
 
 \artikel{art:epizug}{Freie Handlungen und Rundenabschluss}
-\absatz{1}Im Epizug darf der zugberechtigte Spieler nach Maßgabe der besonderen
-Artikel bauen, aufwerten, handeln, Anleihen verwalten, ungenutzte Anlagen betreiben
+\absatz{1}Im Zug darf der zugberechtigte Spieler nach Maßgabe der besonderen
+Artikel bauen, aufwerten, handeln, Anleihen verwalten, freie Produktionsläufe nutzen
 und Kriegshandlungen vornehmen.
 Zustimmungen anderer Spieler bleiben dort erforderlich, wo sie vorgeschrieben sind.
 \absatz{2}Das erklärte Zugende übergibt die Zuständigkeit an den nächsten
@@ -430,10 +467,14 @@ Gesamtpreis frei vereinbaren. Der Verkäufer muss den angebotenen Rohstoff
 und der Käufer das zur vollständigen Zahlung erforderliche Geld besitzen.
 \absatz{2}Ein offenes Angebot reserviert die eigene Leistung. Gegenangebot,
 Ablehnung, Rücknahme und Ablauf beenden die bisherige Reservierung. Die
-Gegenzeichnung bindet das Geschäft im Plan. Bei Phasenabschluss erfolgt
+Gegenzeichnung bindet das Geschäft im Plan. Bei Zugabschluss erfolgt
 die Buchung. Beide Seiten sehen dieselbe Urkundennummer und die Leistungen.
 Ein Teilverkauf setzt einen centgenauen Stückpreis und eine Mindestabnahme
 voraus. Eine kleinere Restmenge wird freigegeben.
+Eine direkte Offerte eines Bots an einen Menschen oder einen anderen Bot
+verfällt spätestens mit dem Ende des laufenden Zugs. Ein öffentliches
+Angebot auf dem Marktplatz bleibt bis zum Rundenende gültig, sofern es
+zuvor weder vollständig angenommen noch zurückgezogen wurde.
 \absatz{3}Spielerhandel schafft kein Geld. Der Zahlung des Käufers entspricht
 die Gutschrift des Verkäufers. Eine Preisbeobachtung entsteht aus dem
 vollzogenen Geschäft, nicht aus einer unverbindlichen Preisvorstellung.
@@ -449,45 +490,50 @@ oder als festgestellter Wert null behandelt werden.
 \absatz{2}Einzelpreis ist der auf eine Rohstoffeinheit entfallende Anteil des
 Gesamtpreises. Die in einer Runde tatsächlich gezahlten Einzelpreise aus
 Spielerhandel und Außenhandel werden beobachtet.
-\absatz{3}Der neue Rundenpreis ist das arithmetische Mittel dieser Beobachtungen.
-Ohne neue Beobachtung bleibt der vorherige Preis bestehen. Die Mengen
-verschiedener Geschäfte begründen keine zusätzliche Gewichtung der einzelnen
-Preisbeobachtung.
+\absatz{3}Der neue Rundenpreis ist die Summe der gezahlten Beträge geteilt
+durch die gesamte gehandelte Menge des Rohstoffs, abgerundet auf ganze Cent.
+Ohne neue Beobachtung bleibt der vorherige Preis bestehen.
 \begin{beispiel}
-Ein Geschäft über zwei Holz zu zusammen zehn Mark begründet einen Einzelpreis
-von fünf Mark. Ein weiteres Geschäft über zehn Holz zu zusammen siebzig Mark
-begründet sieben Mark. Das Mittel beider Beobachtungen beträgt sechs Mark,
-nicht den nach Gesamtmenge gewichteten Preis.
+Ein Geschäft über zwei Bretter zu zusammen zehn Mark begründet einen Einzelpreis
+von fünf Mark. Ein weiteres Geschäft über zehn Bretter zu zusammen siebzig Mark
+begründet sieben Mark. Für zwölf Bretter wurden insgesamt achtzig Mark
+gezahlt. Der neue Rundenpreis beträgt 6,66 Mark.
 \end{beispiel}
 
 \artikel{art:aussenhandel}{Berechtigung und Gegenstand des Außenhandels}
-\absatz{1}Außenhandel setzt einen bereits bepreisten Rohstoff und wenigstens
-einen eigenen, intakten, unbelagerten Hafen mit freiem Transportweg zum
-Hauptbahnhof voraus.
-\absatz{2}Die Berechtigung ist bei jedem Geschäft neu nach dem gegenwärtigen
-Zustand zu beurteilen. Ein blockierter Hafen verschafft weder Zugang
-noch eine Vergünstigung durch zusätzliche Hafenkapazität.
+\absatz{1}Für den Außenhandel braucht der Spieler im handelnden Bereich
+mindestens einen eigenen, intakten, freien und versorgten Hafen mit Zugang
+zum offenen Meer. Der Rohstoff muss bereits einen Marktpreis haben.
+\absatz{2}Bei jedem Geschäft zählen nur die Häfen, die diese Bedingungen
+erfüllen. Wer die Instandhaltung eines Hafens aussetzt, verliert dessen
+Hafenpunkte. Ohne Hafenpunkte sind Einfuhr und Ausfuhr gesperrt.
+Für den Spielerhandel genügt im Nebenbereich ein eigener, intakter, freier
+Seehafen. Im Hauptbereich ist Spielerhandel ohne Hafen möglich.
 \absatz{3}Einfuhr erhöht den Rohstoffbestand gegen Zahlung an das Ausland;
 Ausfuhr vermindert ihn gegen eine Zahlung aus dem Auslandskonto.
 Die Auslandszahlungen werden gesondert und fortlaufend ausgewiesen.
 
 \artikel{art:aussenpreis}{Außenhandelspreis und Rundung}
-\absatz{1}Die Hafenzahl $H$ ist die Zahl der nutzbaren gewöhnlichen Häfen
-zuzüglich der doppelten Zahl nutzbarer Großhäfen. $H$ muss positiv sein.
-\absatz{2}Für die Menge $q$ und den Marktpreis $p$ je Einheit werden die
-Gesamtpreise in Cent wie folgt bestimmt:
+\absatz{1}Die Hafenzahl $H$ ist die Summe der Hafenpunkte im handelnden
+Bereich nach \verweis{art:aussenhandel}. Ein Hafen zählt einen Punkt,
+ein Großhafen zwei. Jeder weitere Punkt verringert den Auf- oder Abschlag.
+\absatz{2}Je Spieler, Zug, Rohstoff und Handelsrichtung zählt die bisherige
+Menge $b$. Für $n$ Einheiten zum Marktpreis $p$ in Cent beträgt der
+kumulierte Auf- oder Abschlag
 \[
- B_{\mathrm{Einfuhr}}=\left\lceil qp\left(1+\frac{0{,}30}{H}\right)\right\rceil,
- \qquad
- B_{\mathrm{Ausfuhr}}=\left\lfloor qp\left(1-\frac{0{,}30}{H}\right)\right\rfloor .
+ T(n)=\left\lceil np\,\frac{0{,}30}{H}
+ \left(1+\frac{n-1}{n+9}\right)\right\rceil .
 \]
-\absatz{3}Die Rundung erfolgt einmal am Gesamtbetrag: bei Einfuhr auf den
-nächsten ganzen Cent nach oben, bei Ausfuhr nach unten. Bereits gerundete
-Einzelpreise dürfen nicht an die Stelle dieser Gesamtrechnung treten.
+\absatz{3}Für weitere $q$ Einheiten beträgt der Auf- oder Abschlag
+$T(b+q)-T(b)$. Bei der Einfuhr ist er zum Betrag $qp$ hinzuzurechnen,
+bei der Ausfuhr abzuziehen. Bei gleicher Hafenzahl kostet die Aufteilung
+eines Auftrags insgesamt gleich viel. Einfuhren wirken preistreibend,
+Ausfuhren preissenkend.
 \begin{beispiel}
-Bei einem Marktpreis von zehn Mark und drei Einheiten kostet die Einfuhr
-über einen Hafen 39 Mark; die Ausfuhr erlöst 21 Mark. Bei einem Großhafen
-beträgt $H=2$; die entsprechenden Beträge sind 34,50 Mark und 25,50 Mark.
+Bei einem Marktpreis von zehn Mark und drei Einheiten kostet die erste
+Einfuhr über einen Hafen 40,50 Mark. Die erste Ausfuhr derselben Menge
+erlöst 19,50 Mark. Bei einem Großhafen mit $H=2$ ergeben sich 35,25 Mark
+und 24,75 Mark.
 \end{beispiel}
 
 \artikel{art:marktwert}{Umfang und Zurechnung des Marktwerts}
@@ -505,23 +551,41 @@ Fehlt der Marktpreis eines für die Bewertung erforderlichen Rohstoffs,
 ist der betroffene Sachwert noch nicht vollständig bewertbar und kann
 keine darauf gestützte Bankfinanzierung begründen.
 
-\artikel{art:inflation}{Warenkorb und Preisinflation}
-\absatz{1}Der Warenkorb ist die für die Partie bestimmte Zusammenstellung von
-Rohstoffmengen. Sein Preis ist die Summe aus den einzelnen Mengen,
-jeweils vervielfacht mit dem zugehörigen Marktpreis. Die Gründungszusammensetzung
-gilt bis zum Partieende. Ein bearbeitbarer Vergleichskorb dient der Anzeige.
-\absatz{2}Preisinflation ist die relative Veränderung zwischen zwei
-vollständig bepreisten Warenkörben gleicher Zusammensetzung. Für die Rate
-werden der zu Rundenbeginn festgehaltene Preisstand und die neuen Rundenpreise
-verglichen:
+\artikel{art:inflation}{Zentralbank}
+\absatz{1}Bei der Gründung werden die Mengen \(q_i\) der Rohstoffe im
+Warenkorb und die Zahl der Runden für den Durchschnitt festgelegt.
+Der Korbpreis ist die Summe der Mengen mal den jeweiligen Marktpreisen.
+Der bearbeitbare Vergleichskorb dient nur der Anzeige.
+\absatz{2}Die Zentralbank vergleicht bei jedem Rundenabschluss für jeden
+Rohstoff \(i\) den Preis zu Beginn und am Ende der Runde \(t\).
+Die prozentuale Preisänderung beträgt
 \[
- \pi=\frac{W_{\mathrm{neu}}-W_{\mathrm{alt}}}{W_{\mathrm{alt}}}\cdot100\,\%.
+ r_{i,t}=\frac{p_{i,t}-p_{i,t-1}}{p_{i,t-1}}\cdot100\,\%.
 \]
-Der frühere Warenkorbpreis muss positiv sein. Fehlt auch nur für einen
-enthaltenen Rohstoff ein positiver Preis, wird keine Inflationsrate festgestellt.
-\absatz{3}Fehlende Preisinflation ist von einer festgestellten Inflationsrate
-von null Prozent zu unterscheiden. Ohne berechenbare Rate erfolgt keine
-darauf gestützte Leitzinsänderung.
+Steigt der Preis von 100 auf 110 Mark, sind das \(10\,\%\).
+Ein unveränderter Preis zählt mit \(0\,\%\). Fehlt ein positiver Anfangs-
+oder Endpreis, entfällt nur dieser Vergleich samt seinem Gewicht.
+\absatz{3}Die Menge \(V\) enthält alle verfügbaren Vergleiche der letzten
+Runden einschließlich der gerade beendeten. Voreingestellt sind fünf Runden.
+Sind erst drei vergangen, zählen diese drei. Die Zentralbank teilt das
+Skalarprodukt aus Preisänderungen und Mengen durch die Summe der Gewichte.
+\[
+ \pi=\frac{\sum_{(i,t)\in V} q_i\,r_{i,t}}{\sum_{(i,t)\in V}q_i}.
+\]
+Jeder Rohstoff trägt seine Menge für jeden gültigen Vergleich zum Nenner
+bei. Ohne gültigen Vergleich bleibt der Leitzins unverändert.
+\begin{beispiel}
+Der Korb enthält zwei Bretter und einen Stahl. In drei Runden ändern sich
+die Preise für Bretter um \(+10,\,0,\,-10\,\%\) und für Stahl um
+\(+3,\,0,\,+6\,\%\). Damit ergibt sich
+\[
+ \pi=\frac{2(10+0-10)+1(3+0+6)}{2\cdot3+1\cdot3}\,\%=1\,\%.
+\]
+Fehlt der erste Stahlvergleich, bleiben \(6/8\,\%=0{,}75\,\%\).
+Steigen im vollständigen Beispiel beide Preise in Runde vier um \(4\,\%\)
+und in Runde fünf um \(3\,\%\), ergeben sich
+\((9+3(4+3))/15\,\%=2\,\%\). Danach ersetzt jede neue Runde die älteste.
+\end{beispiel}
 
 \artikel{art:leitzins}{Zielbandsteuerung des Leitzinses}
 \absatz{1}Maßgeblich sind das bei Gründung bestimmte Inflationsziel,
@@ -538,30 +602,35 @@ Schwelle vor Rundung der Anzeige.
 vermindert. Er darf nicht unter null Prozent fallen.
 Eine Leitzinsänderung ersetzt nicht rückwirkend den vereinbarten
 Zinssatz einer bestehenden Anleihe.
+\begin{beispiel}
+Bei \(1\,\%\) Preisinflation und einem Ziel von \(2\,\%\) liegt die
+Abweichung bei minus einem Prozentpunkt. Nach den Standardstufen sinkt
+ein Leitzins von \(2\,\%\) auf \(1\,\%\). Bei \(2\,\%\) Preisinflation
+bleibt der geltende Leitzins gleich.
+\end{beispiel}
 \grafikPreisordnung
 
 \chapter{Anleihen, Forderungen und Geldschöpfung}
 \label{kap:anleihen}
 
 \artikel{art:bankanleihe}{Zugang zur Geschäftsbankfinanzierung}
-\absatz{1}Jede nutzbare Geschäftsbank stellt jedem angeschlossenen Spieler
-einen Platz für eine von der Bank gehaltene eigene Anleihe zur Verfügung.
-Ein Platz ist belegt, solange eine entsprechende Anleihe von der Bank
-gehalten wird.
-\absatz{2}Eine neue Geschäftsbankanleihe benötigt einen freien Platz.
-Ihr positives Sondervermögen darf ein Zehntel des Marktwerts des
-Emittenten nicht überschreiten. Diese Grenze gilt für jede einzelne
-Anleihe; sie ist nicht mit einer gemeinsamen Schuldobergrenze gleichzusetzen.
-\absatz{3}Der Zinssatz darf den bei Ausgabe geltenden Leitzins nicht
-unterschreiten. Die Laufzeit muss positiv sein. Feste Wahlmöglichkeiten
-von drei, fünf oder zehn Runden sind keine allgemeine Beschränkung
-dieser Verfassung. Bei der Ausgabe an die Bank sind der Leitzins und
-genau ein Zehntel des Marktwerts zulässig. Beim späteren Ankauf durch
-die Bank muss der Zins darüber und der Nennwert unter dieser Grenze liegen.
-\absatz{4}Nachträglicher Wertverlust oder der Verlust eines Bankanschlusses
-hebt einen bestehenden Vertrag nicht auf. Eine neue Ausgabe und eine
-Aufstockung sind gleichwohl nach den dann geltenden Voraussetzungen
-zu beurteilen.
+\absatz{1}Eine Geschäftsbank hat je nach Standortbonus einen, zwei oder
+drei Plätze. Jede gehaltene Anleihe belegt einen Platz. Alle angeschlossenen
+Spieler teilen sich die Plätze. Für eine neue Anleihe muss ein Platz frei sein.
+\absatz{2}Die Höchstlaufzeit beträgt im Einzugsgebiet eines Hauptbahnhofs
+15 Runden, eines Großbahnhofs oder Großhafens 8 Runden und eines Bahnhofs
+oder Hafens 5 Runden. Auch außerhalb der Einzugsgebiete bietet eine Bank
+unmittelbar am eigenen, intakten und erreichbaren Gleis einen Platz für
+höchstens 2 Runden. Jede Laufzeit muss positiv sein.
+\absatz{3}Bei mehreren erreichbaren eigenen Standorten gelten die längste
+zulässige Laufzeit und der höchste Ringbonus. Die Boni werden nicht addiert.
+Bei einer Belagerung zählen die verbleibenden Anschlüsse. Bereits gehaltene
+Anleihen bleiben auch bei Wertverlust bis zur Ablösung unverändert und belegen weiter ihren Platz.
+Bei Neukauf und Neuverschuldung gelten die aktuellen Grenzen.
+\absatz{4}Bei Ausgabe an die Bank darf das positive Sondervermögen je Anleihe
+höchstens ein Zehntel des Marktwerts des Emittenten betragen. Der Zins muss
+mindestens dem Leitzins entsprechen. Beim späteren Ankauf durch die Bank
+muss der Zins darüber und der Nennwert unter dieser Grenze liegen.
 
 \artikel{art:spieleranleihe}{Finanzierung durch einen anderen Spieler}
 \absatz{1}Bei einer Spieleranleihe werden positives Sondervermögen,
@@ -579,7 +648,7 @@ er verleiht weder dem Emittenten noch dem Käufer ein Recht zur Geldschöpfung.
 so sind die Runden $E+1$ bis einschließlich $E+L$ Zinsrunden.
 Die Fälligkeitsrunde ist $E+L+1$.
 \absatz{2}In jeder Zinsrunde wird das vereinbarte Unvermögen einmal
-im Prozug des Emittenten fällig. Die Emissionsrunde begründet keinen
+im Zug des Emittenten fällig. Die Emissionsrunde begründet keinen
 sofortigen Zinstermin.
 \absatz{3}Soweit der Zinsbetrag aus Sondervermögen und Zinssatz ermittelt
 wird, gilt $U=N\cdot i/100$ mit $i$ als Prozentzahl. Bruchteile eines
@@ -599,15 +668,16 @@ beträgt 106 Mark.
 \end{beispiel}
 \grafikAnleihe
 
-\artikel{art:aufstockung}{Aufstockung, Erwerb und eigener Rückkauf}
-\absatz{1}Eine Aufstockung ersetzt eine bestehende Anleihe desselben
-Emittenten beim bisherigen Gläubiger durch eine Anleihe mit höherem
-Nennbetrag. Ausgezahlt wird ausschließlich die Differenz beider
-Nennbeträge.
-\absatz{2}Bei Bankfinanzierung wird der erhöhte Gesamtbetrag gegen die
-gegenwärtige Einzelgrenze geprüft; auch der neue Zinssatz muss dem
-geltenden Leitzins genügen. Die Ersetzung benötigt keinen zusätzlichen
-Platz für eine zweite, gleichzeitig bestehende Bankanleihe.
+\artikel{art:aufstockung}{Neuverschuldung, Erwerb und eigener Rückkauf}
+\absatz{1}Bei einer Neuverschuldung verrechnet die Geschäftsbank das
+Sondervermögen der neuen Anleihe automatisch mit der Restschuld.
+Ein Überschuss fließt ins Eigenkapital des Spielers. Ist der neue Betrag
+kleiner, zahlt der Spieler die Differenz als Teiltilgung aus freiem Eigenkapital.
+Bei gleichen Beträgen entfällt die Zahlung.
+\absatz{2}Die neue Anleihe übernimmt auch bei Fälligkeit den bisherigen
+Platz derselben Bank. Es gelten die Grenzen nach \verweis{art:bankanleihe}.
+Bei einem Spielergläubiger ist nur eine Aufstockung möglich. Der Gläubiger
+zahlt die Differenz zum höheren Nennbetrag.
 \absatz{3}Der spätere Erwerb einer bestehenden Anleihe überträgt die
 Forderung zum vereinbarten positiven Preis. Er ist weder Neuemission
 noch Schuldübernahme.
@@ -617,10 +687,10 @@ Anleihe, entsteht daraus kein Zahlungsanspruch gegen einen fremden
 Spieler und kein Recht zur Auszahlung von Zentralbankgeld.
 
 \artikel{art:geldschoepfung}{Geldschöpfung und Entzug aus dem Spielerumlauf}
-\absatz{1}Die Ausgabe einer Geschäftsbankanleihe schafft ihren vollen
-Nennbetrag als Zentralbankgeld zugunsten des Emittenten. Die Aufstockung
-schafft nur die Nennbetragsdifferenz. Ein vorhandener Bankkontostand
-begrenzt diese Geldschöpfung nicht.
+\absatz{1}Bei Ausgabe zahlt die Geschäftsbank dem Spieler das Sondervermögen
+in Mark aus. Die Zentralbank schafft dafür den vollen Nennbetrag, bei einer
+Neuverschuldung nur den Überschuss. Der Bankkontostand begrenzt diese
+Geldschöpfung nicht.
 \absatz{2}Unvermögen und Tilgung an die Bank entziehen den gezahlten Betrag
 dem Spielerumlauf. Dieselben Zahlungen an einen Spielergläubiger
 verteilen vorhandenes Geld um.
@@ -687,7 +757,7 @@ günstigen Folgen ist ausgeschlossen.
 
 \artikel{art:krieg}{Begründung des Kriegszustands}
 \absatz{1}Die Kriegserklärung ist eine Handlung des zugberechtigten
-Spielers in dessen Epizug. Sie richtet sich gegen einen anderen,
+Spielers in dessen Zug. Sie richtet sich gegen einen anderen,
 noch teilnehmenden Spieler, ist kostenfrei und wirkt unmittelbar.
 Eine Verkehrsverbindung zum Gegner ist keine Voraussetzung der Erklärung.
 \absatz{2}Der Krieg bestimmt Angreifer- und Verteidigerseite.
@@ -719,7 +789,7 @@ Grundkosten $g$ beträgt der Verbrauch $n g-(n-1)$ Diesel.
 Der Vorrat muss für die konkrete Bewegung ausreichen.
 \absatz{4}Kriegsschiffe verbrauchen je Schiff und Seekante eine
 Einheit Schweröl. Frachtschiffe nehmen nicht am Kampf teil.
-Nach einem Kampf dürfen überlebende Einheiten ihre im Epizug
+Nach einem Kampf dürfen überlebende Einheiten ihre im Zug
 weiterhin zulässige Bewegung fortsetzen.
 
 \artikel{art:kampf}{Kampfentscheidung}
@@ -749,10 +819,15 @@ Unerreichbarkeit zu unterscheiden.
 Eigentumsübertragung noch den Schuldenstrich des betroffenen Spielers.
 
 \artikel{art:belagerung}{Vollständige Einschließung und Belagerungsbestand}
-\absatz{1}Eine Verwaltungsbelagerung setzt voraus, dass sämtliche
-angeschlossenen Handelslinien durch feindliche Panzer besetzt sind.
-Eine freie Linie hebt die Einschließung sofort auf. Fortschritt und
-angesammelter Belagerungsbestand entfallen mit demselben Vorgang.
+\absatz{1}Für eine Belagerung müssen feindliche Panzer direkt an der
+Standortecke jede Schiene besetzen, die über eine durchgehende intakte
+Gleisstrecke zu einem anderen Bahnhof, Großbahnhof oder Hauptbahnhof führt.
+Auch fremde Bahnhöfe zählen. Sackgassen und Schleifen, die nur zum
+Ausgangspunkt zurückführen, bleiben außer Betracht. Fehlt jede solche
+Bahnhofsverbindung, genügt ein feindlicher Panzer auf einer beliebigen Kante
+an der Standortecke, auch ohne Schiene. Sobald die Voraussetzung entfällt,
+enden die Belagerung und der bisherige Fortschritt. Der angesammelte
+Belagerungsbestand verfällt.
 \absatz{2}Ein Bahnhof oder Hafen fällt nach drei, ein Großbahnhof
 oder Großhafen nach fünf, ein Hauptbahnhof nach sieben vollen
 Belagerungsrunden. Beginnt die Einschließung während einer Runde, endet
@@ -767,10 +842,19 @@ aus dessen bereits vorhandenem Vorrat abgezogen.
 Einheitengruppe. Bei Gleichstand bleibt der bisherige Führer
 führend; fehlt ein solcher, entscheidet die feste Spielerreihenfolge
 der Kennungen.
-\absatz{5}Bei erfolgreicher Belagerung entsteht eine neutrale Ruine.
-Der führende Belagerer erhält den Belagerungsbestand. Die Zerstörung
-des Hauptbahnhofs führt unmittelbar zum Ausscheiden seines bisherigen
-Besitzers und zur Prüfung des Partieendes.
+\absatz{5}Je Plünderungsrunde verlängert sich die Belagerung um eine
+volle Runde. Der führende Belagerer erhält bei Erfolg den gesammelten
+Ertrag. Bei Bahnhöfen, Häfen und ihren Großformen erhält er außerdem
+die örtlichen Lagervorräte. Dort entsteht eine neutrale Ruine.
+\absatz{6}Der Hauptbahnhof bleibt samt Eigentümer und vorhandenen
+Vorräten erhalten. Sein erfolgreicher Belagerer erhält nur den
+gesammelten Ertrag. Der militärische Sieg richtet sich nach
+\verweis{art:frieden}. Beute und Reparationen sind getrennt auszuweisen.
+\begin{beispiel}
+Die Einschließung beginnt während Runde eins. Ohne Plünderung zählen
+am Bahnhof die Runden zwei bis vier. Zu Beginn der fünften Runde
+erscheinen Siegesmeldung und Vertragsentwurf.
+\end{beispiel}
 
 \artikel{art:ruinen}{Reparatur und Abriss von Ruinen}
 \absatz{1}Eine erreichbare, nicht vollständig blockierte Verwaltungsruine
@@ -791,11 +875,10 @@ nicht ohne Weiteres für sämtliche Mitglieder beider Kriegsseiten.
 \absatz{2}Besteht zwischen jedem Angreifer und jedem Verteidiger
 Waffenstillstand, endet der Krieg unentschieden. Aus einem solchen
 Ende entsteht keine Schuldübertragung.
-\absatz{3}Ein Angebot ist nur im Epizug zulässig. Der aktive Spieler muss
+\absatz{3}Ein Angebot ist nur im Zug zulässig. Der aktive Spieler muss
 Absender oder Empfänger sein. Der Empfänger kann annehmen oder ablehnen,
 der Absender kann zurückziehen. Solange mindestens ein gültiges Angebot
-offen ist, darf der laufende Zug nicht beendet werden. Der Abschluss des
-Prozugs ist kein Zugende. Mit dem Ende des Kriegs oder dem Ausscheiden eines
+offen ist, darf der laufende Zug nicht beendet werden. Mit dem Ende des Kriegs oder dem Ausscheiden eines
 Beteiligten werden die dadurch gegenstandslos gewordenen Angebote geschlossen.
 
 \artikel{art:frieden}{Friedensvertrag und Kapitulation}
@@ -812,6 +895,23 @@ Kriegsbeteiligungen werden dadurch nicht aufgehoben.
 \absatz{4}Kapitulation ist nur innerhalb eines bestehenden Krieges
 möglich. Sie begründet die Verliererrolle und beendet die betreffende
 Kriegsbeteiligung; sie ist für sich allein kein Ausscheiden aus der Partie.
+
+\absatz{5}Nach dem Fall einer gewöhnlichen oder großen Anlage kann
+der führende Belagerer den beigefügten Vertrag unterzeichnen und
+anbieten. Erst mit allen Unterschriften tritt Frieden ein. Bei Ablehnung
+geht der Krieg weiter. Ändern sich die Leistungen, ist die neue Fassung
+allen Beteiligten erneut zur Unterschrift vorzulegen.
+\absatz{6}Ein militärischer Sieg über den ursprünglichen Angreifer
+oder Verteidiger beendet den Krieg sofort. Die unterlegene Hauptpartei
+übernimmt allein die offenen Anleiheschulden der gesamten siegreichen
+Seite einschließlich ihrer verbliebenen Alliierten. Bei gleichzeitigem
+Fall beider Hauptparteien endet der Krieg unentschieden. Unterschriften
+bestätigen das verbindliche Ergebnis. Die Partie geht weiter.
+\absatz{7}Ein später beigetretener Alliierter scheidet bei Kapitulation
+oder militärischer Niederlage ohne Reparationen aus dem Krieg aus.
+Ein erneuter Beitritt auf derselben Seite desselben Krieges ist erst
+fünfzehn Runden später zulässig. Bei Austritt in Runde zehn ist dies
+ab Runde fünfundzwanzig möglich.
 
 \artikel{art:kriegsschuld}{Verteilung der Kriegsschuld}
 \absatz{1}Bei einem nicht unentschiedenen Frieden werden unmittelbar
@@ -915,6 +1015,13 @@ Nach einem verbindlichen Vorgang können sie auf zulässige Handels- und
 Friedensangebote auch außerhalb ihres eigenen Zugs reagieren. Nicht bestätigte
 Planungen anderer Spieler sind keine Entscheidungsgrundlage.
 
+Auf ein unterzeichnetes Handelsangebot antwortet der Bot sofort mit
+Annahme, Ablehnung oder einem Gegenvorschlag. Geänderte Bedingungen
+erfordern eine neue Unterschrift. Ein direktes Angebot des aktiven Bots
+erscheint zur Gegenzeichnung. Mit \enquote{Später} kann der Empfänger
+die Entscheidung bis kurz vor Zugende aufschieben. Dann wird er einmal
+erinnert und kann das Angebot auch verfallen lassen.
+
 Solange ein Rohstoff noch nie einen Marktpreis hatte, verwendet ein Bot als
 private Preisvorstellung für eine Menge $q$:
 \[
@@ -922,8 +1029,8 @@ private Preisvorstellung für eine Menge $q$:
 \]
 Hier bezeichnet $G$ seinen gegenwärtigen Geldbestand und $F$ die Anzahl der
 verschiedenen geeigneten Felder auf der gesamten Karte. Bebauung, Besitz und
-Anschluss ändern diese Feldzahl nicht. Ein geeignetes Nahrungsfeld zählt nur
-einmal. Bei 100 Mark, zwanzig Feldern und zwei Einheiten ergibt sich ein
+Anschluss ändern diese Feldzahl nicht. Für Getreide, Fleisch und Wolle zählen die
+Ebenen ohne Teich. Bei 100 Mark, zwanzig Feldern und zwei Einheiten ergibt sich ein
 Gesamtpreis von zehn Mark. Ohne geeignete Felder oder positiven Geldbestand
 entsteht kein positiver Vorschlag.
 
@@ -936,7 +1043,7 @@ Nach dem ersten Marktpreis vergleichen Bots Angebote, eigenen zugänglichen
 Außenhandel und rechtzeitig verfügbare Produktion. Aktuelle Pflichten und eine
 weitere Runde Versorgung haben Vorrang vor Verkäufen und freiwilligen Ausgaben.
 Die Oberfläche zeigt die letzte Begründung und bietet Pause und Fortsetzen an.
-Gespeicherte Phasenplanungen und Entscheidungen werden bei Fortsetzung nicht
+Gespeicherte Zugpläne und Entscheidungen werden bei Fortsetzung nicht
 ein zweites Mal ausgeführt.
 
 \section*{Angaben an Gebäuden und Anlagen}
@@ -953,7 +1060,7 @@ Transportwegs maßgeblich.
 Spielaufbau und Anfangsausstattung & \verweis{art:gruendung} und \verweis{art:rundenull}\\
 Abstand, Bahnhof oder Hafen & \verweis{art:bauabstand} bis \verweis{art:haefen}\\
 Fehlender Produktionsertrag & \verweis{art:einzug} bis \verweis{art:versorgung}\\
-Prozug noch nicht abgeschlossen & \verweis{art:prozug}\\
+Fehlbestand im Zugplan & \verweis{art:prozug}\\
 Handelsangebot und Marktpreis & \verweis{art:handel} und \verweis{art:preise}\\
 Einfuhr oder Ausfuhr & \verweis{art:aussenhandel} und \verweis{art:aussenpreis}\\
 Marktwert und Bankfinanzierung & \verweis{art:marktwert} und \verweis{art:bankanleihe}\\
@@ -971,14 +1078,14 @@ sie ersetzen deren Voraussetzungen und Rechtsfolgen nicht.
 \begin{longtable}{p{.39\linewidth}p{.53\linewidth}}
 \toprule Begriff & Fundstelle\\\midrule
 Anleihe, Emittent, Gläubiger & \verweis{art:schuldbegriffe}\\
-Aufstockung & \verweis{art:aufstockung}\\
+Aufstockung und Neuverschuldung & \verweis{art:aufstockung}\\
 Außenhandel & \verweis{art:aussenhandel}\\
 Belagerung, Belagerungsbestand & \verweis{art:belagerung}\\
 Blockade & \verweis{art:blockade}\\
 Eigenversorgung & \verweis{art:versorgung}\\
 Einzugsgebiet & \verweis{art:einzug}\\
 Emissionserlös & \verweis{art:schuldbegriffe}, Absatz 4\\
-Epizug & \verweis{art:epizug}\\
+Freie Handlungen & \verweis{art:epizug}\\
 Fälligkeit & \verweis{art:faelligkeit}\\
 Geld, Geldmenge, Währung & \verweis{art:geld}\\
 Geldschöpfung, Geldentzug & \verweis{art:geldschoepfung}\\
@@ -986,8 +1093,10 @@ Geschäftsbankplatz & \verweis{art:bankanleihe}\\
 Kapitulation & \verweis{art:frieden}\\
 Leitzins & \verweis{art:leitzins}\\
 Marktwert & \verweis{art:marktwert}\\
+Instandhaltung & \verweis{art:versorgung}\\
 Preisinflation & \verweis{art:inflation}\\
-Prozug & \verweis{art:prozug}\\
+Zentralbank & \verweis{art:inflation}\\
+Fixkosten & \verweis{art:prozug}\\
 Schuldenstrich & \verweis{art:schuldenstrich}\\
 Schuldübernahme & \verweis{art:kriegsschuld}\\
 Sondervermögen & \verweis{art:schuldbegriffe}, Absatz 2\\

@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import android.content.Context
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
@@ -244,14 +246,30 @@ object WlanMehrspielerLaufzeit {
         }
     }
 
-    suspend fun bewegungsZiele(ids: Set<String>, revision: Long): List<de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion> {
+    private suspend fun bewegungsAntwort(
+        ids: Set<String>, revision: Long, mitReichweite: Boolean, kostenziel: KartenKante? = null,
+    ): ErlaubteAktionenDto {
         val aktuellerClient = client ?: error("Keine WLAN-Verbindung.")
         val sitzung = _zustand.value.sitzung ?: error("Keine WLAN-Sitzung.")
-        val antwort = aktuellerClient.bewegungsZiele(sitzung.sessionToken, sitzung.spielerId, ids, revision)
+        val antwort = aktuellerClient.bewegungsZiele(sitzung.sessionToken, sitzung.spielerId, ids, revision, mitReichweite, kostenziel)
         check(client === aktuellerClient && _zustand.value.sitzung?.spielerId == sitzung.spielerId &&
             _zustand.value.beobachtung?.revision == revision && antwort.revision == revision &&
             antwort.spielId == sitzung.spielId && antwort.spieler == sitzung.spielerId) { "Die Bewegungsprüfung gehört nicht mehr zum aktuellen Spielstand." }
-        return antwort.aktionen.map { it.zuDomain() }
+        return antwort
+    }
+
+    suspend fun bewegungskosten(ids: Set<String>, revision: Long, ziel: KartenKante): BewegungsKosten? =
+        bewegungsAntwort(ids, revision, mitReichweite = true, kostenziel = ziel).bewegungskosten
+
+    suspend fun bewegungsZiele(ids: Set<String>, revision: Long, mitReichweite: Boolean = false): List<SpielAktion> {
+        val antwort = bewegungsAntwort(ids, revision, mitReichweite)
+        val ziele = antwort.erreichbareKanten ?: return antwort.aktionen.map { it.zuDomain() }
+        val spieler = de.teutonstudio.zentralbank.fachlogik.modell.SpielerId(antwort.spieler)
+        val auswahl = ids.sorted()
+        return ziele.map { ziel ->
+            if (auswahl.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, auswahl.single(), ziel)
+            else SpielAktion.KriegsEinheitenBewegen(spieler, auswahl, ziel)
+        }
     }
 
     suspend fun lagerbericht(aktion: SpielAktion.LagerAktion.Verlagern, revision: Long):
@@ -279,6 +297,8 @@ object WlanMehrspielerLaufzeit {
         )
     }
 
+    private val auftraege = WlanAuftraege()
+
     suspend fun aktionAusfuehren(
         aktion: SpielAktionDto,
         spielerPasswort: String = "",
@@ -286,40 +306,48 @@ object WlanMehrspielerLaufzeit {
         erwarteteRevision: Long? = null,
     ): Boolean {
         val aktuellerClient = client ?: return false
-        val sitzung = _zustand.value.sitzung ?: return false
-        val revision = erwarteteRevision ?: _zustand.value.erlaubteAktionen?.revision
-            ?: _zustand.value.beobachtung?.revision
-            ?: sitzung.revision
-        return runCatching {
-            aktuellerClient.aktionAusfuehren(
-                sitzung.sessionToken,
-                AktionAusfuehrenAnfrageDto(
-                    aktion = aktion,
-                    commandId = UUID.randomUUID().toString(),
-                    expectedRevision = revision,
-                    spielerPasswort = spielerPasswort,
-                    spielerPasswoerter = spielerPasswoerter,
-                ),
-            )
-            aktualisieren()
-            true
-        }.getOrElse { ursache ->
-            meldeFehler(ursache.message ?: "WLAN-Aktion wurde abgelehnt.")
-            aktualisieren()
+        val stand = _zustand.value
+        val sitzung = stand.sitzung ?: return false
+        val revision = erwarteteRevision ?: stand.erlaubteAktionen?.revision
+            ?: stand.beobachtung?.revision ?: sitzung.revision
+        val ziel = stand.verbundenMit ?: return false
+        val schluessel = WlanAuftrag(ziel.copy(name = ""), sitzung.spielerId, revision, aktion)
+        return try {
+            val gesendet = auftraege.senden(schluessel) { id ->
+                aktuellerClient.aktionAusfuehren(
+                    sitzung.sessionToken,
+                    AktionAusfuehrenAnfrageDto(
+                        aktion = aktion, commandId = id, expectedRevision = revision,
+                        spielerPasswort = spielerPasswort, spielerPasswoerter = spielerPasswoerter,
+                    ),
+                )
+            }
+            if (gesendet) aktualisieren()
+            gesendet
+        } catch (abbruch: CancellationException) {
+            throw abbruch
+        } catch (ursache: Exception) {
+            if (_zustand.value.sitzung == sitzung) {
+                aktualisieren()
+                meldeFehler(ursache.message ?: "WLAN-Aktion wurde abgelehnt.")
+            }
             false
         }
     }
 
     suspend fun planAendern(id: String?, ersatz: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion? = null,
-        legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null) {
+        bereich: de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag? = null,
+        legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null,
+        erwarteteRevision: Long? = null,
+    ) {
         val aktuellerClient = client ?: return
         val sitzung = _zustand.value.sitzung ?: return
-        val revision = _zustand.value.beobachtung?.revision ?: return
+        val revision = erwarteteRevision ?: _zustand.value.beobachtung?.revision ?: return
         runCatching {
             aktuellerClient.planAendern(sitzung.sessionToken, sitzung.spielerId,
                 de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto(
                     expectedRevision = revision, eintragId = id,
-                    ersatz = ersatz?.let { it.zuDto() }, legacyPreis = legacyPreis,
+                    ersatz = ersatz?.let { it.zuDto() }, legacyPreis = legacyPreis, bereich = bereich,
                 ))
             aktualisieren()
         }.onFailure { meldeFehler(it.message ?: "Planung konnte nicht geändert werden."); aktualisieren() }
@@ -368,6 +396,37 @@ object WlanMehrspielerLaufzeit {
         _zustand.update { aktuell ->
             if (client !== anfrageClient || !aktuell.passtZu(sitzung)) aktuell
             else aktuell.copy(fehler = meldung, meldung = null)
+        }
+    }
+}
+
+internal data class WlanAuftrag(
+    val ziel: WlanEndpunkt, val spieler: String, val revision: Long, val aktion: SpielAktionDto,
+)
+
+/** Hält nur die Kennung, nie die Passwortfreigabe. Ein Abbruch lässt den Empfang offen. */
+internal class WlanAuftraege {
+    private val laufend = mutableSetOf<WlanAuftrag>()
+    private val offen = linkedMapOf<WlanAuftrag, String>()
+
+    suspend fun senden(auftrag: WlanAuftrag, senden: suspend (String) -> Unit): Boolean {
+        val id = synchronized(this) {
+            if (!laufend.add(auftrag)) return false
+            offen.remove(auftrag) ?: UUID.randomUUID().toString()
+        }
+        var bestaetigt = false
+        try {
+            senden(id)
+            bestaetigt = true
+            return true
+        } finally {
+            synchronized(this) {
+                laufend.remove(auftrag)
+                if (!bestaetigt) {
+                    offen[auftrag] = id
+                    if (offen.size > 32) offen.remove(offen.keys.first())
+                }
+            }
         }
     }
 }

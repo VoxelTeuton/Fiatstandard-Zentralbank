@@ -7,6 +7,26 @@ import de.teutonstudio.zentralbank.fachlogik.regelwerk.OffshoreRegelwerk
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.ProzugRegelwerk
 
 object WirtschaftsAuswertung {
+    /** Ertrag der angeschlossenen Zonen nach den automatischen Läufen, vor dem Verwaltungsverbrauch. */
+    fun versorgungsErtrag(zustand: SpielZustand, spieler: SpielerId): Map<Rohstoff, Int> {
+        val karte = zustand.karte ?: return emptyMap()
+        if (!zustand.zonenwirtschaftAktiv || zustand.lagerwirtschaft == null || !karte.nahrungskette) {
+            return KartenAuswertung.abbauErtrag(karte, spieler, zustand.konflikte)
+        }
+        return versorgungsErtragNachStandort(zustand, spieler).values.summeRohstoffe()
+    }
+
+    /** Nur angeschlossene Standorte liefern Erträge für die gemeinsame Versorgung. */
+    fun versorgungsErtragNachStandort(zustand: SpielZustand, spieler: SpielerId): Map<KartenEcke, Map<Rohstoff, Int>> {
+        val karte = zustand.karte ?: return emptyMap()
+        if (!zustand.zonenwirtschaftAktiv || zustand.lagerwirtschaft == null || !karte.nahrungskette) {
+            return KartenAuswertung.abbauErtragNachVerwaltungsstandort(karte, spieler, zustand.konflikte)
+        }
+        return ZonenAuswertung.ermittle(zustand, spieler)
+            .filter { it.angeschlossen && it.standort.zustand == BauwerkZustand.INTAKT }
+            .associate { it.standort.position to ZonenAuswertung.eigenproduktion(it, zustand.einzelzug).first }
+    }
+
     /**
      * Der optionale bestätigte Stand unterscheidet Buchungen von Schritten, die
      * nur in der Vorschau des Phasenplans ausgeführt wurden.
@@ -20,17 +40,18 @@ object WirtschaftsAuswertung {
         val karte = zustand.karte ?: return null
         if (zustand.spielabschnitt != Spielabschnitt.REGULAER) return null
         val zug = zustand.zugStatus?.takeIf { it.spieler == spieler }
-        val naechster = if (zug?.phase == ZugPhase.Epizug && zustand.ergebnis == null) {
+        val naechster = if (zug != null && zug.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug) && zustand.ergebnis == null) {
             val naechsteId = zug.zugId + 1
-            val folge = zustand.copy(zugStatus = ZugStatus(naechsteId, spieler, ZugPhase.Prozug))
+            val folge = zustand.copy(entwurf = null, zugStatus = ZugStatus(naechsteId, spieler, if (zustand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug))
             stand(ProzugRegelwerk.beginnen(folge, SpielEreignis.ProzugBegonnen(naechsteId)), spieler, null, true)
         } else null
         val abholungen = zustand.zugStatus?.prozug?.oelabholungen.orEmpty().groupBy { it.auftrag.schiff }
         val eigeneHaefen = karte.belegung.eckenNachPosition
         val regulaer = karte.belegung.seewege.filter { it.besitzer == spieler }.map { route ->
-            val start = if (route.richtung == FrachtRichtung.A_NACH_B) route.hafenA else route.hafenB
-            val ziel = if (route.richtung == FrachtRichtung.A_NACH_B) route.hafenB else route.hafenA
-            val weg = karte.kuerzesterWasserweg(start, ziel).orEmpty()
+            val start = if (route.richtung != FrachtRichtung.B_NACH_A) route.hafenA else route.hafenB
+            val ziel = if (route.richtung != FrachtRichtung.B_NACH_A) route.hafenB else route.hafenA
+            val hin = karte.kuerzesterWasserweg(route.hafenA, route.hafenB).orEmpty()
+            val weg = if (route.richtung == FrachtRichtung.B_NACH_A) hin.asReversed() else hin
             val status = when {
                 route.id in abholungen -> HandelswegZustand.OELABHOLUNG
                 listOf(start, ziel).any { eigeneHaefen[it]?.let { h -> h.besitzer == spieler && h.zustand == BauwerkZustand.INTAKT } != true } ->
@@ -82,7 +103,7 @@ object WirtschaftsAuswertung {
                 KartenOrt.Ecke(linie.position.ende), listOf(linie.position), status, schienenweg = true)
         }
         val bausperren = if (zustand.aktiverSpieler == spieler && zug != null &&
-            (zug.phase == ZugPhase.Epizug || zustand.dualzugRegelnAktiv && zug.prozug.begonnen)
+            (zug.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug) || zustand.dualzugRegelnAktiv && zug.prozug.begonnen)
         ) {
             OffshoreRegelwerk.bohrinselBausperren(karte, spieler, zustand.bohrinseln, gruppen, auftraege)
         } else emptySet()
@@ -103,7 +124,8 @@ object WirtschaftsAuswertung {
         val hatAbbauSnapshot = zustand.zonenwirtschaftAktiv && prozug != null
         val abbauNachFeld = prozug?.zonenAbbauertraege.orEmpty().associateBy { it.feld }
         val abbauNachZone = prozug?.zonenAbbauertraege.orEmpty().groupBy { it.standort }
-        val laeufe = prozug?.produktionsBuchungen.orEmpty().groupingBy { it.standort.feld }.fold(0) { n, b -> n + b.laeufe }
+        val buchungen = prozug?.produktionsBuchungen.orEmpty().groupBy { it.standort.feld }
+        val laeufe = buchungen.mapValues { (_, liste) -> liste.sumOf { it.laeufe } }
         val bestaetigteLaeufe = bestaetigt?.produktionsBuchungen?.groupingBy { it.standort.feld }?.fold(0) { n, b -> n + b.laeufe }
         val zonen = ZonenAuswertung.ermittle(zustand, spieler).map { zone ->
             val ecke = zone.standort.position
@@ -111,23 +133,29 @@ object WirtschaftsAuswertung {
             val lager = zustand.zonenBestand(spieler, ecke)
             val pflicht = pflichten[ecke]
             val istBelagert = zone.standort.zustand == BauwerkZustand.BELAGERT
+            val ruht = zug != null && ecke in zustand.entwurf?.unversorgt.orEmpty()
             val zoneWarGetrennt = if (prozug != null) ecke in prozug.abgetrennteStandorte else !zone.angeschlossen
-            val betrieb = !istBelagert && (zone.angeschlossen || zustand.zonenwirtschaftAktiv)
-            val aktiverVerwaltungssaldo = !istBelagert && (betrieb || !zustand.zonenwirtschaftAktiv)
+            val betrieb = !ruht && !istBelagert && (zone.angeschlossen || zustand.zonenwirtschaftAktiv)
+            val aktiverVerwaltungssaldo = !ruht && !istBelagert && (betrieb || !zustand.zonenwirtschaftAktiv)
             val status = when {
                 istBelagert -> ZonenVerbindung.BELAGERT
                 zone.angeschlossen -> ZonenVerbindung.ANGESCHLOSSEN
                 else -> ZonenVerbindung.ABGETRENNT
             }
             val belagerung = zustand.belagerungen.firstOrNull { it.standort == ecke }
-            val bedarf = BauteilTyp.valueOf(typ.name).verbrauch
+            // Bei einem bereits eröffneten Zug gilt noch der damals festgestellte Bedarf.
+            val bedarf = when {
+                ruht -> emptyMap()
+                pflicht?.typ == typ -> listOf(pflicht.bedarf, pflicht.eigenversorgung).summeRohstoffe()
+                else -> BauteilTyp.valueOf(typ.name).verbrauch
+            }
             val abbau = when {
                 hatAbbauSnapshot -> abbauNachZone[ecke].orEmpty().map { it.mengen }.summeRohstoffe()
                 betrieb -> zone.bruttoErtrag
                 else -> emptyMap()
             }
             val lokalerErtrag = if (zustand.lagerwirtschaft == null) zone.bruttoErtrag
-                else ZonenAuswertung.eigenproduktion(zone).first
+                else ZonenAuswertung.eigenproduktion(zone, zustand.einzelzug, bedarf).first
             val lokalerFehlbedarf = bedarf.mapValues { (art, menge) ->
                 (menge - lokalerErtrag.getOrDefault(art, 0)).coerceAtLeast(0)
             }.filterValues { it > 0 }
@@ -147,8 +175,11 @@ object WirtschaftsAuswertung {
                 else -> ZonenVersorgung.UNTERVERSORGT
             }
             val grund = when {
+                ruht -> "Instandhaltung ausgesetzt"
                 istBelagert -> "Belagert"
-                zone.angeschlossen && zustand.zonenLager.any { it.spieler == spieler && it.standort == ecke } -> "Anschluss wiederhergestellt · Übertrag im nächsten Prozug"
+                zone.angeschlossen && zustand.zonenLager.any { it.spieler == spieler && it.standort == ecke } ->
+                    if (zustand.einzelzug) "Anschluss wiederhergestellt · Gemeinsamer Bestand"
+                    else "Anschluss wiederhergestellt · Übertrag im nächsten Prozug"
                 zone.angeschlossen -> null
                 zone.wegOhneSperren?.any {
                     it is TransportAbschnitt.Frachtschiff && prozug?.oelabholungen.orEmpty().any { a ->
@@ -168,6 +199,7 @@ object WirtschaftsAuswertung {
             val verwaltung = GebaeudeWirtschaft(KartenOrt.Ecke(ecke), typ.name, emptyMap(), bedarf, buchung)
             val gebaeude = zone.felder.map { feld ->
                 val typFeld = (feld.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
+                val rezept = typFeld?.let(zone.karte::rezept)
                 val anzahl = laeufe.getOrDefault(feld.position, 0)
                 val abgebaut = if (hatAbbauSnapshot) abbauNachFeld[feld.position]?.takeIf { it.standort == ecke }
                     ?.mengen.orEmpty() else zone.abbau[feld.position].orEmpty()
@@ -184,13 +216,22 @@ object WirtschaftsAuswertung {
                     is FeldAnlage.Abbaueinheit -> "${anlage.rohstoff.name} · Abbau"
                     else -> "Geschäftsbank"
                 }
+                val einsatz = when {
+                    !aktiv -> emptyMap()
+                    anzahl > 0 && typFeld != null && typFeld.rezepte.size > 1 ->
+                        buchungen.getValue(feld.position).map { lauf ->
+                            val variante = typFeld.rezepte.first { it.zutat == lauf.zutat }
+                            variante.verbrauch.mapValues { it.value * lauf.laeufe }
+                        }.summeRohstoffe()
+                    else -> rezept?.verbrauch.orEmpty().mapValues { it.value * anzahl.coerceAtLeast(1) }
+                }
                 GebaeudeWirtschaft(
                     KartenOrt.Feld(feld.position), name,
                     if (!aktiv) emptyMap() else abgebaut.ifEmpty {
-                        if (typFeld?.produktionsArt != ProduktionsArt.VERARBEITUNG) emptyMap()
-                        else typFeld.ertrag.mapValues { it.value * anzahl.coerceAtLeast(1) }
+                        if (rezept?.produktionsArt != ProduktionsArt.VERARBEITUNG) emptyMap()
+                        else rezept.ertrag.mapValues { it.value * anzahl.coerceAtLeast(1) }
                     },
-                    if (!aktiv) emptyMap() else typFeld?.verbrauch.orEmpty().mapValues { it.value * anzahl.coerceAtLeast(1) },
+                    einsatz,
                     zustandFeld,
                 )
             }
@@ -215,7 +256,7 @@ object WirtschaftsAuswertung {
                 },
                 versorgungOptional = !istBelagert && zoneWarGetrennt && zustand.zonenwirtschaftAktiv,
                 laufenderFehlbedarf = lokalerFehlbedarf,
-                eigenversorgung = lokalerFehlbedarf.isEmpty(),
+                eigenversorgung = !ruht && lokalerFehlbedarf.isEmpty(),
                 lagerdecktFehlbedarf = lokalerFehlbedarf.isNotEmpty() &&
                     lokalerFehlbedarf.all { (art, menge) -> lager.getOrDefault(art, 0) >= menge },
             )

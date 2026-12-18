@@ -23,14 +23,14 @@ class PlanUebernahmeLastTest {
 
     @Test
     fun handelsentwurfWirdNachTausendPlanschrittenErstBeimPhasenabschlussVerbindlich() {
-        val spieler = List(7) { Spieler(SpielerId("Spieler $it"), "Spieler $it", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.HOLZ to 100000)) }
+        val spieler = List(7) { Spieler(SpielerId("Spieler $it"), "Spieler $it", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.BRETTER to 100000)) }
         val anna = spieler[0].id
         val bert = spieler[1].id
         val basis = SpielZustand(spieler = spieler, rundenzähler = 1,
             zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
         val plan = PhasenPlan(anna, 1, ZugPhase.Epizug, 0, List(1000) { index ->
             PlanEintrag("p$index", SpielAktion.RohstoffHandeln(
-                if (index % 2 == 0) anna else bert, if (index % 2 == 0) bert else anna, Rohstoff.HOLZ, 1, Geld.mark(1)))
+                if (index % 2 == 0) anna else bert, if (index % 2 == 0) bert else anna, Rohstoff.BRETTER, 1, Geld.mark(1)))
         })
         val sitzung = SpielSitzung(basis, planungen = mapOf(anna.wert to plan))
         assertTrue(requireNotNull(sitzung.planAuswertung(anna)).konflikte.isEmpty())
@@ -51,12 +51,12 @@ class PlanUebernahmeLastTest {
                 if (event.id == "handel") HandelDialog(legacy, {}, { handel ->
                     val start = SystemClock.elapsedRealtimeNanos()
                     sitzung.planungsAktionAnwenden(SpielAktion.RohstoffHandeln(
-                        SpielerId(handel.erwerber.name), SpielerId(handel.besitzer.name), Rohstoff.HOLZ,
+                        SpielerId(handel.erwerber.name), SpielerId(handel.besitzer.name), Rohstoff.BRETTER,
                         handel.anzahl, Geld.mark(requireNotNull(handel.betrag.toIntOderNull()).toLong()))).getOrThrow()
                     Log.i("UI_LASTTEST", "plan_1000_handelsentwurf_planen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
                     revision++
                     bereich = SpielEventReducer.schliessen(bereich, "handel").copy(aktivesEventId = "phase")
-                }, {}, initialerRohstoff = de.teutonstudio.zentralbank.datenbank.Rohstoffe.HOLZ,
+                }, {}, initialerRohstoff = de.teutonstudio.zentralbank.datenbank.Rohstoffe.BRETTER,
                     initialerBesitzer = legacy.spielerListe[1], initialerErwerber = legacy.spielerListe[0], alsDialog = false)
                 else if (aktuellerPlan != null && auswertung != null) PhasenPlanUebersicht(
                     aktuellerPlan, auswertung.konflikte,
@@ -78,16 +78,16 @@ class PlanUebernahmeLastTest {
             assertEquals(basis, sitzung.zustand)
             assertTrue(sitzung.fachEreignisse.isEmpty())
             assertEquals(1001, sitzung.planFuer(anna)?.eintraege?.size)
-            assertEquals(100003, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.HOLZ])
+            assertEquals(100003, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.BRETTER])
         }
-        compose.onNodeWithText("Planung ansehen (1001)").performClick()
+        compose.onNodeWithText("Zugplan (1001)").performClick()
         compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToIndex(1001)
         compose.onNodeWithText("Abschluss prüfen").performClick()
         compose.onNodeWithText("Epizug beenden").assertIsEnabled().performClick()
         compose.onNodeWithText("Verbindlich übernommen").assertIsDisplayed()
         compose.runOnIdle {
-            assertEquals(100003, sitzung.zustand.spieler[0].rohstoffe[Rohstoff.HOLZ])
-            assertEquals(99997, sitzung.zustand.spieler[1].rohstoffe[Rohstoff.HOLZ])
+            assertEquals(100003, sitzung.zustand.spieler[0].rohstoffe[Rohstoff.BRETTER])
+            assertEquals(99997, sitzung.zustand.spieler[1].rohstoffe[Rohstoff.BRETTER])
             assertEquals(Geld.mark(99975), sitzung.zustand.spieler[0].geldkonto)
             assertEquals(Geld.mark(100025), sitzung.zustand.spieler[1].geldkonto)
             assertEquals(bert, sitzung.zustand.aktiverSpieler)

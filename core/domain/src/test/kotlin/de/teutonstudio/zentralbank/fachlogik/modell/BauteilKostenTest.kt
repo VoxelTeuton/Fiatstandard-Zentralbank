@@ -7,16 +7,22 @@ import org.junit.Test
 
 class BauteilKostenTest {
     @Test
-    fun wirtschaftsstandorteKostenDreiHolzUndZweiZiegel() {
-        val erwarteteKosten = mapOf(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2)
+    fun wirtschaftsstandorteKostenDreiBretterUndZweiZiegel() {
+        val erwarteteKosten = mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
         val wirtschaftsstandorte = BauteilTyp.entries.filter {
             it.art == BauteilArt.WIRTSCHAFTSREGION
         }
 
-        assertEquals(13, wirtschaftsstandorte.size)
+        assertEquals(18, wirtschaftsstandorte.size)
         assertTrue(wirtschaftsstandorte.all { it.kosten == erwarteteKosten })
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), BauteilTyp.ANGLER.ertrag)
-        assertEquals(ProduktionsArt.ABBAU, BauteilTyp.ANGLER.produktionsArt)
+        assertEquals(listOf(BauteilTyp.METZGER, BauteilTyp.BAECKER), wirtschaftsstandorte.filter { Rohstoff.NAHRUNG in it.ertrag })
+        assertEquals(mapOf(Rohstoff.FLEISCH to 1, Rohstoff.WOLLE to 1), BauteilTyp.VIEHHOF.ertrag)
+        assertEquals(mapOf(Rohstoff.WOLLE to 1), BauteilTyp.ANGLER.verbrauch)
+        assertEquals(mapOf(Rohstoff.FISCH to 1), BauteilTyp.ANGLER.ertrag)
+        assertEquals(listOf(mapOf(Rohstoff.FLEISCH to 1), mapOf(Rohstoff.FISCH to 1)),
+            BauteilTyp.METZGER.rezepte.map { it.verbrauch })
+        assertEquals(listOf(3, 6, 9), (1..3).map(BauteilTyp.METZGER::maximaleLaeufe))
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), BauteilTyp.METZGER.ertrag)
     }
 
     @Test
@@ -24,27 +30,27 @@ class BauteilKostenTest {
         val erwarteteKosten = mapOf(
             BauteilTyp.HAUPTBAHNHOF to emptyMap(),
             BauteilTyp.BAHNHOF to rohstoffe(
-                Rohstoff.HOLZ to 2,
+                Rohstoff.BRETTER to 2,
                 Rohstoff.STAHL to 1,
                 Rohstoff.ZIEGEL to 2,
             ),
             BauteilTyp.GROSSBAHNHOF to rohstoffe(
-                Rohstoff.HOLZ to 4,
+                Rohstoff.BRETTER to 4,
                 Rohstoff.STAHL to 2,
                 Rohstoff.ZIEGEL to 3,
             ),
             BauteilTyp.HAFEN to rohstoffe(
-                Rohstoff.HOLZ to 1,
+                Rohstoff.BRETTER to 1,
                 Rohstoff.STAHL to 2,
                 Rohstoff.ZIEGEL to 2,
             ),
             BauteilTyp.GROSSHAFEN to rohstoffe(
-                Rohstoff.HOLZ to 2,
+                Rohstoff.BRETTER to 2,
                 Rohstoff.STAHL to 4,
                 Rohstoff.ZIEGEL to 3,
             ),
             BauteilTyp.EISENBAHNLINIE to rohstoffe(
-                Rohstoff.HOLZ to 1,
+                Rohstoff.BRETTER to 1,
                 Rohstoff.STAHL to 1,
             ),
             BauteilTyp.FRACHTSCHIFF to rohstoffe(Rohstoff.STAHL to 2),

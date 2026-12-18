@@ -22,11 +22,14 @@ class KartenvorlagenListeTest {
             KartenQuelle.EIGENE_KARTE)
         val ordner = gruppiereKartenvorlagen((vorlagen + eigene).reversed())
         assertEquals(
-            listOf("Globus", "Amerikanischer Doppelkontinent", "Eurasisch-afrikanischer Doppelkontinent", "Europa Kopie"),
+            listOf("Globus", "Amerikanischer Doppelkontinent", "Eurasisch-afrikanischer Doppelkontinent",
+                "Westeros", "Europa Kopie"),
             ordner.map { it.titel },
         )
-        assertEquals(listOf(5, 5, 5, 1), ordner.map { it.eintraege.size })
-        assertEquals(listOf(1, 2, 3, 4, 5), ordner.first().eintraege.map { it.vorlage.hexagon.radius })
+        assertEquals(listOf(5, 5, 5, 5, 1), ordner.map { it.eintraege.size })
+        ordner.filter { it.familie != null }.forEach { gruppe ->
+            assertEquals(listOf(1, 2, 3, 4, 5), gruppe.eintraege.map { it.vorlage.hexagon.radius })
+        }
         assertNull(ordner.last().familie)
     }
 }

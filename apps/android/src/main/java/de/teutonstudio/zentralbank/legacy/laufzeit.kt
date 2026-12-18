@@ -1,6 +1,7 @@
 /* LEGACY-ÜBERGANGSMODELLE: Keine neue Fachlogik hinzufügen; siehe docs/legacy-migration.md. */
 package de.teutonstudio.zentralbank.datenbank
 
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
 import java.util.EnumMap
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
 import kotlin.collections.associateWith
@@ -268,6 +269,7 @@ open class Spiel(
     private val konflikt: Kriegsregister,
     val karte: Spielkarte? = null,
     val startRohstoffe: Map<String, Map<Rohstoffe, Int>> = emptyMap(),
+    val inflationsRunden: Int = 5,
 ) {
     /** Unveränderliche Ansicht für die historischen Fachdiagramme. */
     val rundenListe: List<Runde>
@@ -297,12 +299,13 @@ open class Spiel(
         starkeAbweichung: Float,
         karte: Spielkarte? = null,
         startRohstoffe: Map<String, Map<Rohstoffe, Int>> = emptyMap(),
+        inflationsRunden: Int = 5,
     ): this(
         mutableListOf(Runde(0,leitzinssatz)),
         spieler.keys.toList(), warenkorb, (inflationsziel to normaleAbweichung to starkeAbweichung).toTriple(),
         Handelsregister(spieler.map { (spieler,guthaben) ->
             Anleihenhandel(spieler, Geschäftsbank,Anleihe(spieler, Zahlungsmittel(),-guthaben,1),Zahlungsmittel())
-        }.toSet()), Kriegsregister(), karte, startRohstoffe,
+        }.toSet()), Kriegsregister(), karte, startRohstoffe, inflationsRunden,
     )
 
 /*    constructor(daten:SpielDaten): this(
@@ -1165,7 +1168,9 @@ data class Anleihenhandel(
     override val besitzer: JuristischePerson,
     override val erwerber: JuristischePerson,
     val anleihe: Anleihe,
-    val preis: Zahlungsmittel
+    val preis: Zahlungsmittel,
+    val unterschriften: AnleiheUnterschriften? = null,
+    val emittentenZeichen: String = "",
 ): Handel(besitzer, erwerber) {
     override fun erhalteBetrag(): Zahlungsmittel {
         return preis

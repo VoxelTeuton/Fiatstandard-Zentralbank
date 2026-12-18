@@ -3,7 +3,7 @@ package de.teutonstudio.zentralbank.schnittstelle.eingabe
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +25,7 @@ fun wähleSiedler(
     Box(modifier = ModiPad15.clickable { aufgeklappt.value = !aufgeklappt.value }) {
         Text(text = gewählterSiedler.value, fontSize = 25.sp)
     }
-    DropdownMenu(expanded = aufgeklappt.value, onDismissRequest = { aufgeklappt.value = false }, modifier = Modifier ) {
+    SpielAuswahlmenue(expanded = aufgeklappt.value, onDismissRequest = { aufgeklappt.value = false }, modifier = Modifier ) {
         spielerListe.forEach { DropdownMenuItem( text = { Text(it) }, onClick = {
             gewählterSiedler.value = it
             aufgeklappt.value = false

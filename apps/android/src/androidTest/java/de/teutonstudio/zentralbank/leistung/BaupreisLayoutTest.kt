@@ -39,7 +39,7 @@ class BaupreisLayoutTest {
                 }
             }
         }
-        val wert = preise.getValue(Rohstoffe.HOLZ).zuMark()
+        val wert = preise.getValue(Rohstoffe.BRETTER).zuMark()
         val zeilen = bauwerk.kosten.count { it.value > 0 } * 2
         compose.onAllNodesWithText(wert, useUnmergedTree = true).assertCountEquals(zeilen)
         repeat(zeilen) { compose.onAllNodesWithText(wert, useUnmergedTree = true)[it].assertIsDisplayed() }

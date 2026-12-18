@@ -17,6 +17,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SchuldUebertragung
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.WaffenstillstandsAngebot
+import de.teutonstudio.zentralbank.fachlogik.modell.Landschlacht
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerPaar
 import java.math.BigInteger
 
 internal object KonfliktRegelwerk {
@@ -48,7 +50,18 @@ internal object KonfliktRegelwerk {
         val behalten = angreifer.take(ereignis.angreiferNachher).mapTo(mutableSetOf()) { it.id }
         verteidiger.take(ereignis.verteidigerNachher).mapTo(behalten) { it.id }
         val beteiligt = (angreifer + verteidiger).mapTo(mutableSetOf()) { it.id }
+        val schlachten = if (ereignis.typ == KriegsEinheitTyp.PANZER) {
+            val paar = SpielerPaar.aus(ereignis.angreifer, ereignis.verteidiger)
+            val sieger = when {
+                ereignis.angreiferNachher > 0 -> ereignis.angreifer
+                ereignis.verteidigerNachher > 0 -> ereignis.verteidiger
+                else -> null
+            }
+            zustand.letzteLandschlachten.filterNot { it.krieg == krieg.id && it.paar == paar } +
+                Landschlacht(krieg.id, paar, ereignis.kante, zustand.rundenzähler, sieger)
+        } else zustand.letzteLandschlachten
         return zustand.copy(
+            letzteLandschlachten = schlachten,
             karte = karte.copy(
                 belegung = karte.belegung.copy(
                     kriegseinheiten = karte.belegung.kriegseinheiten.filter {
@@ -80,6 +93,9 @@ internal object KonfliktRegelwerk {
                 ereignis.aggressor !in krieg.teilnehmer
         }
         return if (gemeinsamerKrieg != null) {
+            require(gemeinsamerKrieg.gesperrtBis(ereignis.aggressor, KriegsSeite.AGGRESSOREN, zustand.rundenzähler) == null) {
+                "Die Wiedereintrittssperre gilt auch bei einer Kriegserklärung."
+            }
             zustand.copy(
                 konflikte = zustand.konflikte - gemeinsamerKrieg + gemeinsamerKrieg.copy(
                     aggressoren = gemeinsamerKrieg.aggressoren + ereignis.aggressor,
@@ -106,6 +122,8 @@ internal object KonfliktRegelwerk {
         ereignis: SpielEreignis.KriegsAllianzBeigetreten,
     ): SpielZustand = zustand.aendereKrieg(ereignis.krieg) { krieg ->
         require(krieg.status != KriegsStatus.BEENDET) { "Der Krieg ist bereits beendet." }
+        val freiAb = krieg.gesperrtBis(ereignis.spieler, ereignis.seite, zustand.rundenzähler)
+        require(freiAb == null) { "Beitritt zu dieser Kriegsseite wieder ab Runde $freiAb." }
         require(ereignis.spieler !in krieg.teilnehmer) { "Der Spieler nimmt bereits teil." }
         require(ereignis.spieler !in zustand.ausgeschiedeneSpieler) {
             "Ein ausgeschiedener Spieler kann keiner Kriegsallianz beitreten."
@@ -225,6 +243,9 @@ internal object KonfliktRegelwerk {
         ereignis: SpielEreignis.FriedensvertragVorgeschlagen,
     ): SpielZustand {
         val krieg = zustand.krieg(ereignis.vertrag.krieg)
+        require(zustand.kriegsurkunden.none { it.offen && it.vertrag.krieg == krieg.id }) {
+            "Bitte zuerst die offene Siegesurkunde beantworten."
+        }
         require(ereignis.vertrag.beteiligteSpieler == krieg.teilnehmer) {
             "Ein allgemeiner Friedensvertrag muss alle verbleibenden Kriegsteilnehmer enthalten."
         }
@@ -233,7 +254,8 @@ internal object KonfliktRegelwerk {
         ) {
             "Ein neuer Friedensvertrag muss genau vom vorschlagenden Teilnehmer angenommen sein."
         }
-        require(zustand.friedensvertraege.none { it.id == ereignis.vertrag.id }) {
+        require(zustand.friedensvertraege.none { it.id == ereignis.vertrag.id } &&
+            zustand.kriegsurkunden.none { it.vertrag.id == ereignis.vertrag.id }) {
             "Die Friedensvertrag-ID ist bereits vergeben."
         }
         require(zustand.friedensvertraege.none {
@@ -275,12 +297,13 @@ internal object KonfliktRegelwerk {
         ereignis: SpielEreignis.FriedensvertragAbgeschlossen,
     ): SpielZustand = friedenAbschliessen(zustand, ereignis.vertrag)
 
-    private fun friedenAbschliessen(
+    internal fun friedenAbschliessen(
         zustand: SpielZustand,
         vertrag: Friedensvertrag,
+        militaerisch: Boolean = false,
     ): SpielZustand {
         val krieg = zustand.krieg(vertrag.krieg)
-        require(vertrag.angenommenVon.containsAll(vertrag.beteiligteSpieler)) {
+        require(militaerisch || vertrag.angenommenVon.containsAll(vertrag.beteiligteSpieler)) {
             "Der Friedensvertrag wurde noch nicht von allen Beteiligten angenommen."
         }
         val mitVerteilung = if (vertrag.gewinner.isNotEmpty() && vertrag.verlierer.isNotEmpty()) {
@@ -302,6 +325,12 @@ internal object KonfliktRegelwerk {
             zustand.konflikte - krieg + krieg.copy(
                 aggressoren = verbleibendeAggressoren,
                 verteidiger = verbleibendeVerteidiger,
+                waffenstillstaende = krieg.waffenstillstaende.filterNot { paar ->
+                    austretende.any(paar::enthaelt)
+                }.toSet(),
+                waffenstillstandsAngebote = krieg.waffenstillstandsAngebote.filterNot {
+                    it.von in austretende || it.an in austretende
+                },
                 status = KriegsStatus.AKTIV,
             )
         }
@@ -310,7 +339,8 @@ internal object KonfliktRegelwerk {
             naechsteFriedensvertragNummer = maxOf(
                 zustand.naechsteFriedensvertragNummer,
                 zustand.naechsteFriedensvertragNummer +
-                    if (zustand.friedensvertraege.none { it.id == mitVerteilung.id }) 1L else 0L,
+                    if (zustand.friedensvertraege.none { it.id == mitVerteilung.id } &&
+                        zustand.kriegsurkunden.none { it.vertrag.id == mitVerteilung.id }) 1L else 0L,
             ),
         )
         val (nachSchuldnovation, vollzogenerVertrag) =
@@ -327,7 +357,7 @@ internal object KonfliktRegelwerk {
      * durch gleich hohe Forderungen gegen die Verlierer. Wirtschaftlich entspricht das
      * dem vorgeschriebenen Rückkauf plus Neuemission, ohne vorübergehende Doppelbuchung.
      */
-    private fun schuldenUmschichten(
+    internal fun schuldenUmschichten(
         zustand: SpielZustand,
         vertrag: Friedensvertrag,
     ): Pair<SpielZustand, Friedensvertrag> {

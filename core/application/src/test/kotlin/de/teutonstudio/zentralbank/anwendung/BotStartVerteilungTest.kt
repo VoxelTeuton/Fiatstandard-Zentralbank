@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.anwendung
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.gitterAbstand
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
@@ -52,8 +53,36 @@ class BotStartVerteilungTest {
         assertEquals(SpielAktion.HauptbahnhofPlatzieren(bot.id, nah), waehle(nah, fern).aktion)
         val ende = (listOf(plan.aktion) + plan.folgePlan).fold(stand) { s, a -> engine.anwenden(s, a).getOrThrow().zustand }
         assertEquals(Spielabschnitt.REGULAER, ende.spielabschnitt)
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 3, Rohstoff.HOLZ to 3),
+        assertEquals(mapOf(Rohstoff.FLEISCH to 3, Rohstoff.WOLLE to 3, Rohstoff.KOHLE to 3),
             KartenAuswertung.abbauErtrag(requireNotNull(ende.karte), bot.id))
+        assertEquals(BauteilTyp.METZGER, KartenAuswertung.verarbeitungsStandorte(ende.karte!!, bot.id).single().typ)
+    }
+
+    @Test fun botErgaenztFeldUndWindmuehleMitEinemBaecker() {
+        val bot = Spieler(SpielerId("b"), "Bot", steuerung = SpielerSteuerung.BOT)
+        val hbf = KartenEcke(0, 0)
+        val innen = angrenzendeFelder(hbf)
+        val karte = Spielkarte(id = "brot", name = "Brot", hexagon = KartenHexagon(radius = 2), nahrungskette = true,
+            gelaendefelder = innen.map { GelaendeFeld(it, if (it == innen[0]) GelaendeTyp.GEBIRGE else GelaendeTyp.EBENE) },
+            vorkommen = listOf(RohstoffVorkommen(innen[0], VorkommensArt.KOHLE)),
+            belegung = KartenBelegung(
+                ecken = listOf(EckBelegung(hbf, EckGebaeudeTyp.HAUPTBAHNHOF, bot.id)),
+                felder = listOf(BauteilTyp.KOHLEMINE, BauteilTyp.ACKERBAU, BauteilTyp.WINDMUEHLE).mapIndexed { i, typ ->
+                    FeldBelegung(innen[i], FeldAnlage.Wirtschaftsregion(typ))
+                }))
+        val s = SpielZustand(spieler = listOf(Spieler(SpielerId("a"), "Anna"), bot), aktiverSpieler = bot.id,
+            karte = karte, zonenwirtschaftAktiv = true, lagerwirtschaft = Lagerwirtschaft(),
+            spielabschnitt = Spielabschnitt.RUNDE_NULL, rundeNullRestbestand = mapOf(bot.id to emptyMap()),
+            rundeNullFreieWirtschaftseinheiten = mapOf(bot.id to 1)).neuesRegelprofil()
+        val bauten = innen.drop(3).flatMap { feld ->
+            listOf(BauteilTyp.ACKERBAU, BauteilTyp.BAECKER, BauteilTyp.VIEHHOF).map { typ ->
+                SpielAktion.AnlageErrichten(bot.id, feld, FeldAnlage.Wirtschaftsregion(typ))
+            }
+        }
+        val bau = BotStartPlaner().planen(s, bot, bauten)!!.aktion as SpielAktion.AnlageErrichten
+        assertEquals(FeldAnlage.Wirtschaftsregion(BauteilTyp.BAECKER), bau.anlage)
+        val ende = StandardSpielEngine(false).anwenden(s, bau).getOrThrow().zustand
+        assertEquals(3, WirtschaftsAuswertung.versorgungsErtrag(ende, bot.id)[Rohstoff.NAHRUNG])
     }
 
     @Test fun siebenBotsVerteilenSichAufDenKontinentenUndDeckenDenVerwaltungsbedarf() {
@@ -84,7 +113,7 @@ class BotStartVerteilungTest {
             // Direkt nach dem Aufbau prüfen, ohne spätere Anlagen anderer Spieler.
             val k = requireNotNull(sitzung.zustand.karte)
             val hbf = KartenAuswertung.verwaltungsStandorte(k, spieler.id).single()
-            val ertrag = KartenAuswertung.abbauErtrag(k, spieler.id)
+            val ertrag = WirtschaftsAuswertung.versorgungsErtrag(sitzung.zustand, spieler.id)
             assertTrue("$datei, ${spieler.name} · Ertrag $ertrag, Bedarf ${hbf.bedarf}",
                 hbf.bedarf.all { (art, menge) -> ertrag.getOrDefault(art, 0) >= menge })
             hbf.ecke

@@ -3,29 +3,63 @@
 ## Lokaler Spielstand
 
 Neue Partien verwenden das Regelprofil `fiatstandard-mk3` mit der Regelversion
-`5.0.0-mk3`. Die Regelzuordnung steht im Startzustand. Beim Laden einer
+`5.5.0-mk3`. In Runde 0 sind standardmäßig fünf Wirtschaftsregionen frei wählbar.
+Auf einer Ebene liefert Ackerbau pro Standortfaktor eine Einheit Getreide.
+Die Windmühle mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl. Der Bäcker backt
+daraus ein Brot, das als eine Einheit Nahrung zählt. Für die Eigenversorgung
+mahlt die Windmühle nur so viel Getreide, wie der Bäcker am selben Standort
+für den offenen Bedarf verarbeiten kann. Beide Betriebe haben je einen
+Grundlauf pro Zug, multipliziert mit ihrem jeweiligen Standortfaktor.
+
+Der Viehhof liefert je Lauf ein Fleisch und eine Wolle. Der Fischer braucht
+eine Wolle für seine Netze und liefert einen Fisch. Der Metzger verarbeitet
+je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Beide Rezepte teilen
+sich drei Läufe je Zug, multipliziert mit dem Standortfaktor. Bei der
+Eigenversorgung nutzt der Metzger zuerst Fleisch. Bei weiterem Bedarf fängt
+der Fischer mit örtlicher Wolle Fisch für den Metzger. Diese Läufe zählen
+zum jeweiligen Kontingent. Weitere Läufe sind freiwillig.
+
+Die Regelzuordnung steht im Startzustand. Ältere Partien bis `5.0.0-mk3`
+behalten die direkte Nahrungsproduktion von Viehhof und Fischer. Beim Laden einer
 mk2-Partie bleiben deren Bauabstände, Einzugsgebiete und Schiffsregeln erhalten.
 Room-Format 6 und JSON-Format 5 halten zusätzlich Startwert, Herkunft und
 die Belege ausgeführter Netzaufträge fest.
 
+Ab `5.3.0-mk3` erhält jede gehandelte Einheit das gleiche Gewicht. Der
+Rundenpreis ergibt sich aus dem Gesamtumsatz in Cent geteilt durch die
+Gesamtmenge. Erst der Quotient wird auf ganze Cent abgerundet. Beim Laden
+älterer Partien bleiben die bisherigen Belege und die Preisberechnung der
+laufenden Runde erhalten. Die nächste Runde sammelt Umsatz und Menge.
+Die progressiven Hafentarife bleiben bestehen. Importe erhöhen den Preis,
+Exporte senken ihn. Die Differenz fließt bei einem Hin- und Rückgeschäft
+auf das Auslandskonto.
+
+Für den Leitzins zählt ab `5.4.0-mk3` der Mittelwert der letzten fünf
+Rundenänderungen ohne die höchste und niedrigste Änderung. Die aktuelle
+und mindestens zwei weitere Runden müssen vergleichbare Preise haben.
+Beim Fortsetzen von Partien aus `5.2.0-mk3` oder `5.3.0-mk3` bleiben
+festgestellte Werte erhalten. Die nächste Entscheidung verwendet die
+vorhandenen Rundenpreise.
+
 ## Hafen und Vertrag
 
-1. Einen eigenen angeschlossenen Hafen mit freiem Liegeplatz wählen. In der
-   Bauplanung **Frachter bauen** wählen. Das Schiff kostet zwei Stahl.
-2. Einen geeigneten Küstenort wählen. Ein Hafen kostet ein Holz, zwei Ziegel
-   und zwei Stahl. An einer intakten Schiene genügt der Landanschluss.
-   Fehlt das Gleis, sucht die Bauprüfung einen erreichbaren Gegenhafen.
-   Um den Gegenhafen vorzugeben, dort **Freien Frachter zuweisen** wählen
-   und danach die freie Küstenecke antippen.
-3. Bei einer offenen Route bleiben Schiff und Liegeplätze belegt. Mit dem
-   Entfernen der Route wird das Schiff frei. Eine Sperre gibt es nicht frei.
+1. Einen eigenen intakten, ungesperrten Heimathafen mit freiem Liegeplatz
+   antippen. Falls nötig **Frachter bauen** wählen. Das Schiff kostet zwei Stahl.
+2. Am Heimathafen **Küste oder Hafen** wählen und eine erreichbare freie
+   Küstenecke antippen. **Hafen über See** plant Hafen und Seeweg zusammen.
+   Alternativ an der Küste ohne Gleis direkt **Hafen über See** wählen.
+   Ein Hafen kostet ein Brett, zwei Ziegel und zwei Stahl. Ab dem Folgezug
+   braucht er je Zug eine Nahrung und zwei Schweröl, ein Großhafen zwei
+   Nahrung und fünf Schweröl.
+3. Bei einer offenen Route bleiben Schiff und Liegeplätze belegt. Beim Entfernen einer
+   entbehrlichen Route wird das Schiff frei. Eine Sperre gibt es nicht frei.
 4. Ein örtlich freigegebener Kauf zwischen zwei Menschen wird als Angebot und
    verbindliche Gegenzeichnung geführt. Beide sehen ihre Urkunden im Marktplatz.
-   Der Plan zeigt die wirtschaftliche Wirkung vor dem Phasenabschluss.
+   Der Plan zeigt die wirtschaftliche Wirkung vor dem Zugabschluss.
    Freie Schritte lassen sich zurücknehmen. Eine fest gezeichnete Einigung bleibt.
 5. Die Probe H-12-03 beginnt mit einem bereits bezahlten Frachter.
    Bruno zahlt Clara 20 von 91 Mark für zwei Stahl. Nach dem Hafenbau
-   bleiben 71 Mark, ein Holz und zwei Ziegel. Clara erhält 20 Mark.
+   bleiben 71 Mark, ein Brett und zwei Ziegel. Clara erhält 20 Mark.
 
 ## Zwei Geräte
 

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.R
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,7 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalContentColor
@@ -120,6 +121,9 @@ import de.teutonstudio.zentralbank.schnittstelle.rundenDiagrammMaxX
 import de.teutonstudio.zentralbank.schnittstelle.seriesMitGepunkteterAktuellerRunde
 import de.teutonstudio.zentralbank.schnittstelle.stueckAchsenFormatter
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.schnittstelle.domain.rememberBilanzDiagramm
 import de.teutonstudio.zentralbank.schnittstelle.domain.rememberFachFinanzverlauf
 import de.teutonstudio.zentralbank.schnittstelle.domain.SpielerFinanzstand
@@ -430,21 +434,25 @@ private fun BalanceChart(
         DiagrammLegendenEintrag(
             id = "bilanz-barvermoegen",
             bezeichnung = "Barvermögen",
+            symbol = R.drawable.katalog_mark,
             farbe = spielerFarbe,
         ),
         DiagrammLegendenEintrag(
             id = "bilanz-marktwert",
             bezeichnung = "Marktwert",
+            symbol = R.drawable.market,
             farbe = spielerFarbe.abgedunkelt(0.2f),
         ),
         DiagrammLegendenEintrag(
             id = "bilanz-schulden",
             bezeichnung = "Schulden",
+            symbol = R.drawable.debt,
             farbe = spielerFarbe.abgedunkelt(0.45f),
         ),
         DiagrammLegendenEintrag(
             id = "bilanz-bankschulden",
             bezeichnung = "Bankschulden",
+            symbol = R.drawable.wirtschaftseinheit_geschaeftsbank,
             farbe = spielerFarbe.abgedunkelt(0.65f),
         ),
     )
@@ -515,21 +523,25 @@ private fun GlobalBalanceChart(
         DiagrammLegendenEintrag(
             id = "spieler-barvermoegen",
             bezeichnung = "Spieler-Barvermögen",
+            symbol = R.drawable.siedler,
             farbe = Color(0xFF90A4AE),
         ),
         DiagrammLegendenEintrag(
             id = "global-barvermoegen",
             bezeichnung = "Globales Barvermögen",
+            symbol = R.drawable.katalog_mark,
             farbe = Color(0xFF607D8B),
         ),
         DiagrammLegendenEintrag(
             id = "global-schulden",
             bezeichnung = "Globale Schulden",
+            symbol = R.drawable.debt,
             farbe = Color(0xFF9A6B5A),
         ),
         DiagrammLegendenEintrag(
             id = "global-zinsgewinne",
             bezeichnung = "Bankkonto",
+            symbol = R.drawable.wirtschaftseinheit_geschaeftsbank,
             farbe = Color(0xFF8A7552),
         ),
     )
@@ -608,6 +620,7 @@ internal fun LeitzinsEmissionenChart(
         spieler.name to DiagrammLegendenEintrag(
             id = "emissionszins:${spieler.name}",
             bezeichnung = spieler.name,
+            symbol = R.drawable.siedler,
             farbe = spielerFarben[spieler] ?: Color.Gray,
         )
     }
@@ -618,6 +631,7 @@ internal fun LeitzinsEmissionenChart(
     val leitzinsLegende = DiagrammLegendenEintrag(
         id = "leitzins",
         bezeichnung = "Leitzins",
+        symbol = R.drawable.katalog_mark,
         farbe = Color(0xFF37474F),
     )
     val emissionsLegende = spiel.spielerListe.mapNotNull { spieler ->
@@ -762,11 +776,13 @@ internal fun ManagementChart(
         DiagrammLegendenEintrag(
             id = "verwaltung-anleihen",
             bezeichnung = "Anleihen",
+            symbol = R.drawable.anleihe,
             farbe = Color(0xFF607D8B),
         ),
         DiagrammLegendenEintrag(
             id = "verwaltung-standorte",
             bezeichnung = "Standorte / Banken",
+            symbol = R.drawable.verwaltungsstandort_bahnhof,
             farbe = Color(0xFF8A7552),
         ),
     )
@@ -950,7 +966,7 @@ internal fun HeaderDropdownCard(
                 },
             )
         }
-        DropdownMenu(expanded = ausgeklappt, onDismissRequest = { ausgeklappt = false }) {
+        SpielAuswahlmenue(expanded = ausgeklappt, onDismissRequest = { ausgeklappt = false }) {
             LazyColumn(Modifier.width(360.dp).height(minOf(400.dp, (liste.size * 48f).dp))
                 .testTag("anleihen-filter:$title")) {
                 itemsIndexed(liste, key = { index, _ -> index }, contentType = { _, _ -> "filteroption" }) { _, option ->
@@ -982,8 +998,9 @@ fun AnleihenRegister(
     runden: List<Runde>,
     onDelete: (AnleiheAnzeige) -> Unit = {},
     onNew: (Anleihe) -> Unit = {},
-    beiEmission: () -> Unit = {},
+    beiEmission: (() -> Unit)? = {},
     neuverschuldung: (@Composable () -> Unit)? = null,
+    fachzustand: SpielZustand? = null,
 ) {
     val anleihen = spiel.anleihen
     val finanzverlauf = if (rundenZustaende.size > 1 || spiel.aktuelleRunde <= 1) {
@@ -1002,23 +1019,45 @@ fun AnleihenRegister(
     var zeigeVerwaltung by remember { mutableStateOf(false) }
     var geoeffneteAnleihe by remember(spiel) { mutableStateOf<AnleiheAnzeige?>(null) }
 
+    fun passt(status: AnleiheStatus, laufzeit: Int, name: String): Boolean {
+        val relevant = when (eingabeRelevanz) {
+            "gezahlte" -> status == AnleiheStatus.GEZAHLT
+            "fällige" -> status == AnleiheStatus.FAELLIG
+            "offene" -> status == AnleiheStatus.OFFEN
+            "fällige & offene" -> status != AnleiheStatus.GEZAHLT
+            else -> true
+        }
+        val dauer = when (eingabeLaufzeit) {
+            "kurzfristig" -> laufzeit <= 2
+            "mittelfristig" -> laufzeit in 3..6
+            "langfristig" -> laufzeit >= 7
+            else -> true
+        }
+        return relevant && dauer && (eingabeSpieler == GLOBAL_PLAYER || name == eingabeSpieler)
+    }
     val filteredDebt = remember(anleihen, spiel.aktuellerZeitpunkt, eingabeRunde, eingabeRelevanz, eingabeLaufzeit, eingabeSpieler) {
-        anleihen.withIndex().filter { (_, anleihe) ->
-            val status = spiel.erhalteAnleiheStatus(anleihe, eingabeRunde)
-            val relevant = when (eingabeRelevanz) {
-                "gezahlte" -> status == AnleiheStatus.GEZAHLT
-                "fällige" -> status == AnleiheStatus.FAELLIG
-                "offene" -> status == AnleiheStatus.OFFEN
-                "fällige & offene" -> status != AnleiheStatus.GEZAHLT
-                else -> true
-            }
-            val dauer = when (eingabeLaufzeit) {
-                "kurzfristig" -> anleihe.laufzeit <= 2
-                "mittelfristig" -> anleihe.laufzeit in 3..6
-                "langfristig" -> anleihe.laufzeit >= 7
-                else -> true
-            }
-            relevant && dauer && (eingabeSpieler == GLOBAL_PLAYER || anleihe.schuldiger.name == eingabeSpieler)
+        anleihen.withIndex().filter { (_, a) ->
+            passt(spiel.erhalteAnleiheStatus(a, eingabeRunde), a.laufzeit, a.schuldiger.name)
+        }
+    }
+    // Der Zugplan enthält auch Emissionen, die das alte Handelsregister nicht kennt.
+    val stand = if (eingabeRunde == spiel.aktuelleRunde - 1) fachzustand
+        else rundenZustaende.lastOrNull { it.rundenzähler == eingabeRunde }
+    val namen = stand?.spieler.orEmpty().associate { it.id to it.name }
+    val offenePapiere = remember(stand?.anleihen, stand?.rundenzähler, namen, filteredDebt, eingabeRelevanz, eingabeLaufzeit, eingabeSpieler) {
+        // Ältere Tabellen identifizieren Anleihen über ihre Konditionen. Bei identischen
+        // Emissionen darf jeder Tabelleneintrag nur ein Papier abdecken.
+        val vorhanden = filteredDebt.groupingBy { (_, a) ->
+            listOf(a.emittiert, a.schuldiger.name, a.sondervermoegen.zuGeld(), a.laufzeit)
+        }.eachCount().toMutableMap()
+        stand?.anleihen?.values.orEmpty().filter { a ->
+            val name = namen[a.emittent] ?: a.emittent.wert
+            val status = if (a.faelligkeitsRunde <= requireNotNull(stand).rundenzähler)
+                AnleiheStatus.FAELLIG else AnleiheStatus.OFFEN
+            val schluessel = listOf(a.emissionsRunde, name, a.nennwert, a.laufzeitRunden)
+            val anzahl = vorhanden.getOrDefault(schluessel, 0)
+            if (anzahl > 0) vorhanden[schluessel] = anzahl - 1
+            anzahl == 0 && passt(status, a.laufzeitRunden, name)
         }
     }
     LazyVerticalGrid(
@@ -1063,15 +1102,33 @@ fun AnleihenRegister(
         if (zeigeVerwaltung) {
             item(key = "verwaltung", span = { GridItemSpan(maxLineSpan) }) {
                 Card(modifier = ModiPad5) {
-                    Text("Anleihen erstellen/bearbeiten kommt hier hin.", modifier = ModiPad5)
+                    Text("Für Emission, Neuverschuldung und Rückkauf oben „Zur Übersicht“ wählen.", modifier = ModiPad5)
                 }
             }
         } else {
-            item(key = "emission", contentType = "emission") {
+            if (beiEmission != null) item(key = "emission", contentType = "emission") {
                 AnleiheEmissionKarte(modifier = ModiPad5.height(220.dp), beiKlick = beiEmission)
             }
-            if (filteredDebt.isEmpty()) item(key = "keine-anleihen") {
-                Text(if (anleihen.isEmpty()) "Noch keine Anleihen ausgegeben." else "Keine Anleihen für diese Auswahl.", ModiPad15)
+            items(offenePapiere, key = { "papier:${it.id.wert}" }) { papier ->
+                val inhaber = when (val konto = AnleihenAuswertung.besitzer(requireNotNull(stand), papier.id)) {
+                    KontoId.Bank -> "Geschäftsbank"
+                    is KontoId.Spieler -> namen[konto.id] ?: konto.id.wert
+                    KontoId.Ausland -> "Ausland"
+                    null -> "–"
+                }
+                Card(Modifier.padding(5.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(namen[papier.emittent] ?: papier.emittent.wert, style = MaterialTheme.typography.titleLarge)
+                        Text(papier.nennwert.zuMarkString(), style = MaterialTheme.typography.headlineSmall)
+                        Text("Gläubiger · $inhaber")
+                        Text("Zins je Runde · ${AnleihenAuswertung.zinszahlung(papier).zuMarkString()}")
+                        Text("Tilgung · Runde ${papier.faelligkeitsRunde}")
+                    }
+                }
+            }
+            if (filteredDebt.isEmpty() && offenePapiere.isEmpty()) item(key = "keine-anleihen") {
+                Text(if (anleihen.isEmpty() && stand?.anleihen.isNullOrEmpty()) "Noch keine Anleihen ausgegeben."
+                    else "Keine Anleihen für diese Auswahl.", ModiPad15)
             }
             items(filteredDebt, key = { "anleihe:${it.index}" }, contentType = { "anleihe" }) { (_, eintrag) ->
                 AnleiheCard(

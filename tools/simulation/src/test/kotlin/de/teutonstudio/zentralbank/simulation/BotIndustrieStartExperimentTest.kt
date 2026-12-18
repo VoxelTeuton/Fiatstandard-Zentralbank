@@ -38,7 +38,7 @@ class BotIndustrieStartExperimentTest {
             assertEquals(annahme,strategie.entscheiden(s,lieferant,listOf(annahme,
                 SpielAktion.HandelsangebotAblehnen(lieferant,angebot.id)))!!.aktion)
             anwenden(annahme)
-            for(typ in listOf(BauteilTyp.FOERSTER,BauteilTyp.ZIEGELBRENNER)) {
+            for(typ in listOf(BauteilTyp.SCHREINER,BauteilTyp.ZIEGELBRENNER)) {
                 val bauten=AktionsAuswertung
                     .erlaubteAktionenVomTyp(s,id,SpielAktion.AnlageErrichten::class).aktionen
                     .filterIsInstance<SpielAktion.AnlageErrichten>()
@@ -57,7 +57,7 @@ class BotIndustrieStartExperimentTest {
             val ende=sitzung.zustand
             val ertrag=KartenAuswertung.abbauErtrag(ende.karte!!,id,ende.konflikte)
             println("BOT_BRENNEREXPERIMENT seed=$seed schritte=$schritte runde=${ende.rundenzähler} ertrag=$ertrag ausgeschieden=${ende.ausgeschiedeneSpieler} ereignisse=${sitzung.fachEreignisse.groupingBy { it.javaClass.simpleName }.eachCount()}")
-            for(r in listOf(Rohstoff.HOLZ,Rohstoff.NAHRUNG,Rohstoff.KOHLE)) assertTrue("$seed/$r: $ertrag",ertrag.getOrDefault(r,0)>=3)
+            for(r in listOf(Rohstoff.STAMM,Rohstoff.NAHRUNG,Rohstoff.KOHLE)) assertTrue("$seed/$r: $ertrag",ertrag.getOrDefault(r,0)>=3)
             assertTrue(ende.ausgeschiedeneSpieler.isEmpty())
             assertTrue(sitzung.fachEreignisse.any { it is SpielEreignis.VerarbeitungAusgefuehrt })
             assertEquals(ende,sitzung.alsGespeichertesSpiel(1).sitzung().zustand)

@@ -59,6 +59,8 @@ class SaldoBauwerkeTest {
             assertTrue(reihe.zipWithNext().all { (a, b) -> a.center.y == b.center.y && a.right <= b.left })
         }
         assertTrue(bahnhoefe.first().bottom < haefen.first().top)
+        compose.onAllNodesWithTag("saldo-symbol:EISENBAHNLINIE", true).assertCountEquals(3)
+        compose.onNodeWithText("5 km").assertExists()
         compose.onNodeWithText("3 Stk").assertDoesNotExist()
         val bilder = InstrumentationRegistry.getArguments().getString("bilder") == "true"
         if (bilder) {
@@ -81,7 +83,8 @@ class SaldoBauwerkeTest {
                 WlanPartieHud(SpielUiZustand(beobachtung = sicht), {}, {})
             }
         }
-        compose.onNodeWithTag("spiel-bereich:SALDO").performScrollTo().performClick()
+        compose.onNodeWithText("Finanzen").performScrollTo().performClick()
+        compose.onNodeWithTag("spiel-bereich:SALDO").assertIsSelected()
         compose.onAllNodesWithTag("saldo-symbol:HAFEN", true).assertCountEquals(3)
         compose.onNodeWithTag("saldo-bauwerk:FOERSTER", true).assertDoesNotExist()
         compose.onNodeWithTag("saldo-bauwerk:ANGLER", true).performScrollTo().assertIsDisplayed()

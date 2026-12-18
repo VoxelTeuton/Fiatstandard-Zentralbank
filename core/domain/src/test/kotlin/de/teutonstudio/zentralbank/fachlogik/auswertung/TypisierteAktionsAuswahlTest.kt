@@ -16,7 +16,7 @@ class TypisierteAktionsAuswahlTest {
         val belegt = karte.copy(belegung = KartenBelegung(
             felder = listOf(FeldBelegung(feld, FeldAnlage.Geschaeftsbank)),
         ))
-        val spieler = Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2))
+        val spieler = Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2))
         val s = SpielZustand(
             spieler = listOf(spieler),
             karte = belegt,
@@ -36,7 +36,7 @@ class TypisierteAktionsAuswahlTest {
             engine.erlaubteAktionenVomTyp(s, anna, SpielAktion.AnlageErrichten::class),
         )
         assertTrue(engine.erlaubteAktionenVomTyp(
-            s.copy(spieler = listOf(spieler.copy(rohstoffe = mapOf(Rohstoff.HOLZ to 3)))),
+            s.copy(spieler = listOf(spieler.copy(rohstoffe = mapOf(Rohstoff.BRETTER to 3)))),
             anna, SpielAktion.AnlageErrichten::class,
         ).isEmpty())
     }

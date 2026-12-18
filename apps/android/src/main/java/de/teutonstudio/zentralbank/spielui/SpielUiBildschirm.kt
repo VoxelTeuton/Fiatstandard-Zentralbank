@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
@@ -26,10 +27,19 @@ import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
+import de.teutonstudio.zentralbank.fachlogik.beobachtung.KartenBeobachtung
+import de.teutonstudio.zentralbank.spielbrett.BINNENHAFEN_WARNUNG
+import de.teutonstudio.zentralbank.spielbrett.hafenbauort
 import de.teutonstudio.zentralbank.spielbrett.KartenZielModus
+import de.teutonstudio.zentralbank.spielbrett.LocalPartieKamera
+import de.teutonstudio.zentralbank.spielbrett.MilitaerLage
 import de.teutonstudio.zentralbank.spielbrett.mitOffshore
 import de.teutonstudio.zentralbank.spielbrett.Spielbrett3D
+import de.teutonstudio.zentralbank.spielbrett.HimmelsDarstellung
+import de.teutonstudio.zentralbank.spielbrett.spielzugZeitfenster
 import de.teutonstudio.zentralbank.spielbrett.bankBestaendeNachStandort
+import de.teutonstudio.zentralbank.spielbrett.bankdetails
+import de.teutonstudio.zentralbank.spielbrett.rememberBankauswahl
 import de.teutonstudio.zentralbank.spielbrett.berechneSpielbrettGeometrie
 import de.teutonstudio.zentralbank.spielbrett.rememberBetrachtungsTransformationsStatus
 import de.teutonstudio.zentralbank.spielbrett.zuKartenOrt
@@ -50,6 +60,7 @@ fun SpielUiBildschirm(
     wirtschaftsFreiraum: PaddingValues = PaddingValues(bottom = 56.dp),
     beiAnleihenregisterOeffnen: (() -> Unit)? = null,
     pflichtFokus: Pair<Int, KartenEcke>? = null,
+    nachtFortschritt: androidx.compose.runtime.State<Float>? = null,
 ) {
     val beobachtung = ui.beobachtung
     val karte = beobachtung?.karte
@@ -68,14 +79,18 @@ fun SpielUiBildschirm(
     val bankBestaende = remember(SpielUiReferenz(beobachtung.spieler), beobachtung.runde) {
         beobachtung.bankBestaendeNachStandort()
     }
-    val modellSchluessel = remember(SpielUiReferenz(karte), spielerReihenfolge, bankBestaende) { Any() }
+    val spielerFarben = beobachtung.militaer?.farben.orEmpty()
+    val modellSchluessel = remember(SpielUiReferenz(karte), spielerReihenfolge, bankBestaende, spielerFarben) { Any() }
+    val militaer = remember(spielerReihenfolge, beobachtung.kriege, beobachtung.belagerungen, beobachtung.runde, beobachtung.militaer?.let(::SpielUiReferenz)) {
+        MilitaerLage.beobachtet(beobachtung)
+    }
     val aktionsSchluessel = remember(SpielUiReferenz(ui.erlaubteAktionen), SpielUiReferenz(interaktionSichtbar)) { Any() }
     var vorbereitetesBrett by remember { mutableStateOf<VorbereitetesSpielbrett?>(null) }
     var vorbereiteteAktionen by remember { mutableStateOf<VorbereiteteKartenAktionen?>(null) }
     LaunchedEffect(modellSchluessel) {
         vorbereitetesBrett = try {
             VorbereitetesSpielbrett(modellSchluessel, bereiteSpielbrettModellVor(karte, spielerReihenfolge,
-                vorbereitetesBrett?.modell, bankBestaende))
+                vorbereitetesBrett?.modell, bankBestaende, spielerFarben))
         } catch (abbruch: CancellationException) { throw abbruch }
         catch (fehler: Exception) { VorbereitetesSpielbrett(modellSchluessel, vorbereitetesBrett?.modell,
             fehler.message ?: "Das Spielbrett konnte nicht vorbereitet werden.") }
@@ -92,7 +107,7 @@ fun SpielUiBildschirm(
     val bereit = modellAktuell && aktionenAktuell
     val aktionsIndex = vorbereiteteAktionen?.index?.takeIf { bereit }
     var auswahl by remember(karte.hexagon) { mutableStateOf<KartenOrt?>(null) }
-    val kamera = rememberBetrachtungsTransformationsStatus()
+    val kamera = LocalPartieKamera.current ?: rememberBetrachtungsTransformationsStatus()
     LaunchedEffect(pflichtFokus, karte.hexagon) {
         val ecke = pflichtFokus?.second ?: return@LaunchedEffect
         berechneSpielbrettGeometrie(karte.hexagon).punkt(ecke)?.let { punkt ->
@@ -133,14 +148,25 @@ fun SpielUiBildschirm(
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val aktionsHoehe = maxHeight * 0.5f
+        val quer = maxWidth > maxHeight
+        val aktionsHoehe = maxHeight * if (quer) .68f else .45f
         if (offshoreBrett != null) Spielbrett3D(
             modell = offshoreBrett,
+            spielernamen = beobachtung.spieler.associate { it.id.wert to it.name },
+            letzterZug = spielerReihenfolge.lastOrNull() == beobachtung.zug?.aktiverSpieler,
+            himmel = nachtFortschritt?.let { HimmelsDarstellung.fuerNachtFortschritt(it.value) }
+                ?: HimmelsDarstellung.fuerSpielzug(spielzugZeitfenster(
+                spielerReihenfolge.indexOf(beobachtung.zug?.aktiverSpieler).coerceAtLeast(0),
+                spielerReihenfolge.size.coerceAtLeast(1),
+            )),
+            militaer = militaer.takeIf { modellAktuell },
+            geplanteBewegungen = ui.geplanteBewegungen,
             zeigeZentralbank = true,
             spielDarstellung = true,
             zeigeAnsichtsmodi = true,
             vorgemerkteBaukosten = baukostenVorschau,
-            beiAnleihenregisterOeffnen = beiAnleihenregisterOeffnen,
+            beiBankOeffnen = if (beiAnleihenregisterOeffnen != null)
+                rememberBankauswahl(beobachtung, beiAnleihenregisterOeffnen, beobachtung::bankdetails) else null,
             wirtschaft = wirtschaft,
             wirtschaftsSpieler = beobachtung.betrachtenderSpieler,
             wirtschaftsAktionen = wirtschaftsAktionen,
@@ -162,13 +188,15 @@ fun SpielUiBildschirm(
             },
         )
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(wirtschaftsFreiraum).padding(10.dp)
+                .widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val globaleAktionen = if (globaleAktionenSichtbar) aktionsIndex?.globaleAktionen.orEmpty() else emptyList()
             if (kontextAktionen.isNotEmpty() || globaleAktionen.isNotEmpty()) {
                 KartenAktionsListe(kontextAktionen, globaleAktionen, beiAktion,
-                    Modifier.heightIn(max = aktionsHoehe))
+                    Modifier.heightIn(max = aktionsHoehe), karte)
             }
             if (!bereit) Card(Modifier.fillMaxWidth()) {
                 val fehler = vorbereitetesBrett?.takeIf { it.schluessel === modellSchluessel }?.fehler
@@ -187,13 +215,24 @@ internal fun KartenAktionsListe(
     globaleAktionen: List<SpielInteraktion>,
     beiAktion: (SpielInteraktion) -> Unit,
     modifier: Modifier = Modifier,
+    karte: KartenBeobachtung? = null,
 ) {
     Card(modifier.fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxWidth().padding(8.dp)) {
             if (kontextAktionen.isNotEmpty()) {
                 item(key = "kontext-titel") { Text("Aktionen am ausgewählten Kartenort") }
                 itemsIndexed(kontextAktionen, key = { index, _ -> "kontext:$index" }) { _, interaktion ->
-                    TextButton(onClick = { beiAktion(interaktion) }) { Text(interaktion.beschriftung) }
+                    Column {
+                        val hafen = interaktion.aktion.hafenbauort()
+                        if (hafen != null && karte?.gewaesser?.hatMeereszugang(hafen) == false)
+                            Text(BINNENHAFEN_WARNUNG, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+                        val kosten = interaktion.aktion.zuBauteilTypOderNull()?.kosten.orEmpty()
+                        if (kosten.isNotEmpty()) {
+                            Text("Baukosten · ${kosten.warenText()}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                            de.teutonstudio.zentralbank.schnittstelle.ausgabe.RohstoffKostenGrafik(kosten)
+                        }
+                        TextButton(onClick = { beiAktion(interaktion) }) { Text(interaktion.beschriftung) }
+                    }
                 }
             }
             if (globaleAktionen.isNotEmpty()) {

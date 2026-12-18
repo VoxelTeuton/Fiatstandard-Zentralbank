@@ -36,6 +36,9 @@ data class HandelsAngebot(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val kuerzel: String = "",
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bereich: KartenEcke? = null,
 )
 
 @JvmInline
@@ -52,4 +55,7 @@ data class AnleihenAngebot(
     val erstelltInZug: Long,
     val erstelltInRunde: Int,
     val status: HandelsAngebotStatus = HandelsAngebotStatus.OFFEN,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val verkaeuferZeichen: String = "",
 )

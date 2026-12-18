@@ -29,8 +29,7 @@ object KartenKatalog {
         KartenAufloesung("$praefix-${index + 1}-$stufe.json", titel[index], spieler[index])
     }
 
-    internal val historischeDateien = aufloesungen("europa").map { it.dateiname } +
-        aufloesungen("westeros").map { it.dateiname } + "inselreich.json"
+    internal val historischeDateien = aufloesungen("europa").map { it.dateiname } + "inselreich.json"
 
     val familien = listOf(
         KartenFamilie(
@@ -52,6 +51,16 @@ object KartenKatalog {
                 "Norden liegt oben.",
             aufloesungen("eurasien-afrika"),
             erdkartenQuelle,
+        ),
+        KartenFamilie(
+            "westeros", "Westeros",
+            "Von den Gebieten jenseits der Mauer bis nach Dorne. Vor der Küste liegen die Bäreninsel, " +
+                "die Eiseninseln und Drachenstein. Norden liegt oben.",
+            aufloesungen("westeros"),
+            "Fan-Karte zu Game of Thrones. Welt und Orte © George R. R. Martin. " +
+                "Küsten von Tear und theMountainGoat, aufbereitet von cadaei für mapbox/GOT-Inspired-Map. " +
+                "Für das Spiel gerastert und um Gelände und Rohstoffe ergänzt. " +
+                "Kartendaten unter CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/).",
         ),
     )
 

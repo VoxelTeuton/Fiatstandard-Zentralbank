@@ -43,11 +43,13 @@ def material(name, rgb):
 M = {name: bpy.data.materials.get(name) or material(name, color) for name, color in {
     "Beton": (.66, .70, .68), "Spielerfarbe": (.19, .40, .52),
     "Dach": (.68, .27, .16), "Holz": (.43, .26, .12),
-    "Metall": (.21, .26, .29), "Dunkel": (.055, .075, .08),
+    "Metall": (.21, .26, .29), "Dunkel": (.055, .075, .08), "Fenster": (.055, .075, .08),
     "Wasser": (.11, .48, .62), "Ebene": (.49, .67, .28),
     "Wald": (.14, .36, .17), "Fels": (.43, .47, .48),
     "Sand": (.79, .61, .33), "Sumpf": (.31, .40, .15),
     "Signal": (.96, .66, .17), "Erz": (.52, .26, .14),
+    "Eisenerz": (.12, .43, .76), "Erzkante": (.55, .86, 1.0),
+    "Lehm": (.91, .29, .045), "Lehmschicht": (.48, .105, .025),
     "Papier": (.91, .87, .73), "Militaer": (.30, .39, .24),
 }.items()}
 parts = []
@@ -249,7 +251,7 @@ def building_group():
         window = node(g, "GeometryNodeMeshCube", -190, y, "Fenster an Fassade "+str(i+1))
         window.inputs["Size"].default_value = (.018, .10, .075) if axis == 0 else (.075, .018, .075)
         geo = transform_geometry(g, window.outputs["Mesh"], pos, 70, y)
-        geo = assign_material(g, geo, "Dunkel", 320, y)
+        geo = assign_material(g, geo, "Fenster", 320, y)
         link(g, geo, join.inputs["Geometry"])
     # Zwei Türen verbinden Vorder- und Rückseite mit dem Boden.
     for i, sign in enumerate([-1, 1]):
@@ -414,10 +416,11 @@ def rail(y=0, length=1.4):
         box((0, y+offset, .09), (length, .045, .055), "Metall")
 
 
-def station(kind):
+def station(kind, mit_gleis=True):
     box((0, .04, .055), (1.35, .77, .11))
     house(w=.65 if kind == 0 else 1.05, d=.5, h=.4 if kind == 0 else .5, base=.11)
-    rail(-.60, 1.5)
+    if mit_gleis:
+        rail(-.60, 1.5)
     if kind >= 1:
         box((-.42, .14, .56), (.24, .28, .90), "Spielerfarbe")
         roof(-.42, .14, 1.01, .24, .28, .19, pyramid=True)
@@ -585,6 +588,113 @@ def fisher():
     beam((.58, -.15, .63), (.65, -.15, .08), .012)
 
 
+def butcher():
+    M["Eiche"] = bpy.data.materials.get("Eiche") or material("Eiche", (.21, .095, .04))
+    M["Schinken"] = bpy.data.materials.get("Schinken") or material("Schinken", (.49, .055, .035))
+
+    # Verputzte Metzgerstube mit Eichenbalken und steilem Ziegeldach.
+    box((0, 0, .025), (1.22, .94, .05), "Fels")
+    stube = house(-.18, .125, .74, .56, .46, "Papier", .05)
+    stube.parameters["roof_height"] = .265
+    for x in (-.54, .18):
+        for y in (-.145, .395):
+            box((x, y, .28), (.055, .055, .46), "Eiche")
+    box((-.18, .125, .485), (.785, .605, .05), "Eiche")
+    for y in (-.16, .41):
+        for sign in (-1, 1):
+            beam((-.18 + sign*.16, y, .04), (-.18 + sign*.35, y, .47), .04, "Eiche")
+
+    # Gemauerte Räucherkammer mit abgesetzter Schornsteinkrone.
+    box((.41, .19, .29), (.32, .36, .48), "Erz")
+    box((.41, .19, .54), (.36, .40, .06), "Dach")
+    box((.41, .19, .715), (.18, .18, .29), "Erz")
+    box((.41, .19, .885), (.23, .23, .06), "Dach")
+    box((.41, .19, .915), (.135, .135, .01), "Dunkel")
+    box((.57, .19, .255), (.024, .20, .31), "Dunkel")
+
+    # Zwei Schinken am Querbalken im Hof.
+    for x in (-.025, .55):
+        box((x, -.28, .30), (.055, .06, .50), "Eiche")
+    box((.26, -.28, .56), (.69, .08, .065), "Holz")
+    for x, z in ((.13, .29), (.39, .245)):
+        box((x, -.28, (z+.54)/2), (.033, .035, .54-z), "Papier")
+        cone((x, -.28, z+.10), .103, .035, .16, "Schinken", 6)
+        keule = primitive("ICOSPHERE", (x, -.28, z), {"Radius": 1}, "Schinken")
+        keule.scale = (.125, .095, .125)
+        # Den hellen Fettrand auch aus der erhöhten Brettansicht zeigen.
+        for y, radius, mat in ((-.359, .093, "Papier"), (-.37, .073, "Schinken")):
+            cyl((x, y, z+.023), radius, .038, mat, 7).rotation_euler.x = 1.28
+
+    # Hackklotz mit heller Schnittfläche und schräg eingeschlagenem Beil.
+    klotz = cyl((-.39, -.31, .155), .145, .21, "Holz", 8)
+    klotz.parameters["Cap Material"] = "Papier"
+    box((-.39, -.31, .30), (.16, .027, .14), "Metall").rotation_euler.y = -.48
+    beam((-.35, -.31, .378), (-.17, -.31, .472), .04, "Eiche")
+
+
+def wheat_field():
+    # Furchen, goldene Ährenreihen und ein niedriger Holzzaun.
+    box((0, 0, .04), (1.22, .92, .08), "Holz")
+    for row in range(5):
+        x = (row - 2) * .22
+        box((x, 0, .13), (.175, .80, .12), "Sumpf")
+        for i in range(5):
+            z = .21 + .015 * ((row + i) % 3)
+            box((x, (i - 2) * .155, z), (.156, .146, z - .063),
+                "Signal" if (row + i) % 3 else "Sand")
+    for y in [-.44, .44]:
+        for x in [-.57, 0, .57]:
+            box((x, y, .17), (.05, .05, .25), "Holz")
+        box((0, y, .21), (1.21, .044, .06), "Holz")
+
+
+def windmill():
+    # Konischer Turm, umlaufende Galerie und vier bespannte Flügel.
+    cone((0, 0, .45), .38, .235, .9, "Papier", 12)
+    cyl((0, 0, .065), .39, .13, "Fels", 12)
+    cyl((0, 0, .42), .425, .06, "Holz", 12)
+    cyl((0, 0, .89), .295, .07, "Holz", 12)
+    cone((0, 0, 1.025), .34, .04, .23, "Dach", 12)
+    for sign in (-1, 1):
+        box((0, sign * .35, .154), (.16, .055, .30), "Holz")
+        box((sign * .275, 0, .64), (.045, .115, .165), "Dunkel")
+    cyl((0, -.33, .85), .065, .43, "Holz").rotation_euler.x = math.pi / 2
+    for i in range(4):
+        angle = math.radians(35 + i * 90)
+        x, z = math.sin(angle), math.cos(angle)
+        box((x * .35, -.465, .85 + z * .35), (.048, .048, .70), "Holz").rotation_euler.y = angle
+        box((x * .46 + z * .08, -.46, .85 + z * .46 - x * .08),
+            (.14, .027, .45), "Sand").rotation_euler.y = angle
+        for r in [.235, .46, .685]:
+            box((x * r + z * .08, -.48, .85 + z * r - x * .08),
+                (.16, .02, .02), "Holz").rotation_euler.y = angle
+    cyl((0, -.506, .85), .09, .065, "Spielerfarbe").rotation_euler.x = math.pi / 2
+
+
+def bakery():
+    # Backstube mit gemauertem Ofen und Brotauslage unter dem Vordach.
+    box((0, 0, .035), (1.28, .94, .07), "Beton")
+    house(-.20, .09, .76, .64, .50, "Sand", .07, "Spielerfarbe")
+    box((.37, .16, .505), (.17, .18, .87), "Dach")
+    box((.37, .16, .94), (.215, .22, .07), "Holz")
+    box((.37, -.02, .215), (.46, .56, .29), "Dach")
+    cyl((.37, -.02, .35), .23, .56, "Dach", 10).rotation_euler.x = math.pi / 2
+    cyl((.37, -.31, .315), .14, .035, "Dunkel").rotation_euler.x = math.pi / 2
+    box((.37, -.318, .255), (.27, .035, .12), "Dunkel")
+    box((.37, -.35, .185), (.43, .14, .05), "Fels")
+    box((-.20, -.335, .49), (.82, .29, .046), "Spielerfarbe").rotation_euler.x = .27
+    box((-.20, -.345, .155), (.76, .23, .17), "Holz")
+    box((-.20, -.345, .25), (.80, .25, .035), "Papier")
+    for i in range(3):
+        loaf = primitive("ICOSPHERE", (-.44 + i * .24, -.35, .309), {"Radius": 1}, "Signal")
+        loaf.scale = (.10, .125, .07)
+        box((-.44 + i * .24, -.35, .366), (.105, .02, .013), "Holz", .3)
+
+
+BROT_KETTE = [("FELD", "Ackerbau", wheat_field), ("WINDMUEHLE", "Windmühle", windmill),
+              ("BAECKER", "Bäcker", bakery)]
+
+
 def factory(kind):
     house(-.20, .05, .82, .59, .36)
     cyl((.38, .19, .46), .10, .92, "Dach", 6)
@@ -597,13 +707,23 @@ def factory(kind):
 
 
 def mine(kind):
-    color = {"LEHMINE": "Dach", "KOHLEMINE": "Dunkel", "EISENMINE": "Erz"}[kind]
     cone((-.20, .12, .25), .49, .22, .50, "Fels", 5)
     box((-.20, -.245, .16), (.25, .035, .31), "Dunkel")
     beam((-.41, -.29, 0), (-.41, -.29, .39), .07, "Holz")
     beam((.01, -.29, 0), (.01, -.29, .39), .07, "Holz")
     beam((-.45, -.29, .36), (.05, -.29, .36), .07, "Holz")
-    cone((.39, -.06, .13), .24, .07, .26, color, 5)
+    # Der Haufen zeigt dasselbe Motiv wie das Vorkommen. Seine rechte Kante
+    # bleibt bei x = .63, damit die Karte den Stollen weiterhin gleich groß zeigt.
+    start = len(parts)
+    deposit({"LEHMINE": "LEHM", "KOHLEMINE": "KOHLE", "EISENMINE": "EISENERZ"}[kind])
+    pile = parts[start:]
+    right = max(p.position[0] + p.parameters["Radius Bottom"] for p in pile)
+    scale = .66
+    for part in pile:
+        x, y, z = part.position
+        part.position = (.63 + (x-right)*scale, -.06 + y*scale, z)
+        part.scale = (scale, scale, 1)
+
     # Fördergerüst mit Tiefe statt einer einzelnen flachen Front.
     for y in [-.29, .11]:
         for x in [-.41, .01]:
@@ -611,6 +731,24 @@ def mine(kind):
                 beam((x, y, 0), (x, y, .39), .07, "Holz")
     for x in [-.41, .01]:
         beam((x, -.29, .36), (x, .11, .36), .07, "Holz")
+
+
+def carpenter():
+    # Werkstatt mit offenem Holzlager, gestapelten Brettern und einem Sägebock.
+    box((0, 0, .035), (1.28, .96, .07), "Beton")
+    house(-.20, .11, .75, .58, .48, "Holz", .07, "Spielerfarbe")
+    for x in [.21, .56]:
+        for y in [-.16, .37]:
+            box((x, y, .30), (.05, .05, .46), "Holz")
+    box((.39, .105, .54), (.50, .72, .06), "Spielerfarbe").rotation_euler.y = .22
+    for i in range(5):
+        box((.385, .085, .107+i*.07), (.29, .72, .056), "Sand" if i % 2 else "Papier")
+    for x in [-.46, -.02]:
+        for sign in [-1, 1]:
+            box((x, -.326, .18), (.046, .044, .24), "Holz").rotation_euler.x = .66 * sign
+    log = cyl((-.24, -.326, .30), .07, .72, "Holz", 8)
+    log.rotation_euler.y = math.pi / 2
+    log.parameters["Cap Material"] = "Sand"
 
 
 def forester():
@@ -645,13 +783,42 @@ def refinery(synthetic=False):
         box((-.25, -.26, .37), (.37, .28, .31), "Dunkel")
 
 
-def tank():
+def tank_hull():
     for y in [-.25, .25]:
         box((0, y, .15), (.97, .17, .30), "Dunkel")
     box((0, 0, .26), (.86, .43, .24), "Militaer")
-    cyl((-.06, 0, .46), .22, .21, "Militaer", 6)
-    beam((.02, 0, .48), (.70, 0, .48), .085, "Militaer")
     box((-.31, 0, .40), (.21, .28, .05), "Metall")
+
+
+TURRET_BASE = (-.06, 0, .355)
+
+
+def tank_turret(origin=TURRET_BASE):
+    x, y, z = origin
+    cyl((x, y, z + .105), .22, .21, "Militaer", 6)
+    beam((x + .08, y, z + .125), (x + .76, y, z + .125), .085, "Militaer")
+
+
+def tank():
+    tank_hull()
+    tank_turret()
+
+
+def tank_export_nodes(collection):
+    # Der Katalog behält ein gemeinsames Modell. Im GLB dreht sich der Turm
+    # samt Rohr um seine eigene lokale Hochachse, unabhängig von den Ketten.
+    for name, build, base in [
+        ("Fahrgestell", tank_hull, (0, 0, 0)),
+        ("Panzerturm", lambda: tank_turret((0, 0, 0)), TURRET_BASE),
+    ]:
+        parts.clear()
+        build()
+        node = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+        collection.objects.link(node)
+        node.location = base
+        geometry_nodes(node, name)
+        node.select_set(True)
+        yield node
 
 
 def extractor():
@@ -695,7 +862,18 @@ def pond():
 
 
 def deposit(kind):
-    color = {"ROHOEL": "Dunkel", "EISENERZ": "Erz", "KOHLE": "Dunkel", "LEHM": "Dach"}[kind]
+    # Auch senkrecht von oben sollen sich Erzspitzen und Lehmschichten unterscheiden.
+    if kind == "EISENERZ":
+        for x, y, radius, height in [(-.16, .08, .235, .42), (.16, .08, .21, .29), (.015, -.16, .195, .23)]:
+            cone((x, y, height*.35), radius, radius*.77, height*.70, "Eisenerz", 4)
+            cone((x, y, height*.85), radius*.77, radius*.10, height*.30, "Erzkante", 4)
+        return
+    if kind == "LEHM":
+        cone((0, 0, .055), .39, .355, .11, "Lehm", 9)
+        cone((-.025, .02, .135), .32, .30, .05, "Lehmschicht", 9)
+        cone((-.045, .045, .195), .285, .245, .07, "Lehm", 9)
+        return
+    color = "Dunkel"
     if kind == "ROHOEL":
         cyl((0, 0, .018), .34, .036, color, 8)
         cone((.05, .05, .13), .09, .04, .20, color, 6)
@@ -741,9 +919,19 @@ def add(identifier, label, category, build, parent=None, position=None):
             uses[edge] = uses.get(edge, 0)+1
     assert all(n == 2 for n in uses.values()), (identifier, "offene Geometrie")
     evaluated.to_mesh_clear()
+    temporary = []
+    if identifier == "PANZER":
+        obj.select_set(False)
+        temporary = list(tank_export_nodes(collection))
+        bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(filepath=str(OUT / "glb" / (identifier.lower()+".glb")),
                               export_format="GLB", use_selection=True, use_active_scene=True, export_yup=True,
                               export_cameras=False, export_lights=False, export_apply=True)
+    for node in temporary:
+        data, nodes = node.data, node.modifiers[0].node_group
+        bpy.data.objects.remove(node, do_unlink=True)
+        bpy.data.meshes.remove(data)
+        bpy.data.node_groups.remove(nodes)
     assets.append({"id": identifier, "name": label, "category": category,
                    "file": "glb/"+identifier.lower()+".glb",
                    "node_group": group.name, "nodes": len(group.nodes),
@@ -767,10 +955,13 @@ def build_catalog():
         ("FRACHTSCHIFF", "Frachtschiff", ship),
         ("GESCHAEFTSBANK", "Geschäftsbank", bank),
         ("VIEHHOF", "Viehhof", farm),
-        ("ANGLER", "Angler", fisher),
+        ("ANGLER", "Fischer", fisher),
+        ("METZGER", "Metzger", butcher),
+        *BROT_KETTE,
         ("ZIEGELBRENNER", "Ziegelbrenner", lambda: factory("ZIEGELBRENNER")),
         ("LEHMINE", "Lehmine", lambda: mine("LEHMINE")),
         ("FOERSTER", "Förster", forester),
+        ("SCHREINER", "Schreiner", carpenter),
         ("BOHRTURM", "Bohrturm", derrick),
         ("RAFFINERIE", "Raffinerie", refinery),
         ("SYNTHETIK_RAFFINERIE", "Synthetik-Raffinerie", lambda: refinery(True)),
@@ -804,6 +995,10 @@ def build_catalog():
         source = path.read_text()
         body = re.search(r"enum class " + enum + r"\b[^{}]*\{([^}]+)", source).group(1)
         expected = {prefix + name for name in re.findall(r"^    ([A-Z][A-Z_]+)\s*[,\(]", body, re.M)}
+        if enum == "BauteilTyp":
+            expected = {"FELD" if name == "ACKERBAU" else name for name in expected}
+        # Lager und Wasseröl werden in lager_modell.py und offshore_modelle.py exportiert.
+        expected -= {"LAGER", "VORKOMMEN_WASSEROEL"}
         actual = {a["id"] for a in assets if a["category"] == category}
         assert expected and expected == actual, (enum, expected, actual)
 
@@ -851,7 +1046,7 @@ def build_catalog():
     title.data.materials.append(ink)
     bpy.ops.object.text_add(location=(0, 1.42, .015))
     subtitle = present(bpy.context.object)
-    subtitle.data.body = "34 Geometry-Nodes-Modelle  /  prozedural  /  keine Texturen"
+    subtitle.data.body = f"{len(assets)} Geometry-Nodes-Modelle  /  prozedural  /  keine Texturen"
     subtitle.data.size = .18
     subtitle.data.align_x = "CENTER"
     subtitle.data.materials.append(ink)
@@ -959,5 +1154,25 @@ def aktualisiere_banken():
 
 if NUR_BANKEN:
     aktualisiere_banken()
+elif not LIBRARY_ONLY and "--nur-panzer" in sys.argv:
+    add("PANZER", "Panzer", "KriegsEinheitTyp", tank)
+elif not LIBRARY_ONLY and "--nur-vorkommen" in sys.argv:
+    # Einzelne Exporte aktualisieren, ohne die bearbeitbare Katalogszene zu überschreiben.
+    manifest_path = OUT / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for i, eintrag in enumerate(manifest["assets"]):
+        if eintrag["id"] in {"VORKOMMEN_EISENERZ", "VORKOMMEN_LEHM"}:
+            kind = eintrag["id"].removeprefix("VORKOMMEN_")
+            manifest["assets"][i] = add(eintrag["id"], eintrag["name"], eintrag["category"],
+                                        lambda k=kind: deposit(k))
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+elif not LIBRARY_ONLY and "--nur-empfangsgebaeude" in sys.argv:
+    # Die Gleise und Bahnsteige entstehen auf dem Brett aus den belegten Kanten.
+    for stufe, (kennung, name) in enumerate([
+        ("BAHNHOF", "Bahnhof"), ("GROSSBAHNHOF", "Großbahnhof"), ("HAUPTBAHNHOF", "Hauptbahnhof"),
+    ]):
+        add("SPIEL_" + kennung, name, "Empfangsgebaeude", lambda: station(stufe, mit_gleis=False))
+    (OUT / "empfangsgebaeude_manifest.json").write_text(
+        json.dumps({"assets": assets}, ensure_ascii=False, indent=2) + "\n")
 elif not LIBRARY_ONLY:
     build_catalog()

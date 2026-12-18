@@ -1,11 +1,14 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -24,6 +27,7 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import de.teutonstudio.zentralbank.spielui.SpielInteraktionsKatalog
 import de.teutonstudio.zentralbank.spielui.SpielVollbildDialog
+import kotlinx.serialization.json.Json
 
 internal enum class WirtschaftsModus(val titel: String) {
     REICHSWIRTSCHAFT("Reichswirtschaft"),
@@ -87,6 +91,27 @@ internal fun BauwerkHoverZiel.alsWirtschaftsModellkarte(ort: KartenOrt): Wirtsch
         ObjektDarstellungsZustand.INTAKT, ObjektDarstellungsZustand.AUSGEWAEHLT -> null
     })
 
+internal val wirtschaftsAuswahlSpeicher = mapSaver(
+    save = { auswahl: WirtschaftsKartenAuswahl ->
+        mapOf(
+            "modus" to auswahl.modus?.name,
+            "ort" to auswahl.ort?.let { Json.encodeToString(KartenOrt.serializer(), it) },
+            "zone" to auswahl.zone?.let { Json.encodeToString(KartenEcke.serializer(), it) },
+            "schiff" to auswahl.schiff,
+            "vorschau" to auswahl.vorschau,
+        )
+    },
+    restore = { werte ->
+        WirtschaftsKartenAuswahl().apply {
+            modus = (werte["modus"] as? String)?.let { WirtschaftsModus.valueOf(it) }
+            ort = (werte["ort"] as? String)?.let { Json.decodeFromString(KartenOrt.serializer(), it) }
+            zone = (werte["zone"] as? String)?.let { Json.decodeFromString(KartenEcke.serializer(), it) }
+            schiff = werte["schiff"] as? String
+            vorschau = werte["vorschau"] == true
+        }
+    },
+)
+
 internal class WirtschaftsKartenAuswahl {
     var modus by mutableStateOf<WirtschaftsModus?>(null)
     var ort by mutableStateOf<KartenOrt?>(null)
@@ -107,8 +132,15 @@ internal class WirtschaftsKartenAuswahl {
     fun stand(inhalt: WirtschaftsBeobachtung): WirtschaftsStand =
         if (vorschau) inhalt.naechsterProzug ?: inhalt.aktuell else inhalt.aktuell
 
+    fun hafenwege(inhalt: WirtschaftsBeobachtung): List<WirtschaftsHandelsweg> {
+        if (modus != WirtschaftsModus.HANDELSWEG || ort !is KartenOrt.Ecke || schiff != null) return emptyList()
+        return inhalt.handelswege.filter { !it.schienenweg && (it.von == ort || it.nach == ort) }
+    }
+
     fun handelsweg(inhalt: WirtschaftsBeobachtung): WirtschaftsHandelsweg? {
         if (modus != WirtschaftsModus.HANDELSWEG) return null
+        val amHafen = hafenwege(inhalt)
+        if (amHafen.isNotEmpty()) return amHafen.singleOrNull()
         return inhalt.handelswege.firstOrNull { it.id == schiff } ?: inhalt.handelswege.firstOrNull {
             ort == it.von || ort == it.nach || (ort as? KartenOrt.Kante)?.position in it.kanten
         }
@@ -194,7 +226,7 @@ internal fun GebaeudeWirtschaft.alsKarte(zone: ZonenBeobachtung? = null): Wirtsc
             WirtschaftsBuchung.GEBUCHT -> "Gebucht"
             WirtschaftsBuchung.GEPLANT -> "Geplant"
             WirtschaftsBuchung.VORSCHAU -> "Vorschau"
-            WirtschaftsBuchung.MOEGLICH -> null
+            WirtschaftsBuchung.MOEGLICH -> if (name == BauteilTyp.METZGER.name) "Fleisch oder Fisch" else null
             WirtschaftsBuchung.RUHT -> "Ruht"
         },
         ertragsart = when {
@@ -203,7 +235,7 @@ internal fun GebaeudeWirtschaft.alsKarte(zone: ZonenBeobachtung? = null): Wirtsc
             else -> WirtschaftsVorgang.AUTOMATISCH
         },
         verbrauchsart = verbrauchsart,
-        bezugszeit = if (verarbeitung && buchung == WirtschaftsBuchung.MOEGLICH) "je Lauf" else "je Prozug",
+        bezugszeit = if (verarbeitung && buchung == WirtschaftsBuchung.MOEGLICH) "je Lauf" else "je Zug",
     )
 }
 
@@ -214,6 +246,9 @@ private fun String.kartenName(): String = when (this) {
     "GROSSHAFEN" -> "Großhafen"
     "GESCHAEFTSBANK" -> "Geschäftsbank"
     "FOERSTER" -> "Förster"
+    "ANGLER" -> "Fischer"
+    "WINDMUEHLE" -> "Windmühle"
+    "BAECKER" -> "Bäcker"
     "SYNTHETIK_RAFFINERIE" -> "Synthetik-Raffinerie"
     else -> if (all { it.isUpperCase() || it == '_' }) lowercase().replaceFirstChar(Char::uppercase) else this
 }
@@ -250,6 +285,7 @@ internal fun WirtschaftsKartenEbene(
     val stand = auswahl.stand(inhalt)
     val zone = stand.zonen.firstOrNull { it.standort == auswahl.zone }
     val route = auswahl.handelsweg(inhalt)
+    val hafenwege = auswahl.hafenwege(inhalt)
     val insel = inhalt.bohrinseln.firstOrNull { KartenOrt.Feld(it.feld) == ort }
     val kontext = if (modus == null || modus == WirtschaftsModus.ZONEN ||
         auswahl.vorschau && inhalt.naechsterProzug != null) emptyList() else aktionen.filter {
@@ -295,12 +331,17 @@ internal fun WirtschaftsKartenEbene(
                 LazyColumn(Modifier.fillMaxWidth().testTag("wirtschafts-randliste"), contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (modus == WirtschaftsModus.HANDELSWEG) {
-                        item { Text(route?.zustand?.titel() ?: "Handelsweg wählen", style = MaterialTheme.typography.titleSmall) }
+                        item {
+                            val titel = if (hafenwege.size > 1) "${hafenwege.size} Frachtrouten am Hafen"
+                                else route?.zustand?.titel() ?: "Handelsweg wählen"
+                            Text(titel, style = MaterialTheme.typography.titleSmall)
+                        }
                         if (route != null) item {
                             if (route.schienenweg) Text("Schiene · in beide Richtungen")
                             else Text("${route.von.kartenName()} → ${route.nach.kartenName()}")
                         }
-                        items(inhalt.handelswege.filterNot(WirtschaftsHandelsweg::schienenweg), key = { it.id }) { weg ->
+                        items(hafenwege.ifEmpty { inhalt.handelswege.filterNot(WirtschaftsHandelsweg::schienenweg) },
+                            key = { it.id }) { weg ->
                             TextButton(onClick = { auswahl.waehle(weg.von, inhalt, weg.id) }) {
                                 Text("${weg.von.kartenName()} → ${weg.nach.kartenName()} · ${weg.zustand.titel()}")
                             }
@@ -335,34 +376,34 @@ private fun WirtschaftsAuswahlLeiste(inhalt: WirtschaftsBeobachtung, auswahl: Wi
             Text(if (auswahl.vorschau && inhalt.naechsterProzug != null) "$titel · Vorschau" else titel,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        DropdownMenu(expanded = offen, onDismissRequest = { offen = false }) {
-            WirtschaftsMenueEintraege(inhalt, auswahl) { offen = false }
+        SpielAuswahlmenue(expanded = offen, onDismissRequest = { offen = false }) {
+            WirtschaftsEintraege(inhalt, auswahl) { titel, _, waehlen ->
+                DropdownMenuItem(text = { Text(titel) }, onClick = { waehlen(); offen = false })
+            }
         }
     }
 }
 
 @Composable
-internal fun WirtschaftsMenueEintraege(
+internal fun WirtschaftsEintraege(
     inhalt: WirtschaftsBeobachtung,
     auswahl: WirtschaftsKartenAuswahl,
-    beiAuswahl: () -> Unit,
+    eintrag: @Composable (titel: String, aktiv: Boolean, waehlen: () -> Unit) -> Unit,
 ) {
     WirtschaftsModus.entries.forEach { modus ->
-        DropdownMenuItem(text = { Text(modus.titel) }, onClick = {
+        eintrag(modus.titel, auswahl.modus == modus) {
             auswahl.modus = modus
             auswahl.zone = null
-            beiAuswahl()
-        })
+        }
     }
-    if (inhalt.naechsterProzug != null && auswahl.modus != null) {
-        HorizontalDivider()
-        DropdownMenuItem(text = { Text(if (auswahl.vorschau) "Aktueller Zug" else "Vorschau nächster Prozug") },
-            onClick = { auswahl.vorschau = !auswahl.vorschau; beiAuswahl() })
+    if (auswahl.modus != null) {
+        if (inhalt.naechsterProzug != null) {
+            eintrag(if (auswahl.vorschau) "Aktueller Zug" else "Vorschau nächster Zug", false) {
+                auswahl.vorschau = !auswahl.vorschau
+            }
+        }
+        eintrag("Wirtschaft ausblenden", false) { auswahl.modus = null }
     }
-    if (auswahl.modus != null) DropdownMenuItem(text = { Text("Wirtschaft ausblenden") }, onClick = {
-        auswahl.modus = null
-        beiAuswahl()
-    })
 }
 
 @Composable
@@ -393,11 +434,7 @@ private fun RohstoffSymbol(rohstoff: Rohstoff, buendel: Boolean) {
     }
 }
 
-internal fun Rohstoff.kartenName(): String = when (this) {
-    Rohstoff.ROHOEL -> "Rohöl"
-    Rohstoff.SCHWEROEL -> "Schweröl"
-    else -> name.kartenName()
-}
+internal fun Rohstoff.kartenName(): String = zuRohstoffe().str.replaceFirstChar(Char::uppercase)
 
 private fun KartenOrt.kartenName(): String = when (this) {
     is KartenOrt.Feld -> "Bohrinsel"

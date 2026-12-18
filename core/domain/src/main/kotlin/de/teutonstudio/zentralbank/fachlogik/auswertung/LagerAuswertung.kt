@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.auswertung
 
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import java.math.BigInteger
+import de.teutonstudio.zentralbank.fachlogik.planung.Verkehrsnetz
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -43,10 +44,16 @@ data class LagerBeobachtung(
     val pluenderbareLager: List<LagerOrtBestand>,
     val offeneBeute: List<Belagerungsbeute>,
     val beuteVerluste: List<Belagerungsbeute>,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lagerNachPlan: List<LagerOrtBestand>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fehlendeFolgerunde: Map<Rohstoff, Int>? = null,
 )
 
 object LagerAuswertung {
-    fun beobachtung(zustand: SpielZustand, spieler: SpielerId): LagerBeobachtung? {
+    fun beobachtung(zustand: SpielZustand, spieler: SpielerId, mitLagerplan: Boolean = false): LagerBeobachtung? {
         val lagerwirtschaft = zustand.lagerwirtschaft ?: return null
         val ueberschuesse = ueberschuesse(zustand, spieler)
         val mindestmengen = if (ueberschuesse.none { it.standort == null }) emptyMap() else
@@ -54,14 +61,38 @@ object LagerAuswertung {
                 (1..2).firstOrNull { menge -> moeglicherExport(zustand, spieler, art, menge) != null }
                     ?.let { art to it }
             }.toMap()
+        val aktuell = lager(zustand, spieler)
+        val geplant = zustand.entwurf?.takeIf { mitLagerplan && it.spieler == spieler }?.lagerVorschau(zustand)
         return LagerBeobachtung(
-            lager(zustand, spieler), ueberschuesse, mindestmengen,
+            aktuell, ueberschuesse, mindestmengen,
             zustand.marktpreise.filterValues { it > Geld.NULL }.keys,
-            if (zustand.zugStatus?.let { it.phase == ZugPhase.Epizug && it.spieler == spieler } == true)
+            if (zustand.zugStatus?.let { it.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug) && it.spieler == spieler } == true)
                 pluenderziele(zustand, spieler) else emptyList(),
             lagerwirtschaft.offeneBeute.filter { it.spieler == spieler },
             lagerwirtschaft.beuteVerluste.filter { it.spieler == spieler }.takeLast(5),
+            geplant,
+            if (zustand.zonenwirtschaftAktiv) fehlbedarf(zustand, spieler, geplant ?: aktuell) else null,
         )
+    }
+
+    /** Überschüsse dürfen nur innerhalb desselben Verkehrsnetzes ausgleichen. */
+    internal fun fehlbedarf(s: SpielZustand, spieler: SpielerId, lager: List<LagerOrtBestand>): Map<Rohstoff, Int> {
+        val netz = if (s.einzelzug) Verkehrsnetz(s, spieler) else null
+        fun bereich(ort: KartenEcke, verbunden: Boolean) =
+            if (netz != null) netz.ort(ort) else ort.takeUnless { verbunden }
+        val saldo = mutableMapOf<KartenEcke?, MutableMap<Rohstoff, Int>>()
+        fun buchen(ort: KartenEcke?, mengen: Map<Rohstoff, Int>, faktor: Int) {
+            val bestand = saldo.getOrPut(ort) { mutableMapOf() }
+            for ((art, n) in mengen) bestand[art] = bestand.getOrDefault(art, 0) + faktor * n
+        }
+        for (l in lager) buchen(bereich(l.standort, l.angeschlossen), l.bestand, 1)
+        for (zone in ZonenAuswertung.ermittle(s, spieler)) {
+            if (zone.standort.zustand != BauwerkZustand.INTAKT) continue
+            val ort = bereich(zone.standort.position, zone.angeschlossen)
+            buchen(ort, ZonenAuswertung.eigenproduktion(zone, s.einzelzug).first, 1)
+            buchen(ort, BauteilTyp.valueOf(zone.standort.typ.name).verbrauch, -1)
+        }
+        return saldo.values.map { werte -> werte.filterValues { it < 0 }.mapValues { -it.value } }.summeRohstoffe()
     }
 
     private fun pluenderziele(zustand: SpielZustand, spieler: SpielerId): List<LagerOrtBestand> =
@@ -81,7 +112,8 @@ object LagerAuswertung {
                 it.zustand != BauwerkZustand.ZERSTOERT
         }
         val depots = lager.gebaeude.filter {
-            it.besitzer == spieler && karte.belegung.felderNachPosition[it.feld]?.zustand == AnlagenZustand.AKTIV &&
+            it.besitzer == spieler && (karte.belegung.felderNachPosition[it.feld]?.zustand == AnlagenZustand.AKTIV ||
+                zustand.einzelzug && karte.belegung.felderNachPosition[it.feld]?.zustand == AnlagenZustand.VERLASSEN) &&
                 karte.belegung.eckenNachPosition[it.standort]?.besitzer == spieler
         }
         val erreichbar = if (depots.isEmpty() || haupt?.zustand != BauwerkZustand.INTAKT) emptyMap()
@@ -112,6 +144,7 @@ object LagerAuswertung {
 
     fun ueberschuesse(zustand: SpielZustand, spieler: SpielerId): List<LagerUeberschuss> {
         if (zustand.lagerwirtschaft == null) return emptyList()
+        if (zustand.entwurf?.spieler == spieler) return zustand.entwurf.ueberschuesse(zustand)
         val lager = lager(zustand, spieler)
         return buildList {
             val reichsrest = reichsUeberlauf(zustand, spieler)
@@ -131,12 +164,13 @@ object LagerAuswertung {
             de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.EXPORT) }
             .getOrNull()?.takeIf { it > Geld.NULL }
 
-    fun baustandort(zustand: SpielZustand, spieler: SpielerId, feld: KartenFeld): KartenEcke? {
+    fun baustandort(zustand: SpielZustand, spieler: SpielerId, feld: KartenFeld,
+        anlage: FeldAnlage = FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)): KartenEcke? {
         val karte = zustand.karte ?: return null
         val nachBau = karte.copy(belegung = karte.belegung.copy(felder = karte.belegung.felder +
-            FeldBelegung(feld, FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER))))
+            FeldBelegung(feld, anlage)))
         return ZonenAuswertung.ermittle(zustand.copy(karte = nachBau), spieler).firstOrNull {
-            it.angeschlossen && it.felder.any { belegung -> belegung.position == feld }
+            (zustand.einzelzug || it.angeschlossen) && it.felder.any { belegung -> belegung.position == feld }
         }?.standort?.position
     }
 

@@ -1,7 +1,10 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.RundenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug
+import de.teutonstudio.zentralbank.fachlogik.planung.Verkehrsnetz
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefeReservierungen
 
 object SpielRegelwerk {
@@ -12,6 +15,10 @@ object SpielRegelwerk {
         val zustand = LagerRegelwerk.initialisiere(ausgang)
         ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
         val neu = when (ereignis) {
+            is SpielEreignis.AlleinspielBegonnen -> PartieRegelwerk.alleinWeiterspielen(zustand, ereignis.gleitendeInflation)
+            SpielEreignis.SeewegeAktualisiert -> zustand.aktualisiereFrachtrouten()
+            SpielEreignis.EinzelzugAktiviert -> Einzelzug.aktivieren(zustand)
+            is SpielEreignis.ZugplanGebucht -> Einzelzug.buchen(zustand, ereignis)
             is SpielEreignis.SpielerStilGesetzt -> {
                 require(zustand.spieler.any { it.id == ereignis.spieler }) {
                     "Der Spieler für den KI-Stil existiert nicht."
@@ -147,6 +154,9 @@ object SpielRegelwerk {
                 KartenRegelwerk.verwaltungsruineReparieren(zustand, ereignis)
             is SpielEreignis.VerwaltungsruineAbgerissen ->
                 KartenRegelwerk.verwaltungsruineAbreissen(zustand, ereignis)
+            is SpielEreignis.BelagerungGewonnen -> Friedensordnung.entscheiden(zustand, ereignis.krieg)
+            is SpielEreignis.AllianzVerlassen -> Friedensordnung.austreten(zustand, ereignis.krieg, ereignis.spieler)
+            is SpielEreignis.KriegsurkundeBeantwortet -> Friedensordnung.antwort(zustand, ereignis)
             is SpielEreignis.BelagerungAktualisiert ->
                 BelagerungsRegelwerk.aktualisieren(zustand, ereignis)
             is SpielEreignis.RessourcenUebertragen ->
@@ -165,6 +175,9 @@ object SpielRegelwerk {
                         de.teutonstudio.zentralbank.fachlogik.modell.PreisSnapshot(
                             ereignis.zeitpunkt,
                             ereignis.marktpreise,
+                            // Nach ZugBeendet ist beim letzten Spieler der Rundenzähler schon weiter.
+                            zwischenpreise = if (ereignis.zeitpunkt.runde == zustand.rundenzähler)
+                                RundenAuswertung.handelspreise(zustand) else null,
                         ),
                 )
             }
@@ -177,6 +190,7 @@ object SpielRegelwerk {
                     rundenStartMarktpreise = ereignis.marktpreise,
                     leitzins = ereignis.leitzins,
                     marktpreisBeobachtungen = emptyMap(),
+                    handelsumsaetze = if (ereignis.mengengewichtet) emptyMap() else null,
                     rundenwerte = zustand.rundenwerte +
                         de.teutonstudio.zentralbank.fachlogik.modell.Rundenwerte(
                             runde = ereignis.runde,
@@ -188,7 +202,25 @@ object SpielRegelwerk {
             }
             SpielEreignis.ZugBeendet -> ZugRegelwerk.zugBeenden(zustand)
         }
-        LagerRegelwerk.netzAbgleichen(zustand, neu.bereinigeZonenwirtschaft()).also { it.pruefeReservierungen() }
+        if (zustand.einzelzug && (ereignis is SpielEreignis.SeewegEntfernt ||
+                ereignis is SpielEreignis.SeewegRouteGeaendert ||
+                ereignis is SpielEreignis.KartenBelegungEntfernt &&
+                    ereignis.grund == de.teutonstudio.zentralbank.fachlogik.ereignis.KartenAenderungsGrund.SPIELERAKTION)) {
+            val spieler = requireNotNull(zustand.aktiverSpieler)
+            require(!Verkehrsnetz(zustand, spieler).trennt(Verkehrsnetz(neu, spieler))) {
+                "Der Rückbau würde dein Reich teilen. Richte zuerst eine Ersatzverbindung ein."
+            }
+        }
+        val bereinigt = if (neu.letzteLandschlachten.isNotEmpty() &&
+            (neu.konflikte !== zustand.konflikte || neu.rundenzähler != zustand.rundenzähler)
+        ) neu.copy(letzteLandschlachten = neu.letzteLandschlachten.filter { schlacht ->
+            val (a, b) = schlacht.paar
+            schlacht.nachwirkung(neu.rundenzähler) > 0 && neu.konflikte.any {
+                it.id == schlacht.krieg && it.betrifft(a, b) && !it.hatWaffenstillstand(a, b)
+            }
+        }) else neu
+        val aktualisiert = Friedensordnung.abgleichen(bereinigt)
+        LagerRegelwerk.netzAbgleichen(zustand, aktualisiert.bereinigeZonenwirtschaft()).also { it.pruefeReservierungen() }
     }
 
     private fun SpielZustand.bereinigeZonenwirtschaft(): SpielZustand {

@@ -344,7 +344,7 @@ class SpielRegelwerkTest {
         val begonnen = anwenden(
             zustand(
                 annaGeld = Geld.mark(5),
-                bertRohstoffe = mapOf(Rohstoff.HOLZ to 1),
+                bertRohstoffe = mapOf(Rohstoff.BRETTER to 1),
             ),
             SpielEreignis.ProzugBegonnen(1L),
         )
@@ -354,13 +354,13 @@ class SpielRegelwerkTest {
             SpielEreignis.RohstoffHandel(
                 kaeufer = anna,
                 verkaeufer = bert,
-                rohstoff = Rohstoff.HOLZ,
+                rohstoff = Rohstoff.BRETTER,
                 menge = 1,
                 preis = Geld.mark(1),
             ),
         )
 
-        assertEquals(1, gehandelt.spieler.first { it.id == anna }.rohstoffe[Rohstoff.HOLZ])
+        assertEquals(1, gehandelt.spieler.first { it.id == anna }.rohstoffe[Rohstoff.BRETTER])
         assertTrue(
             SpielRegelwerk.wendeAn(
                 begonnen,
@@ -407,7 +407,7 @@ class SpielRegelwerkTest {
         val begonnen = anwenden(
             zustand(karte = karte(FeldAnlage.Geschaeftsbank)).copy(
                 marktpreise = mapOf(
-                    Rohstoff.HOLZ to Geld.mark(100),
+                    Rohstoff.BRETTER to Geld.mark(100),
                     Rohstoff.ZIEGEL to Geld.mark(100),
                     Rohstoff.STAHL to Geld.mark(100),
                 ),

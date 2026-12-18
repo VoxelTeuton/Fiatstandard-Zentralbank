@@ -32,7 +32,7 @@ class TabletAnsichtTest {
         val geld = VertragsLeistung("B", "A", Geld.mark(30), emptyMap())
         assertEquals(Geld.mark(10), ware.stueckpreis(geld))
         assertNull(ware.stueckpreis(geld.copy(geld = Geld.mark(20))))
-        assertNull(ware.stueckpreis(geld.copy(waren = mapOf(Rohstoff.HOLZ to 1))))
+        assertNull(ware.stueckpreis(geld.copy(waren = mapOf(Rohstoff.BRETTER to 1))))
     }
 
     @Test fun fortsetzenIgnoriertTestspielUndDefekteEintraege() {

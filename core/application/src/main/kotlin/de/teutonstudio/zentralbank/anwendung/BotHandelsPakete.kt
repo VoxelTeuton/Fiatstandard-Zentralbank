@@ -13,7 +13,7 @@ internal object BotHandelsPakete {
         if(partner.isEmpty()) return emptyList()
         val strategie=BotStrategie()
         fun bedarf(p: Spieler): Pair<Map<Rohstoff,Int>,Map<Rohstoff,Int>> {
-            val grund=strategie.grundReserve(s,p.id)
+            val grund=strategie.planReserve(s,p.id)
             val reserve=mitProduktionsBedarf(s,p.id,grund)
             val deckung=bevorrateterProduktionsErtrag(s,p.id,grund)
             val fehlt=reserve.mapValues { (r,q) -> (q-p.rohstoffe.getOrDefault(r,0)-deckung.getOrDefault(r,0)).coerceAtLeast(0) }.filterValues { it>0 }

@@ -16,8 +16,9 @@ object BotPreisAuswertung {
     fun geeigneteFelder(karte: Spielkarte, rohstoff: Rohstoff): Int = karte.gelaendefelder.count { feld ->
         val teich = karte.istTeichfeld(feld.position)
         when (rohstoff) {
-            Rohstoff.NAHRUNG -> teich || feld.gelaende == GelaendeTyp.EBENE
-            Rohstoff.HOLZ -> !teich && feld.gelaende == GelaendeTyp.WALD
+            Rohstoff.NAHRUNG -> !karte.nahrungskette && (teich || feld.gelaende == GelaendeTyp.EBENE)
+            Rohstoff.FLEISCH, Rohstoff.WOLLE, Rohstoff.GETREIDE -> karte.nahrungskette && !teich && feld.gelaende == GelaendeTyp.EBENE
+            Rohstoff.STAMM -> !teich && feld.gelaende == GelaendeTyp.WALD
             Rohstoff.ROHOEL -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.ROHOEL)
             Rohstoff.EISEN -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.EISENERZ)
             Rohstoff.KOHLE -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.KOHLE)
@@ -43,12 +44,16 @@ object BotPreisAuswertung {
             val anzahl = zustand.karte?.let { geeigneteFelder(it, r) } ?: 0
             if (anzahl > 0) return Bruch(geld.centWert, anzahl.toBigInteger())
             return BauteilTyp.entries.filter { it.produktionsArt == ProduktionsArt.VERARBEITUNG && r in it.ertrag }
+                .flatMap { it.rezepte }
                 .mapNotNull { rezept ->
                     val kosten = rezept.verbrauch.map { (input, q) -> preis(input)?.mal(q) ?: return@mapNotNull null }
                         .fold(Bruch(BigInteger.ZERO, BigInteger.ONE)) { a, b -> a + b }
                     kosten.durch(rezept.ertrag.values.sum())
                 }.minOrNull()
         }
-        return preis(rohstoff)?.mal(menge)?.geld()?.takeIf { it > Geld.NULL }
+        // Im Inland gilt derselbe Centpreis für jede Einheit, auch bei Teilgeschäften.
+        // Die Einsatzstoffe eines Rezepts bleiben bis zum fertigen Stück ungerundet.
+        val stueckpreis = preis(rohstoff)?.geld() ?: return null
+        return maxOf(Geld.cent(1), stueckpreis) * menge
     }
 }

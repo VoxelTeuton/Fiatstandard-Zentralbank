@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.fachlogik.ereignis
 
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.modell.AutomatikBetrieb
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Anleihe
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
@@ -32,6 +34,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Friedensvertrag
 import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerPaar
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 
@@ -81,6 +85,9 @@ sealed interface SpielEreignis {
     data class AnleihenangebotAngenommen(
         val angebot: AnleihenAngebotId,
         val angenommenVon: SpielerId,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val kaeuferZeichen: String = "",
     ) : SpielEreignis
 
     @Serializable
@@ -110,6 +117,10 @@ sealed interface SpielEreignis {
     @Serializable
     data class PartieBeendet(val ergebnis: SpielErgebnis) : SpielEreignis
 
+    /** Nur beim Anlegen einer eigenen Fortsetzung, keine Spieleraktion. */
+    @Serializable
+    data class AlleinspielBegonnen(val gleitendeInflation: Boolean = false) : SpielEreignis
+
     @Serializable
     data object BankUndOffshoreRegelnAktiviert : SpielEreignis
 
@@ -117,15 +128,65 @@ sealed interface SpielEreignis {
     data object DualzugRegelnAktiviert : SpielEreignis
 
     @Serializable
+    data object EinzelzugAktiviert : SpielEreignis
+
+    /** Abschluss der historischen Wasserregeln. Neue Spielzüge verwenden nur offene Durchfahrten. */
+    @Serializable
+    data object SeewegeAktualisiert : SpielEreignis
+
+    @Serializable
+    data class ZugplanGebucht(
+        val zugId: Long,
+        val posten: List<de.teutonstudio.zentralbank.fachlogik.planung.Zugposten>,
+        /** Ältere gebuchte Züge haben den damals offenen Rundenzins noch bezahlt. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val zinsentfall: Boolean = false,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val automatik: Set<AutomatikBetrieb> = emptySet(),
+        /** Frühere Buchungen erlaubten an jedem Gleis fremde Betriebe und drei Zinsrunden. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val standortpruefung: Boolean = false,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val unversorgt: Set<KartenEcke> = emptySet(),
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val rueckabwicklungen: List<de.teutonstudio.zentralbank.fachlogik.planung.Rueckabwicklungsvertrag> = emptyList(),
+        /** Ältere Buchungen zählten auch Häfen mit ausgesetzter Instandhaltung. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val hafenversorgung: Boolean = false,
+    ) : SpielEreignis
+
+    @Serializable
     data class ProzugBegonnen(
         val zugId: Long,
-    ) : SpielEreignis
+        // Frühere Ereignisse bezogen vom Förster direkt den Baustoff.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val holzkette: Boolean = false,
+        // Vor 5.5 wurden bei der Zugeröffnung nur 1 bzw. 2 Schweröl reserviert.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val erhoehterHafenbedarf: Boolean = false,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val hafenkohle: Boolean = false,
+    ) : SpielEreignis {
+        constructor(zugId: Long) : this(zugId, holzkette = true, hafenkohle = true)
+    }
 
     @Serializable
     data class VerarbeitungAusgefuehrt(
         val zugId: Long,
         val feld: KartenFeld,
         val laeufe: Int,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val zutat: Rohstoff? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -176,6 +237,9 @@ sealed interface SpielEreignis {
         val kaeufer: SpielerId,
         val verkaeufer: KontoId,
         val preis: Geld,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -184,7 +248,17 @@ sealed interface SpielEreignis {
         val verkaeufer: SpielerId,
         val kaeufer: KontoId,
         val preis: Geld,
-    ) : SpielEreignis
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val mitStandortbonus: Boolean = false,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
+    ) : SpielEreignis {
+        // Alte Speicherstände ohne Kennzeichen behalten die damalige Einzelbelegung.
+        constructor(anleihe: AnleiheId, verkaeufer: SpielerId, kaeufer: KontoId, preis: Geld) :
+            this(anleihe, verkaeufer, kaeufer, preis, mitStandortbonus = kaeufer == KontoId.Bank)
+    }
 
     @Serializable
     data class AnleiheFaellig(
@@ -196,13 +270,26 @@ sealed interface SpielEreignis {
         val anleihe: Anleihe,
         val erwerber: KontoId,
         val erloes: Geld,
-    ) : SpielEreignis
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val mitStandortbonus: Boolean = false,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
+    ) : SpielEreignis {
+        // Alte Speicherstände ohne Kennzeichen behalten die damalige Einzelbelegung.
+        constructor(anleihe: Anleihe, erwerber: KontoId, erloes: Geld) :
+            this(anleihe, erwerber, erloes, mitStandortbonus = erwerber == KontoId.Bank)
+    }
 
     @Serializable
     data class AnleiheFreiwilligZurueckgekauft(
         val anleihe: AnleiheId,
         val emittent: SpielerId,
         val preis: Geld,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -211,7 +298,17 @@ sealed interface SpielEreignis {
         val neueAnleihe: Anleihe,
         val glaeubiger: KontoId,
         val liquiditaetsDifferenz: Geld,
-    ) : SpielEreignis
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val mitStandortbonus: Boolean = false,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
+    ) : SpielEreignis {
+        // Alte Speicherstände ohne Kennzeichen behalten die damalige Einzelbelegung.
+        constructor(alteAnleihe: AnleiheId, neueAnleihe: Anleihe, glaeubiger: KontoId, liquiditaetsDifferenz: Geld) :
+            this(alteAnleihe, neueAnleihe, glaeubiger, liquiditaetsDifferenz, mitStandortbonus = glaeubiger == KontoId.Bank)
+    }
 
     @Serializable
     data class RohstoffHandel(
@@ -229,6 +326,10 @@ sealed interface SpielEreignis {
         val menge: Int,
         val preis: Geld,
         @SerialName("handelsart") val art: AussenhandelsArt,
+        // Bereits gespeicherte Geschäfte wurden noch mit konstantem Hafentarif abgerechnet.
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val mengenpreis: Boolean = false,
     ) : SpielEreignis
 
     @Serializable
@@ -279,6 +380,9 @@ sealed interface SpielEreignis {
         val spieler: SpielerId,
         val ort: KartenOrt,
         val grund: KartenAenderungsGrund = KartenAenderungsGrund.SPIELERAKTION,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val schienenerstattung: Boolean = false,
     ) : SpielEreignis
 
     @Serializable
@@ -349,6 +453,10 @@ sealed interface SpielEreignis {
         val id: String,
         /** Jede Kante ist ein einzelner Schritt nach der aktuellen Position. */
         val weg: List<KartenKante>,
+        /** Wegindizes, an denen der Frachter unter einer befahrbaren Schienenbrücke durchfährt. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val unterBruecken: Set<Int>? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -357,6 +465,10 @@ sealed interface SpielEreignis {
         val ids: List<String>,
         /** Jede Kante ist ein gemeinsamer Schritt nach der aktuellen Position. */
         val weg: List<KartenKante>,
+        /** Wegindizes, an denen der Frachter unter einer befahrbaren Schienenbrücke durchfährt. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val unterBruecken: Set<Int>? = null,
     ) : SpielEreignis
 
     @Serializable
@@ -430,6 +542,18 @@ sealed interface SpielEreignis {
     ) : SpielEreignis
 
     @Serializable
+    data class BelagerungGewonnen(val krieg: KriegId) : SpielEreignis
+
+    @Serializable
+    data class AllianzVerlassen(val krieg: KriegId, val spieler: SpielerId) : SpielEreignis
+
+    @Serializable
+    data class KriegsurkundeBeantwortet(
+        val spieler: SpielerId, val vertrag: FriedensvertragId, val fassung: Int,
+        val ablehnen: Boolean, val zeichen: String,
+    ) : SpielEreignis
+
+    @Serializable
     data class KriegKapituliert(
         val krieg: KriegId,
         val spieler: SpielerId,
@@ -476,7 +600,20 @@ sealed interface SpielEreignis {
     data class BelagerungAktualisiert(
         val standort: KartenEcke,
         val rundeFortschreiben: Boolean = false,
-    ) : SpielEreignis
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val holzkette: Boolean = false,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val nurBahnhofsverbindungen: Boolean = false,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val siegMelden: Boolean = false,
+    ) : SpielEreignis {
+        constructor(standort: KartenEcke, rundeFortschreiben: Boolean = false) :
+            this(standort, rundeFortschreiben, holzkette = true, nurBahnhofsverbindungen = true,
+                    siegMelden = rundeFortschreiben)
+    }
 
     @Serializable
     data class RessourcenUebertragen(
@@ -507,6 +644,9 @@ sealed interface SpielEreignis {
         val marktpreise: Map<Rohstoff, Geld>,
         val leitzins: Basispunkte,
         val preisinflation: Basispunkte? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val mengengewichtet: Boolean = false,
     ) : SpielEreignis
 
     @Serializable

@@ -1,6 +1,13 @@
 # Lokale Bot-Mitspieler
 
-Stand: 5. Dezember 2026. Regelversion `4.2.0-mk2`.
+Stand 18. Dezember 2026 für den Einzelzug ab Regelversion `5.3.0-mk3`.
+Die älteren Versuchsberichte beziehen sich jeweils auf die damaligen Regeln.
+
+Der Bot prüft vor freiwilligen Vorhaben, ob er seine Pflichten erfüllen kann.
+Bei Fehlmengen prüft er Produktion, Kauf- und Tauschangebote, Außenhandel
+und Finanzierung anhand des Zugplans. Er prüft auch, ob der Handelspartner
+das Angebot annehmen würde. Bei einem militärischen Sieg bestätigt er das
+Ergebnis. Über ein freiwilliges Friedensangebot entscheidet er selbst.
 
 In der lokalen Android-Spielanlage kann jeder Platz als Mensch oder Bot mit dem
 Profil vorsichtig, wirtschaftsorientiert oder aggressiv eingerichtet werden.
@@ -15,34 +22,131 @@ Kennwortbestätigung. Direkte Rohstoffgeschäfte mit Bots werden als Angebote
 übermittelt, damit der Bot seinen Teil selbst bewertet. Direkte freiwillige
 Finanzierungen zulasten eines Bots werden nicht stellvertretend bestätigt.
 Bestehende Anleihenangebote können Bots selbst bewerten und annehmen.
-Eine ständig verfügbare Bot-Leiste zeigt Angebote an Menschen mit ihrer Leistung
-und Gegenleistung. Menschen bestätigen auch während eines Bot-Zugs selbst.
-Bevor ein Bot Insolvenz feststellt, wartet er bei noch ausführbaren Angeboten
-an Menschen auf deren Antwort. Diese Wartephase ist gespeichert und erzeugt
-keine fiktive wirtschaftliche Rettung.
+Unter **Fremdkapital → Angebote einholen** bieten Bots für neue eigene Anleihen
+und für bereits erworbene Papiere anderer Emittenten. Der Kaufpreis beträgt
+höchstens den Nennwert. Die Bots halten bereits gebundenes
+Guthaben, fällige Zahlungen und eine Liquiditätsreserve von 10 ℳ zurück.
+Die Vorschau prüft jeden Kauf einzeln. Beim Abschluss prüft die Spielsitzung
+die Konditionen und die Bot-Zustimmung erneut am aktuellen Zugplan.
+
+Bei einer Neuemission berechnet jeder Bot seinen Rundenzins aus dem
+nichtnegativen Leitzins und drei Aufschlägen. Die folgenden Werte gelten für
+wirtschaftsorientierte Bots. Vorsichtige Bots gewichten die Aufschläge mit
+120 %, aggressive mit 80 %. Die Berechnung verwendet ganze Basispunkte.
+
+| Aufschlag | Berechnung |
+| --- | --- |
+| Laufzeit | 200 × Zinsrunden / (Zinsrunden + 9) |
+| Betrag | 200 × Nennwert / (Nennwert + Deckung) plus 50 × Nennwert / Kaufbudget des Bots |
+| Bonität | 500 × Restschuld / (Restschuld + Deckung) sowie nach einem Schuldenstrich 200 Basispunkte, die je Runde um 20 bis auf null sinken |
+
+Die Deckung setzt sich aus dem Marktwert der Bauwerke und positivem freiem
+Guthaben zusammen. Die Restschuld umfasst ausgegebene Anleihen einschließlich
+ausstehender Zinsen und einen etwaigen Fehlbetrag im Zugplan. Bereits im
+Guthaben vorgemerkte Zahlungen werden abgezogen. Ohne Restschuld entfällt
+der Verschuldungsaufschlag. Der Nennwert ist der tatsächlich finanzierbare
+Betrag des jeweiligen Angebots. Der Rundenzins wird auf volle Cent aufgerundet
+und bleibt nach der Zeichnung auch bei einem Weiterverkauf fest.
+
+Im Einzelzug bewertet der Bot ein persönlich an ihn gerichtetes Angebot sofort
+nach der Unterschrift. Er kann es annehmen, ablehnen oder für dieselbe Ware
+einen anderen Gesamtpreis oder eine kleinere Menge vorschlagen. Erst die
+Gegenzeichnung bindet das Geschäft im Zugplan. Der Entwurf für ein weiteres
+Gegenangebot übernimmt die Leistungen aus Sicht des antwortenden Spielers.
+
+Direkte Angebote eines aktiven Bots erscheinen sofort als Vertragsblatt.
+Mit **Später** läuft der Bot weiter. Über **Bots** kann der Empfänger das
+Blatt erneut aufrufen. Vor dem Zugende oder einer Insolvenz fragt das Spiel
+ein letztes Mal nach. Diese Wartephase bleibt beim Speichern erhalten.
+Mit dem Zugende verfallen offene Direktangebote auch an andere Bots.
+Nach einer erfolglosen Anfrage kann der Bot einen eigenen öffentlichen
+Eintrag unter **Handel → Inlandsbilanz** einstellen. Er steht bis zum
+Rundenende allen berechtigten Partnern offen.
+
+Bei einem Gegenangebot im selben Zug vergleicht der Bot beide Warenpakete
+mit seinem eigenen Vorschlag. Bei identischen Mengen akzeptiert er mindestens
+gleich gute Geldbeträge, sofern der Handel weiterhin ausführbar ist und die
+Reserven gewahrt bleiben. So kann er für eine Ware, die er für 8 Cent angeboten
+hat, auch 10 Cent annehmen.
+
+## Ausbau im Einzelzug
+
+Der Bot strebt zwei intakte Bahnhöfe einschließlich Hauptbahnhof und zwei
+Seehäfen an. Ein Ausweichstandort hat auch ohne sofortigen Mehrertrag Wert.
+Für jedes Ziel prüft der Bot bis zu zwölf Standorte mit höchstens sechs neuen
+Schienen. Er plant Baustoffe und drei Runden des geschätzten zusätzlichen und
+bestehenden Versorgungsdefizits ein. Nach jedem Schritt bestimmt er das Ziel
+aus dem aktuellen Netz und dem Vorrat neu. So kann er über mehrere Züge
+Material beschaffen und auf blockierte Wege reagieren.
+
+Ab 5 % Preisinflation und mindestens zwei Prozentpunkten Abstand zum
+Kreditzins prüft der Bot eine Bankanleihe für fehlende Ausbauimporte.
+Dazu braucht er einen nutzbaren Hafen, bekannte Preise und freie Überschüsse
+zur Deckung der Finanzierungslücke und Zinsen. Bei einer eigenen laufenden
+Anleihe entfällt diese Finanzierung. Er prüft die kleinste passende angebotene
+Anleihe und die Importe gemeinsam in der Vorschau.
 
 ## Preise und Reserven
 
-Vor dem ersten Marktpreis gilt als private Vorstellung `Geldbestand × Menge /
-geeignete Felder`. Nahrung zählt die Vereinigung der Ebenen und Teichfelder,
-Holz Wald außerhalb der Teichfelder; Bergbau und Rohöl berücksichtigen die
+Vor dem ersten Marktpreis schätzt der Bot den Stückpreis anhand von
+`Geldbestand / geeignete Felder`. Für Getreide, Fleisch und Wolle zählen die Ebenen ohne Teich.
+Der Bot bewertet Nahrung nach dem günstigsten verfügbaren Rezept aus Mehl,
+Fleisch oder Fisch. In älteren Partien mit direkter Nahrungsproduktion zählen
+Ebenen und Teichfelder. Für Stämme zählt Wald außerhalb der Teichfelder.
+Der Schreiner liefert zwei Bretter je Stamm. Ohne Marktpreis kostet ein
+Brett daher vor der Rundung die Hälfte des Stammwerts.
+Bergbau und Rohöl berücksichtigen die
 Standortbedingungen der Kartenversion. Die Zahl ist unabhängig von Belegung und
 Besitz. Rezepte rechnen mit exakten Brüchen. Koppelprodukte teilen die
-Einsatzkosten nach Ausgabemengen, und erst der Gesamtbetrag wird kaufmännisch
-auf Cent gerundet. Ein fehlender oder auf null gerundeter Vorschlag entfällt.
+Einsatzkosten nach Ausgabemengen. Der Bot rundet den Preis der fertigen
+Einheit auf volle Cent, mindestens einen Cent, und multipliziert ihn mit
+der Menge. Zwei Stämme zu je 0,08 M kosten damit zusammen 0,16 M.
+Ohne Preisgrundlage gibt der Bot keinen Vorschlag ab. Nur beim Außenhandel
+hängt der Preis von der bisher im Zug geplanten Menge ab. Jede Ware hat
+getrennte Zähler für Import und Export.
+
+Fehlt ein Marktpreis, bieten Bots bevorzugt eine einzelne freie Einheit an.
+Ein anderer Bot ohne Vorrat darf diese auch ohne akuten Bedarf kaufen.
+Er gibt dafür höchstens 5 % seines nach Rücklagen freien Geldes aus und
+akzeptiert bis zu 10 % über seiner eigenen Schätzung. Erst der vollzogene
+Handel erzeugt den Marktpreis.
 
 Nach Preisbildung vergleichen Bots Markt, ausführbare andere Angebote,
 zugänglichen Import und im aktuellen Prozug ausführbare Verarbeitung. Eine
-künftige Produktion erfüllt keine bereits fällige Pflicht. Verkäufe bewahren
-aktuelle Pflichten und die Versorgung einer weiteren Runde. Diese Reserven und
-fällige Zahlungen haben Vorrang vor freiwilligen Ausgaben.
+künftige Produktion erfüllt keine bereits fällige Pflicht. Bei getrennten
+Phasen bewahren Verkäufe die Versorgung einer weiteren Runde.
+
+Im Einzelzug sind die laufenden Fixkosten bereits in der Vorschau gebucht.
+Der Bot zieht die automatische Eigenproduktion jedes angeschlossenen Standorts
+von dessen Bedarf ab. Vom vorhandenen Vorrat schützt er bis zu drei Runden
+dieses Fehlbetrags. Bei drei Kohle Bedarf und einer Kohle Ertrag je Runde
+behält er also bis zu sechs Kohle. Ohne Ausbauziel zählt für den Kauf nur die nächste Lücke.
+
+Pro Mensch und Zug legt der Bot eine eigene Direktanfrage für dieselben Waren
+in derselben Handelsrichtung nur einmal vor. Für freiwillige Verkäufe wählt er
+zuerst Waren ohne Marktpreis, danach den größten Überschuss. Weitere Waren
+ohne Preis kann er einzeln am öffentlichen Markt anbieten. Neue direkte
+Verkaufsanfragen kommen infrage, wenn Geld für fällige Zahlungen fehlt. Antworten und Gegenangebote bleiben möglich.
+
+Reicht ein einzelner Export für einen Pflichtimport nicht aus, berechnet der
+Bot die nötige Verkaufsmenge mit dem aktuellen Hafentarif. Er kann mehrere
+Waren verkaufen und im Notfall Baumaterial oder einen Teil der Vorräte für
+spätere Runden freigeben. Beim Räumen des Hauptlagers wählt er bevorzugt
+große freie Bestände oberhalb der Reserve. Bleibt ein Nebenstandort
+ohne Versorgung und gibt es keine ausführbare Aktion mehr, prüft er, ob dessen
+Instandhaltung für diesen Zug ausgesetzt werden kann. Dabei berücksichtigt er
+entfallende Erträge, geänderte Hafenpreise und bereits feste Verträge.
 
 ## Laufzeit und Speicherung
 
-Bots planen auf ihrer eigenen Vorschau. Reaktionen außerhalb des eigenen Zugs
-verwenden ausschließlich den verbindlichen Stand. Ein Hintergrundjob führt
-Schritte aus; Revision und Fortschritt werden mit der Ausführung synchronisiert. Die aufwendige
-Entscheidungsberechnung läuft außerhalb der Sitzungssperre auf einem unveränderlichen
+Bots planen auf ihrer eigenen Vorschau. Ein neues Handelsangebot reserviert
+Geld und Waren sofort. Beide müssen daher im gebuchten Bestand und in der
+Vorschau frei sein. Zugänge aus dem Zugplan stehen erst nach Zugabschluss für
+neue Angebote zur Verfügung. Reaktionen außerhalb des eigenen Zugs verwenden
+ausschließlich den verbindlichen Stand.
+
+Ein Hintergrundjob führt die Schritte aus und synchronisiert dabei Revision und
+Fortschritt. Die Entscheidungsberechnung läuft außerhalb der Sitzungssperre auf einem unveränderlichen
 Snapshot ohne Kennworthashes. Pause oder Zustandswechsel während der Berechnung
 verwerfen die überholte Entscheidung; unerwartete Strategiefehler pausieren mit Diagnose.
 Nach 64 Schritten in derselben Phase wird nur ein legaler Abschluss gewählt;
@@ -95,7 +199,7 @@ Die Bauabstände der Spielregeln bleiben unverändert.
 
 Bis zu zehn Standorte gelangen nach Rohstoffangebot und Abstand in die engere
 Wahl. Bei frei wählbaren Startanlagen berücksichtigt der Bot dabei verschiedene
-Regionen und bevorzugt Nahrung, Kohle und Holz im ersten Ring. In der fertigen
+Regionen und bevorzugt Nahrung, Kohle und Stämme im ersten Ring. In der fertigen
 Aufstellung zählt die Deckung des Bedarfs stärker als ein Überschuss aus den
 Anlagen eines Nachbarn. Bis zu sechs weitere Standorte mit Kohle im
 Einzugsgebiet werden unabhängig von der ersten Auswahl geprüft.
@@ -123,8 +227,9 @@ Ziel und eine mit dem aktuellen Bestand ausführbare wirtschaftliche Fortsetzung
 Neue Verwaltung berücksichtigt ihren zusätzlichen Verbrauch und bis zu drei
 Folgeanlagen. Fehlende Versorgung erhält Vorrang vor Überschüssen; vorsichtige
 und aggressive Bots verfolgen kleinere Produktionsreserven als Wirtschafts-Bots.
-Für den nötigen Ausbau werden bei Versorgungsdefiziten Holz und Ziegel
-zurückgehalten. Mehrere offene Angebote für dieselbe Ware werden vermieden.
+Für den nötigen Ausbau werden bei Versorgungsdefiziten Bretter und Ziegel
+zurückgehalten. Der Bot zählt nur so viele neue Bretter als Nachschub, wie
+ein angeschlossener Schreiner mit den verfügbaren Stämmen herstellen kann. Mehrere offene Angebote für dieselbe Ware werden vermieden.
 
 Militärische Ziele werden über Engine-geprüfte, mit vorhandenem Treibstoff
 bezahlbare Wege untersucht. Die Suche ist auf sechs Bewegungsschritte und
@@ -142,6 +247,38 @@ Wasserwege werden in einem auf 128 Einträge begrenzten Cache anhand von
 Kartenausschnitt, Landgeometrie und Endpunkten gehalten. Taktische Blockaden
 werden weiterhin gesondert geprüft. Truppenbewegungen teilen sich innerhalb
 einer Entscheidung die Suche nach einem bezahlbaren Zielweg.
+
+## Tabletpartie vom 16. Dezember 2026
+
+Auf der kontinentalen Karte mit zwei Förstern und zwei Lehmminen pro Spieler
+schieden alle drei Bots wegen unversorgter Hauptbahnhöfe aus. Der erste fiel
+in Runde 3 aus, die beiden übrigen in Runde 5. Der vorsichtige Bot verbrauchte
+seine letzten beiden Ziegel in Runde 1 für einen weiteren Bahnhof. Damit fehlte
+ihm der Baustoff für einen Ziegelbrenner und sein laufender Bedarf stieg.
+
+Bei dieser Startausstattung vergleichen Bots mehrere Regionen und bevorzugen
+Holz, Kohle und Weiden im ersten Ring. Beim Ausbau prüfen sie, ob ein Brenner
+die knappen Ziegel sofort ersetzen kann. Sie beginnen die Viehzucht so früh,
+dass beim Bau des Metzgers Fleisch zur Verfügung steht. Für einen weiteren
+Bahnhof zählen nur Folgeanlagen, die mit den freien Baustoffen bezahlbar sind.
+
+Für den Vergleich blieben die Aufstellung und der erste menschliche Zug gleich.
+Ab dem ersten Bot-Zug spielte ein festes Skript den Menschen. Es nahm ausführbare
+Verkäufe der Bots an, lehnte ihre Kaufanfragen ab und baute in den Runden 2 bis 4
+eine Kohlemine, einen Metzger und einen Viehhof. Beide Strategien liefen mit
+derselben Regelversion.
+
+| Beobachtung im Vergleichslauf | Bisher | Geändert |
+| --- | ---: | ---: |
+| Vertragsfenster für den Menschen in Runde 1 bis 3 | 45 | 19 |
+| Verbliebene Bots am Ende von Runde 5 | 0 von 3 | 3 von 3 |
+
+Der Lauf mit der geänderten Strategie endete nach acht vollständigen Runden
+mit allen drei Bots im Spiel. Das Ergebnis gilt für dieses Handelsszenario.
+
+`BotEinzelzugVersorgungTest` prüft die Standortwahl, Vorräte, Direktangebote
+und den Aufbau aller drei Profile auf künstlichen Karten. Die gespeicherte
+Partie und die Unterschriften der Spieler sind kein Bestandteil der Tests.
 
 ## Tablet-Regression vom 12. November 2026
 

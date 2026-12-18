@@ -11,7 +11,9 @@ class BotLangzeitPartieTest {
     private fun start(): SpielZustand {
         val text = requireNotNull(javaClass.getResource("/bot/begrenzte-vorkommen.json")).readText()
         val basis = Json { classDiscriminator = "art"; ignoreUnknownKeys = true }.decodeFromString<SpielZustand>(text)
-        return basis.copy(spieler = basis.spieler.mapIndexed { i, p ->
+        return basis.copy(rundeNullRestbestand = basis.rundeNullRestbestand?.mapValues { (_, rest) ->
+            rest + (BauteilTyp.SCHREINER to 1)
+        }, spieler = basis.spieler.mapIndexed { i, p ->
             p.copy(steuerung = SpielerSteuerung.BOT, botProfil = BotProfil.entries[i % BotProfil.entries.size])
         })
     }
@@ -19,7 +21,9 @@ class BotLangzeitPartieTest {
     @Test fun letzteZiegelSichernZuerstEigeneNachproduktionBeiAllenProfilen() {
         val sitzung = SpielSitzung(start())
         val bots = BotKoordinator(sitzung)
-        repeat(36) { assertTrue(sitzung.botFortschritt.meldung, bots.schritt()) }
+        var schritte = 0
+        while (sitzung.vorschauZustand.zugStatus?.phase != ZugPhase.Epizug && schritte++ < 60)
+            assertTrue(sitzung.botFortschritt.meldung, bots.schritt())
         val basis = sitzung.vorschauZustand
         val id = requireNotNull(basis.aktiverSpieler)
         assertEquals(ZugPhase.Epizug, basis.zugStatus!!.phase)
@@ -83,7 +87,7 @@ class BotLangzeitPartieTest {
         val hbf=KartenEcke(0,0)
         val felder=angrenzendeFelder(hbf).take(2)
         val basis=SpielZustand(spieler=listOf(Spieler(id,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 10,Rohstoff.ZIEGEL to 10,Rohstoff.STAHL to 3)),Spieler(SpielerId("mensch"),"Mensch")),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 10,Rohstoff.ZIEGEL to 10,Rohstoff.STAHL to 3)),Spieler(SpielerId("mensch"),"Mensch")),
             rundenzähler=4,aktiverSpieler=id,zugStatus=ZugStatus(1,id,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=3,id="versorgungsdruck",name="Versorgungsdruck",hexagon=hex,
                 gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) },

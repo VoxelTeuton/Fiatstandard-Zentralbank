@@ -5086,31 +5086,7 @@
       "position": {
         "zeile": -1,
         "spalte": -19,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -19,
         "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -18,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -15,
-        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -5120,7 +5096,7 @@
         "spalte": -14,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -5495,14 +5471,6 @@
         "zeile": 0,
         "spalte": -16,
         "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -13,
-        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -5901,7 +5869,7 @@
     {
       "position": {
         "zeile": 1,
-        "spalte": -14,
+        "spalte": -15,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
@@ -5910,6 +5878,14 @@
       "position": {
         "zeile": 1,
         "spalte": -14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -13,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"

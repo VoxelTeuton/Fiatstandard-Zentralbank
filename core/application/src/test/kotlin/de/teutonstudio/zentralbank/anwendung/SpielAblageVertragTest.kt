@@ -69,8 +69,8 @@ class SpielAblageVertragTest {
         val altzustand = alt.aktuellerZustand()
         val geladen = requireNotNull(SpielDienst(ablage).spielLaden(alt.id))
         assertEquals(alt.ereignisse + SpielEreignis.BankUndOffshoreRegelnAktiviert +
-            SpielEreignis.DualzugRegelnAktiviert, geladen.ereignisse)
-        assertEquals(altzustand.copy(bankUndOffshoreRegelnAktiv = true, dualzugRegelnAktiv = true), geladen.aktuellerZustand())
+            SpielEreignis.DualzugRegelnAktiviert + SpielEreignis.EinzelzugAktiviert, geladen.ereignisse)
+        assertEquals(de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.aktivieren(altzustand.copy(bankUndOffshoreRegelnAktiv = true)), geladen.aktuellerZustand())
         assertEquals(geladen, geladen.fuerAktuelleRegeln())
     }
 

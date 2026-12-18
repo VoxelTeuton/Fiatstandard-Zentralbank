@@ -4,7 +4,7 @@
 
 `python3 tools/karten/generiere_erdkarten.py` erzeugt die 15 Spielvorlagen
 offline aus `erdkarten-land.json` und `erdkarten-regionen.json`. Das Skript
-benötigt Shapely 2.1 und Pillow. Mit `--vorschau tools/karten/build` erzeugt es
+benötigt Shapely 2.1 oder neuer, NumPy und Pillow. Mit `--vorschau tools/karten/build` erzeugt es
 zusätzlich Kontrollbilder. Die Vorlagen werden gemeinsam von Android und der
 Simulation geladen.
 
@@ -26,14 +26,18 @@ Anschließend wird die Küstenlinie an den Gitterecken geglättet. An einer
 Küstenecke bilden die sechs Dreiecke genau einen Land- und einen
 Wassersektor mit je zwei bis vier Feldern. Damit erfüllt jede Küstenecke
 die Geländevoraussetzung für einen Hafen. Im Landesinneren liegen sechs
-Landfelder an einer Ecke. Die Glättung hält die Landengen bei Panama und
-Sinai offen für Landwege. Kleine benannte Inseln erhalten bei genügend
+Landfelder an einer Ecke. Die Glättung erhält die Landwege über Panama, den Sinai und
+die Pyrenäen. Auf Globus, Eurasien-Afrika und den historischen Europakarten
+bleibt eine durchgehende Kette von Wasserfeldern mit gemeinsamen Kanten
+vom Atlantik durch die Straße von Gibraltar und die Straße von Sizilien
+bis ins östliche Mittelmeer frei. Kleine benannte Inseln erhalten bei genügend
 Platz mindestens ein Hexagon. Für Feuerland bleibt dabei ein Wasserrand
 zum Festland frei.
 
-- **Globus** verwendet eine flächentreue Lambert-Azimutalprojektion mit dem
-  Nordpol am Ursprung. Der Erd-Ausschnitt reicht bis 60° Süd. Antarktis und
-  Südpol entfallen, der äußere Rand des hexagonalen Spielfelds ist Wasser.
+- **Globus** zeigt die Erde vom Nordpol in der Brettmitte bis 60° Süd.
+  Das Gradnetz lässt in den Ozeanen mehr Verzerrung zu, damit die
+  Kontinente ihre Proportionen weitgehend behalten. Antarktis und Südpol
+  entfallen. Am äußeren Rand des Hexagons liegt Wasser.
 - **Amerikanischer Doppelkontinent** reicht von Alaska und Grönland über
   Mittelamerika und die Karibik bis nach Feuerland. Norden liegt oben.
 - **Eurasisch-afrikanischer Doppelkontinent** umfasst Europa, Asien und ganz
@@ -42,11 +46,33 @@ zum Festland frei.
 
 | Auflösung | Globus-Radius | Amerika-Radius | Eurasien-Afrika-Radius |
 |---|---:|---:|---:|
-| Kompakt | 34 | 25 | 28 |
-| Klein | 41 | 31 | 34 |
-| Mittel | 48 | 37 | 40 |
-| Groß | 55 | 43 | 46 |
-| Kontinental | 62 | 49 | 52 |
+| Kompakt | 46 | 25 | 28 |
+| Klein | 56 | 31 | 34 |
+| Mittel | 65 | 37 | 40 |
+| Groß | 75 | 43 | 46 |
+| Kontinental | 84 | 49 | 52 |
+
+### Projektion des Globus
+
+Für den Globus wächst der Brettradius gegenüber dem bisherigen Maßstab
+um 35 %, auf ganze Kanten aufgerundet. Das Ausgangsnetz verwendet im
+Norden die Lambert-Azimutalprojektion. Ab 30° Nord haben die Breitenkreise
+bis zum südlichen Rand gleichmäßige Abstände. So bleibt von innen nach
+außen Platz für Patagonien und das südliche Afrika.
+
+`globusprojektion.py` passt dieses Netz in 5°-Zellen an. Je größer der
+Landanteil einer Zelle, desto stärker zählen die lokalen Längenverhältnisse
+und rechten Winkel auf der Kugel. Die Polarkappe ab 50° Nord, die
+Mittelmeerpassagen und der äußere Ring bleiben fest. Die Karte ist damit
+weder überall flächentreu noch überall winkeltreu. Die Abbildung und ihre
+Umkehrung verwenden dieselben Dreiecke, damit Küsten, Gelände und
+Rohstoffregionen zusammenpassen.
+
+`python3 tools/karten/test_globusprojektion.py` prüft die Rückrechnung,
+den Übergang an der Datumsgrenze und das Verhältnis der Maßstäbe entlang
+und quer zu Südamerika, Afrika und Australien vor der Rasterung.
+
+### Rohstoffregionen
 
 Die Liste der Rohstoffregionen verwendet geografische Mittelpunkte und
 angenäherte Ausdehnungen. Pro Region wird ein geeignetes Rasterfeld in der
@@ -65,17 +91,24 @@ Felder. Die jeweilige Ressource ist auf Land abbaubar, auch im Tiefland
 - Lehm liegt vor allem in Flussauen, Lössregionen und glazialen Tiefländern.
   [USGS zu Lehm und Ziegelton](https://pubs.usgs.gov/bul/0624/report.pdf)
 
+Für Bohrinseln setzt der Generator in jeder Größe sechs Wasserölvorkommen
+auf Amerika und acht auf Eurasien-Afrika. Der Globus vereint diese Orte mit
+zwei weiteren vor Australien. Der Generator wählt jeweils ein küstennahes
+Wasserfeld mit Verbindung zum offenen Meer.
+
 Gelände und Rohstoffmengen sind für das Spiel abstrahiert. Die Gebiete
 sind keine vollständigen Vegetations-, Förder- oder Reservenkarten.
 
-## Historische Kartenvorlagen
+## Westeros und historische Kartenvorlagen
 
-Europa / Eurasien, Westeros und Inselreich sind unter ihren historischen
-Ressourcen-IDs für bestehende Verweise verfügbar. Gespeicherte Spielstände
-enthalten weiterhin die jeweilige Karte.
+Westeros ist mit fünf Größen im Kartenkatalog verfügbar. Die bisherigen
+Ressourcen-IDs bleiben erhalten. Europa / Eurasien und Inselreich sind
+weiterhin über ältere Verweise ladbar. Gespeicherte Spielstände enthalten
+ihre eigene Karte.
 
-`python3 tools/karten/generiere_vorlagen.py` erzeugt die zehn historischen Rastervorlagen offline aus
-den hier gespeicherten Geometrien. Benötigt Python 3, Shapely 2 und Pillow.
+`python3 tools/karten/generiere_vorlagen.py` erzeugt die fünf Westeros- und
+fünf Europa-Vorlagen offline aus den hier gespeicherten Geometrien.
+Benötigt Python 3, Shapely 2 und Pillow.
 Ausgabe: `core/domain/src/main/resources/karten/vorlagen/`. Prüfabbildungen und
 Regionsanker: `tools/karten/build/` (nicht versionierte Bauartefakte).
 
@@ -120,8 +153,16 @@ Polygone mit 0,025 Einheiten Toleranz vereinfacht, auf fünf Dreiecksraster
 übertragen, Berge/Wüsten/Sümpfe spielerisch ergänzt. Der äußerste Norden ist in
 der Fan-Geometrie spekulativ und keine Behauptung einer vollständig bekannten
 offiziellen Weltkarte. Enthalten sind u. a. Bäreninsel, Skagos, Eiseninseln,
-Arbor, Drachenstein und Tarth. Kleine Inselgruppen können in kompakten Größen
-zusammengefasst erscheinen.
+Arbor, Drachenstein und Tarth. Die Küstenglättung erhält den Landweg von
+Norden bis Dorne und den Seeweg aus der Bucht nördlich von Dorne ins
+offene Meer. Jede der sechs Inselgruppen erhält mindestens ein
+Hexagon mit freiem Wasserrand. Great Wyk und Pyke teilen sich ein Hexagon.
+
+Die Westeros-Vorlagen enthalten feste Rohstoffvorkommen im Kartenformat 5.
+Die Abbaugebiete sind für das Spiel gesetzt. Die Mittelpunkte bleiben in
+allen Größen gleich, größere Raster bilden jedes Gebiet mit mehr Feldern
+ab. Die Eiseninseln enthalten Eisenerz. Bohrinseln sind an fünf Stellen
+im küstennahen Meer möglich.
 
 ### Rastertopologie und Auflösungen
 

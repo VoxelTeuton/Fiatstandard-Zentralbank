@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.fachlogik.engine
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.RundenAuswertung
@@ -28,7 +29,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerPaar
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ErreichbarkeitsAuswertung
-import de.teutonstudio.zentralbank.fachlogik.modell.AusscheidensGrund
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
@@ -72,10 +72,9 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         val auswahl by lazy { runCatching { KartenRegelwerk.bereiteTruppenAuswahlVor(zustand, spieler, fest) } }
         return { ziel -> ausgang.mapCatching {
             if (istEinfacheBewegung(zustand, spieler, ziel)) {
-                val ereignis = if (fest.size == 1) SpielEreignis.KriegsEinheitBewegt(spieler, fest.single(), listOf(ziel))
-                    else SpielEreignis.KriegsEinheitenBewegt(spieler, fest, listOf(ziel))
-                ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
-                KartenRegelwerk.bereiteTruppenBewegungVor(auswahl.getOrThrow(), listOf(ziel))
+                val fahrt = TruppenWege.bewegung(zustand, spieler, fest, ziel)
+                ZugRegelwerk.pruefeFreigabe(zustand, if (fest.size == 1) fahrt.einzeln() else fahrt)
+                KartenRegelwerk.bereiteTruppenBewegungVor(auswahl.getOrThrow(), fahrt.weg, fahrt.unterBruecken)
             } else {
                 val aktion = if (fest.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, fest.single(), ziel)
                     else SpielAktion.KriegsEinheitenBewegen(spieler, fest, ziel)
@@ -99,11 +98,11 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             else -> return false
         }
         if (!istEinfacheBewegung(zustand, spieler, ziel)) return false
-        val ereignis = bewegungsEreignis(aktion)
+        val ereignis = bewegungsEreignis(zustand, aktion)
         ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
         when (ereignis) {
-            is SpielEreignis.KriegsEinheitBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, listOf(ereignis.id), ereignis.weg)
-            is SpielEreignis.KriegsEinheitenBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, ereignis.ids, ereignis.weg)
+            is SpielEreignis.KriegsEinheitBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, listOf(ereignis.id), ereignis.weg, ereignis.unterBruecken)
+            is SpielEreignis.KriegsEinheitenBewegt -> KartenRegelwerk.bereiteTruppenBewegungVor(zustand, ereignis.spieler, ereignis.ids, ereignis.weg, ereignis.unterBruecken)
             else -> error("Keine Bewegungsaktion.")
         }
         return true
@@ -122,7 +121,10 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             bewegungsSchritt(zustand, aktion)
         } else {
             val ereignisse = ereignisseFuer(zustand, aktion)
-            val folgezustand = ereignisse.fold(zustand) { zwischenzustand, ereignis ->
+            // Bei Insolvenz wird der bestätigte Pflichtstand abgewickelt, ohne offene Plankosten zu buchen.
+            val basis = if (aktion is SpielAktion.ZahlungsunfaehigkeitFeststellen ||
+                aktion is SpielAktion.SchuldenstrichDurchfuehren) zustand.entwurf?.pflichtBasis ?: zustand else zustand
+            val folgezustand = ereignisse.fold(basis) { zwischenzustand, ereignis ->
                 SpielRegelwerk.wendeAn(zwischenzustand, ereignis).getOrThrow()
             }
             SpielSchrittErgebnis(folgezustand, ereignisse)
@@ -193,6 +195,23 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
     private fun anlagenEreignis(aktion: SpielAktion.AnlageErrichten) =
         SpielEreignis.NeutraleAnlageErrichtet(aktion.spieler, aktion.feld, aktion.anlage)
 
+    /** Aktionen ohne expliziten Betrag definieren den neuen Zins in Prozent.
+     * Beim Laden werden frühere Ereignisse mit ihren ursprünglichen Werten abgespielt. */
+    private fun neuerZins(nennwert: Geld, punkte: Int, betrag: Geld?, gezeichnet: Boolean, konto: KontoId): Geld? {
+        if (!gezeichnet) return betrag
+        val aufgerundet = AnleihenAuswertung.zinsAufCent(nennwert, punkte)
+        if (betrag == null) return aufgerundet.takeUnless {
+            it == AnleihenAuswertung.zinszahlung(nennwert, punkte)
+        }
+        // Private Verträge älterer Clients erlaubten den abgerundeten Centbetrag.
+        val bisherigerPrivatzins = konto != KontoId.Bank && betrag == AnleihenAuswertung.zinszahlung(nennwert, punkte)
+        require(betrag == aufgerundet || bisherigerPrivatzins ||
+            AnleihenAuswertung.zinsInBasispunkten(nennwert, betrag) == punkte) {
+            "Zinssatz und Zinsbetrag passen nicht zusammen."
+        }
+        return betrag
+    }
+
     private fun ereignisseFuer(
         zustand: SpielZustand,
         aktion: SpielAktion,
@@ -224,7 +243,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                         is SpielAktion.ProzugVariantenSchritt.Versorgen ->
                             SpielEreignis.VerwaltungsstandortVersorgt(aktion.zugId, schritt.ecke)
                         is SpielAktion.ProzugVariantenSchritt.Verarbeiten ->
-                            SpielEreignis.VerarbeitungAusgefuehrt(aktion.zugId, schritt.feld, 1)
+                            SpielEreignis.VerarbeitungAusgefuehrt(aktion.zugId, schritt.feld, 1, schritt.zutat)
                     })
                 }
                 zug.prozug.verbindlichkeiten
@@ -307,6 +326,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.spieler,
                 aktion.ort,
                 KartenAenderungsGrund.SPIELERAKTION,
+                schienenerstattung = aktion.ort is de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt.Kante,
             )
             is SpielAktion.FrachtschiffBauen -> SpielEreignis.FrachtschiffGebaut(aktion.spieler, aktion.hafen)
             is SpielAktion.SeewegEinrichten -> SpielEreignis.SeewegEingerichtet(
@@ -334,16 +354,8 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 typ = aktion.typ,
                 ort = aktion.ort,
             )
-            is SpielAktion.KriegsEinheitBewegen -> SpielEreignis.KriegsEinheitBewegt(
-                spieler = aktion.spieler,
-                id = aktion.id,
-                weg = listOf(aktion.naechsteKante),
-            )
-            is SpielAktion.KriegsEinheitenBewegen -> SpielEreignis.KriegsEinheitenBewegt(
-                spieler = aktion.spieler,
-                ids = aktion.ids.sorted(),
-                weg = listOf(aktion.naechsteKante),
-            )
+            is SpielAktion.KriegsEinheitBewegen, is SpielAktion.KriegsEinheitenBewegen ->
+                bewegungsEreignis(zustand, aktion)
             is SpielAktion.VerwaltungsruineReparieren ->
                 SpielEreignis.VerwaltungsruineRepariert(aktion.spieler, aktion.ecke)
             is SpielAktion.VerwaltungsruineAbreissen ->
@@ -355,34 +367,49 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                     nennwert = aktion.nennwert,
                     zinsBasispunkte = aktion.zinsBasispunkte,
                     laufzeitRunden = aktion.laufzeitRunden,
-                    zinsbetrag = aktion.zinsbetrag,
+                    zinsbetrag = neuerZins(aktion.nennwert, aktion.zinsBasispunkte, aktion.zinsbetrag,
+                        aktion.zeichnung != null, aktion.erwerber),
+                    emittentenZeichen = aktion.zeichnung?.emittent.orEmpty(),
                     emissionsRunde = zustand.rundenzähler,
                 ),
                 erwerber = aktion.erwerber,
                 erloes = aktion.erloes,
+                mitStandortbonus = aktion.erwerber == KontoId.Bank,
+                unterschriften = aktion.zeichnung?.vertrag,
             )
-            is SpielAktion.AnleiheFreiwilligZurueckkaufen ->
+            is SpielAktion.AnleiheFreiwilligZurueckkaufen -> {
+                require(!zustand.mk3 || aktion.unterschriften != null) {
+                    "Für den Rückkauf müssen Verkäufer und Käufer unterschreiben."
+                }
                 SpielEreignis.AnleiheFreiwilligZurueckgekauft(
                     aktion.anleihe,
                     aktion.spieler,
                     aktion.preis,
+                    aktion.unterschriften,
                 )
+            }
             is SpielAktion.AnleiheAufstocken -> {
                 val alt = zustand.anleihen[aktion.alteAnleihe]
                     ?: error("Unbekannte Anleihe: ${aktion.alteAnleihe.wert}")
                 val differenz = aktion.neuerNennwert - alt.nennwert
+                val glaeubiger = AnleihenAuswertung.besitzer(zustand, alt.id)
+                    ?: error("Die alte Anleihe besitzt keinen Gläubiger.")
                 SpielEreignis.AnleiheAufgestockt(
                     alteAnleihe = alt.id,
                     neueAnleihe = Anleihe(
                         id = AnleiheId("anleihe-${zustand.naechsteAnleiheNummer}"),
                         emittent = aktion.spieler,
                         nennwert = aktion.neuerNennwert,
+                        zinsbetrag = neuerZins(aktion.neuerNennwert, aktion.zinsBasispunkte, aktion.zinsbetrag,
+                            aktion.zeichnung != null, glaeubiger),
+                        emittentenZeichen = aktion.zeichnung?.emittent.orEmpty(),
                         zinsBasispunkte = aktion.zinsBasispunkte,
                         laufzeitRunden = aktion.laufzeitRunden,
                         emissionsRunde = zustand.rundenzähler,
                     ),
-                    glaeubiger = AnleihenAuswertung.besitzer(zustand, alt.id)
-                        ?: error("Die alte Anleihe besitzt keinen Gläubiger."),
+                    glaeubiger = glaeubiger,
+                    mitStandortbonus = glaeubiger == KontoId.Bank,
+                    unterschriften = aktion.zeichnung?.vertrag,
                     liquiditaetsDifferenz = differenz,
                 )
             }
@@ -401,6 +428,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                     mindestabnahme = aktion.mindestabnahme,
                     gegenangebotZu = aktion.gegenangebotZu,
                     kuerzel = aktion.kuerzel,
+                    bereich = aktion.bereich,
                     erstelltInZug = requireNotNull(zustand.zugStatus).zugId,
                     erstelltInRunde = zustand.rundenzähler,
                 ),
@@ -411,15 +439,19 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.teilmenge,
                 aktion.kuerzel,
             )
-            is SpielAktion.HandelsangebotAblehnen -> SpielEreignis.HandelsangebotAbgelehnt(
-                aktion.angebot,
-                aktion.spieler,
-            )
+            is SpielAktion.HandelsangebotAblehnen -> {
+                // Alte Ereignisse bleiben abspielbar. Neue Ablehnungen dürfen keine öffentliche Offerte schließen.
+                require(!zustand.mk3 || zustand.handelsAngebote.none { it.id == aktion.angebot && it.empfaenger == null }) {
+                    "Ein öffentliches Angebot kann nur der Anbieter zurückziehen."
+                }
+                SpielEreignis.HandelsangebotAbgelehnt(aktion.angebot, aktion.spieler)
+            }
             is SpielAktion.HandelsangebotZurueckziehen ->
                 SpielEreignis.HandelsangebotZurueckgezogen(aktion.angebot, aktion.spieler)
             is SpielAktion.AnleihenangebotErstellen -> SpielEreignis.AnleihenangebotErstellt(
                 AnleihenAngebot(
                     id = AnleihenAngebotId(zustand.naechsteAngebotsNummer),
+                    verkaeuferZeichen = aktion.verkaeuferZeichen,
                     anbieter = aktion.spieler,
                     empfaenger = aktion.empfaenger,
                     anleihe = aktion.anleihe,
@@ -431,6 +463,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             is SpielAktion.AnleihenangebotAnnehmen -> SpielEreignis.AnleihenangebotAngenommen(
                 aktion.angebot,
                 aktion.spieler,
+                aktion.kaeuferZeichen,
             )
             is SpielAktion.AnleihenangebotAblehnen -> SpielEreignis.AnleihenangebotAbgelehnt(
                 aktion.angebot,
@@ -443,6 +476,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 zugId = aktion.zugId,
                 feld = aktion.feld,
                 laeufe = aktion.laeufe,
+                zutat = aktion.zutat,
             )
             is SpielAktion.VerwaltungsstandortVersorgen ->
                 SpielEreignis.VerwaltungsstandortVersorgt(aktion.zugId, aktion.ecke)
@@ -466,6 +500,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 preis = aktion.preis,
             )
             is SpielAktion.MitAuslandHandeln -> SpielEreignis.AuslandsHandel(
+                mengenpreis = true,
                 spieler = aktion.spieler,
                 rohstoff = aktion.rohstoff,
                 menge = aktion.menge,
@@ -479,7 +514,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 require(zustand.aktiverSpieler == aktion.aggressor && zug.spieler == aktion.aggressor) {
                     "Nur der aktuell am Zug befindliche Spieler darf als Aggressor Krieg erklären."
                 }
-                require(zug.phase == ZugPhase.Epizug) {
+                require(zug.phase != ZugPhase.Prozug) {
                     "Kriegserklärungen sind nur im Epizug zulässig."
                 }
                 SpielEreignis.KriegErklaert(
@@ -514,6 +549,8 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
                 aktion.krieg,
                 aktion.spieler,
             )
+            is SpielAktion.KriegsurkundeBeantworten -> SpielEreignis.KriegsurkundeBeantwortet(
+                aktion.spieler, aktion.vertrag, aktion.fassung, aktion.ablehnen, aktion.zeichen)
             is SpielAktion.FriedensvertragVorschlagen -> {
                 require(aktion.vertrag.angenommenVon == setOf(aktion.spieler)) {
                     "Ein neuer Friedensvorschlag darf nur vom handelnden Spieler vorab angenommen sein."
@@ -548,25 +585,22 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         })
     }
 
-    private fun bewegungsEreignis(aktion: SpielAktion): SpielEreignis = when (aktion) {
-            is SpielAktion.KriegsEinheitBewegen -> SpielEreignis.KriegsEinheitBewegt(
-                aktion.spieler,
-                aktion.id,
-                listOf(aktion.naechsteKante),
-            )
-            is SpielAktion.KriegsEinheitenBewegen -> SpielEreignis.KriegsEinheitenBewegt(
-                aktion.spieler,
-                aktion.ids.sorted(),
-                listOf(aktion.naechsteKante),
-            )
-            else -> error("Keine Bewegungsaktion.")
+    private fun SpielEreignis.KriegsEinheitenBewegt.einzeln() =
+        SpielEreignis.KriegsEinheitBewegt(spieler, ids.single(), weg, unterBruecken)
+
+    private fun bewegungsEreignis(zustand: SpielZustand, aktion: SpielAktion): SpielEreignis = when (aktion) {
+        is SpielAktion.KriegsEinheitBewegen ->
+            TruppenWege.bewegung(zustand, aktion.spieler, listOf(aktion.id), aktion.naechsteKante).einzeln()
+        is SpielAktion.KriegsEinheitenBewegen ->
+            TruppenWege.bewegung(zustand, aktion.spieler, aktion.ids.sorted(), aktion.naechsteKante)
+        else -> error("Keine Bewegungsaktion.")
     }
 
     private fun bewegungsSchritt(
         zustand: SpielZustand,
         aktion: SpielAktion,
     ): SpielSchrittErgebnis {
-        val bewegung = bewegungsEreignis(aktion)
+        val bewegung = bewegungsEreignis(zustand, aktion)
         val ereignisse = mutableListOf<SpielEreignis>(bewegung)
         var zwischenzustand = SpielRegelwerk.wendeAn(zustand, bewegung).getOrThrow()
         val bewegteIds = when (aktion) {
@@ -727,6 +761,8 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         zustand: SpielZustand,
         aktion: SpielAktion.KriegKapitulieren,
     ): List<SpielEreignis> {
+        if (zustand.konflikte.single { it.id == aktion.krieg }.istAlliierter(aktion.spieler))
+            return listOf(SpielEreignis.AllianzVerlassen(aktion.krieg, aktion.spieler))
         val kapitulation = SpielEreignis.KriegKapituliert(aktion.krieg, aktion.spieler)
         val nachKapitulation = SpielRegelwerk.wendeAn(zustand, kapitulation).getOrThrow()
         return listOf(kapitulation) + friedensfolgenEreignisse(nachKapitulation)
@@ -811,6 +847,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             zwischenzustand = rundenwechsel(zwischenzustand, ereignisse)
             if (zwischenzustand.ergebnis != null) return ereignisse
         }
+        direktangeboteAblaufen(zwischenzustand, abgeschlossenerZug.zugId)?.let(ereignisse::add)
         val naechsterZug = requireNotNull(zwischenzustand.zugStatus)
         if (automatischenProzugBeginnen) ereignisse += SpielEreignis.ProzugBegonnen(naechsterZug.zugId)
         return ereignisse
@@ -824,6 +861,12 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         val ereignisse = schritt.ereignisse.toMutableList()
         if (stand.rundenzähler > vorher.rundenzähler && stand.rundenwerte.none { it.runde == stand.rundenzähler }) {
             stand = rundenwechsel(stand, ereignisse)
+        }
+        // Auch bei außerplanmäßigen Zugwechseln (z. B. Ausscheiden) freigeben.
+        // Der Rundenwechsel hat die älteren Angebote bereits abgerechnet.
+        direktangeboteAblaufen(stand, requireNotNull(vorher.zugStatus).zugId)?.let { ablauf ->
+            stand = SpielRegelwerk.wendeAn(stand, ablauf).getOrThrow()
+            ereignisse += ablauf
         }
         val zug = stand.zugStatus
         if (automatischenProzugBeginnen && zug != null && !zug.prozug.begonnen) {
@@ -848,22 +891,30 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             .filter { it.zustand != BauwerkZustand.ZERSTOERT }
             .map { it.position }.sorted()
         for (ecke in standorte) {
-            val vorher = stand.karte?.belegung?.eckenNachPosition?.get(ecke)
             buche(SpielEreignis.BelagerungAktualisiert(ecke, rundeFortschreiben = true))
-            val nachher = stand.karte?.belegung?.eckenNachPosition?.get(ecke)
-            if (vorher?.typ == EckGebaeudeTyp.HAUPTBAHNHOF && vorher.besitzer != null &&
-                nachher?.zustand == BauwerkZustand.ZERSTOERT
-            ) {
-                buche(SpielEreignis.SpielerAusgeschieden(vorher.besitzer, AusscheidensGrund.HAUPTBAHNHOF_ZERSTOERT))
-                SpielEndeAuswertung.ergebnisFallsBeendet(stand)?.let {
-                    buche(SpielEreignis.PartieBeendet(it))
-                    return stand
-                }
-            }
+        }
+        val vorSiegen = stand
+        for (krieg in stand.offeneSiege.map { it.krieg }.distinct().sortedBy { it.wert }) {
+            buche(SpielEreignis.BelagerungGewonnen(krieg))
+        }
+        if (vorSiegen.konflikte != stand.konflikte) {
+            // Der Frieden kann Einschließungen an weiteren Standorten sofort beenden.
+            val folge = aktualisiereBelagerungen(vorSiegen, SpielSchrittErgebnis(stand, emptyList()))
+            ereignisse += folge.ereignisse
+            stand = folge.zustand
         }
         val werte = RundenAuswertung.naechsteRundenwerte(stand)
-        buche(SpielEreignis.RundeBegonnen(werte.runde, werte.marktpreise, werte.leitzins, werte.preisinflation))
+        buche(SpielEreignis.RundeBegonnen(werte.runde, werte.marktpreise, werte.leitzins, werte.preisinflation,
+            mengengewichtet = stand.einzelzug))
         return stand
+    }
+
+    private fun direktangeboteAblaufen(stand: SpielZustand, zugId: Long): SpielEreignis.AngeboteAbgelaufen? {
+        val befristet = stand.handelsAngebote.filter { a ->
+            a.status == HandelsAngebotStatus.OFFEN && a.empfaenger != null && a.erstelltInZug <= zugId &&
+                stand.spieler.any { it.id == a.anbieter && it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT }
+        }.map { it.id }
+        return if (befristet.isEmpty()) null else SpielEreignis.AngeboteAbgelaufen(befristet, emptyList())
     }
 
     private fun ablaufereignis(zustand: SpielZustand): SpielEreignis.AngeboteAbgelaufen? {

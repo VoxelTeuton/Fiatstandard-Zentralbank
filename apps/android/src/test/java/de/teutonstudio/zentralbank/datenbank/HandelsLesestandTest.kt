@@ -37,7 +37,7 @@ class HandelsLesestandTest {
         val anleihe = Anleihe(emittent, 100.toZahlungsmittel(), 2.toZahlungsmittel(), 4)
         val runden = mutableListOf<Set<Handel>>(
             linkedSetOf(
-                RohstoffHandel(anna, bernd, 12.toZahlungsmittel(), 2, Rohstoffe.HOLZ),
+                RohstoffHandel(anna, bernd, 12.toZahlungsmittel(), 2, Rohstoffe.BRETTER),
                 Anleihenhandel(emittent, Geschäftsbank, anleihe, 100.toZahlungsmittel()),
             ),
             linkedSetOf(

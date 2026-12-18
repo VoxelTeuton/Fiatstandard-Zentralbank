@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal enum class KatalogKnotenRolle { MITTE, VERBRAUCH, ERTRAG, PRODUZENT, NUTZER }
+internal enum class KatalogKnotenRolle { MITTE, VERBRAUCH, ERTRAG, PRODUZENT, NUTZER, UEBERSICHT }
 
 internal data class KatalogKnotenPlatz(
     val schluessel: String,

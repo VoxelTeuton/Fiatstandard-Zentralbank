@@ -1,6 +1,9 @@
 package de.teutonstudio.zentralbank.schnittstelle
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +36,7 @@ data class DiagrammLegendenEintrag(
     val id: String,
     val bezeichnung: String,
     val farbe: Color,
+    @get:DrawableRes val symbol: Int? = null,
 )
 
 @Stable
@@ -129,7 +133,7 @@ fun UmschaltbareDiagrammLegende(
                 ),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -140,6 +144,10 @@ fun UmschaltbareDiagrammLegende(
                                 if (sichtbar) eintrag.farbe else eintrag.farbe.copy(alpha = 0.3f)
                             )
                     )
+                    eintrag.symbol?.let { symbol ->
+                        Image(rememberSpielIcon(symbol, 24.dp), null,
+                            Modifier.padding(start = 6.dp).size(24.dp).alpha(if (sichtbar) 1f else .45f))
+                    }
                     Text(
                         text = eintrag.bezeichnung,
                         modifier = Modifier

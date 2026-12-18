@@ -3,7 +3,7 @@ package de.teutonstudio.zentralbank.schnittstelle.eingabe
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +36,7 @@ fun wähleRohstoff(
             zeigeRohstoff(gewählterRohstoff.value!!,fontsize,iconSize,modifier = modifier)
         } else { Text(str) }
     }
-    DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }, modifier = Modifier ) {
+    SpielAuswahlmenue(expanded = expanded.value, onDismissRequest = { expanded.value = false }, modifier = Modifier ) {
         Rohstoffe.entries.forEach { rohstoff ->
             DropdownMenuItem( text = { zeigeRohstoff(rohstoff,fontsize,iconSize,modifier = modifier) }, onClick = {
                 gewählterRohstoff.value = rohstoff

@@ -29,7 +29,7 @@ class ZahlungsfaehigkeitsRegelnTest {
                     VerbindlichkeitId(schuld.id, 1, VerbindlichkeitArt.UNVERMOEGEN), anna,
                     KontoId.Spieler(bert), Geld.mark(5))))))
     }
-    @Test fun eineGemeinsamErreichbareBankBelegtGenauEinenPlatz() {
+    @Test fun gemeinsamErreichbareBankTeiltIhreDreiPlaetzeUndGibtBeiTilgungEinenFrei() {
         val basis = mitBanksicherheit()
         val karte = requireNotNull(basis.karte)
         val bank = karte.belegung.felder.single().position
@@ -40,12 +40,12 @@ class ZahlungsfaehigkeitsRegelnTest {
         fun emission(spieler: SpielerId) =
             SpielAktion.AnleiheEmittieren(spieler, Geld.mark(2), 500, 3)
 
-        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, anna))
-        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, bert))
+        assertEquals(3, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, anna))
+        assertEquals(3, AnleihenAuswertung.freieGeschaeftsbankPlaetze(start, bert))
         val emittiert = engine.anwenden(start, emission(anna)).getOrThrow().zustand
         val id = emittiert.bankAnleihen.single()
         assertEquals(mapOf(id to bank), emittiert.anleiheBankstandorte)
-        assertEquals(0, AnleihenAuswertung.freieGeschaeftsbankPlaetze(emittiert, bert))
+        assertEquals(2, AnleihenAuswertung.freieGeschaeftsbankPlaetze(emittiert, bert))
         val fällig = emittiert.copy(rundenzähler = 5, zugStatus = ZugStatus(2, anna, ZugPhase.Prozug))
         val angefangen = engine.anwenden(fällig,
             SpielAktion.ProzugBeginnen(2)).getOrThrow().zustand
@@ -66,7 +66,7 @@ class ZahlungsfaehigkeitsRegelnTest {
         val getilgt = engine.anwenden(angefangen, SpielAktion
             .VerbindlichkeitBegleichen(2, angefangen.zugStatus!!.prozug.verbindlichkeiten.single().id)).getOrThrow().zustand
         assertTrue(getilgt.anleiheBankstandorte.isEmpty())
-        assertEquals(1, AnleihenAuswertung.freieGeschaeftsbankPlaetze(getilgt, bert))
+        assertEquals(3, AnleihenAuswertung.freieGeschaeftsbankPlaetze(getilgt, bert))
     }
 
     @Test fun zulaessigeEmissionRettetAuchBeiLeeremBankkonto() {

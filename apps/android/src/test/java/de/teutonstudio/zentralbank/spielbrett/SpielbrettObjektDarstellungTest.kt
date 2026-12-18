@@ -17,14 +17,14 @@ class SpielbrettObjektDarstellungTest {
 
     @Test
     fun `Infotext und Rohstoffmengen veraendern die native Objektdarstellung nicht`() {
-        val neu = typ.copy(infos = listOf(SpielObjektInfoEintrag("Produktion", "nachher", mapOf(Rohstoff.HOLZ to 10000))))
+        val neu = typ.copy(infos = listOf(SpielObjektInfoEintrag("Produktion", "nachher", mapOf(Rohstoff.BRETTER to 10000))))
         val revision = modell.copy(eckObjekte = modell.eckObjekte.map { it.copy(typ = neu) },
             kantenObjekte = modell.kantenObjekte.map { it.copy(typ = neu) },
             feldObjekte = modell.feldObjekte.map { it.copy(typ = neu) })
         assertEquals(modell.objektDarstellung(), revision.objektDarstellung())
         assertEquals("nachher", revision.feldObjekte.single().typ.infos.single().wert)
         assertEquals("vorher", modell.feldObjekte.single().typ.infos.single().wert)
-        assertEquals(10000, revision.eckObjekte.single().typ.infos.single().rohstoffMengen?.get(Rohstoff.HOLZ))
+        assertEquals(10000, revision.eckObjekte.single().typ.infos.single().rohstoffMengen?.get(Rohstoff.BRETTER))
     }
 
     @Test

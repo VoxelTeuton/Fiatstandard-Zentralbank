@@ -19,7 +19,7 @@ class BotFrueheVersorgungsReserveTest {
             .sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte})).take(2)
         return SpielZustand(spieler=listOf(Spieler(mensch,"Kaeufer",geldkonto=Geld.mark(100)),
             Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
-                rohstoffe=mapOf(Rohstoff.NAHRUNG to 6,Rohstoff.KOHLE to 6,Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 4))),
+                rohstoffe=mapOf(Rohstoff.NAHRUNG to 6,Rohstoff.KOHLE to 6,Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 4))),
             rundenzähler=1,aktiverSpieler=mensch,
             zugStatus=ZugStatus(1,mensch,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
@@ -32,29 +32,29 @@ class BotFrueheVersorgungsReserveTest {
         for(profil in BotProfil.entries) {
             val s=start().let { it.copy(spieler=it.spieler.map { p -> if(p.id==bot) p.copy(botProfil=profil) else p }) }
             val reserve=BotStrategie().reserve(s,bot)
-            assertEquals(6,reserve[Rohstoff.HOLZ])
+            assertEquals(6,reserve[Rohstoff.BRETTER])
             assertEquals(4,reserve[Rohstoff.ZIEGEL])
         }
     }
     @Test fun ohneVollstaendigeBezahlbareVersorgungEntstehtKeinePaarReserve() {
         val s=start()
         val ohneKohle=s.copy(karte=s.karte!!.copy(vorkommen=emptyList()))
-        val nurEinBau=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 3)) else it })
+        val nurEinBau=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 3)) else it })
         for(stand in listOf(ohneKohle,nurEinBau)) {
-            assertEquals(3,BotStrategie().reserve(stand,bot)[Rohstoff.HOLZ])
+            assertEquals(3,BotStrategie().reserve(stand,bot)[Rohstoff.BRETTER])
             assertEquals(2,BotStrategie().reserve(stand,bot)[Rohstoff.ZIEGEL])
         }
         val anleihe=Anleihe(AnleiheId("zins"),bot,Geld.mark(100),100,1,emissionsRunde=0)
         val zahlungOffen=s.copy(anleihen=mapOf(anleihe.id to anleihe),bankAnleihen=listOf(anleihe.id),
             spieler=s.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.NULL) else it })
         assertEquals(Geld.mark(1),BotStrategie().freiwilligeGeldReserve(zahlungOffen,bot))
-        assertEquals(0,BotStrategie().reserve(zahlungOffen,bot).getOrDefault(Rohstoff.HOLZ,0))
+        assertEquals(0,BotStrategie().reserve(zahlungOffen,bot).getOrDefault(Rohstoff.BRETTER,0))
     }
     @Test fun handelsantwortErhaeltBeideBautenUndDreiEchteVerwaltungszyklen() {
         for(profil in BotProfil.entries) {
             var stand=start().let { s -> s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(botProfil=profil) else it }) }
             stand=engine.anwenden(stand,SpielAktion.HandelsangebotErstellen(mensch,bot,
-                geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 3),angebotenerGeldbetrag=Geld.mark(30))).getOrThrow().zustand
+                geforderteRohstoffe=mapOf(Rohstoff.BRETTER to 3),angebotenerGeldbetrag=Geld.mark(30))).getOrThrow().zustand
             val angebot=stand.handelsAngebote.single().id
             val annehmen=SpielAktion.HandelsangebotAnnehmen(bot,angebot)
             engine.anwenden(stand,annehmen).getOrThrow()

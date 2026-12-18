@@ -14,11 +14,11 @@ class BotAufbauReserveTest {
         val leer=Spielkarte(formatVersion=3,id="aufbaureserve",name="Aufbaureserve",hexagon=hex,gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
         val gebiet=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(0,0),3).sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
         val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER,BauteilTyp.ZIEGELBRENNER)
-        val gesetzt=gebiet.zip(typen).toMap(); val frei=gebiet[typen.size]
+        val gesetzt=gebiet.zip(typen).toMap()+(gebiet.last() to BauteilTyp.SCHREINER); val frei=gebiet[typen.size]
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.EISEN to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.EISEN to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),
             Spieler(lieferant,"Lieferant",steuerung=SpielerSteuerung.BOT,
-                rohstoffe=mapOf(Rohstoff.LEHM to 4,Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30))),
+                rohstoffe=mapOf(Rohstoff.LEHM to 4,Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30))),
             rundenzähler=1,aktiverSpieler=bot,marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             zugStatus=ZugStatus(1,bot,ZugPhase.Prozug),
             karte=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,if(gesetzt[it]==BauteilTyp.FOERSTER) GelaendeTyp.WALD else GelaendeTyp.EBENE) },
@@ -31,7 +31,7 @@ class BotAufbauReserveTest {
         assertEquals(6,KartenAuswertung.abbauErtrag(s.karte!!,bot)[Rohstoff.NAHRUNG])
         assertEquals(6,KartenAuswertung.abbauErtrag(s.karte!!,bot)[Rohstoff.KOHLE])
         val reserve=BotStrategie().reserve(s,bot)
-        assertEquals(3,reserve[Rohstoff.HOLZ]); assertEquals(2,reserve[Rohstoff.ZIEGEL]); assertEquals(2,reserve[Rohstoff.LEHM])
+        assertEquals(3,reserve[Rohstoff.BRETTER]); assertEquals(2,reserve[Rohstoff.ZIEGEL]); assertEquals(2,reserve[Rohstoff.LEHM])
         assertEquals(0,reserve.getOrDefault(Rohstoff.NAHRUNG,0))
         assertEquals(0,reserve.getOrDefault(Rohstoff.KOHLE,0))
     }

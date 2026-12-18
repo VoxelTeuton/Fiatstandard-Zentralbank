@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,7 +47,8 @@ fun KartenAuswahl(
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
     var editorEintrag by remember { mutableStateOf<KartenEintrag?>(null) }
 
-    LaunchedEffect(ablage) {
+    LaunchedEffect(ablage, wirdGeladen) {
+        if (!wirdGeladen) return@LaunchedEffect
         runCatching { ablage.alleKartenLaden() }
             .onSuccess { geladen ->
                 eintraege = geladen
@@ -65,10 +67,10 @@ fun KartenAuswahl(
         modifier = modifier.fillMaxSize().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
                 Text("Spielkarte auswählen", style = MaterialTheme.typography.headlineSmall)
@@ -115,11 +117,13 @@ fun KartenAuswahl(
 
             when {
                 wirdGeladen -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                fehlermeldung != null -> Text(
-                    text = requireNotNull(fehlermeldung),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                fehlermeldung != null -> Column(Modifier.align(Alignment.Center)) {
+                    Text(requireNotNull(fehlermeldung), color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = {
+                        fehlermeldung = null
+                        wirdGeladen = true
+                    }) { Text("Erneut versuchen") }
+                }
                 breiteAnsicht -> Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -201,7 +205,7 @@ private fun KartenVorschau(
                 }
             }
             Spielbrett3D(
-                modell = karte.zu3DModell(),
+                modell = remember(karte) { karte.zu3DModell() },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 statischeVorschau = true,
             )

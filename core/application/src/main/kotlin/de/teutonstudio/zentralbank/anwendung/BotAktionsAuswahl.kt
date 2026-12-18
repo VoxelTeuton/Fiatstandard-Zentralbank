@@ -28,7 +28,6 @@ internal object BotAktionsAuswahl {
                 is SpielAktion.KriegsEinheitBewegen, is SpielAktion.KriegsEinheitenBewegen -> bewegungsziel
                 is SpielAktion.AnlageErrichten -> s.spielabschnitt == Spielabschnitt.RUNDE_NULL || a.feld in anschluss
                 is SpielAktion.BelegungAbreissen, is SpielAktion.SeewegEntfernen,
-                is SpielAktion.SeewegEinrichten,
                 is SpielAktion.SpielerStilSetzen, is SpielAktion.KriegsEinheitEinsetzen,
                 is SpielAktion.ProzugVarianteAnwenden -> false
                 else -> true

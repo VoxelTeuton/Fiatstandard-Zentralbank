@@ -28,10 +28,10 @@ class WlanTransportLastTest {
         val start = grund.wasserKanten().first()
         val einheiten = List(20000) { KriegsEinheitBelegung("e-$it", KriegsEinheitTyp.KRIEGSSCHIFF,
             if (it < 10000) anna else bert, ort = KartenOrt.Kante(start)) }
-        val zustand = SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20)), Spieler(bert, "Bert")),
+        val zustand = SpielZustand(einzelzug = true, dualzugRegelnAktiv = true, spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20)), Spieler(bert, "Bert")),
             karte = grund.copy(gelaendefelder = listOf(GelaendeFeld(angrenzendeFelder(start).first(), GelaendeTyp.EBENE)),
                 belegung = KartenBelegung(kriegseinheiten = einheiten)), rundenzähler = 1,
-            zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
+            zugStatus = ZugStatus(1, anna, ZugPhase.Zug, ProzugStatus(begonnen = true)))
         val ablage = JsonTestAblage(GespeichertesSpiel(7, zustand))
         WlanMehrspielerLaufzeit.verbindungVerlassen()
         WlanSpielHost(SpielNetzwerkDienst(ablage), 7).use { host ->
@@ -70,16 +70,36 @@ class WlanTransportLastTest {
                 assertNull(uiSitzung.fehler)
                 assertEquals(10000, uiSitzung.erlaubteAktionen!!.bewegungsStapel!!.single().einheitenIds.size)
                 assertEquals(teilAntwort.aktionen.map { it.zuDomain() }, WlanMehrspielerLaufzeit.bewegungsZiele(teil, 0))
+                val fernziel = WlanMehrspielerLaufzeit.bewegungsZiele(teil, 0, mitReichweite = true)
+                    .filterIsInstance<SpielAktion.KriegsEinheitenBewegen>().first { !sindBenachbarteKanten(start, it.naechsteKante) }
+                val kosten = requireNotNull(WlanMehrspielerLaufzeit.bewegungskosten(teil, 0, fernziel.naechsteKante))
+                assertEquals(teil.size, kosten.anzahl)
+                assertEquals(Rohstoff.SCHWEROEL, kosten.typ.bewegungsRohstoff)
+                assertEquals(20, kosten.verfuegbar)
+                assertTrue(kosten.abschnitte.all { it.menge == 1 })
+                assertTrue(runCatching {
+                    client.bewegungsZiele(fremd.sessionToken, null, teil, 0, kostenziel = fernziel.naechsteKante)
+                }.exceptionOrNull() is java.io.IOException)
                 client.aktionAusfuehren(sitzung.sessionToken, AktionAusfuehrenAnfrageDto(
-                    aktion = teilAntwort.aktionen.first(), expectedRevision = 0, commandId = "wlan-teilgruppe"))
+                    aktion = fernziel.zuDto(), expectedRevision = 0, commandId = "wlan-teilgruppe"))
                 val danach = client.beobachten(sitzung.sessionToken)
                 assertEquals(teil.sorted(), (danach.plan!!.eintraege.single().aktion as SpielAktion.KriegsEinheitenBewegen).ids)
+                val pfeil = danach.planVerlauf!!.bewegungen.single()
+                assertEquals(start, pfeil.start)
+                assertTrue(pfeil.weg.size > 1)
+                assertEquals(fernziel.naechsteKante, pfeil.weg.last())
+                assertEquals(pfeil.weg, kosten.abschnitte.map { it.kante })
+                assertEquals(pfeil.weg.size, kosten.gesamt)
+                val rueckweg = client.bewegungsZiele(sitzung.sessionToken, null, teil, danach.revision,
+                    kostenziel = pfeil.weg.first()).bewegungskosten!!
+                assertEquals(20 - kosten.gesamt, rueckweg.verfuegbar)
                 val neu = client.erlaubteAktionen(sitzung.sessionToken, bewegungenAlsAuswahl = true)
                 assertEquals(danach.revision, neu.revision)
                 assertEquals(listOf(3, 9997), neu.bewegungsStapel!!.map { it.einheitenIds.size }.sorted())
                 assertTrue(runCatching { client.bewegungsZiele(sitzung.sessionToken, null, teil, 0) }.exceptionOrNull() is java.io.IOException)
                 val fremdeSicht = client.beobachten(fremd.sessionToken)
                 assertNull(fremdeSicht.plan)
+                assertTrue(fremdeSicht.planVerlauf?.bewegungen.isNullOrEmpty())
                 assertEquals(KartenOrt.Kante(start), fremdeSicht.beobachtung.karte!!.kriegseinheiten.first { it.id == "e-2" }.ort)
                 WlanMehrspielerLaufzeit.aktualisieren()
                 val tor = ablage.naechsteLadungAnhalten()
@@ -99,10 +119,10 @@ class WlanTransportLastTest {
         val anna = SpielerId("anna")
         val grund = Spielkarte(id = "wlan-klein", name = "WLAN", hexagon = KartenHexagon(radius = 2))
         val start = grund.wasserKanten().first()
-        val zustand = SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20))),
+        val zustand = SpielZustand(einzelzug = true, dualzugRegelnAktiv = true, spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.SCHWEROEL to 20))),
             karte = grund.copy(gelaendefelder = listOf(GelaendeFeld(angrenzendeFelder(start).first(), GelaendeTyp.EBENE)),
                 belegung = KartenBelegung(kriegseinheiten = List(3) { KriegsEinheitBelegung("e-$it", KriegsEinheitTyp.KRIEGSSCHIFF, anna, ort = KartenOrt.Kante(start)) })),
-            rundenzähler = 1, zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
+            rundenzähler = 1, zugStatus = ZugStatus(1, anna, ZugPhase.Zug, ProzugStatus(begonnen = true)))
         WlanSpielHost(SpielNetzwerkDienst(JsonTestAblage(GespeichertesSpiel(7, zustand))), 7).use { host ->
             host.starten()
             val client = WlanSpielClient(WlanEndpunkt("127.0.0.1", host.port, 7))
@@ -120,7 +140,15 @@ class WlanTransportLastTest {
                 val erwartet = kanten.map { ziel -> if (ids.size == 1) SpielAktion.KriegsEinheitBewegen(anna, ids.single(), ziel)
                     else SpielAktion.KriegsEinheitenBewegen(anna, ids, ziel) }.filter { engine.pruefe(zustand, it).isSuccess }
                     .sortedBy(de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung::aktionsSchluessel)
-                assertEquals(erwartet, client.bewegungsZiele(token, null, ids.toSet(), 0).aktionen.map { it.zuDomain() })
+                val erreichbar = client.bewegungsZiele(token, null, ids.toSet(), 0, mitReichweite = true)
+                fun ziel(aktion: SpielAktion) = when (aktion) {
+                    is SpielAktion.KriegsEinheitBewegen -> aktion.naechsteKante
+                    is SpielAktion.KriegsEinheitenBewegen -> aktion.naechsteKante
+                    else -> error("Keine Bewegung")
+                }
+                assertEquals(erwartet.map(::ziel).toSet(), erreichbar.erreichbareKanten!!.toSet())
+                assertEquals(erwartet.filter { sindBenachbarteKanten(start, ziel(it)) },
+                    client.bewegungsZiele(token, null, ids.toSet(), 0).aktionen.map { it.zuDomain() })
             }
         }
     }
@@ -128,7 +156,7 @@ class WlanTransportLastTest {
     @Test fun verspaeteteEchteHttpAntwortStelltVerlasseneSitzungNichtWiederHer() = runBlocking {
         val spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }
         val gespeichert = GespeichertesSpiel(7, SpielZustand(spieler = spieler),
-            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to 1)) })
+            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to 1)) })
         val ablage = JsonTestAblage(gespeichert)
         WlanMehrspielerLaufzeit.verbindungVerlassen()
         WlanSpielHost(SpielNetzwerkDienst(ablage), 7).use { host ->
@@ -156,10 +184,10 @@ class WlanTransportLastTest {
 
     @Test fun zweiHttpClientsMitGrossemVerlaufPrivatenArbeitsbereichenUndPlan() = runBlocking {
         val spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }
-        val gespeichert = GespeichertesSpiel(7, SpielZustand(spieler = spieler, rundenzähler = 1,
-            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Epizug,
-                ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true))),
-            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to it % 10 + 1)) })
+        val gespeichert = GespeichertesSpiel(7, SpielZustand(einzelzug = true, dualzugRegelnAktiv = true, spieler = spieler, rundenzähler = 1,
+            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Zug,
+                ProzugStatus(begonnen = true))),
+            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to it % 10 + 1)) })
         val ablage = JsonTestAblage(gespeichert)
         val dienst = SpielNetzwerkDienst(ablage)
         WlanSpielHost(dienst, 7).use { host ->
@@ -239,10 +267,10 @@ class WlanTransportLastTest {
         val karte = Spielkarte(id = "http-lastkarte", name = "Große Karte", hexagon = hexagon,
             gelaendefelder = land, belegung = KartenBelegung(ecken = gebaeude, kanten = schienen,
                 felder = anlagen, kriegseinheiten = einheiten))
-        val zustand = SpielZustand(spieler = spieler, karte = karte, rundenzähler = 1,
+        val zustand = SpielZustand(einzelzug = true, dualzugRegelnAktiv = true, spieler = spieler, karte = karte, rundenzähler = 1,
             marktpreise = Rohstoff.entries.associateWith { Geld.cent(101L + it.ordinal * 2) },
-            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Epizug,
-                ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
+            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Zug,
+                ProzugStatus(begonnen = true)))
         val gespeichert = GespeichertesSpiel(7, zustand)
         val ablage = JsonTestAblage(gespeichert)
         WlanSpielHost(SpielNetzwerkDienst(ablage), 7).use { host ->
@@ -250,7 +278,7 @@ class WlanTransportLastTest {
             val clients = List(2) { WlanSpielClient(WlanEndpunkt("127.0.0.1", host.port, 7)) }
             val sitzungen = clients.mapIndexed { i, c -> c.beitreten(spieler[i].name) }
             val erwartet = spieler.take(2).map {
-                de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(zustand, it.id)
+                de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(zustand, it.id, mitBankdetails = true, mitMilitaer = true)
             }
             val pfad = "/api/v1/games/7/observation"
             val identisch = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, null)
@@ -261,7 +289,9 @@ class WlanTransportLastTest {
             assertEquals("Accept-Encoding", gzip.first["vary"])
             val entpackt = java.util.zip.GZIPInputStream(gzip.second.inputStream()).use { it.readBytes() }
             assertArrayEquals(identisch.second, entpackt)
-            assertEquals(erwartet[0], Json { classDiscriminator = "art" }
+            assertFalse(entpackt.toString(Charsets.UTF_8).contains("\"militaer\""))
+            assertFalse(entpackt.toString(Charsets.UTF_8).contains("\"finanzierung\""))
+            assertEquals(erwartet[0].copy(militaer = null, finanzierung = null), Json { classDiscriminator = "art" }
                 .decodeFromString<SpielBeobachtungAntwortDto>(entpackt.toString(Charsets.UTF_8)).beobachtung)
             assertTrue("Große Karten müssen auf der Leitung deutlich kleiner werden", gzip.second.size < identisch.second.size / 3)
             val ausgeschlossen = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, "gzip;q=0, *;q=1")
@@ -278,6 +308,7 @@ class WlanTransportLastTest {
                             val antwort = withTimeout(60000) { client.beobachten(sitzungen[i].sessionToken) }
                             assertEquals(0L, antwort.revision)
                             assertEquals(erwartet[i], antwort.beobachtung)
+                            assertEquals(1000, requireNotNull(antwort.beobachtung.militaer).schienen.size)
                             val brett = requireNotNull(antwort.beobachtung.karte)
                             assertEquals(6144, brett.felder.size)
                             assertEquals(1000, brett.handelslinien.size)
@@ -316,7 +347,7 @@ class WlanTransportLastTest {
                 // behauptet damit keine Ausführung dieser Änderungen durch eine Spielaktion.
                 ablage.spielSpeichern(neu)
                 val erwartetNeu = spieler.take(2).map {
-                    de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(neu.startzustand, it.id)
+                    de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(neu.startzustand, it.id, mitBankdetails = true, mitMilitaer = true)
                 }
                 val neueAntworten = coroutineScope {
                     clients.mapIndexed { i, c -> async { c.beobachten(sitzungen[i].sessionToken) } }.awaitAll()

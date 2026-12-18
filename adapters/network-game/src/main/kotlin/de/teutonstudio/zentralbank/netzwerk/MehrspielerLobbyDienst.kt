@@ -237,6 +237,7 @@ class MehrspielerLobbyDienst(
                     starkeAbweichung = Basispunkte(konfiguration.starkeAbweichungBasispunkte),
                     leitzinsSchritt = Basispunkte(konfiguration.leitzinsSchrittBasispunkte),
                     stufen = konfiguration.zinsstufen,
+                    inflationsRunden = konfiguration.inflationsRunden,
                 ),
             )
             spielDienst.spielErstellen(spielId, startzustand.neuesRegelprofil().copy(
@@ -283,7 +284,7 @@ class MehrspielerLobbyDienst(
         require(konfiguration.starkeAbweichungBasispunkte >= konfiguration.normaleAbweichungBasispunkte) {
             "Starke Inflationsabweichung muss mindestens so groß wie die normale sein."
         }
-        Geldpolitik(stufen = konfiguration.zinsstufen)
+        Geldpolitik(stufen = konfiguration.zinsstufen, inflationsRunden = konfiguration.inflationsRunden)
         require(konfiguration.leitzinsSchrittBasispunkte in 0..Int.MAX_VALUE / 2) { "Leitzinsschritt darf nicht negativ sein." }
         require(konfiguration.warenkorb.zuRohstoffe().isNotEmpty()) {
             "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
@@ -296,12 +297,12 @@ class MehrspielerLobbyDienst(
 
     private fun Map<String, Int>.zuRohstoffe(): Map<Rohstoff, Int> = entries.associate { (name, menge) ->
         require(menge >= 0) { "Rohstoffmenge für $name darf nicht negativ sein." }
-        Rohstoff.valueOf(name.uppercase()) to menge
+        (if (name.equals("WEIZEN", true)) Rohstoff.GETREIDE else Rohstoff.valueOf(name.uppercase())) to menge
     }.filterValues { it > 0 }
 
     private fun Map<String, Int>.zuBauteile(): Map<BauteilTyp, Int> = entries.associate { (name, menge) ->
         require(menge >= 0) { "Bauteilmenge für $name darf nicht negativ sein." }
-        BauteilTyp.valueOf(name.uppercase()) to menge
+        (if (name.equals("FELD", true)) BauteilTyp.ACKERBAU else BauteilTyp.valueOf(name.uppercase())) to menge
     }.filterValues { it > 0 }
 
     private suspend fun freieSpielId(): Long {

@@ -9,10 +9,10 @@ import org.junit.Test
 class RohstoffKostenGrafikTest {
     @Test
     fun jedeKosteneinheitErhaeltEinModellInStabilerReihenfolge() {
-        val kosten = linkedMapOf(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2)
+        val kosten = linkedMapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
         val modelle = rohstoffKostenModelle(kosten)
         assertEquals(5, modelle.size)
-        assertEquals(3, modelle.count { it == Rohstoff.HOLZ })
+        assertEquals(3, modelle.count { it == Rohstoff.BRETTER })
         assertEquals(2, modelle.count { it == Rohstoff.ZIEGEL })
         assertEquals(modelle, rohstoffKostenModelle(kosten.entries.reversed().associate { it.toPair() }))
     }
@@ -20,12 +20,12 @@ class RohstoffKostenGrafikTest {
     @Test
     fun leereUndNichtPositiveKostenErzeugenKeineModelle() {
         assertTrue(rohstoffKostenModelle(emptyMap()).isEmpty())
-        assertTrue(rohstoffKostenModelle(mapOf(Rohstoff.HOLZ to 0, Rohstoff.KOHLE to -2)).isEmpty())
+        assertTrue(rohstoffKostenModelle(mapOf(Rohstoff.BRETTER to 0, Rohstoff.KOHLE to -2)).isEmpty())
     }
 
     @Test
     fun grosseMengenWerdenNichtGekuerzt() {
-        assertEquals(120, rohstoffKostenModelle(mapOf(Rohstoff.HOLZ to 120)).size)
+        assertEquals(120, rohstoffKostenModelle(mapOf(Rohstoff.BRETTER to 120)).size)
     }
 
     @Test

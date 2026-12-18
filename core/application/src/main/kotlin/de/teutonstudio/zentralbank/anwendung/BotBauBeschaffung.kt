@@ -25,9 +25,9 @@ internal class BotBauBeschaffung(
 ) {
     private val engine=StandardSpielEngine(false)
     fun planen(s: SpielZustand,id: SpielerId,aktionen: List<SpielAktion>): Pair<SpielAktion,Pair<Int,String>>? {
-        if(s.karte==null || s.spielabschnitt!=Spielabschnitt.REGULAER || s.aktiverSpieler!=id || s.zugStatus?.phase!=ZugPhase.Epizug) return null
+        if(s.karte==null || s.spielabschnitt!=Spielabschnitt.REGULAER || s.aktiverSpieler!=id || s.zugStatus?.phase==ZugPhase.Prozug) return null
         val p=s.spieler.single { it.id==id }
-        val stoffe=setOf(Rohstoff.HOLZ,Rohstoff.ZIEGEL,Rohstoff.STAHL)
+        val stoffe=setOf(Rohstoff.BRETTER,Rohstoff.ZIEGEL,Rohstoff.STAHL)
         fun einzel(ware: Map<Rohstoff,Int>)=ware.size==1 && ware.values.single()==1 && ware.keys.single() in stoffe
         fun fair(r: Rohstoff,preis: Geld)=BotPreisAuswertung.fairerGesamtpreis(s,id,r,1)?.let { preis<=it }==true
         val kandidaten=aktionen.filter { a -> when(a) {

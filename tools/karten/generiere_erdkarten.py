@@ -14,14 +14,13 @@ from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import transform, unary_union
 from shapely.strtree import STRtree
 
-from generiere_vorlagen import COLORS, H, HERE, NAMES, OUT, TITLES, fields
-from kuestenraster import CoastRaster, corner_rings
+from generiere_vorlagen import COLORS, H, HERE, NAMES, OUT, TITLES, fields, mediterranean
+from globusprojektion import BOARD_FACTOR, SOUTH, polar_projection
+from kuestenraster import CoastRaster, corner_rings, island_sites, mainland_path, neighbours, offshore_oil
 
 SOURCE = HERE / 'quellen'
 COAST_FILE = SOURCE / 'erdkarten-land.json'
-SOUTH = -60
 POLAR_RADIUS = H * .98
-POLAR_LIMIT = math.sqrt((1 - math.sin(math.radians(SOUTH))) / 2)
 FAMILIES = {
     'globus': ('Globus', ('amerika', 'eurasien-afrika', 'ozeanien', 'suedozean'),
                [34, 41, 48, 55, 62], None),
@@ -31,6 +30,11 @@ FAMILIES = {
                        [28, 34, 40, 46, 52], (83.1, 34.9, .82, 118)),
 }
 TIERRA_DEL_FUEGO = (-68.6, -54.4)
+OFFSHORE = {
+    'amerika': [(-91, 28), (-92, 19), (-53, 47), (-57, 8), (-40, -22), (-67, -46)],
+    'eurasien-afrika': [(2, 57), (51, 26), (6, 4), (12, -6), (72, 19), (110, 9), (144, 52), (33, 32)],
+    'ozeanien': [(115, -20), (148, -39)],
+}
 ISLANDS = {
     'amerika': [(-42, 71), (-57, 48.8), (-79.4, 21.8), (-70.2, 19.1),
                 (-73.8, -43), TIERRA_DEL_FUEGO, (-123.9, 49.5)],
@@ -113,20 +117,6 @@ def prepare_coasts(natural_earth):
     COAST_FILE.write_text('[\n' + ',\n'.join(lines) + '\n]\n', encoding='utf-8')
 
 
-def polar_projection():
-    def forward(lon, lat):
-        distance = POLAR_RADIUS * math.sqrt((1 - math.sin(math.radians(lat))) / 2) / POLAR_LIMIT
-        angle = math.radians(lon)
-        return distance * math.sin(angle), distance * math.cos(angle)
-
-    def inverse(x, y):
-        distance = math.hypot(x, y) * POLAR_LIMIT / POLAR_RADIUS
-        latitude = math.degrees(math.asin(max(-1, 1 - 2 * distance ** 2)))
-        return math.degrees(math.atan2(x, y)), latitude
-
-    return forward, inverse
-
-
 def regional_projection(middle_lon, middle_lat, x_factor, extent):
     """Rechnerisch eingepasster Ausschnitt mit 10 % Randreserve um alle Küsten."""
     def forward(lon, lat):
@@ -155,18 +145,6 @@ def projected_parts(coast, groups, forward, polar):
             if polygon.geom_type == 'Polygon' and not polygon.is_empty:
                 result.append((group, polygon))
     return sorted(result, key=lambda entry: (-entry[1].area, entry[1].bounds))
-
-
-def neighbours(grid):
-    ids = {(p['zeile'], p['spalte'], p['haelfte']): i for i, (p, _, _) in enumerate(grid)}
-    adjacent = []
-    for p, _, _ in grid:
-        r, c = p['zeile'], p['spalte']
-        keys = ([(r, c, 'UNTEN'), (r, c+1, 'UNTEN'), (r+1, c, 'UNTEN')]
-                if p['haelfte'] == 'OBEN' else
-                [(r, c, 'OBEN'), (r, c-1, 'OBEN'), (r-1, c, 'OBEN')])
-        adjacent.append(tuple(ids[key] for key in keys if key in ids))
-    return adjacent
 
 
 def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
@@ -199,8 +177,13 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
             land.pop(i, None)
     else:
         water = set()
+    if 'eurasien-afrika' in groups:
+        passage = mediterranean(grid, adjacent, forward, radius, land, protected)
+        water.update(passage)
+        for i in passage:
+            land.pop(i, None)
     if polar:
-        water.update(i for i, point in enumerate(points) if math.hypot(point.x, point.y) > POLAR_RADIUS)
+        water.update(i for i, point in enumerate(points) if math.hypot(point.x, point.y) > POLAR_RADIUS * BOARD_FACTOR)
 
     # Landmassen dürfen nur dort zusammenhängen, wo auch ihre Quellkonturen verbunden sind.
     for i in sorted(land, key=lambda i: (i not in protected, land[i], i)):
@@ -223,6 +206,10 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
         if group in LAND_BRIDGES:
             endpoints = [Point(forward(*position)) for position in LAND_BRIDGES[group]]
             fixed.update(mainland_path(land, tag, adjacent, points, endpoints))
+        if group == 'eurasien-afrika':
+            # Beim Glätten darf die Landbrücke über die Pyrenäen nicht verschwinden.
+            endpoints = [Point(forward(*p)) for p in [(-3.7, 40.4), (2.4, 48.9)]]
+            fixed.update(mainland_path(land, tag, adjacent, points, endpoints))
 
     used_tags = sorted(set(land.values()))
     raster_parts = STRtree([parts[tag][1] for tag in used_tags])
@@ -244,7 +231,6 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
 
 
 def reserve_small_islands(land, water, points, radius, groups, forward, tree, topology):
-    rings, addresses = topology
     fixed = set()
     sizes = Counter(land.values())
     for group in groups:
@@ -255,16 +241,8 @@ def reserve_small_islands(land, water, points, radius, groups, forward, tree, to
                 continue
             distances = [math.hypot(p.x-anchor_x, p.y-anchor_y) * radius for p in points]
             choices = []
-            for ring in rings:
-                if -1 in ring or min(distances[i] for i in ring) > 1.65:
-                    continue
-                island = set(ring)
-                if island & (water | fixed):
-                    continue
-                shore = {j for i in ring for vertex, _ in addresses[i] for j in rings[vertex]} - island - {-1}
-                if shore & fixed:
-                    continue
-                foreign = {i for i in island | shore if i in land and land[i] != tag}
+            for ring, shore in island_sites(topology, distances, 1.65, fixed, water):
+                foreign = {i for i in set(ring) | shore if i in land and land[i] != tag}
                 if foreign and location != TIERRA_DEL_FUEGO:
                     continue
                 choices.append((len(foreign), sum(distances[i] for i in ring), ring, shore))
@@ -275,26 +253,6 @@ def reserve_small_islands(land, water, points, radius, groups, forward, tree, to
                 water.update(shore)
                 land.update((i, tag) for i in ring)
                 fixed.update(ring)
-    return fixed
-
-
-def mainland_path(land, tag, adjacent, points, endpoints):
-    fields = [i for i in sorted(land) if land[i] == tag]
-    start, end = [min(fields, key=lambda i: endpoint.distance(points[i])) for endpoint in endpoints]
-    path = {start: None}
-    todo = deque([start])
-    while todo and end not in path:
-        i = todo.popleft()
-        for j in adjacent[i]:
-            if land.get(j) == tag and j not in path:
-                path[j] = i
-                todo.append(j)
-    if end not in path:
-        raise ValueError(f'Festlandkorridor konnte nicht erhalten werden: {endpoints}')
-    fixed = set()
-    while end is not None:
-        fixed.add(end)
-        end = path[end]
     return fixed
 
 
@@ -450,23 +408,27 @@ def deposits(land, points, earth, tree, groups, forward, radius, provinces):
 def generate(family, coast, zones, provinces, previews):
     title, groups, radii, planar = FAMILIES[family]
     polar = planar is None
-    forward, inverse = polar_projection() if polar else regional_projection(*planar)
+    forward, inverse = polar_projection(coast, POLAR_RADIUS) if polar else regional_projection(*planar)
     parts = projected_parts(coast, groups, forward, polar)
     lake_anchors = [(-87.5, 47.6)] if family == 'amerika' else [(51, 42), (32.8, -1.4)]
     if polar:
         lake_anchors += [(-87.5, 47.6)]
     for index, radius in enumerate(radii):
-        grid = list(fields(radius))
+        # Mehr Platz für die Ozeane bei gleichbleibendem Rastermaßstab an Land.
+        board_radius = math.ceil(radius * BOARD_FACTOR) if polar else radius
+        grid = list(fields(board_radius))
         land, points, tree = rasterize(parts, grid, radius, groups, forward, lake_anchors, polar)
         geo = {i: inverse(points[i].x, points[i].y) for i in land}
         terrain = {i: terrain_at(geo[i], zones) for i in land}
         minerals = deposits(land, points, geo, tree, groups, forward, radius, provinces)
         assert set(minerals.values()) == {'ROHOEL', 'EISENERZ', 'KOHLE', 'LEHM'}
+        locations = [location for group in groups for location in OFFSHORE.get(group, ())]
+        minerals.update(offshore_oil(grid, land, forward, radius, locations))
         stem = f'{family}-{index+1}-{NAMES[index]}'
         with (OUT / f'{stem}.json').open('w', encoding='utf-8') as file:
             file.write(f'{{\n  "formatVersion": 5,\n  "id": "vorlage-{stem}",\n')
             file.write(f'  "name": "{title} – {TITLES[index]}",\n')
-            file.write(f'  "hexagon": {{"zentrum": {{"x": 0, "y": 0}}, "radius": {radius}}},\n')
+            file.write(f'  "hexagon": {{"zentrum": {{"x": 0, "y": 0}}, "radius": {board_radius}}},\n')
             file.write('  "landfelder": [\n')
             file.write(',\n'.join('    ' + json.dumps({'position': grid[i][0], 'gelaende': terrain[i]})
                                   for i in sorted(land)))
@@ -475,7 +437,7 @@ def generate(family, coast, zones, provinces, previews):
                                   for i in sorted(minerals)))
             file.write('\n  ]\n}\n')
         if previews:
-            preview(previews, stem, radius, grid, terrain, minerals, polar)
+            preview(previews, stem, board_radius, grid, terrain, minerals, polar)
         print(stem, len(land), len(minerals), flush=True)
 
 
@@ -490,7 +452,7 @@ def preview(directory, stem, radius, grid, terrain, minerals, polar):
         draw.polygon([screen(*p) for p in corners], fill=COLORS.get(terrain.get(i), '#a5cede'))
         if i in minerals:
             sx, sy = screen(x, y)
-            color = {'ROHOEL': '#612570', 'KOHLE': '#222529', 'EISENERZ': '#96290b', 'LEHM': '#ee911a'}
+            color = {'ROHOEL': '#612570', 'WASSEROEL': '#142563', 'KOHLE': '#222529', 'EISENERZ': '#96290b', 'LEHM': '#ee911a'}
             draw.ellipse((sx-2, sy-2, sx+2, sy+2), fill=color[minerals[i]])
     if polar:
         draw.ellipse((416, 376, 424, 384), outline='#1b4863', width=2)

@@ -6,6 +6,21 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import de.teutonstudio.zentralbank.datenbank.*
+import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
+import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
+import de.teutonstudio.zentralbank.fachlogik.modell.EckBelegung
+import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
+import de.teutonstudio.zentralbank.fachlogik.modell.FeldBelegung
+import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenBelegung
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spieler as Fachspieler
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
+import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import org.junit.Assert.*
@@ -22,6 +37,36 @@ internal object VieleAnleihenPartie {
 
 class DialogLastTest {
     @get:Rule val compose: ComposeContentTestRule = createComposeRule()
+
+    private fun zeichnen(weiter: String) {
+        compose.onNodeWithText(weiter).assertIsNotEnabled()
+        compose.onNodeWithTag("vertrag-zeichnung").performScrollTo().performTouchInput { swipeRight() }
+        compose.onNodeWithText(weiter).performScrollTo().assertIsEnabled().performClick()
+    }
+
+    @Test fun emissionMitKommaUebernimmtCentBetraege() {
+        val stand = SpielZustand(spieler = listOf(Fachspieler(SpielerId("0"), "Spieler 0")))
+        var emission: de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheEmittieren? = null
+        compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
+            AnleiheDialog(VieleAnleihenPartie.spiel, "Spieler 0", {}, { fail() },
+                bankzustand = stand, beiEmission = { _, neu -> emission = neu })
+        } }
+        compose.onNodeWithText("Sondervermögen / Nennwert (ℳ)").performTextReplacement("100,25")
+        compose.onNodeWithText("Unvermögen / Zahlung je Runde (ℳ)").performTextReplacement("2,01")
+        compose.onNodeWithText("Speichern").assertIsEnabled().performClick()
+        zeichnen("Zum Handelsvertrag")
+        compose.runOnIdle { assertNull(emission) }
+        compose.onNodeWithText("Kürzel · Geschäftsbank").assertExists()
+        zeichnen("Vertrag abschließen")
+        compose.runOnIdle {
+            assertEquals("Geschäftsbank", emission?.zeichnung?.vertrag?.kaeufer)
+            assertTrue(emission?.zeichnung?.emittent?.isNotEmpty() == true)
+            assertTrue(emission?.zeichnung?.vertrag?.verkaeufer?.isNotEmpty() == true)
+            assertEquals("10025", emission?.nennwert?.dezimalCent)
+            assertEquals("201", emission?.zinsbetrag?.dezimalCent)
+            assertEquals(200, emission?.zinsBasispunkte)
+        }
+    }
 
     @Test
     fun wiederholteEingabenMitZweitausendAnleihenBehaltenLesestandUndVertrag() {
@@ -40,6 +85,8 @@ class DialogLastTest {
             bilder.protokolliere("anleihe_2000_wiederholte_eingaben")
         }
         compose.onNodeWithText("Speichern").performClick()
+        zeichnen("Zum Handelsvertrag")
+        zeichnen("Vertrag abschließen")
         compose.runOnIdle {
             assertSame(lesestand, daten.spiel.anleihen)
             assertEquals(2000, lesestand.size)
@@ -48,6 +95,32 @@ class DialogLastTest {
             assertEquals(30.toZahlungsmittel(), vertrag?.anleihe?.unvermögen)
             assertEquals(12, vertrag?.anleihe?.laufzeit)
         }
+    }
+
+    @Test
+    fun bankplaetzeUndLaufzeitGeltenNurBeimVerkaufAnEineBank() {
+        val id = SpielerId("0")
+        val bank = KartenFeld(0, 0, DreieckHaelfte.UNTEN)
+        val stand = SpielZustand(spieler = listOf(Fachspieler(id, "Spieler 0")),
+            bankUndOffshoreRegelnAktiv = true, karte = Spielkarte(id = "bank", name = "Bank",
+                gitterringe = true, gelaendefelder = listOf(GelaendeFeld(bank, GelaendeTyp.EBENE)),
+                belegung = KartenBelegung(
+                    ecken = listOf(EckBelegung(bank.ecken().first(), EckGebaeudeTyp.HAUPTBAHNHOF, id)),
+                    felder = listOf(FeldBelegung(bank, FeldAnlage.Geschaeftsbank)))))
+        compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
+            AnleiheDialog(VieleAnleihenPartie.spiel, "Spieler 0", {}, {},
+                initialerNennwert = 100, initialerZins = 3, initialeLaufzeit = 15, bankzustand = stand)
+        } }
+        val hinweis = "Freie Bankplätze · 3 × bis 15 Runden"
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(hinweis).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(hinweis).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Speichern").assertIsEnabled()
+        compose.onNodeWithText("Laufzeit (Runden)").performTextReplacement("16")
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithText("Erster Erwerber: Geschäftsbank").performScrollTo().performClick()
+        compose.onNodeWithText("Spieler 6").performScrollTo().performClick()
+        compose.onNodeWithText(hinweis).assertDoesNotExist()
+        compose.onNodeWithText("Speichern").assertIsEnabled()
     }
 
     @Test
@@ -79,6 +152,12 @@ class DialogLastTest {
         compose.onNodeWithText("Erster Erwerber: Geschäftsbank").performScrollTo().performClick()
         compose.onNodeWithText("Spieler 6").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").performClick()
+        zeichnen("Zum Handelsvertrag")
+        zeichnen("Zur Gegenzeichnung")
+        compose.runOnIdle { assertNull(vertrag) }
+        compose.onNodeWithText("Weiter als Spieler 6").performClick()
+        compose.onNodeWithContentDescription("Handschriftlich bestätigt").assertExists()
+        zeichnen("Vertrag abschließen")
         compose.runOnIdle {
             assertEquals(AnleiheFormularZustand("Spieler 0", 1500, 30, 12), formular)
             val handel = requireNotNull(vertrag)
@@ -98,7 +177,7 @@ class DialogLastTest {
         var formular: HandelsFormularZustand? = null
         val start = SystemClock.elapsedRealtimeNanos()
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
-            HandelDialog(spiel, {}, { vertrag = it }, {}, initialerRohstoff = Rohstoffe.HOLZ,
+            HandelDialog(spiel, {}, { vertrag = it }, {}, initialerRohstoff = Rohstoffe.BRETTER,
                 beiZustandAenderung = { formular = it })
         } }
         compose.waitForIdle()
@@ -120,11 +199,11 @@ class DialogLastTest {
         compose.onNodeWithText("Spieler 6").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").performClick()
         compose.runOnIdle {
-            assertEquals(HandelsFormularZustand("Ausland", "Spieler 6", "ROHSTOFF", "HOLZ", 1000, 25000), formular)
+            assertEquals(HandelsFormularZustand("Ausland", "Spieler 6", "ROHSTOFF", "BRETTER", 1000, 25000), formular)
             val handel = requireNotNull(vertrag)
             assertEquals(Ausland, handel.besitzer)
             assertEquals(spiel.spielerListe.last(), handel.erwerber)
-            assertEquals(Rohstoffe.HOLZ, handel.rohstoff)
+            assertEquals(Rohstoffe.BRETTER, handel.rohstoff)
             assertEquals(1000, handel.anzahl)
             assertEquals(25000.toZahlungsmittel(), handel.betrag)
         }
@@ -143,14 +222,16 @@ class DialogLastTest {
         Log.i("UI_LASTTEST", "finanzierung_2000_auswahl_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         val letzter = daten.anleihen.last()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2_000)
-        compose.onNodeWithText("Eigene Anleihe zurückkaufen · bei Geschäftsbank · ${letzter.sondervermögen.zuMark()}").performScrollTo().performClick()
-        compose.onNodeWithText("Rückkaufpreis (ℳ)").performTextReplacement("17")
+        compose.onNodeWithText("Eigene Anleihe zurückkaufen · bei Geschäftsbank · ${letzter.sondervermögen.zuGeld().zuMarkString()}").performScrollTo().performClick()
+        compose.onNodeWithText("Rückkaufpreis (ℳ)").assertDoesNotExist()
         compose.onNodeWithText("Speichern").performClick()
+        compose.onNodeWithText("Kürzel · Geschäftsbank").assertExists()
+        zeichnen("Vertrag abschließen")
         compose.runOnIdle {
             assertSame(letzter, vertrag?.anleihe)
             assertEquals(Geschäftsbank, vertrag?.besitzer)
             assertEquals(daten.spieler.first(), vertrag?.erwerber)
-            assertEquals(17.toZahlungsmittel(), vertrag?.preis)
+            assertEquals(letzter.sondervermögen, vertrag?.preis)
         }
     }
 
@@ -170,12 +251,15 @@ class DialogLastTest {
         compose.onNodeWithText("Emittent: Spieler 6", substring = true).performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2000)
         val letzter = daten.anleihen.last()
-        compose.onNodeWithText("Besitz verkaufen · Spieler 0 · ${letzter.sondervermögen.zuMark()}").performScrollTo().performClick()
+        compose.onNodeWithText("Besitz verkaufen · Spieler 0 · ${letzter.sondervermögen.zuGeld().zuMarkString()}").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").assertIsNotEnabled()
         compose.onNodeWithText("Verkaufspreis (ℳ)").performTextReplacement("900")
         compose.onNodeWithText("Käufer: Geschäftsbank").performScrollTo().performClick()
         compose.onNodeWithText("Spieler 5").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").performClick()
+        zeichnen("Zur Gegenzeichnung")
+        compose.onNodeWithText("Weiter als Spieler 5").performClick()
+        zeichnen("Vertrag abschließen")
         compose.runOnIdle {
             val handel = requireNotNull(vertrag)
             assertSame(letzter, handel.anleihe)
@@ -193,12 +277,12 @@ class DialogLastTest {
         var abbruch = false
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
             HandelDialog(daten.spiel, { abbruch = true }, { rohstoff = it }, { anleihe = it },
-                initialerRohstoff = Rohstoffe.HOLZ, initialerGesamtpreis = 25.toZahlungsmittel(), initialeMenge = 3)
+                initialerRohstoff = Rohstoffe.BRETTER, initialerGesamtpreis = 25.toZahlungsmittel(), initialeMenge = 3)
         } }
         compose.onNodeWithText("Speichern").performClick()
         compose.runOnIdle { assertEquals(3, rohstoff?.anzahl); assertEquals(25.toZahlungsmittel(), rohstoff?.betrag) }
         val start = SystemClock.elapsedRealtimeNanos()
-        compose.onNodeWithText("Handelsgut: holz").performClick()
+        compose.onNodeWithText("Handelsgut: bretter").performClick()
         compose.waitForIdle()
         Log.i("UI_LASTTEST", "handel_2000_auswahl_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
         val letzter = daten.anleihen.last()

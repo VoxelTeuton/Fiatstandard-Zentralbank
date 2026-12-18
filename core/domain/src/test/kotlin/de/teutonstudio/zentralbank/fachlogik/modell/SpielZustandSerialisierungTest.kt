@@ -7,6 +7,18 @@ import org.junit.Test
 
 class SpielZustandSerialisierungTest {
     @Test
+    fun alteBrotketteBehaeltBautenUndBestaende() {
+        val bestand = Json.decodeFromString<Map<Rohstoff, Int>>("""{"WEIZEN":7}""")
+        val bauten = Json.decodeFromString<Map<BauteilTyp, Int>>("""{"FELD":2}""")
+        assertEquals(mapOf(Rohstoff.GETREIDE to 7), bestand)
+        assertEquals(mapOf(BauteilTyp.ACKERBAU to 2), bauten)
+        assertEquals("""{"GETREIDE":7}""", Json.encodeToString(bestand))
+        assertEquals("""{"ACKERBAU":2}""", Json.encodeToString(bauten))
+        assertEquals(mapOf(Rohstoff.GETREIDE to 1), BauteilTyp.ACKERBAU.ertrag)
+        assertEquals(BauteilTyp.ACKERBAU.ertrag, BauteilTyp.WINDMUEHLE.verbrauch)
+    }
+
+    @Test
     fun spielZustandIstJsonSerialisierbar() {
         val spielerId = SpielerId("Anna")
         val anleiheId = AnleiheId("anna-1")
@@ -15,7 +27,7 @@ class SpielZustandSerialisierungTest {
                 Spieler(
                     id = spielerId,
                     name = "Anna",
-                    rohstoffe = mapOf(Rohstoff.HOLZ to 2),
+                    rohstoffe = mapOf(Rohstoff.BRETTER to 2),
                     geldkonto = Geld.mark(10),
                     anleihen = listOf(anleiheId),
                     bauteile = mapOf(BauteilTyp.EISENBAHNLINIE to 1),
@@ -41,7 +53,7 @@ class SpielZustandSerialisierungTest {
             ),
             bankkonto = Geld.mark(100),
             bankAnleihen = emptyList(),
-            warenkorb = mapOf(Rohstoff.HOLZ to 3),
+            warenkorb = mapOf(Rohstoff.BRETTER to 3),
             anleihen = mapOf(
                 anleiheId to Anleihe(
                     id = anleiheId,
@@ -52,7 +64,7 @@ class SpielZustandSerialisierungTest {
                 ),
             ),
             konflikte = emptySet(),
-            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(5)),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(5)),
             leitzins = Basispunkte(250),
             rundenzähler = 3,
             aktiverSpieler = spielerId,
@@ -62,7 +74,7 @@ class SpielZustandSerialisierungTest {
                 phase = ZugPhase.Prozug,
                 prozug = ProzugStatus(
                     begonnen = true,
-                    abbauErtraege = mapOf(Rohstoff.HOLZ to 2),
+                    abbauErtraege = mapOf(Rohstoff.BRETTER to 2),
                     verwaltungsVerpflichtungen = listOf(
                         VerwaltungsVerpflichtung(
                             id = VerwaltungsVerpflichtungId(12L, KartenEcke(2, 4)),

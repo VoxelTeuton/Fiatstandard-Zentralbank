@@ -34,13 +34,12 @@ internal fun PlanAktionsBearbeitung(aktion: SpielAktion, beiUebernehmen: (SpielA
         fun geld(index: Int) = geldEingabe(werte[index])
         when (aktion) {
             is SpielAktion.RohstoffHandeln -> aktion.copy(menge = menge(0), preis = geld(1))
-            is SpielAktion.MitAuslandHandeln -> aktion.copy(menge = menge(0), preis =
-                Geld.cent((aktion.preis.centWert * menge(0).toBigInteger()).divide(aktion.menge.toBigInteger())))
+            is SpielAktion.MitAuslandHandeln -> aktion.copy(menge = menge(0))
             is SpielAktion.VerarbeitungAusfuehren -> aktion.copy(laeufe = menge(0))
             is SpielAktion.AnleiheEmittieren -> aktion.copy(nennwert = geld(0), zinsBasispunkte = zahl(1), laufzeitRunden = menge(2),
-                erloes = if (aktion.erloes == aktion.nennwert) geld(0) else aktion.erloes)
-            is SpielAktion.AnleiheFreiwilligZurueckkaufen -> aktion.copy(preis = geld(0))
-            is SpielAktion.AnleiheAufstocken -> aktion.copy(neuerNennwert = geld(0), zinsBasispunkte = zahl(1), laufzeitRunden = menge(2))
+                zinsbetrag = null, zeichnung = null, erloes = if (aktion.erloes == aktion.nennwert) geld(0) else aktion.erloes)
+            is SpielAktion.AnleiheFreiwilligZurueckkaufen -> aktion.copy(preis = geld(0), unterschriften = null)
+            is SpielAktion.AnleiheAufstocken -> aktion.copy(neuerNennwert = geld(0), zinsBasispunkte = zahl(1), laufzeitRunden = menge(2), zinsbetrag = null, zeichnung = null)
             is SpielAktion.RessourcenUebertragen -> aktion.copy(geld = geld(0), rohstoffe =
                 aktion.rohstoffe.keys.mapIndexed { index, rohstoff -> rohstoff to zahl(index + 1) }.toMap())
             is SpielAktion.WarenkorbAendern -> aktion.copy(warenkorb =

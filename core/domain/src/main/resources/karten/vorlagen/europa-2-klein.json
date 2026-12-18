@@ -3141,6 +3141,14 @@
     {
       "position": {
         "zeile": -2,
+        "spalte": -16,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -2,
         "spalte": -15,
         "haelfte": "OBEN"
       },
@@ -3462,30 +3470,6 @@
       "position": {
         "zeile": -1,
         "spalte": -16,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -16,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -15,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -12,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -3512,21 +3496,13 @@
         "spalte": -10,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -9,
-        "haelfte": "OBEN"
-      },
       "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": -1,
         "spalte": -9,
-        "haelfte": "UNTEN"
+        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -3781,14 +3757,6 @@
     {
       "position": {
         "zeile": 0,
-        "spalte": -16,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
         "spalte": -15,
         "haelfte": "OBEN"
       },
@@ -3823,22 +3791,6 @@
         "zeile": 0,
         "spalte": -13,
         "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -11,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -10,
-        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -4182,17 +4134,17 @@
       "position": {
         "zeile": 1,
         "spalte": -11,
-        "haelfte": "OBEN"
+        "haelfte": "UNTEN"
       },
-      "gelaende": "WUESTE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
         "zeile": 1,
         "spalte": -10,
-        "haelfte": "OBEN"
+        "haelfte": "UNTEN"
       },
-      "gelaende": "WUESTE"
+      "gelaende": "EBENE"
     },
     {
       "position": {
@@ -4567,6 +4519,14 @@
         "zeile": 2,
         "spalte": -10,
         "haelfte": "OBEN"
+      },
+      "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": -10,
+        "haelfte": "UNTEN"
       },
       "gelaende": "WUESTE"
     },

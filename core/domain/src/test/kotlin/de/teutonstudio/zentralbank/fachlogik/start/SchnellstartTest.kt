@@ -29,7 +29,7 @@ class SchnellstartTest {
                 assertEquals(s.spieler.first().rohstoffe, p.rohstoffe)
                 assertEquals(s.spieler.first().geldkonto, p.geldkonto)
                 assertEquals(p.bauteile, s.rundeNullRestbestand?.get(p.id))
-                assertEquals(3, s.rundeNullFreieWirtschaftseinheiten[p.id])
+                assertEquals(5, s.rundeNullFreieWirtschaftseinheiten[p.id])
             }
             assertTrue(s.warenkorb.values.all { it > 0 })
             assertTrue(s.marktpreise.isEmpty())

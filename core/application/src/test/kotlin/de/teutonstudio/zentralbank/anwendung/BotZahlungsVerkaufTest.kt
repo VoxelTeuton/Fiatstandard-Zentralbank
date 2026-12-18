@@ -20,9 +20,9 @@ class BotZahlungsVerkaufTest {
         }
         return SpielZustand(spieler=listOf(
             Spieler(schuldner,"Schuldner",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,
-                Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2,Rohstoff.EISEN to 3)),
+                Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.EISEN to 3)),
             Spieler(kaeufer,"Käufer",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
-                rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 3,Rohstoff.LEHM to 3))),
+                rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 3,Rohstoff.LEHM to 3))),
             rundenzähler=1,aktiverSpieler=schuldner,zugStatus=ZugStatus(1,schuldner,ZugPhase.Prozug),
             anleihen=mapOf(schuld.id to schuld),bankAnleihen=listOf(schuld.id),
             marktpreise=Rohstoff.entries.associateWith { Geld.mark(3) },

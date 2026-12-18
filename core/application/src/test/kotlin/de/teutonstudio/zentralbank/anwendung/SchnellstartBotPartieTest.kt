@@ -79,13 +79,13 @@ class SchnellstartBotPartieTest(private val seed: Long) {
             println("SCHNELLSTART_AUFBAU seed=$seed spieler=${start.spieler.size} schritte=$schritte")
             assertEquals("Seed $seed", Spielabschnitt.REGULAER, aufbau.spielabschnitt)
             val karte = requireNotNull(aufbau.karte)
-            assertEquals(start.spieler.size * 3, karte.belegung.felder.size)
+            assertEquals(start.spieler.size * 5, karte.belegung.felder.size)
             assertEquals(start.spieler.size * 9, karte.belegung.kanten.size)
             for (p in start.spieler) {
                 val ertrag = KartenAuswertung.abbauErtrag(karte, p.id)
                 assertTrue("Seed $seed ${p.id}: $ertrag", ertrag.values.sum() > 0)
             }
-            while (sitzung.zustand.ergebnis == null && sitzung.zustand.rundenzähler < 8 && schritte < 2500) {
+            while (sitzung.zustand.ergebnis == null && sitzung.zustand.rundenzähler < 21 && schritte < 7500) {
                 val ok = bots.schritt()
                 if (!ok) {
                     val diagnose = java.nio.file.Files.createTempFile("schnellstart-$seed-", ".json").toFile()
@@ -104,7 +104,7 @@ class SchnellstartBotPartieTest(private val seed: Long) {
             }
             assertFalse("Seed $seed: ${sitzung.botFortschritt.meldung}", sitzung.botFortschritt.pausiert)
             assertTrue("Seed $seed erreicht nur ${sitzung.zustand.rundenzähler}",
-                sitzung.zustand.ergebnis != null || sitzung.zustand.rundenzähler >= 8)
+                sitzung.zustand.ergebnis != null || sitzung.zustand.rundenzähler >= 21)
             assertTrue(ZustandsInvarianten.pruefe(sitzung.zustand).isSuccess)
             println("SCHNELLSTART seed=$seed spieler=${start.spieler.size} karte=${karte.name} " +
                 "schritte=$schritte runde=${sitzung.zustand.rundenzähler} ausgeschieden=${sitzung.zustand.ausgeschiedeneSpieler}")

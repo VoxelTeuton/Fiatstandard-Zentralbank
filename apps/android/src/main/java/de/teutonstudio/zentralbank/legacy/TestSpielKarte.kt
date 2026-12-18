@@ -11,10 +11,11 @@ internal data class Testreich(
 )
 
 internal val testreiche = listOf(
-    Testreich(listOf(KartenEcke(-56, -16), KartenEcke(-57, -14), KartenEcke(-58, -12), KartenEcke(-59, -10)),
-        EckGebaeudeTyp.HAFEN, listOf(BauteilTyp.KOHLEMINE, BauteilTyp.FOERSTER, BauteilTyp.ZIEGELBRENNER)),
+    Testreich(listOf(KartenEcke(-56, -16), KartenEcke(-57, -14), KartenEcke(-58, -12), KartenEcke(-59, -10), KartenEcke(-58, -8)),
+        EckGebaeudeTyp.HAFEN, listOf(BauteilTyp.KOHLEMINE, BauteilTyp.FOERSTER, BauteilTyp.SCHREINER, BauteilTyp.ZIEGELBRENNER)),
     Testreich(listOf(KartenEcke(-7, -14), KartenEcke(-9, -14), KartenEcke(-11, -14), KartenEcke(-13, -14), KartenEcke(-14, -16)),
-        EckGebaeudeTyp.BAHNHOF, listOf(BauteilTyp.KOHLEMINE, BauteilTyp.EISENMINE, BauteilTyp.STAHLFABRIK)),
+        EckGebaeudeTyp.BAHNHOF, listOf(BauteilTyp.ACKERBAU, BauteilTyp.WINDMUEHLE, BauteilTyp.BAECKER,
+            BauteilTyp.KOHLEMINE, BauteilTyp.EISENMINE, BauteilTyp.STAHLFABRIK)),
     Testreich(listOf(KartenEcke(-56, 8), KartenEcke(-58, 8), KartenEcke(-59, 6), KartenEcke(-60, 4)),
         EckGebaeudeTyp.BAHNHOF, listOf(BauteilTyp.BOHRTURM, BauteilTyp.RAFFINERIE)),
     Testreich(listOf(KartenEcke(19, 10), KartenEcke(20, 8), KartenEcke(21, 6), KartenEcke(23, 6), KartenEcke(25, 6), KartenEcke(27, 6)),
@@ -29,7 +30,7 @@ internal val testreiche = listOf(
 
 private fun baueTestSpielKarte(): Spielkarte {
     val vorlage = KartenRessourcen.vorlage("eurasien-afrika-5-kontinental.json")
-    val karte = vorlage.alsSpielkarte("testspiel-eurasien-afrika-5-kontinental")
+    val karte = vorlage.alsSpielkarte("testspiel-eurasien-afrika-5-kontinental").copy(nahrungskette = true)
     val ecken = mutableListOf<EckBelegung>()
     val kanten = mutableListOf<KantenBelegung>()
     val felder = mutableListOf<FeldBelegung>()

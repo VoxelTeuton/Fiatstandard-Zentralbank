@@ -13,7 +13,7 @@ class BotHandelsBedarfTest {
         val hex=KartenHexagon(radius=3)
         return SpielZustand(spieler=listOf(
             Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,botProfil=profil,geldkonto=Geld.mark(100),
-                rohstoffe=mapOf(Rohstoff.NAHRUNG to vorrat,Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 30)),
+                rohstoffe=mapOf(Rohstoff.NAHRUNG to vorrat,Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 30)),
             Spieler(fremd,"Lieferant",geldkonto=Geld.mark(100),rohstoffe=ware)),
             rundenzähler=1,aktiverSpieler=bot,naechsteAngebotsNummer=2,marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),

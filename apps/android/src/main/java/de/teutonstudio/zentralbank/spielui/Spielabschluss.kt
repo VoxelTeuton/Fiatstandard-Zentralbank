@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
 internal fun LokalerSpielabschluss(
     stand: SpielZustand,
     historie: List<SpielZustand>,
+    laedt: Boolean = false,
+    weiterspielen: (() -> Unit)? = null,
     freigabe: (Collection<String>, () -> Unit) -> Unit,
 ) {
     val ergebnis = stand.ergebnis ?: return
@@ -34,13 +36,25 @@ internal fun LokalerSpielabschluss(
     val namen = stand.spieler.associate { it.id to it.name }
     // Beim Schließen und bei der Wiederherstellung muss die Person erneut freigeben.
     var sitz by remember(SpielUiReferenz(stand)) { mutableStateOf<SpielerId?>(null) }
+    val archiv = remember(sitz, SpielUiReferenz(stand)) { stand.archiv(sitz) }
     val belege = remember(sitz, SpielUiReferenz(stand)) { sitz?.let { stand.belegeFuer(it) }.orEmpty() }
     val runden = remember(SpielUiReferenz(stand), SpielUiReferenz(historie), sitz) {
         staende.keys + stand.rundenwerte.map { it.runde } +
-            stand.zentralbankGeldschoepfungen.map { it.runde } + belege.map { it.runde }
+            stand.zentralbankGeldschoepfungen.map { it.runde } + belege.map { it.runde } + archiv.vertraege.map { it.runde } +
+            archiv.frieden.map { it.runde } + archiv.aussenhandel.map { it.runde }
     }
     Spielabschluss(ergebnis, namen, runden, stand.zentralbankGeldschoepfungen,
         beiSchliessen = { sitz = null },
+        fortsetzung = if (weiterspielen == null) null else stand.spieler.singleOrNull { it.id == ergebnis.gewinner }?.let { sieger ->
+            {
+                SpielTaste(if (laedt) "Fortsetzung wird geladen …" else "Nur noch eine Runde", Zeichen.Weiter,
+                    Modifier.fillMaxWidth(), betont = true, aktiv = !laedt) {
+                    freigabe(listOf(sieger.name), weiterspielen)
+                }
+                Text("Als ${sieger.name} alleine weiterspielen. Die Fortsetzung erhält einen eigenen Spielstand.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        },
         karte = { runde ->
             staende[runde]?.karte?.let { karte ->
                 RueckblickKarte(SpielUiReferenz(karte)) {
@@ -54,18 +68,48 @@ internal fun LokalerSpielabschluss(
             }
             val id = sitz
             if (id == null) {
-                Text("Eigene Handelsurkunden öffnen", style = MaterialTheme.typography.titleMedium)
-                FlowRow {
-                    stand.spieler.filter { it.steuerung == SpielerSteuerung.MENSCH }.forEach { person ->
-                        TextButton(onClick = { freigabe(listOf(person.name)) { sitz = person.id } }) { Text(person.name) }
-                    }
-                }
+                UrkundenFreigabe(stand, freigabe) { sitz = it }
             } else {
                 TextButton(onClick = { sitz = null }) { Text("Freigabe für ${namen[id]} schließen") }
-                Rundenbelege(belege, runde)
+                Rundenbelege(belege, archiv, runde)
             }
         },
     )
+}
+
+@Composable
+private fun UrkundenFreigabe(
+    stand: SpielZustand,
+    freigabe: (Collection<String>, () -> Unit) -> Unit,
+    beiAuswahl: (SpielerId) -> Unit,
+) {
+    val personen = stand.spieler.filter { it.steuerung == SpielerSteuerung.MENSCH }
+    if (personen.isEmpty()) return Text("Keine persönlichen Urkunden verfügbar.")
+    Text("Eigene Urkunden öffnen", style = MaterialTheme.typography.titleMedium)
+    FlowRow {
+        personen.forEach { person ->
+            TextButton(onClick = { freigabe(listOf(person.name)) { beiAuswahl(person.id) } }) { Text(person.name) }
+        }
+    }
+}
+
+@Composable
+internal fun AbschlussArchiv(stand: SpielZustand, freigabe: (Collection<String>, () -> Unit) -> Unit) {
+    // Freigabe endet beim Verlassen des Reiters und wird nicht im Spielstand gespeichert.
+    var sitz by remember(SpielUiReferenz(stand)) { mutableStateOf<SpielerId?>(null) }
+    val id = sitz
+    if (id == null) BlattBereich {
+        Leseblatt(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                UrkundenFreigabe(stand, freigabe) { sitz = it }
+            }
+        }
+    } else Column {
+        TextButton(onClick = { sitz = null }) {
+            Text("Freigabe für ${stand.spieler.single { it.id == id }.name} schließen")
+        }
+        key(id) { UrkundenInhalt(stand.belegeFuer(id), stand.archiv(id)) }
+    }
 }
 
 @Composable
@@ -73,7 +117,8 @@ internal fun WlanSpielabschluss(sicht: SpielBeobachtung) {
     val ergebnis = sicht.ergebnis ?: return
     val namen = sicht.spieler.associate { it.id to it.name }
     val runden = remember(SpielUiReferenz(sicht)) {
-        setOf(sicht.runde) + sicht.handelsbelege.map { it.runde } +
+        setOf(sicht.runde) + sicht.handelsbelege.map { it.runde } + sicht.anleiheVertraege.map { it.runde } +
+            sicht.kriegsurkunden.map { it.runde } + sicht.aussenhandelsbelege.map { it.runde } +
             sicht.zentralbankGeldschoepfungen.map { it.runde } + sicht.inflationsHistorie.map { it.runde }
     }
     key(sicht.betrachtenderSpieler) {
@@ -88,7 +133,7 @@ internal fun WlanSpielabschluss(sicht: SpielBeobachtung) {
                 sicht.inflationsHistorie.lastOrNull { it.runde == runde }?.let {
                     Text("Preisinflation · ${it.wert.zuProzentString()}")
                 }
-                Rundenbelege(sicht.handelsbelege, runde)
+                Rundenbelege(sicht.handelsbelege, sicht.archiv(), runde)
             },
         )
     }
@@ -103,6 +148,7 @@ private fun Spielabschluss(
     karte: @Composable (Int) -> Unit,
     buchungen: @Composable (Int) -> Unit,
     beiSchliessen: () -> Unit = {},
+    fortsetzung: (@Composable () -> Unit)? = null,
 ) {
     var offen by rememberSaveable(ergebnis) { mutableStateOf(true) }
     var runde by rememberSaveable(ergebnis) { mutableIntStateOf(ergebnis.endRunde) }
@@ -129,6 +175,7 @@ private fun Spielabschluss(
                     Text(if (sieger == null) grund else "Gewonnen · ${namen[sieger] ?: sieger.wert}",
                         style = MaterialTheme.typography.headlineSmall, color = Gold)
                     if (sieger != null) Text(grund)
+                    fortsetzung?.invoke()
                     ergebnis.platzierungen.forEachIndexed { index, id ->
                         val status = if (id in ergebnis.ausgeschiedeneSpieler) " · ausgeschieden" else ""
                         Text("${index + 1}. ${namen[id] ?: id.wert}$status")
@@ -147,7 +194,7 @@ private fun Spielabschluss(
                             }
                         }
                         if (auswahl.size == 1) Text("Für frühere Runden liegt hier kein Verlauf vor.")
-                        Text("Buchungen", style = MaterialTheme.typography.titleMedium)
+                        Text("Zentralbankbuchungen", style = MaterialTheme.typography.titleMedium)
                         val posten = geldschoepfungen.filter { it.runde == runde }
                         if (posten.isEmpty()) Text("Keine Zentralbankbuchungen für diese Runde verfügbar.")
                         posten.forEach { Text("${namen[it.spieler] ?: it.spieler.wert} · ${it.grund} · ${it.betrag.zuMarkString()}") }
@@ -170,13 +217,21 @@ private fun Spielabschluss(
 }
 
 @Composable
-private fun Rundenbelege(belege: List<Handelsbeleg>, runde: Int) {
+private fun Rundenbelege(belege: List<Handelsbeleg>, archiv: AnleihenArchiv, runde: Int) {
+    val auswahl = archiv.copy(fremde = FremdeVertraege(), vertraege = archiv.vertraege.filter { it.runde == runde },
+        aussenhandel = archiv.aussenhandel.filter { it.runde == runde },
+        frieden = archiv.frieden.filter { it.runde == runde })
     val treffer = remember(SpielUiReferenz(belege), runde) { belege.filter { it.runde == runde } }
-    if (treffer.isEmpty()) Text("Keine freigegebenen Handelsurkunden in dieser Runde.")
+    Text("Eigene Urkunden", style = MaterialTheme.typography.titleMedium)
+    val leer = treffer.isEmpty() && auswahl.vertraege.isEmpty() && auswahl.aussenhandel.isEmpty() && auswahl.frieden.isEmpty()
+    if (leer) Text("Keine freigegebenen Urkunden in dieser Runde.")
     treffer.forEach { beleg ->
         Text("${beleg.nummer} · " + beleg.leistungen().joinToString(" / ") { "${it.von} gibt ${it.text}" })
     }
-    if (treffer.isNotEmpty()) key(runde) { ArchivTaste(treffer) }
+    auswahl.vertraege.forEach { Text("${it.titel()} · ${it.anleihe.id.wert} · ${it.preis.zuMarkString()}") }
+    auswahl.frieden.forEach { Text("${it.titel()} · ${it.vertrag.krieg.wert}") }
+    auswahl.aussenhandel.forEach { Text("${it.titel()} · ${it.preis.zuMarkString()}") }
+    if (!leer) key(runde) { ArchivTaste(treffer, auswahl) }
 }
 
 @Composable

@@ -18,6 +18,60 @@ class BotKoordinatorTest {
             steuerung = if (i == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH) },
         zugStatus = ZugStatus(1, bot, ZugPhase.Prozug),
     )
+
+    @Test fun botBestaetigtMilitaersiegNurEinmalUndKannDenFreiwilligenFriedenAblehnen() {
+        for (verbindlich in listOf(true, false)) {
+            val krieg = Konflikt(mensch, bot)
+            val typ = if (verbindlich) EckGebaeudeTyp.HAUPTBAHNHOF else EckGebaeudeTyp.BAHNHOF
+            val sieg = Belagerungssieg(krieg.id, KartenEcke(0, 0), typ, mensch, bot, typ.belagerungsRunden, emptyMap())
+            val s = start(2)
+            val basis = s.copy(spieler = s.spieler.map { if (it.id == bot) it.copy(botProfil = BotProfil.AGGRESSIV) else it },
+                aktiverSpieler = mensch, zugStatus = ZugStatus(5, mensch, ZugPhase.Zug),
+                rundenzähler = 9, konflikte = setOf(krieg), offeneSiege = listOf(sieg)).neuesRegelprofil()
+            val sitzung = GespeichertesSpiel(1, basis, listOf(
+                de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.BelagerungGewonnen(krieg.id))).sitzung()
+            val u = sitzung.zustand.kriegsurkunden.single()
+            sitzung.planungsAktionAnwenden(SpielAktion.KriegsurkundeBeantworten(
+                mensch, u.vertrag.id, u.fassung, zeichen = "M")).getOrThrow()
+            val bots = BotKoordinator(sitzung)
+            assertTrue(bots.schritt())
+            val ergebnis = sitzung.zustand.kriegsurkunden.single()
+            assertEquals(verbindlich, sitzung.zustand.konflikte.isEmpty())
+            if (verbindlich) assertEquals(krieg.teilnehmer, ergebnis.unterschriften.keys)
+            else assertEquals(bot, ergebnis.abgelehntVon)
+            val geladen = sitzung.alsGespeichertesSpiel(1).sitzung()
+            assertFalse(BotKoordinator(geladen).schritt())
+            assertFalse(geladen.botFortschritt.pausiert)
+            assertEquals(ergebnis, geladen.zustand.kriegsurkunden.single())
+        }
+    }
+
+    @Test fun fortsetzenNachLadenReserviertKeinenUngebuchtenErtrag() {
+        val ertrag = mapOf(Rohstoff.BRETTER to 2)
+        val ort = VerwaltungsVerpflichtung(VerwaltungsVerpflichtungId(1, KartenEcke(2, 4)),
+            EckGebaeudeTyp.HAUPTBAHNHOF, emptyMap(), auszahlbarerErtrag = ertrag)
+        val s = SpielSitzung(start().copy(
+            zugStatus = ZugStatus(1, bot, ZugPhase.Zug, ProzugStatus(begonnen = true,
+                verwaltungsVerpflichtungen = listOf(ort))),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(2)),
+        ).neuesRegelprofil())
+        assertTrue(s.zustand.frei(bot).rohstoffe.isEmpty())
+        assertEquals(ertrag, s.vorschauZustand.frei(bot).rohstoffe)
+        assertTrue(s.planAuswertung(bot)!!.verlauf!!.sperren.isEmpty())
+        BotKoordinator(s).pause(true)
+        val geladen = Json.decodeFromString<GespeichertesSpiel>(Json.encodeToString(s.alsGespeichertesSpiel(1))).sitzung()
+        val bots = BotKoordinator(geladen)
+        assertFalse(bots.schritt(interaktiv = true))
+        bots.pause(false)
+        val weiter = bots.schritt(interaktiv = true)
+        assertTrue(geladen.botFortschritt.meldung, weiter)
+        assertFalse(geladen.botFortschritt.pausiert)
+        assertNull(geladen.botFortschritt.handelsblatt)
+        assertTrue(geladen.zustand.handelsAngebote.isEmpty())
+        assertEquals(mensch, geladen.zustand.aktiverSpieler)
+        assertEquals(ertrag, geladen.zustand.frei(bot).rohstoffe)
+    }
+
     @Test fun antwortEinesMenschenBlockiertNurBisZurEntscheidung() {
         val krieg = KriegId("angebot")
         val basis = start().copy(

@@ -9,8 +9,11 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.tan
 
 class SpielbrettModellAssetTest {
     private val sammlung = File("../../assets/3d/spielbrett")
@@ -22,7 +25,13 @@ class SpielbrettModellAssetTest {
         val offshoreManifest = Json.parseToJsonElement(File(sammlung, "offshore_manifest.json").readText()).jsonObject
         val lagerManifest = Json.parseToJsonElement(File(sammlung, "lager_manifest.json").readText()).jsonObject
         val katalogManifest = Json.parseToJsonElement(File(sammlung, "katalog_manifest.json").readText()).jsonObject
-        val kartenAssets = manifest.getValue("assets").jsonArray + spielManifest.getValue("assets").jsonArray +
+        val empfang = Json.parseToJsonElement(File(sammlung, "empfangsgebaeude_manifest.json").readText()).jsonObject
+        val hallen = Json.parseToJsonElement(File(sammlung, "bahnhofshallen_manifest.json").readText()).jsonObject
+        val haefen = Json.parseToJsonElement(File(sammlung, "hafenanlagen_manifest.json").readText()).jsonObject
+        val zug = Json.parseToJsonElement(File(sammlung, "dampfzug_manifest.json").readText()).jsonObject
+        val kartenAssets = zug.getValue("assets").jsonArray + haefen.getValue("assets").jsonArray +
+            empfang.getValue("assets").jsonArray + hallen.getValue("assets").jsonArray +
+            manifest.getValue("assets").jsonArray + spielManifest.getValue("assets").jsonArray +
             offshoreManifest.getValue("assets").jsonArray + lagerManifest.getValue("assets").jsonArray +
             katalogManifest.getValue("assets").jsonArray
         assertEquals(kartenAssets.size, SpielbrettModellAsset.entries.size)
@@ -37,11 +46,37 @@ class SpielbrettModellAssetTest {
                 assertEquals(asset.name, soll, ist, 0.00001f)
             }
         }
-        BauteilTyp.entries.forEach { assertEquals(it.name, SpielbrettModellAsset.fuerBauteil(it).name) }
-        Rohstoff.entries.forEach { assertEquals("ROHSTOFF_${it.name}", SpielbrettModellAsset.fuerRohstoff(it).name) }
+        BauteilTyp.entries.forEach {
+            assertEquals(if (it == BauteilTyp.ACKERBAU) "FELD" else it.name, SpielbrettModellAsset.fuerBauteil(it).name)
+        }
+        Rohstoff.entries.forEach {
+            val name = if (it == Rohstoff.GETREIDE) "WEIZEN" else it.name
+            assertEquals("ROHSTOFF_$name", SpielbrettModellAsset.fuerRohstoff(it).name)
+        }
         GelaendeTyp.entries.forEach { assertEquals("GELAENDE_${it.name}", SpielbrettModellAsset.fuerGelaende(it).name) }
         VorkommensArt.entries.forEach { assertEquals("VORKOMMEN_${it.name}", SpielbrettModellAsset.fuerVorkommen(it).name) }
         SpielObjektForm.entries.forEach { assertNotNull(SpielbrettModellAsset.fuerForm(it)) }
+    }
+
+    @Test
+    fun empfangsgebaeudeBehaltenDenBaukoerperOhneDasFesteKataloggleis() {
+        for (typ in listOf(BauteilTyp.BAHNHOF, BauteilTyp.GROSSBAHNHOF, BauteilTyp.HAUPTBAHNHOF)) {
+            val katalog = SpielbrettModellAsset.fuerBauteil(typ)
+            val spiel = katalog.ohneFestesGleis()
+            assertNotEquals(katalog, spiel)
+            fun punkte(asset: SpielbrettModellAsset): Set<List<Int>> {
+                val glb = GlbLeser(File(sammlung, "glb/${asset.datei}"))
+                return glb.meshes.flatMap { mesh ->
+                    mesh.getValue("primitives").jsonArray.flatMap { primitive ->
+                        val position = primitive.jsonObject.getValue("attributes").jsonObject.getValue("POSITION")
+                        glb.vektoren(position.jsonPrimitive.int)
+                    }
+                }.filter { asset == spiel || it.z < 0.38f }
+                    .map { p -> listOf(p.x, p.y, p.z).map { Math.round(it * 10000f) } }.toSet()
+            }
+            // Im Katalog beginnt die erste Schwelle bei +0,39 m, der Sockel endet bei +0,345 m.
+            assertEquals(typ.name, punkte(katalog), punkte(spiel))
+        }
     }
 
     @Test
@@ -142,12 +177,159 @@ class SpielbrettModellAssetTest {
         }
     }
 
+    @Test
+    fun jedeGleishalleHatNurAnDenBelegtenKantenFreieTore() {
+        val hallen = SpielbrettModellAsset.entries.filter { it.name.removePrefix("HALLE_").toIntOrNull() != null }
+        assertEquals(13, hallen.size)
+        val speicher = SpielbrettModellAsset.entries.filter { it.name.startsWith("SPEICHER_") }
+        assertEquals(14, speicher.size)
+        for (halle in hallen + speicher) {
+            val maske = halle.name.substringAfter('_').toInt()
+            val modell = GlbLeser(File(sammlung, "glb/${halle.datei}"))
+            val dreiecke = modell.dreiecke()
+            for (seite in 0..5) {
+                val winkel = Math.toRadians(seite * 60.0)
+                val c = cos(winkel).toFloat()
+                val s = sin(winkel).toFloat()
+                // Dreiecke quer zur Zufahrt projizieren, nur die vordere Gebäudehälfte prüfen.
+                // Selbst beim kleinsten Maßstab 0,9 muss das Gleisbett von +/-0,14 m frei sein.
+                fun versperrt(quer: Float, y: Float) = dreiecke.any { dreieck ->
+                    if (dreieck.all { it.x * c - it.z * s < 0.20f }) return@any false
+                    fun seiteVon(a: GelaendeMeshVektor, b: GelaendeMeshVektor): Float {
+                        val ax = a.x * s + a.z * c
+                        val bx = b.x * s + b.z * c
+                        return (bx - ax) * (y - a.y) - (b.y - a.y) * (quer - ax)
+                    }
+                    val (a, b, d) = dreieck
+                    val u = seiteVon(a, b)
+                    val v = seiteVon(b, d)
+                    val w = seiteVon(d, a)
+                    abs(u + v + w) > 0.0000001f && (minOf(u, v, w) >= 0f || maxOf(u, v, w) <= 0f)
+                }
+                val wand = maske and (1 shl seite) == 0
+                for (y in listOf(0.018f, 0.085f, 0.19f)) {
+                    for (quer in listOf(-0.156f, -0.075f, 0f, 0.075f, 0.156f)) {
+                        assertEquals("$halle Seite $seite bei $quer/$y", wand, versperrt(quer, y))
+                    }
+                }
+                assertTrue("$halle ohne Torsturz", versperrt(0f, 0.336f))
+            }
+        }
+    }
+
+    private fun lichtpunkte(asset: SpielbrettModellAsset): List<GelaendeMeshVektor> {
+        val modell = GlbLeser(File(sammlung, "glb/${asset.datei}"))
+        val materialien = modell.json.getValue("materials").jsonArray
+        val glas = modell.meshes.single().getValue("primitives").jsonArray.single {
+            val index = it.jsonObject.getValue("material").jsonPrimitive.int
+            materialien[index].jsonObject.getValue("name").jsonPrimitive.content == "Licht"
+        }.jsonObject
+        return modell.vektoren(glas.getValue("attributes").jsonObject.getValue("POSITION").jsonPrimitive.int)
+    }
+
+    @Test fun panzerrohrEndetAmStartDerSchussbahn() {
+        val glb = GlbLeser(File(sammlung, "glb/panzer.glb"))
+        val turm = glb.json.getValue("nodes").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "Panzerturm" }
+        val pivot = turm.getValue("translation").jsonArray.map { it.jsonPrimitive.float }
+        assertEquals(TURM_X, pivot[0], .0001f)
+        assertEquals(TURM_Y, pivot[1], .0001f)
+        assertEquals(0f, pivot[2], .0001f)
+        val mesh = glb.meshes[turm.getValue("mesh").jsonPrimitive.int]
+        val punkte = mesh.getValue("primitives").jsonArray.flatMap {
+            glb.vektoren(it.jsonObject.getValue("attributes").jsonObject.getValue("POSITION").jsonPrimitive.int)
+        }
+        assertEquals(ROHR_LAENGE, punkte.maxOf { it.x }, .0001f)
+        val muendung = punkte.filter { abs(it.x - ROHR_LAENGE) < .0001f }
+        assertEquals(ROHR_HOEHE, pivot[1] + muendung.map { it.y }.average().toFloat(), .0001f)
+        assertEquals(0f, muendung.map { it.z }.average().toFloat(), .0001f)
+    }
+
+    @Test fun loklichtBeginntMittigAnDerVorderseiteDerLaterne() {
+        val punkte = lichtpunkte(SpielbrettModellAsset.DAMPFLOK)
+        assertEquals(punkte.maxOf { it.x }, LOKLICHT_FRONT, .00001f)
+        assertEquals((punkte.minOf { it.y } + punkte.maxOf { it.y }) / 2f, LOKLICHT_HOEHE, .00001f)
+        assertEquals(0f, (punkte.minOf { it.z } + punkte.maxOf { it.z }) / 2f, .00001f)
+    }
+
+    @Test fun untererLichtkegelBleibtBeiJederDrehungUeberBeidenKraenen() {
+        val punkte = lichtpunkte(SpielbrettModellAsset.HAFEN_FEUER)
+        assertEquals((punkte.minOf { it.y } + punkte.maxOf { it.y }) / 2f, HAFENLICHT_GLASHOEHE, .00001f)
+
+        val dach = SpielbrettModellAsset.entries.filter { it.name.startsWith("SPEICHER_") }.minOf { it.hoehe }
+        val quelle = dach + HAFENLICHT_GLASHOEHE - HAFENLICHT_VORSPRUNG * HAFENLICHT_GEFAELLE
+        val gefaelle = tan(atan(HAFENLICHT_GEFAELLE) + HAFENLICHT_AUSSENWINKEL)
+        val kante = KartenKante.zwischen(KartenEcke(0, 0), KartenEcke(2, 0))
+        for (rechts in listOf(false, true)) for (kurz in listOf(false, true)) {
+            val kai = Hafenkai(kante, BrettPunkt(1f, 0f), rechts, kran = true, kurz = kurz)
+            // Bei voller Drehung bestimmt allein die Entfernung zur Turmachse die tiefste Strahlhöhe.
+            val abstand = GlbLeser(File(sammlung, "glb/${kai.modell.datei}")).dreiecke().flatten().minOf { p ->
+                val radius = hypot(p.x * kai.laengsfaktor + kai.modellVersatz.x, p.z + kai.modellVersatz.z)
+                quelle - (radius - HAFENLICHT_VORSPRUNG) * gefaelle - p.y
+            }
+            assertTrue("${kai.modell}, kurz=$kurz, Abstand zum Licht $abstand", abstand > .03f)
+        }
+    }
+
+    @Test fun echteKaikantenLassenDemFrachterPlatzBisUnterBeideAusleger() {
+        val schiff = SpielbrettModellAsset.FRACHTSCHIFF
+        val rumpf = GlbLeser(File(sammlung, "glb/${schiff.datei}")).dreiecke().flatten()
+        val faktor = FRACHTER_LAENGE / schiff.breite
+        val halbeBreite = rumpf.maxOf { abs(it.z) } * faktor
+        val hoehe = rumpf.maxOf { it.y } * faktor + WASSER_DREIECK_HOEHE - (OBJEKT_BASIS_HOEHE - .012f)
+        for (rechts in listOf(false, true)) for (kran in listOf(false, true)) {
+            val kai = Hafenkai(KartenKante.zwischen(KartenEcke(0, 0), KartenEcke(2, 0)),
+                BrettPunkt(1f, 0f), rechts, kran)
+            val dreiecke = GlbLeser(File(sammlung, "glb/${kai.modell.datei}")).dreiecke()
+            val punkte = dreiecke.flatten()
+            for (steg in listOf(kai, kai.copy(kurz = true))) {
+                val kopf = punkte.maxOf { it.x } * steg.laengsfaktor + steg.modellVersatz.x
+                assertTrue(steg.liegeabstand - halbeBreite > kopf)
+                assertTrue(steg.liegeabstand - rumpf.maxOf { abs(it.x) } * faktor > .5f)
+            }
+            assertTrue(punkte.minOf { it.y } + OBJEKT_BASIS_HOEHE - .012f < WASSER_DREIECK_HOEHE)
+            assertTrue(punkte.maxOf { it.x } < GRUNDDREIECK_SEITENLAENGE / 2f)
+            val seite = if (rechts) 1f else -1f
+            // Auch Dreiecke mit einer hochliegenden Spitze müssen den Korridor freihalten.
+            for (flaeche in dreiecke) {
+                assertTrue("${kai.modell} ragt in die Fahrspur", flaeche.all { it.y > hoehe } ||
+                    flaeche.all { it.z * seite > halbeBreite })
+                assertTrue("${kai.modell} ragt in die Nachbarspur",
+                    flaeche.all { it.x * .8660254f - it.z * seite * .5f > halbeBreite })
+            }
+            val abstand = punkte.filter { it.y < hoehe }.minOf { it.z * seite } - halbeBreite
+            assertTrue("Abstand am Fender $abstand", abstand in 0.005f..0.025f)
+            assertEquals(kran, punkte.any { abs(it.z) < .02f && it.y > hoehe })
+        }
+    }
+
     private class GlbLeser(datei: File) {
         private val bytes = datei.readBytes()
         private val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         private val jsonLaenge = buffer.getInt(12)
         val json = Json.parseToJsonElement(bytes.copyOfRange(20, 20 + jsonLaenge).decodeToString()).jsonObject
         val meshes = json.getValue("meshes").jsonArray.map { it.jsonObject }
+        fun dreiecke(): List<List<GelaendeMeshVektor>> = meshes.flatMap { mesh ->
+            mesh.getValue("primitives").jsonArray.flatMap { eintrag ->
+                val primitive = eintrag.jsonObject
+                val punkte = vektoren(primitive.getValue("attributes").jsonObject.getValue("POSITION").jsonPrimitive.int)
+                val index = primitive.getValue("indices").jsonPrimitive.int
+                val accessor = json.getValue("accessors").jsonArray[index].jsonObject
+                val view = json.getValue("bufferViews").jsonArray[accessor.getValue("bufferView").jsonPrimitive.int].jsonObject
+                val start = 28 + jsonLaenge + (view["byteOffset"]?.jsonPrimitive?.int ?: 0) +
+                    (accessor["byteOffset"]?.jsonPrimitive?.int ?: 0)
+                val typ = accessor.getValue("componentType").jsonPrimitive.int
+                List(accessor.getValue("count").jsonPrimitive.int) { i ->
+                    punkte[when (typ) {
+                        5121 -> buffer.get(start + i).toInt() and 255
+                        5123 -> buffer.getShort(start + 2 * i).toInt() and 65535
+                        5125 -> buffer.getInt(start + 4 * i)
+                        else -> error("Unbekannter Indextyp $typ")
+                    }]
+                }.chunked(3)
+            }
+        }
+
         fun vektoren(index: Int): List<GelaendeMeshVektor> {
             val accessor = json.getValue("accessors").jsonArray[index].jsonObject
             val view = json.getValue("bufferViews").jsonArray[accessor.getValue("bufferView").jsonPrimitive.int].jsonObject
@@ -182,7 +364,7 @@ class SpielbrettModellAssetTest {
                 else -> GelaendeTyp.EBENE
             }
             val karte = Spielkarte(
-                id = "modelle", name = "Modelle", hexagon = KartenHexagon(radius = 5),
+                id = "modelle", name = "Modelle", nahrungskette = true, hexagon = KartenHexagon(radius = 5),
                 gelaendefelder = if (bauteil == BauteilTyp.ANGLER) teich.positionen.map { Landfeld(it, GelaendeTyp.EBENE) } else listOf(Landfeld(feld, terrain)),
                 spezialfelder = if (bauteil == BauteilTyp.ANGLER) listOf(teich) else emptyList(),
                 vorkommen = vorkommen?.let { listOf(RohstoffVorkommen(feld, it)) }.orEmpty(),

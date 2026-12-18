@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.spielbrett
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -31,8 +32,8 @@ data class BetrachtungsTransformation(
             "zoom muss endlich und mindestens $MIN_ZOOM sein."
         }
         require(azimutGrad.isFinite()) { "azimutGrad muss endlich sein." }
-        require(neigungGrad.isFinite() && neigungGrad in MIN_NEIGUNG_GRAD..MAX_NEIGUNG_GRAD) {
-            "neigungGrad muss zwischen $MIN_NEIGUNG_GRAD und $MAX_NEIGUNG_GRAD liegen."
+        require(neigungGrad in MIN_NEIGUNG_GRAD..MAX_NEIGUNG_GRAD || neigungGrad == DRAUFSICHT_GRAD) {
+            "Ungültige Kameraneigung: $neigungGrad"
         }
         require(fokusX.isFinite() && fokusZ.isFinite()) { "Der Kamera-Fokus muss endlich sein." }
     }
@@ -42,8 +43,12 @@ data class BetrachtungsTransformation(
         const val MAX_ZOOM = 5f
         const val MIN_NEIGUNG_GRAD = 8f
         const val MAX_NEIGUNG_GRAD = 82f
+        const val DRAUFSICHT_GRAD = 90f
     }
 }
+
+/** Die Partie teilt die aktive Kamera mit dem Brett, auch während der WLAN-Startaufstellung. */
+internal val LocalPartieKamera = compositionLocalOf<BetrachtungsTransformationsStatus?> { null }
 
 /**
  * Beobachtbarer, von UI und Gesten gemeinsam verwendeter Status der Spielbrett-Kamera.
@@ -65,6 +70,8 @@ class BetrachtungsTransformationsStatus(
 
     var neigungGrad by mutableFloatStateOf(startTransformation.neigungGrad)
         private set
+
+    val istDraufsicht: Boolean get() = neigungGrad == BetrachtungsTransformation.DRAUFSICHT_GRAD
 
     var fokusX by mutableFloatStateOf(startTransformation.fokusX)
         private set
@@ -99,6 +106,7 @@ class BetrachtungsTransformationsStatus(
             "Drehwinkel muessen endlich sein."
         }
         azimutGrad = normalisiereGrad(azimutGrad + azimutDeltaGrad)
+        if (istDraufsicht) return
         neigungGrad = (neigungGrad + neigungsDeltaGrad).coerceIn(
             BetrachtungsTransformation.MIN_NEIGUNG_GRAD,
             BetrachtungsTransformation.MAX_NEIGUNG_GRAD,
@@ -115,12 +123,9 @@ class BetrachtungsTransformationsStatus(
         vorwaerts: Float,
     ) {
         require(rechts.isFinite() && vorwaerts.isFinite()) { "Verschiebungen muessen endlich sein." }
-        val azimut = Math.toRadians(azimutGrad.toDouble())
-        val sinAzimut = sin(azimut).toFloat()
-        val cosAzimut = cos(azimut).toFloat()
-
-        fokusX += rechts * cosAzimut - vorwaerts * sinAzimut
-        fokusZ += -rechts * sinAzimut - vorwaerts * cosAzimut
+        val versatz = kartenVersatz(rechts, -vorwaerts, azimutGrad)
+        fokusX += versatz.x
+        fokusZ += versatz.z
     }
 
     /**
@@ -179,7 +184,7 @@ private val BetrachtungsTransformationsStatusSaver =
         save = { status ->
             listOf(
                 status.zoom,
-                status.azimutGrad,
+                if (status.istDraufsicht) rastwinkel(status.azimutGrad) else status.azimutGrad,
                 status.neigungGrad,
                 status.fokusX,
                 status.fokusZ,
@@ -201,5 +206,13 @@ private val BetrachtungsTransformationsStatusSaver =
 private fun BetrachtungsTransformation.normalisiert() = copy(
     azimutGrad = normalisiereGrad(azimutGrad),
 )
+
+/** Bildschirmachsen rechts/unten in die gedrehte XZ-Ebene des Bretts abbilden. */
+internal fun kartenVersatz(rechts: Float, unten: Float, azimutGrad: Float): BrettPunkt {
+    val winkel = Math.toRadians(azimutGrad.toDouble())
+    val s = sin(winkel).toFloat()
+    val c = cos(winkel).toFloat()
+    return BrettPunkt(rechts * c + unten * s, -rechts * s + unten * c)
+}
 
 private fun normalisiereGrad(winkel: Float): Float = ((winkel % 360f) + 360f) % 360f

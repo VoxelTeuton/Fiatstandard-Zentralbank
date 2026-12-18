@@ -15,14 +15,14 @@ class BotGeldReserveTest {
         val anleihe=Anleihe(AnleiheId("zahlung"),bot,Geld.mark(100),1000,2,emissionsRunde=0)
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,geldkonto=konto,
             rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),
-            Spieler(mensch,"Lieferant",geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.HOLZ to 5,Rohstoff.NAHRUNG to 3))),
+            Spieler(mensch,"Lieferant",geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.BRETTER to 5,Rohstoff.NAHRUNG to 3))),
             rundenzähler=runde,aktiverSpieler=bot,anleihen=mapOf(anleihe.id to anleihe),bankAnleihen=listOf(anleihe.id),
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             karte=Spielkarte(id="geldreserve",name="Geldreserve",hexagon=hex,gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) },
                 belegung=KartenBelegung(ecken=listOf(EckBelegung(KartenEcke(0,0),EckGebaeudeTyp.HAUPTBAHNHOF,bot)))))
     }
-    private fun kauf(s: SpielZustand,r: Rohstoff=Rohstoff.HOLZ,q: Int=1,preis: Geld=Geld.mark(q.toLong())): SpielZustand =
+    private fun kauf(s: SpielZustand,r: Rohstoff=Rohstoff.BRETTER,q: Int=1,preis: Geld=Geld.mark(q.toLong())): SpielZustand =
         s.copy(naechsteAngebotsNummer=2,handelsAngebote=listOf(HandelsAngebot(HandelsAngebotId(1),mensch,bot,
             angeboteneRohstoffe=mapOf(r to q),geforderterGeldbetrag=preis,erstelltInZug=1,erstelltInRunde=s.rundenzähler)))
     @Test fun freiwilligerKaufErhaeltDieNaechsteRueckzahlungUndDieEngineFuehrtSieAus() {
@@ -81,7 +81,7 @@ class BotGeldReserveTest {
         assertTrue(BotHandelsPakete.erzeugen(s,bot).isEmpty())
         val mehr=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.mark(103)) else it })
         val paket=BotHandelsPakete.erzeugen(mehr,bot).single()
-        assertEquals(mapOf(Rohstoff.HOLZ to 3),paket.geforderteRohstoffe)
+        assertEquals(mapOf(Rohstoff.BRETTER to 3),paket.geforderteRohstoffe)
         assertEquals(Geld.mark(3),paket.angebotenerGeldbetrag)
     }
 }

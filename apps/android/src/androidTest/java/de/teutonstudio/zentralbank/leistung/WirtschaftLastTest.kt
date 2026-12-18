@@ -151,7 +151,7 @@ class WirtschaftLastTest {
         compose.setContent { CZBOracleRechnerTheme(darkTheme = false) { zeigeMarktplatz(spiel, listenZustand = listenZustand) } }
         val grid = compose.onNode(hasScrollToIndexAction())
         compose.onNodeWithText("Innenbilanz").performClick()
-        compose.onNodeWithText("holz").performScrollTo().performClick()
+        compose.onNodeWithText("bretter").performScrollTo().performClick()
         val chart = compose.onNodeWithTag("markt_diagramm", useUnmergedTree = true)
         chart.performScrollTo()
         val vorherZoom = chart.fetchSemanticsNode().config[MarktDiagrammZoom]
@@ -167,7 +167,7 @@ class WirtschaftLastTest {
         val scroll = chart.fetchSemanticsNode().config[MarktDiagrammScroll]
         val reihen = chart.fetchSemanticsNode().config[MarktDiagrammReihen]
         assertTrue("Horizontales Verschieben muss tatsächlich scrollen", scroll > 0f)
-        assertTrue("Holz muss ausgeblendet sein", "rohstoff:HOLZ" !in reihen)
+        assertTrue("Bretter muss ausgeblendet sein", "rohstoff:BRETTER" !in reihen)
         grid.performScrollToIndex(Bauteil.entries.count())
         compose.onAllNodesWithTag("markt_diagramm", useUnmergedTree = true).assertCountEquals(0)
         grid.performScrollToIndex(0)

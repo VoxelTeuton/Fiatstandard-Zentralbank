@@ -237,6 +237,7 @@ private fun findeJuristischePerson(name: String, spieler: List<Spieler>): Jurist
 
 private fun String.zuRohstoffOderFehler(): Rohstoffe {
     val text = trim()
+    if (text.equals("weizen", ignoreCase = true)) return Rohstoffe.GETREIDE
     return Rohstoffe.entries.firstOrNull { it.name == text || it.str == text }
         ?: error("Unbekannter Rohstoff: $text")
 }
@@ -250,6 +251,7 @@ private fun String.zuBauteilOderFehler(): Bauteil {
 
 private fun String.zuWirtschaftsregionOderFehler(): Wirtschaftsregionen {
     val text = trim()
+    if (text.equals("feld", ignoreCase = true)) return Wirtschaftsregionen.ACKERBAU
     return Wirtschaftsregionen.entries.firstOrNull { it.name == text || it.str == text }
         ?: error("Unbekannte Wirtschaftsregion: $text")
 }

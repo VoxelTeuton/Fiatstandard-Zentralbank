@@ -17,10 +17,10 @@ object TestSpiel : Spiel(
                 änderung(clara, kontrolle = kontroll(Wirtschaftsregionen.GESCHÄFTSBANK to 1)),
             ),
             handelDaten = setOf(
-                rohstoff(anna, bernd, 8, 2, Rohstoffe.HOLZ),
+                rohstoff(anna, bernd, 8, 2, Rohstoffe.BRETTER),
                 rohstoff(eva, anna, 9, 3, Rohstoffe.NAHRUNG),
                 rohstoff(clara, david, 4, 1, Rohstoffe.LEHM),
-                rohstoff(Ausland, anna, 12, 2, Rohstoffe.HOLZ),
+                rohstoff(Ausland, anna, 12, 2, Rohstoffe.BRETTER),
             ),
             konfliktDaten = emptySet(),
         )
@@ -62,7 +62,7 @@ object TestSpiel : Spiel(
                 änderung(david, kontrolle = kontroll(Wirtschaftsregionen.GESCHÄFTSBANK to 1)),
             ),
             handelDaten = setOf(
-                rohstoff(anna, eva, 9, 2, Rohstoffe.HOLZ),
+                rohstoff(anna, eva, 9, 2, Rohstoffe.BRETTER),
                 rohstoff(bernd, david, 13, 1, Rohstoffe.DIESEL),
                 rohstoff(Ausland, eva, 15, 3, Rohstoffe.NAHRUNG),
                 Anleihenhandel(anna, eva, anleiheAnna1, 80.toZahlungsmittel()),
@@ -121,7 +121,7 @@ object TestSpiel : Spiel(
             ),
             handelDaten = setOf(
                 rohstoff(eva, david, 8, 2, Rohstoffe.NAHRUNG),
-                rohstoff(anna, bernd, 10, 2, Rohstoffe.HOLZ),
+                rohstoff(anna, bernd, 10, 2, Rohstoffe.BRETTER),
                 rohstoff(Ausland, david, 14, 1, Rohstoffe.DIESEL),
                 Anleihenhandel(david, anna, anleiheDavid1, 70.toZahlungsmittel()),
             ),
@@ -196,7 +196,7 @@ object TestSpiel : Spiel(
                 änderung(clara, kontrolle = kontroll(Wirtschaftsregionen.GESCHÄFTSBANK to 1)),
             ),
             handelDaten = setOf(
-                rohstoff(anna, eva, 12, 3, Rohstoffe.HOLZ),
+                rohstoff(anna, eva, 12, 3, Rohstoffe.BRETTER),
                 rohstoff(bernd, clara, 14, 1, Rohstoffe.EISEN),
                 rohstoff(eva, david, 10, 2, Rohstoffe.NAHRUNG),
                 rohstoff(Ausland, clara, 20, 2, Rohstoffe.ROHÖL),
@@ -258,7 +258,7 @@ private val startWarenkorb = Rohstoffe.anzahl(
     nahrung = 3,
     lehm = 2,
     ziegel = 2,
-    holz = 3,
+    bretter = 3,
     rohöl = 1,
     diesel = 1,
     kohle = 2,

@@ -16,11 +16,11 @@ class BotProduktionsVorratTest {
         val leer=Spielkarte(formatVersion=3,id="produktionsvorrat",name="Produktionsvorrat",hexagon=hex,
             gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
         val gebiet=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(0,0),3).sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
-        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER)+
+        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER,BauteilTyp.SCHREINER)+
             if(raffinerie) listOf(BauteilTyp.RAFFINERIE) else emptyList()
         val gesetzt=gebiet.zip(typen).toMap(); val platz=gebiet[typen.size]
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
                 Rohstoff.ROHOEL to 20,Rohstoff.SCHWEROEL to schweroel,Rohstoff.DIESEL to 6)),Spieler(mensch,"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,if(gesetzt[it]==BauteilTyp.FOERSTER) GelaendeTyp.WALD else GelaendeTyp.EBENE) },
@@ -78,20 +78,23 @@ class BotProduktionsVorratTest {
         assertEquals(20,gebaut.spieler.first().rohstoffe[Rohstoff.ROHOEL])
         assertEquals(0,gebaut.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
     }
-    @Test fun vierTatsaechlicheHaefenRechtfertigenMehrAlsSechsSchweroel() {
+    @Test fun vierGrosshaefenRechtfertigenMehrAlsSechsSchweroel() {
         var s=start(schweroel=14).first.let { it.copy(spieler=it.spieler.map { p -> if(p.id==bot)
-            p.copy(rohstoffe=p.rohstoffe+mapOf(Rohstoff.HOLZ to 40,Rohstoff.ZIEGEL to 30,Rohstoff.STAHL to 40)) else p }) }
+            p.copy(rohstoffe=p.rohstoffe+mapOf(Rohstoff.BRETTER to 40,Rohstoff.ZIEGEL to 30,Rohstoff.STAHL to 48)) else p }) }
         for((dx,dy) in listOf(2 to 0,-2 to 0,1 to 2,-1 to -2)) {
             for(i in 0..5) s=engine.anwenden(s,SpielAktion.SchieneBauen(bot,
                 KartenKante.zwischen(KartenEcke(dx*i,dy*i),KartenEcke(dx*(i+1),dy*(i+1))))).getOrThrow().zustand
             val ecke=KartenEcke(dx*6,dy*6)
             s=engine.anwenden(s,SpielAktion.EckGebaeudeBauen(bot,ecke,EckGebaeudeTyp.HAFEN)).getOrThrow().zustand
+            s=engine.anwenden(s,SpielAktion.EckGebaeudeAufwerten(bot,ecke,EckGebaeudeTyp.GROSSHAFEN)).getOrThrow().zustand
         }
         val begonnen=naechsterProzug(s)
-        assertEquals(10,begonnen.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
+        assertEquals(6,begonnen.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
         val fertig=prozugBeenden(begonnen)
-        assertEquals(12,fertig.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
-        assertEquals(16,fertig.spieler.first().rohstoffe[Rohstoff.ROHOEL])
+        // Vier Großhäfen verbrauchen acht Schweröl. Die Raffinerie nutzt alle drei Läufe.
+        assertEquals(9,fertig.spieler.first().rohstoffe[Rohstoff.SCHWEROEL])
+        assertEquals(14,fertig.spieler.first().rohstoffe[Rohstoff.ROHOEL])
+        assertEquals(12,fertig.spieler.first().rohstoffe[Rohstoff.DIESEL])
     }
     @Test fun vollerRohstoffvorratOhneVerbraucherVerhindertZusaetzlicheFoerderung() {
         val (s,feld)=start(raffinerie=false)
@@ -145,10 +148,10 @@ class BotProduktionsVorratTest {
             if(it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE)) it.copy(zustand=AnlagenZustand.ZERSTOERT) else it })))
         assertNotNull(BotBauPlaner(ohneKohle,ohneKohle.spieler.first()).bewerten(
             SpielAktion.AnlageErrichten(bot,feld,FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE))))
-        val holz=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(botProfil=BotProfil.WIRTSCHAFTSORIENTIERT,
-            rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 20)) else it },
+        val bretter=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(botProfil=BotProfil.WIRTSCHAFTSORIENTIERT,
+            rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 20)) else it },
             karte=k.copy(gelaendefelder=k.gelaendefelder.map { if(it.position==feld) it.copy(gelaende=GelaendeTyp.WALD) else it }))
-        assertNotNull(BotBauPlaner(holz,holz.spieler.first()).bewerten(
+        assertNotNull(BotBauPlaner(bretter,bretter.spieler.first()).bewerten(
             SpielAktion.AnlageErrichten(bot,feld,FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER))))
     }
 }

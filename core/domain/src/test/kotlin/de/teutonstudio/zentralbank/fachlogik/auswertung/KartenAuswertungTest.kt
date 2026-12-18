@@ -399,8 +399,8 @@ class KartenAuswertungTest {
 
         assertEquals(mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1), bedarf[EckGebaeudeTyp.BAHNHOF])
         assertEquals(mapOf(Rohstoff.NAHRUNG to 2, Rohstoff.KOHLE to 2), bedarf[EckGebaeudeTyp.GROSSBAHNHOF])
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.SCHWEROEL to 1), bedarf[EckGebaeudeTyp.HAFEN])
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 2, Rohstoff.SCHWEROEL to 2), bedarf[EckGebaeudeTyp.GROSSHAFEN])
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1, Rohstoff.SCHWEROEL to 1), bedarf[EckGebaeudeTyp.HAFEN])
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 2, Rohstoff.KOHLE to 2, Rohstoff.SCHWEROEL to 2), bedarf[EckGebaeudeTyp.GROSSHAFEN])
         assertEquals(mapOf(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 3), bedarf[EckGebaeudeTyp.HAUPTBAHNHOF])
     }
 

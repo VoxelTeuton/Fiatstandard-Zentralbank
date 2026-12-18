@@ -36,13 +36,24 @@ enum class Rohstoff {
     NAHRUNG,
     LEHM,
     ZIEGEL,
-    HOLZ,
+    // Bestehende Bestände, Preise und Verträge bleiben als Baustoff erhalten.
+    @OptIn(ExperimentalSerializationApi::class)
+    @kotlinx.serialization.json.JsonNames("HOLZ")
+    BRETTER,
     ROHOEL,
     SCHWEROEL,
     DIESEL,
     KOHLE,
     STAHL,
     EISEN,
+    FLEISCH,
+    WOLLE,
+    FISCH,
+    @OptIn(ExperimentalSerializationApi::class)
+    @kotlinx.serialization.json.JsonNames("WEIZEN")
+    GETREIDE,
+    MEHL,
+    STAMM,
 }
 
 @Serializable
@@ -62,6 +73,9 @@ enum class SpielerSteuerung { MENSCH, BOT }
 enum class BotProfil { VORSICHTIG, WIRTSCHAFTSORIENTIERT, AGGRESSIV }
 
 @Serializable
+data class AutomatikBetrieb(val feld: KartenFeld, val typ: BauteilTyp)
+
+@Serializable
 data class Spieler(
     val id: SpielerId,
     val name: String,
@@ -79,6 +93,9 @@ data class Spieler(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val farbe: SpielerFarbe? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val automatik: Set<AutomatikBetrieb> = emptySet(),
 )
 
 @JvmInline
@@ -96,6 +113,9 @@ data class Anleihe(
     val emissionsRunde: Int = 0,
     val faelligkeitsRunde: Int = emissionsRunde + laufzeitRunden + 1,
     val geleisteteZinszahlungen: Int = 0,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val emittentenZeichen: String = "",
 ) {
     init {
         require(laufzeitRunden > 0) { "Laufzeit muss positiv sein." }
@@ -137,7 +157,7 @@ data class SpielZustand(
     /** Preisstand vor dem ersten Geschäft der laufenden Runde. */
     val rundenStartMarktpreise: Map<Rohstoff, Geld> = marktpreise,
     val leitzins: Basispunkte = Basispunkte.NULL,
-    /** Einzelpreise der laufenden Runde; daraus entstehen die Preise der Folgerunde. */
+    /** Einzelpreise aus alten Spielständen, bis zur ersten Runde mit Umsatz und Menge. */
     val marktpreisBeobachtungen: Map<Rohstoff, List<Geld>> = emptyMap(),
     val geldpolitik: Geldpolitik = Geldpolitik(),
     val rundenwerte: List<Rundenwerte> = emptyList(),
@@ -149,6 +169,9 @@ data class SpielZustand(
     val preisHistorie: List<PreisSnapshot> = emptyList(),
     /** Kumulierte Außenhandelsbilanz je Runde für Salden und Diagramme. */
     val aussenhandelsHistorie: List<AussenhandelsBilanz> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val zugHandel: Map<SpielerId, Handelsmengen> = emptyMap(),
     val ausgeschiedeneSpieler: Set<SpielerId> = emptySet(),
     val ausscheidensReihenfolge: List<SpielerId> = emptyList(),
     val ergebnis: SpielErgebnis? = null,
@@ -189,22 +212,62 @@ data class SpielZustand(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val dualzugRegelnAktiv: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val einzelzug: Boolean = false,
+    @kotlinx.serialization.Transient
+    val entwurf: de.teutonstudio.zentralbank.fachlogik.planung.ZugRechnung? = null,
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val flotte: List<Frachter> = emptyList(),
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val handelsbelege: List<Handelsbeleg> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val letzteLandschlachten: List<Landschlacht> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val anleiheVertraege: List<AnleiheVertrag> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val alleinspiel: Boolean = false,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val aussenhandelsbelege: List<Aussenhandelsbeleg> = emptyList(),
+    /** null erhält die ungewichtete Auswertung historischer Runden. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val handelsumsaetze: Map<Rohstoff, Handelsumsatz>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kriegsurkunden: List<Kriegsurkunde> = emptyList(),
+    /** Erst alle Standorte auswerten, danach die Kriege des Rundenwechsels entscheiden. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val offeneSiege: List<Belagerungssieg> = emptyList(),
+    /** Eine aufgehobene Teilurkunde darf auch bei späteren Käufen keine neue Leistung bezeichnen. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val aufgehobeneTeilverkaeufe: Set<String> = emptySet(),
 ) {
     val mk3: Boolean get() = regelprofilId == Regelprofil.MK3_ID
-    val regelVersion: String get() = if (mk3) de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
-        else de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2
+    val regelVersion: String get() = when {
+        einzelzug -> de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
+        !mk3 -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2
+        karte?.nahrungskette == false -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK3_DIREKT
+        else -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK3_DUAL
+    }
 
     /** Ausschließlich bei Neuanlage, nie beim Laden einer bestehenden Partie. */
     fun neuesRegelprofil() = copy(
+        handelsumsaetze = emptyMap(),
+        einzelzug = true,
+        dualzugRegelnAktiv = true,
+        zugStatus = zugStatus?.copy(phase = ZugPhase.Zug, prozug = zugStatus.prozug.copy(erfolgreichAbgeschlossen = false)),
         regelprofilId = Regelprofil.MK3_ID,
         karte = karte?.mitFestemGelaende(),
-        geldpolitik = Geldpolitik(normaleAbweichung = Basispunkte(50), starkeAbweichung = Basispunkte(200)),
+        geldpolitik = geldpolitik.copy(normaleAbweichung = Basispunkte(50), starkeAbweichung = Basispunkte(200)),
     )
 }
 
@@ -228,8 +291,11 @@ data class Geldpolitik(
     val leitzinsSchritt: Basispunkte = Basispunkte.prozent(1),
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val stufen: List<Zinsstufe> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val inflationsRunden: Int = 5,
 ) {
     init {
+        require(inflationsRunden > 0) { "Die Preisinflation braucht mindestens eine Runde." }
         require(normaleAbweichung.wert >= 0) { "Normale Abweichung darf nicht negativ sein." }
         require(starkeAbweichung.wert >= normaleAbweichung.wert) {
             "Starke Abweichung muss mindestens so groß wie die normale Abweichung sein."
@@ -256,6 +322,11 @@ data class AussenhandelsBilanz(
     val geldNachRohstoff: Map<Rohstoff, Geld> = emptyMap(),
     /** Positiv bedeutet Exportmenge, negativ Importmenge. */
     val mengeNachRohstoff: Map<Rohstoff, Int> = emptyMap(),
+    /** Kumulierte Ausgaben. Die Exporterlöse sind Ausgaben plus Saldo.
+     * Bei alten Startständen ohne Einzelbuchungen ist nur der Saldo bekannt. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val importausgaben: Map<Rohstoff, Geld>? = null,
 ) {
     init {
         require(runde >= 0) { "Die Runde der Außenhandelsbilanz darf nicht negativ sein." }
@@ -273,6 +344,7 @@ fun List<AussenhandelsBilanz>.fortschreibenBis(runde: Int): List<AussenhandelsBi
             runde = zielRunde,
             geldNachRohstoff = letzterStand?.geldNachRohstoff.orEmpty(),
             mengeNachRohstoff = letzterStand?.mengeNachRohstoff.orEmpty(),
+            importausgaben = letzterStand?.importausgaben,
         )
     }
 }
@@ -295,14 +367,37 @@ data class PreisZeitpunkt(
     val achsenPosition: Int get() = runde * sitzeInDerRunde + spielerSitz + 1
 }
 
+/** Preise der bisher in der Runde gehandelten Waren. Nicht gehandelte behalten den Startpreis.
+ * null steht für den Rundenwechsel oder einen Altbestand ohne Zwischenwerte. */
+interface Zugpreisstand {
+    val zeitpunkt: PreisZeitpunkt
+    val zwischenpreise: Map<Rohstoff, Geld>?
+}
+
 @Serializable
 data class PreisSnapshot(
-    val zeitpunkt: PreisZeitpunkt,
+    override val zeitpunkt: PreisZeitpunkt,
     val marktpreise: Map<Rohstoff, Geld>,
-)
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    override val zwischenpreise: Map<Rohstoff, Geld>? = null,
+) : Zugpreisstand
 
 @Serializable
 enum class Spielabschnitt {
     RUNDE_NULL,
     REGULAER,
+}
+
+/** Getrennte Zähler je Spieler, auch beim gleichzeitigen Handel im Netzwerk. */
+@Serializable
+data class Handelsmengen(
+    val importe: Map<Rohstoff, Long> = emptyMap(),
+    val exporte: Map<Rohstoff, Long> = emptyMap(),
+)
+
+@Serializable
+data class Handelsumsatz(val betrag: Geld, val menge: Long) {
+    init { require(menge > 0 && betrag > Geld.NULL) }
+    val stueckpreis: Geld get() = Geld.cent(betrag.centWert / menge.toBigInteger())
 }

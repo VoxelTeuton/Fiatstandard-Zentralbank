@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.daten
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.daten.raumdatenbank.entitaet.SpielstandEntitaet
 import de.teutonstudio.zentralbank.daten.zuordnung.zuGespeichertemSpiel
+import de.teutonstudio.zentralbank.daten.zuordnung.alsNeustart
 import java.security.MessageDigest
 
 /** Pro Flow-Sammler sequenziell verwendet. Hält keine JSON- oder Ereignislisten fest. */
@@ -70,23 +71,17 @@ internal class SpielstandUebersichtLeser(
 
 internal fun SpielstandEntitaet.zuSichereUebersicht(): SpielstandUebersicht {
     val gespeichert = runCatching { zuGespeichertemSpiel() }
-        .getOrElse { fehler ->
-            return SpielstandUebersicht(
-                id = spielId,
-                spielerNamen = emptyList(),
-                runde = 0,
-                ladeFehler = fehler.kompakteLadeFehlerMeldung(),
-            )
-        }
-    return runCatching { gespeichert.zuUebersicht() }
-        .getOrElse { fehler ->
-            SpielstandUebersicht(
-                id = gespeichert.id,
-                spielerNamen = gespeichert.startzustand.spieler.map { it.name },
-                runde = gespeichert.startzustand.rundenzähler,
-                ladeFehler = fehler.kompakteLadeFehlerMeldung(),
-            )
-        }
+    return runCatching { gespeichert.getOrThrow().zuUebersicht() }.getOrElse { fehler ->
+        val neu = runCatching { alsNeustart() }.getOrNull()
+        val basis = gespeichert.getOrNull()?.startzustand ?: neu?.startzustand
+        SpielstandUebersicht(
+            id = spielId,
+            spielerNamen = basis?.spieler.orEmpty().map { it.name },
+            runde = basis?.rundenzähler ?: 0,
+            ladeFehler = fehler.kompakteLadeFehlerMeldung(),
+            hatRundeNull = neu != null,
+        )
+    }
 }
 
 private fun Throwable.kompakteLadeFehlerMeldung(): String =

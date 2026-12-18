@@ -30,7 +30,7 @@ class BewegungsPruefungLastTest {
         val (zustand, quelle) = basis()
         val ids = (0 until 10000).map { "s-$it" }.toSet()
         val engine = StandardSpielEngine()
-        val referenz = AktionsMenueAuswertung.bewegungsZiele(zustand, ids).mapNotNull { ziel ->
+        val referenz = zustand.karte!!.hexagon.felder().flatMap { it.kanten() }.distinct().mapNotNull { ziel ->
             SpielAktion.KriegsEinheitenBewegen(anna, ids.sorted(), ziel).takeIf { engine.anwenden(zustand, it).isSuccess }
         }.toSet()
         assertTrue(referenz.isNotEmpty())
@@ -145,7 +145,8 @@ class BewegungsPruefungLastTest {
             }
         }
         assertTrue(AktionsMenueAuswertung.legaleBewegungen(zustand, anna, ids, engine).isEmpty())
-        assertEquals(AktionsMenueAuswertung.bewegungsZiele(zustand, ids).toSet(),
+        assertEquals(de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
+            .erreichbareZiele(zustand, anna, ids.toList()).toSet(),
             anfragen.map { (it as SpielAktion.KriegsEinheitBewegen).naechsteKante }.toSet())
         assertTrue(anfragen.isNotEmpty())
     }

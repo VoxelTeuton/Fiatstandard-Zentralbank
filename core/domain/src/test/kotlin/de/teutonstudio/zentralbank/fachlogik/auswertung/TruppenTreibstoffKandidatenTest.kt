@@ -79,7 +79,7 @@ class TruppenTreibstoffKandidatenTest {
                                 aktion.takeIf { engine.pruefe(basis, it).isSuccess }
                             }
                             assertEquals(referenz.sortedBy(AktionsAuswertung::aktionsSchluessel),
-                                AktionsMenueAuswertung.legaleBewegungen(basis, anna, teil.toSet()))
+                                AktionsMenueAuswertung.legaleEinzelschritte(basis, anna, teil.toSet(), engine))
                             addAll(referenz)
                         }
                     }.sortedBy(AktionsAuswertung::aktionsSchluessel)

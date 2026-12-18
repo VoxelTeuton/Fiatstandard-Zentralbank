@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 internal object OffshoreRegelwerk {
@@ -44,7 +45,7 @@ internal object OffshoreRegelwerk {
                     it.auftrag.schiff == schiff || it.auftrag.insel in gruppe
                 }) { "Der Frachter ist bis Zugende auf Ölauftrag." }
                 if (zustand.mk3) {
-                    require(vorhanden != null && de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+                    require(vorhanden != null && FlottenAuswertung
                         .freieFrachter(zustand, aktion.spieler).any { it.id == schiff && it.heimathafen == aktion.hafen }) {
                         "Ein Ölauftrag benötigt einen freien Frachter am Zielhafen."
                     }
@@ -182,14 +183,9 @@ internal object OffshoreRegelwerk {
         val karte = zustand.karte ?: return
         if (zustand.oelauftraege.none(Oelauftrag::eigenerFrachter)) return
         karte.belegung.ecken.filter { it.typ in hafenTypen && it.besitzer != null }.forEach { hafen ->
-            val regulaer = karte.belegung.seewege.count {
-                it.besitzer == hafen.besitzer && hafen.position in listOf(it.hafenA, it.hafenB)
+            require(FlottenAuswertung.freieLiegeplaetze(zustand, hafen) >= 0) {
+                "Der Hafen hat keinen freien Frachterliegeplatz."
             }
-            val oel = zustand.oelauftraege.count {
-                it.eigenerFrachter && it.spieler == hafen.besitzer && it.hafen == hafen.position
-            }
-            val kapazitaet = hafen.typ.frachterLiegeplaetze
-            require(regulaer + oel <= kapazitaet) { "Der Hafen hat keinen freien Frachterliegeplatz." }
         }
     }
 

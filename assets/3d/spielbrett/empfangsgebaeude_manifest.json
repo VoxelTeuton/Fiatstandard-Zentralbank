@@ -1,0 +1,49 @@
+{
+  "assets": [
+    {
+      "id": "SPIEL_BAHNHOF",
+      "name": "Bahnhof",
+      "category": "Empfangsgebaeude",
+      "file": "glb/spiel_bahnhof.glb",
+      "node_group": "GN_SPIEL_BAHNHOF",
+      "nodes": 20,
+      "vertices": 86,
+      "triangles": 128,
+      "dimensions_blender": [
+        1.350000023841858,
+        0.7699999809265137,
+        0.7000000476837158
+      ]
+    },
+    {
+      "id": "SPIEL_GROSSBAHNHOF",
+      "name": "Großbahnhof",
+      "category": "Empfangsgebaeude",
+      "file": "glb/spiel_grossbahnhof.glb",
+      "node_group": "GN_SPIEL_GROSSBAHNHOF",
+      "nodes": 45,
+      "vertices": 131,
+      "triangles": 194,
+      "dimensions_blender": [
+        1.350000023841858,
+        0.7699999809265137,
+        1.2000000476837158
+      ]
+    },
+    {
+      "id": "SPIEL_HAUPTBAHNHOF",
+      "name": "Hauptbahnhof",
+      "category": "Empfangsgebaeude",
+      "file": "glb/spiel_hauptbahnhof.glb",
+      "node_group": "GN_SPIEL_HAUPTBAHNHOF",
+      "nodes": 53,
+      "vertices": 147,
+      "triangles": 218,
+      "dimensions_blender": [
+        1.350000023841858,
+        0.7699999809265137,
+        1.2200000286102295
+      ]
+    }
+  ]
+}

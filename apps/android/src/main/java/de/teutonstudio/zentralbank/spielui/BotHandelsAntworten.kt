@@ -11,9 +11,10 @@ internal class BotAntwortQuelle(
     val spieler: List<Spieler>,
     val ausgeschiedene: Set<SpielerId>,
     val angebote: List<HandelsAngebot>,
+    val nurDirekt: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is BotAntwortQuelle &&
-        spieler === other.spieler && ausgeschiedene === other.ausgeschiedene && angebote === other.angebote
+        nurDirekt == other.nurDirekt && spieler === other.spieler && ausgeschiedene === other.ausgeschiedene && angebote === other.angebote
     override fun hashCode(): Int = (System.identityHashCode(spieler) * 31 +
         System.identityHashCode(ausgeschiedene)) * 31 + System.identityHashCode(angebote)
 }
@@ -54,6 +55,7 @@ internal suspend fun botHandelsAntworten(quelle: BotAntwortQuelle): List<BotHand
         for (angebot in quelle.angebote) {
             ensureActive()
             if (angebot.status != HandelsAngebotStatus.OFFEN || angebot.anbieter !in botIds) continue
+            if (quelle.nurDirekt && angebot.empfaenger == null) continue
             val menschIndex = if (angebot.empfaenger == null) -1 else menschen.indexOfFirst { it.id == angebot.empfaenger }
             if (angebot.empfaenger != null && menschIndex < 0) continue
             ende = Math.addExact(ende, if (menschIndex < 0) menschen.size else 1)

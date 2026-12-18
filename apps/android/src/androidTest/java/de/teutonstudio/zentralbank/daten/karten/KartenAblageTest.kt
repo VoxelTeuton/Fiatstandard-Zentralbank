@@ -21,7 +21,7 @@ class KartenAblageTest {
         val geladen = KartenAblage(kontext).alleKartenLaden()
             .filter { it.quelle == KartenQuelle.VORLAGE }.associateBy { it.vorlage.id }
         val katalog = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
-        assertEquals(15, geladen.size)
+        assertEquals(katalog.vorlagenDateien.size, geladen.size)
         katalog.vorlagenDateien.forEach { datei ->
             val erwartet = katalog.vorlage(datei)
             assertEquals(erwartet, geladen.getValue(erwartet.id).vorlage)

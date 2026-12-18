@@ -2038,23 +2038,7 @@
       "position": {
         "zeile": -1,
         "spalte": -12,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -12,
         "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -10,
-        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -2071,6 +2055,14 @@
         "zeile": -1,
         "spalte": -9,
         "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": -1,
+        "spalte": -8,
+        "haelfte": "OBEN"
       },
       "gelaende": "EBENE"
     },
@@ -2261,24 +2253,8 @@
     {
       "position": {
         "zeile": 0,
-        "spalte": -13,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
         "spalte": -12,
         "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -12,
-        "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },
@@ -2294,14 +2270,6 @@
       "position": {
         "zeile": 0,
         "spalte": -11,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -8,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -2889,6 +2857,14 @@
         "haelfte": "OBEN"
       },
       "gelaende": "WUESTE"
+    },
+    {
+      "position": {
+        "zeile": 2,
+        "spalte": -8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EBENE"
     },
     {
       "position": {

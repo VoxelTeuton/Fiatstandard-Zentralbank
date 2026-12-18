@@ -49,10 +49,10 @@ class BotAufbauPartieTest {
             val start = de.teutonstudio.zentralbank.fachlogik.start.erstelleStandardSpiel(listOf("Bot", "Mensch", "Dritter"))
                 .let { s -> s.copy(
                     karte = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlage(datei).alsSpielkarte(),
-                    spieler = s.spieler.mapIndexed { index, p -> if (index == 0) p.copy(steuerung = SpielerSteuerung.BOT) else p }) }
+                    spieler = s.spieler.mapIndexed { index, p -> if (index == 0) p.copy(steuerung = SpielerSteuerung.BOT) else p }).neuesRegelprofil() }
             val sitzung = SpielSitzung(start)
             val bots = BotKoordinator(sitzung)
-            repeat(13) { schritt ->
+            repeat(15) { schritt ->
                 val ok = bots.schritt()
                 assertTrue("$datei Schritt $schritt: ${sitzung.botFortschritt.meldung}", ok)
             }
@@ -68,13 +68,13 @@ class BotAufbauPartieTest {
             }) }
         val sitzung = SpielSitzung(start)
         val bots = BotKoordinator(sitzung)
-        repeat(13) { assertTrue(sitzung.botFortschritt.meldung, bots.schritt()) }
+        repeat(15) { assertTrue(sitzung.botFortschritt.meldung, bots.schritt()) }
         assertFalse(sitzung.botFortschritt.pausiert)
         assertEquals(start.spieler[1].id, sitzung.zustand.aktiverSpieler)
         val karte = requireNotNull(sitzung.zustand.karte)
         assertEquals(1, karte.belegung.ecken.size)
         assertEquals(9, karte.belegung.kanten.size)
-        assertEquals(3, karte.belegung.felder.size)
+        assertEquals(5, karte.belegung.felder.size)
     }
 
     @Test fun dreiBotsErhaltenStartertragUndErreichbareKohlevorkommen() {
@@ -88,7 +88,7 @@ class BotAufbauPartieTest {
         for(p in start.spieler) {
             val ertrag=KartenAuswertung.abbauErtrag(karte,p.id)
             assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.NAHRUNG,0)>0)
-            assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.HOLZ,0)>0)
+            assertTrue(ertrag.toString(),ertrag.getOrDefault(Rohstoff.STAMM,0)>0)
             // Direkter Kohlezugang darf einen sofort angeschlossenen Lehmertrag
             // ersetzen. Vollständigkeit und spätere Versorgung werden getrennt geprüft.
             assertTrue("${p.id}: Kohle muss ohne weiteres Schienenprojekt erschließbar sein",
@@ -115,7 +115,7 @@ class BotAufbauPartieTest {
         assertEquals(Spielabschnitt.REGULAER,sitzung.zustand.spielabschnitt)
         for(p in spieler) {
             val ertrag=KartenAuswertung.abbauErtrag(sitzung.zustand.karte!!,p.id)
-            for(r in listOf(Rohstoff.NAHRUNG,Rohstoff.HOLZ,Rohstoff.LEHM)) assertTrue("${p.id}: $ertrag",ertrag.getOrDefault(r,0)>0)
+            for(r in listOf(Rohstoff.NAHRUNG,Rohstoff.STAMM,Rohstoff.LEHM)) assertTrue("${p.id}: $ertrag",ertrag.getOrDefault(r,0)>0)
         }
         assertFalse(sitzung.botFortschritt.pausiert)
     }

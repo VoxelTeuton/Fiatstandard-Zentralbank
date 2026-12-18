@@ -138,11 +138,11 @@ class ZonenwirtschaftTest {
     @Test
     fun getrennteZoneVerarbeitetAusEigenemLagerUndDecktRestbedarfNurDort() {
         val a = aufbau()
-        val lager = ZonenLager(anna, a.nord, mapOf(Rohstoff.SCHWEROEL to 1))
+        val lager = ZonenLager(anna, a.nord, mapOf(Rohstoff.SCHWEROEL to 1, Rohstoff.KOHLE to 1))
         val z = schritt(a.zustand.copy(zonenLager = listOf(lager)), SpielAktion.ProzugBeginnen(1))
         val pflicht = z.zugStatus!!.prozug.verwaltungsVerpflichtungen.single { it.id.ecke == a.nord }
         assertEquals(mapOf(Rohstoff.NAHRUNG to 1), pflicht.eigenversorgung)
-        assertEquals(mapOf(Rohstoff.SCHWEROEL to 1), pflicht.bedarf)
+        assertEquals(mapOf(Rohstoff.SCHWEROEL to 1, Rohstoff.KOHLE to 1), pflicht.bedarf)
         val versorgt = schritt(z, SpielAktion.VerwaltungsstandortVersorgen(1, a.nord))
         assertEquals(20, rohstoff(versorgt, anna, Rohstoff.SCHWEROEL))
         val verarbeitung = SpielAktion.VerarbeitungAusfuehren(1, a.raffinerie)
@@ -222,7 +222,7 @@ class ZonenwirtschaftTest {
         val bau = SpielAktion.Offshore.BohrinselBauen(anna, a.insel)
         assertTrue(bau in AktionsAuswertung.wirtschaftsAktionen(epizug, anna))
         val gebaut = schritt(epizug, bau)
-        assertEquals(17, rohstoff(gebaut, anna, Rohstoff.HOLZ))
+        assertEquals(17, rohstoff(gebaut, anna, Rohstoff.BRETTER))
         val auftrag = SpielAktion.Offshore.OelauftragSetzen(anna, a.insel, a.nord)
         val ergebnis = schritt(gebaut, auftrag)
         assertTrue(ergebnis.oelauftraege.single().eigenerFrachter)
@@ -286,10 +286,10 @@ class ZonenwirtschaftTest {
         val stand = schritt(szenario, SpielAktion.ProzugBeginnen(1))
         val prozug = requireNotNull(stand.zugStatus).prozug
         assertEquals(2, prozug.produktionsBuchungen.single { it.standort.feld == a.raffinerie }.laeufe)
-        assertTrue(VerwaltungsVerpflichtungId(1, a.nord) in prozug.versorgteStandorte)
+        assertFalse(VerwaltungsVerpflichtungId(1, a.nord) in prozug.versorgteStandorte)
         val zone = WirtschaftsAuswertung.fuerSpieler(stand, anna)!!.aktuell.zonen.single { it.standort == a.nord }
-        assertTrue(zone.eigenversorgung)
-        assertTrue(zone.laufenderFehlbedarf.isEmpty())
+        assertFalse(zone.eigenversorgung)
+        assertEquals(mapOf(Rohstoff.KOHLE to 2), zone.laufenderFehlbedarf)
         assertFalse(engine.anwenden(stand, SpielAktion.VerarbeitungAusfuehren(1, a.raffinerie)).isSuccess)
     }
 
@@ -297,23 +297,23 @@ class ZonenwirtschaftTest {
     fun ueberschussMitOffenemHafenWirdZumBestehendenExportpreisVerkauft() {
         val a = aufbau()
         val basis = a.zustand
-        val hauptbestand = rohstoffe(Rohstoff.KOHLE to 80, Rohstoff.HOLZ to 2)
+        val hauptbestand = rohstoffe(Rohstoff.KOHLE to 80, Rohstoff.BRETTER to 2)
         val start = basis.copy(
             lagerwirtschaft = Lagerwirtschaft(),
             spieler = basis.spieler.map { if (it.id == anna) it.copy(rohstoffe = hauptbestand) else it },
-            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(10)),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(10)),
             oelauftraege = emptyList(),
             zugStatus = ZugStatus(1, anna, ZugPhase.Prozug, ProzugStatus(begonnen = true)),
         )
-        val mengen = rohstoffe(Rohstoff.HOLZ to 2)
+        val mengen = rohstoffe(Rohstoff.BRETTER to 2)
         val export = SpielAktion.LagerAktion.UeberschussBehandeln(anna, null, mengen, emptyMap())
         assertFalse(engine.anwenden(start, export.copy(exportieren = emptyMap(), entsorgen = mengen)).isSuccess)
         val preis = de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung.gesamtpreis(
-            start, anna, Rohstoff.HOLZ, 2, de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.EXPORT,
+            start, anna, Rohstoff.BRETTER, 2, de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.EXPORT,
         )
         val danach = schritt(start, export)
         assertEquals(preis, danach.spieler.first().geldkonto)
-        assertEquals(preis, danach.aussenhandelsHistorie.single().geldNachRohstoff[Rohstoff.HOLZ])
+        assertEquals(preis, danach.aussenhandelsHistorie.single().geldNachRohstoff[Rohstoff.BRETTER])
         assertEquals(80, schritt(danach, SpielAktion.ProzugAbschliessen(1)).spieler.first().rohstoffe.values.sum())
     }
 
@@ -323,7 +323,7 @@ class ZonenwirtschaftTest {
         val basis = a.zustand
         val karte = requireNotNull(basis.karte)
         val zentral = rohstoffe(Rohstoff.NAHRUNG to 9, Rohstoff.KOHLE to 9)
-        val depot = LagerGebaeude(a.raffinerie, a.nord, anna, rohstoffe(Rohstoff.SCHWEROEL to 2))
+        val depot = LagerGebaeude(a.raffinerie, a.nord, anna, rohstoffe(Rohstoff.SCHWEROEL to 1, Rohstoff.KOHLE to 1))
         val start = basis.copy(
             lagerwirtschaft = Lagerwirtschaft(gebaeude = listOf(depot)),
             spieler = basis.spieler.map { if (it.id == anna) it.copy(rohstoffe = zentral) else it },
@@ -338,7 +338,7 @@ class ZonenwirtschaftTest {
         assertEquals(ZonenVersorgung.DECKBAR, WirtschaftsAuswertung.fuerSpieler(prozug, anna)!!
             .aktuell.zonen.single { it.standort == a.nord }.versorgung)
         val versorgt = schritt(prozug, SpielAktion.VerwaltungsstandortVersorgen(1, a.nord))
-        assertEquals(1, versorgt.lagerwirtschaft!!.gebaeude.single().bestand[Rohstoff.SCHWEROEL])
+        assertFalse(Rohstoff.SCHWEROEL in versorgt.lagerwirtschaft!!.gebaeude.single().bestand)
         assertFalse(Rohstoff.SCHWEROEL in versorgt.spieler.first().rohstoffe)
     }
 
@@ -352,13 +352,13 @@ class ZonenwirtschaftTest {
             karte = karte.copy(belegung = karte.belegung.copy(seewege = emptyList())),
         )
         val prozug = schritt(getrennt, SpielAktion.ProzugBeginnen(1))
-        val ertrag = rohstoffe(Rohstoff.HOLZ to 2)
+        val ertrag = rohstoffe(Rohstoff.BRETTER to 2)
         val gepuffert = LagerRegelwerk.bucheLokal(prozug, anna, a.nord, ertrag, 1)
-        val holzImReich = rohstoff(gepuffert, anna, Rohstoff.HOLZ)
+        val holzImReich = rohstoff(gepuffert, anna, Rohstoff.BRETTER)
         val verbunden = LagerRegelwerk.netzAbgleichen(gepuffert, gepuffert.copy(karte = karte))
         assertFalse(a.nord in requireNotNull(verbunden.zugStatus).prozug.abgetrennteStandorte)
         assertTrue(verbunden.zonenBestand(anna, a.nord).isEmpty())
-        assertEquals(holzImReich + 2, rohstoff(verbunden, anna, Rohstoff.HOLZ))
+        assertEquals(holzImReich + 2, rohstoff(verbunden, anna, Rohstoff.BRETTER))
     }
 
     private fun abschliessen(start: SpielZustand): SpielZustand {

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
+import de.teutonstudio.zentralbank.daten.zuordnung.alsNeustart
 import de.teutonstudio.zentralbank.daten.zuordnung.zuEntitaet
 import de.teutonstudio.zentralbank.daten.zuordnung.zuGespeichertemSpiel
 import de.teutonstudio.zentralbank.datenbank.AppDatabase
@@ -29,6 +30,10 @@ class RaumSpielAblage(
 
     override suspend fun spielLaden(id: Long): GespeichertesSpiel? = withContext(Dispatchers.IO) {
         spielstandDao.spielstandLaden(id)?.zuGespeichertemSpiel()
+    }
+
+    override suspend fun neustartLaden(id: Long): GespeichertesSpiel? = withContext(Dispatchers.IO) {
+        spielstandDao.spielstandLaden(id)?.alsNeustart()
     }
 
     override suspend fun spielSpeichern(spiel: GespeichertesSpiel) = withContext(Dispatchers.IO) {

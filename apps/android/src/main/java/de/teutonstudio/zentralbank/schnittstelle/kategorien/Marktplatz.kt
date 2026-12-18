@@ -1,5 +1,10 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.RundenAuswertung
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.bauteilIconPfadOderNull
+import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
+import de.teutonstudio.zentralbank.spielui.archiv
 import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
@@ -33,7 +38,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
@@ -250,6 +255,7 @@ fun zeigeMarktplatz(
         cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) },
     ),
     fachzustand: SpielZustand? = null,
+    beiHandel: (() -> Unit)? = null,
 ) {
     val marktpreise = spiel.marktpreise
     val inflationsWarenkorb = fachzustand?.inflationsWarenkorb?.mapKeys { it.key.zuRohstoffe() }
@@ -291,6 +297,7 @@ fun zeigeMarktplatz(
     val rohstoffLegende = rohstoffe.map { rohstoff ->
         DiagrammLegendenEintrag(
             id = "rohstoff:${rohstoff.name}",
+            symbol = rohstoff.rohstoffIconPfad(),
             bezeichnung = rohstoff.str,
             farbe = rohstoff.farbe,
         )
@@ -299,6 +306,7 @@ fun zeigeMarktplatz(
         DiagrammLegendenEintrag(
             id = "bauwerk:${bauwerk.str}",
             bezeichnung = bauwerk.anzeigeText,
+            symbol = bauwerk.bauteilIconPfadOderNull(),
             farbe = bauwerk.farbe,
         )
     }
@@ -306,11 +314,13 @@ fun zeigeMarktplatz(
         DiagrammLegendenEintrag(
             id = "preisinflationswarenkorb",
             bezeichnung = "Inflationswarenkorb",
+            symbol = R.drawable.market,
             farbe = preisinflationswarenkorbFarbe,
         ),
         DiagrammLegendenEintrag(
             id = "warenkorb",
             bezeichnung = "Vergleichskorb",
+            symbol = R.drawable.handel,
             farbe = warenkorbMarktfarbe,
         ),
     )
@@ -331,6 +341,7 @@ fun zeigeMarktplatz(
         DiagrammLegendenEintrag(
             id = "handelsdifferenz-spieler:${person.name}",
             bezeichnung = person.name,
+            symbol = if (person == Ausland) R.drawable.foreign else R.drawable.siedler,
             farbe = when (person) {
                 is Spieler -> spielerFarben.getValue(person)
                 Ausland -> auslandFarbe
@@ -360,7 +371,7 @@ fun zeigeMarktplatz(
     val differenzen = if (marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ) {
         ausgewaehlteHandelsperson?.let { person ->
             when (handelsdifferenzEinheit) {
-                HandelsdifferenzEinheit.STUECK -> spiel.erhalteRohstoffHandelsstueckDifferenz(person)
+                HandelsdifferenzEinheit.STUECK -> spiel.erhalteRohstoffHandelsstueckDifferenz(person).stueckJeRunde()
                 HandelsdifferenzEinheit.MARK -> spiel.erhalteRohstoffHandelsmarkDifferenz(person)
             }
         }
@@ -442,20 +453,25 @@ fun zeigeMarktplatz(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (fachzustand != null) {
+            if (beiHandel != null) {
+                item(key = "handel", span = { GridItemSpan(maxLineSpan) }) {
+                    androidx.compose.material3.TextButton(onClick = beiHandel) { Text("Handel vereinbaren") }
+                }
+            }
             val aktiv = fachzustand.aktiverSpieler
             if (fachzustand.mk3 && aktiv != null) {
                 item(key = "frei", span = { GridItemSpan(maxLineSpan) }) {
                     Text("${aktiv.wert} · Frei ${fachzustand.frei(aktiv).geld.zuMarkString()} · Regeln ${fachzustand.regelVersion}",
                         Modifier.padding(12.dp))
                 }
-                item(key = "urkunden", span = { GridItemSpan(maxLineSpan) }) { ArchivTaste(fachzustand.belegeFuer(aktiv)) }
+                item(key = "urkunden", span = { GridItemSpan(maxLineSpan) }) { ArchivTaste(fachzustand.belegeFuer(aktiv), fachzustand.archiv(aktiv)) }
             }
             item(key = "geldpolitik", span = { GridItemSpan(maxLineSpan) }) {
                 WarenkorbStatus(
                     fachzustand.inflationsWarenkorb,
                     fachzustand.warenkorb,
                     fachzustand.leitzins,
-                    fachzustand.rundenwerte.lastOrNull()?.preisinflation,
+                    RundenAuswertung.aktuellePreisinflation(fachzustand),
                     Modifier.padding(12.dp),
                 )
             }
@@ -502,7 +518,9 @@ fun zeigeMarktplatz(
                         }
 
                         Text(
-                            text = marktpreisKategorie.überschrift,
+                            text = if (marktpreisKategorie == MarktpreisKategorie.HANDELSDIFFERENZ &&
+                                handelsdifferenzEinheit == HandelsdifferenzEinheit.STUECK)
+                                "Innenmengenbilanz je Runde" else marktpreisKategorie.überschrift,
                             fontSize = 24.sp,
                             modifier = ModiPad5,
                         )
@@ -725,7 +743,7 @@ fun zeigeMarktplatz(
                             )
                         }
 
-                        DropdownMenu(
+                        SpielAuswahlmenue(
                             expanded = expandedPlayer,
                             onDismissRequest = { expandedPlayer = false }
                         ) {

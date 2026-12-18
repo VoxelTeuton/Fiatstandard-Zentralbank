@@ -15,14 +15,14 @@ class PhasenPlanungTest {
     private fun start(phase: ZugPhase = ZugPhase.Epizug) = SpielZustand(
         spieler = listOf(
             Spieler(anna, "Anna", geldkonto = Geld.mark(10)),
-            Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.HOLZ to 2)),
+            Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.BRETTER to 2)),
         ),
         zugStatus = ZugStatus(1, anna, phase, ProzugStatus(
             begonnen = phase == ZugPhase.Epizug, erfolgreichAbgeschlossen = phase == ZugPhase.Epizug,
         )),
     )
-    private fun kaufen() = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.HOLZ, 1, Geld.mark(1))
-    private fun weitergeben() = SpielAktion.RohstoffHandeln(bert, anna, Rohstoff.HOLZ, 1, Geld.mark(1))
+    private fun kaufen() = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.BRETTER, 1, Geld.mark(1))
+    private fun weitergeben() = SpielAktion.RohstoffHandeln(bert, anna, Rohstoff.BRETTER, 1, Geld.mark(1))
 
     @Test
     fun rohstoffvorschauFolgtGespeichertemPlanUndSetztDenStartwertBeimPhasenwechsel() {
@@ -30,7 +30,7 @@ class PhasenPlanungTest {
         fun anzeigen(s: SpielSitzung) = requireNotNull(s.phasenRohstoffBestand(anna))
         assertEquals(emptyMap<Rohstoff, Int>(), anzeigen(sitzung).phasenstart)
         sitzung.planungsAktionAnwenden(kaufen()).getOrThrow()
-        assertEquals(1, anzeigen(sitzung).mitPlan[Rohstoff.HOLZ])
+        assertEquals(1, anzeigen(sitzung).mitPlan[Rohstoff.BRETTER])
         assertEquals(emptyMap<Rohstoff, Int>(), anzeigen(sitzung).ohnePlan)
         assertEquals(emptyMap<Rohstoff, Int>(), sitzung.zustand.spieler.first().rohstoffe)
         assertNull(sitzung.phasenRohstoffBestand(bert))
@@ -42,16 +42,16 @@ class PhasenPlanungTest {
         assertEquals(anzeigen(sitzung), anzeigen(geladen))
         val eintrag = geladen.planFuer(anna)!!.eintraege.single()
         geladen.planEintragAendern(anna, eintrag.id, (kaufen() as SpielAktion.RohstoffHandeln).copy(menge = 2)).getOrThrow()
-        assertEquals(2, anzeigen(geladen).mitPlan[Rohstoff.HOLZ])
+        assertEquals(2, anzeigen(geladen).mitPlan[Rohstoff.BRETTER])
         geladen.planungsAktionAnwenden(SpielAktion.ProzugAbschliessen(1)).getOrThrow()
         assertEquals(ZugPhase.Epizug, anzeigen(geladen).phase)
-        assertEquals(2, anzeigen(geladen).phasenstart[Rohstoff.HOLZ])
+        assertEquals(2, anzeigen(geladen).phasenstart[Rohstoff.BRETTER])
         geladen.planungsAktionAnwenden(weitergeben()).getOrThrow()
-        assertEquals(1, anzeigen(geladen).mitPlan[Rohstoff.HOLZ])
+        assertEquals(1, anzeigen(geladen).mitPlan[Rohstoff.BRETTER])
         val neuGeladen = laden(geladen)
         assertEquals(anzeigen(geladen), anzeigen(neuGeladen))
         neuGeladen.planZuruecksetzen(anna).getOrThrow()
-        assertEquals(2, anzeigen(neuGeladen).mitPlan[Rohstoff.HOLZ])
+        assertEquals(2, anzeigen(neuGeladen).mitPlan[Rohstoff.BRETTER])
     }
 
     @Test
@@ -62,11 +62,11 @@ class PhasenPlanungTest {
         val alt = sitzung.alsGespeichertesSpiel(7).copy(engineVersion = "4.4.0-mk2")
         val neu = alt.fuerAktuelleRegeln()
 
-        assertEquals(alt.ereignisse + de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.DualzugRegelnAktiviert,
-            neu.ereignisse)
-        assertEquals(alt.planungen, neu.planungen)
-        assertEquals(alt.aktuellerZustand().copy(dualzugRegelnAktiv = true), neu.aktuellerZustand())
-        assertEquals(sitzung.phasenRohstoffBestand(anna), neu.sitzung().phasenRohstoffBestand(anna))
+        assertEquals(alt.ereignisse + de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.DualzugRegelnAktiviert +
+            de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.EinzelzugAktiviert, neu.ereignisse)
+        assertEquals(alt.planungen.mapValues { it.value.copy(phase = ZugPhase.Zug, basisRevision = neu.revision) }, neu.planungen)
+        assertEquals(de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.aktivieren(alt.aktuellerZustand()), neu.aktuellerZustand())
+        assertEquals(sitzung.phasenRohstoffBestand(anna)?.copy(phase = ZugPhase.Zug), neu.sitzung().phasenRohstoffBestand(anna))
         assertEquals(neu, neu.fuerAktuelleRegeln())
     }
 
@@ -176,7 +176,7 @@ class PhasenPlanungTest {
         sitzung.planungsAktionAnwenden(kaufen()).getOrThrow()
         assertEquals(basis, sitzung.zustand)
         assertTrue(sitzung.fachEreignisse.isEmpty())
-        assertEquals(1, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(1, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.BRETTER])
         sitzung.planZuruecksetzen(anna).getOrThrow()
         assertEquals(basis, sitzung.vorschauZustand)
         assertTrue(sitzung.planFuer(anna)!!.eintraege.isEmpty())
@@ -243,13 +243,13 @@ class PhasenPlanungTest {
     fun verhandlungSofortAberAusfuehrungErstBeimAbschlussUndRuecknahmeSichtbar() {
         val sitzung = SpielSitzung(start())
         sitzung.planungsAktionAnwenden(SpielAktion.HandelsangebotErstellen(bert, anna,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1), geforderterGeldbetrag = Geld.mark(1))).getOrThrow()
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to 1), geforderterGeldbetrag = Geld.mark(1))).getOrThrow()
         val angebot = sitzung.zustand.handelsAngebote.single()
         val vorEinigung = sitzung.zustand
         sitzung.planungsAktionAnwenden(SpielAktion.HandelsangebotAnnehmen(anna, angebot.id)).getOrThrow()
         assertEquals(vorEinigung, sitzung.zustand)
         assertEquals(EinigungsStatus.AUSSTEHEND, sitzung.einigungen.single().status)
-        assertEquals(1, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(1, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.BRETTER])
         assertTrue(sitzung.planungsAktionAnwenden(SpielAktion.HandelsangebotAnnehmen(anna, angebot.id)).isFailure)
         sitzung.planZuruecksetzen(anna).getOrThrow()
         assertEquals(EinigungsStatus.AUFGEHOBEN, sitzung.einigungen.single().status)

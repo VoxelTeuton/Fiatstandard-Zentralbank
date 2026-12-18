@@ -27,6 +27,19 @@ object ZahlungsfaehigkeitsAuswertung {
     fun plan(zustand: SpielZustand, spielerId: SpielerId): ZahlungsfaehigkeitsPlan {
         val spieler = zustand.spieler.single { it.id == spielerId }
         val zug = zustand.zugStatus
+        if (zug?.phase == ZugPhase.Zug && zug.spieler == spielerId && zustand.entwurf != null) {
+            val rechnung = zustand.entwurf
+            val basis = rechnung.pflichtBasis
+            val direkt = spieler.rohstoffe.values.none { it < 0 } && !spieler.geldkonto.istNegativ() &&
+                (!rechnung.vorgemerkt.istNull() || zug.prozug.verbindlichkeiten.all { it.id in zug.prozug.beglicheneVerbindlichkeiten })
+            // Freiwillige Ausgaben können keinen Schuldenstrich erzwingen. Für den noch
+            // unveränderten Pflichtstand alle bisherigen Rettungswege prüfen.
+            if (basis != null && !direkt) {
+                val status = requireNotNull(basis.zugStatus)
+                return plan(basis.copy(einzelzug = false, zugStatus = status.copy(phase = ZugPhase.Prozug)), spielerId)
+            }
+            return ZahlungsfaehigkeitsPlan(spielerId, null, direkt, direkt, false, false, false, false, false, false)
+        }
         val prozugPlan = ProzugAuswertung.plan(zustand, mitVarianten = false)
         val hauptbahnhof = zug?.takeIf { it.spieler == spielerId && it.phase == ZugPhase.Prozug }
             ?.prozug?.verwaltungsVerpflichtungen?.singleOrNull {
@@ -112,7 +125,7 @@ object ZahlungsfaehigkeitsAuswertung {
             zug.prozug.verbindlichkeiten.filter { it.id !in zug.prozug.beglicheneVerbindlichkeiten }
                 .forEach { add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerbindlichkeitBegleichen(zug.zugId, it.id)) }
             plan.produktionsStandorte.filter { it.mitBestandMoeglicheLaeufe > 0 && it.verwaltungsstandort !in zug.prozug.abgetrennteStandorte }.forEach {
-                add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld))
+                add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld, zutat = it.zutat))
             }
             s.handelsAngebote.filter { it.status == de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus.OFFEN &&
                 it.anbieter != id && (it.empfaenger == null || it.empfaenger == id) }.forEach {
@@ -144,13 +157,15 @@ object ZahlungsfaehigkeitsAuswertung {
             if (grenze > Geld.NULL && AnleihenAuswertung.freieGeschaeftsbankPlaetze(s, id) > 0) {
                 add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheEmittieren(id, grenze, s.leitzins.wert, 1))
             }
-            s.anleihen.values.filter { it.emittent == id && it.nennwert < grenze &&
+            s.anleihen.values.filter { it.emittent == id && grenze > Geld.NULL &&
+                AnleihenAuswertung.finanziertPflichten(s, it.id, grenze) &&
                 AnleihenAuswertung.besitzer(s, it.id) == KontoId.Bank }.forEach {
                 add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheAufstocken(id, it.id, grenze,
-                    maxOf(it.zinsBasispunkte, s.leitzins.wert), it.laufzeitRunden))
+                    // Auch nach einem Standortwechsel die kürzeste zulässige Rettung prüfen.
+                    maxOf(it.zinsBasispunkte, s.leitzins.wert), 1))
             }
             for (a in kandidaten) {
-                val neu = engine.anwenden(s, a).getOrNull() ?: continue
+                val neu = engine.anwenden(s, a.zurAnleihePruefung(s)).getOrNull() ?: continue
                 if (a is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheEmittieren) emission = true
                 if (a is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheAufstocken) aufstockung = true
                 if (suche(neu.zustand)) return true

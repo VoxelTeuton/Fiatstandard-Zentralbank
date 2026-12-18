@@ -25,6 +25,7 @@ internal data class KartenHoverStrahl(
 internal data class KartenHoverBild(
     val ort: KartenOrt,
     val punkte: List<Offset>,
+    val hoehe: Float,
     val flaechen: List<List<Offset>> = emptyList(),
 )
 
@@ -106,15 +107,15 @@ internal class KartenHoverGeometrie(
         val ecke = rand.indices.minBy { (rand[it] - zeiger).getDistanceSquared() }
         val kartenFeld = feld.dreieck.position.zuKartenFeld()
         if ((rand[ecke] - zeiger).getDistanceSquared() <= 12f * dichte * 12f * dichte) {
-            return KartenHoverBild(KartenOrt.Ecke(kartenFeld.ecken()[ecke]), listOf(rand[ecke]))
+            return KartenHoverBild(KartenOrt.Ecke(kartenFeld.ecken()[ecke]), listOf(rand[ecke]), feld.rand[ecke].y)
         }
         val kante = rand.indices.minBy { abstandZuStreckeQuadrat(zeiger, rand[it], rand[(it + 1) % 3]) }
         if (abstandZuStreckeQuadrat(zeiger, rand[kante], rand[(kante + 1) % 3]) <= 8f * dichte * 8f * dichte) {
             return KartenHoverBild(KartenOrt.Kante(kartenFeld.kanten()[kante]),
-                listOf(rand[kante], rand[(kante + 1) % 3]))
+                listOf(rand[kante], rand[(kante + 1) % 3]), feld.rand[kante].y)
         }
         val flaechen = feld.oberflaeche.map { dreieck -> dreieck.map { projiziere(it) ?: return null } }
-        return KartenHoverBild(KartenOrt.Feld(kartenFeld), rand, flaechen)
+        return KartenHoverBild(KartenOrt.Feld(kartenFeld), rand, feld.rand.first().y, flaechen)
     }
 }
 

@@ -39,8 +39,8 @@ class EventArbeitsbereichLastTest {
                 androidx.compose.material3.TextButton(onClick = { aufrufe++ }) { Text("${seite.name} $aufrufe") }
             }
         } }
-        val titel = listOf("Saldo", "Schulden", "Marktplatz", "Außenhandel")
-        EventDatenseite.entries.zip(titel).forEach { (seite, name) ->
+        EventDatenseite.entries.forEach { seite ->
+            val name = seite.titel
             compose.runOnIdle { bereich = SpielEventReducer.datenseiteOeffnen(bereich, seite) }
             compose.onNode(hasText(name) and hasAnyAncestor(isDialog())).assertIsDisplayed()
             compose.onNodeWithTag("spiel_datenseite_vollbild").assertIsDisplayed()
@@ -105,7 +105,7 @@ class EventArbeitsbereichLastTest {
     fun vierundsechzigEventsErhaltenOffeneEingabenUndVerwerfenNurNachBestaetigung() {
         val events = listOf(SpielEvent("phase", SpielEventInhalt.Phase(1, "Epizug"))) +
             List(63) { index -> SpielEvent("h$index", SpielEventInhalt.Handelsentwurf(
-                besitzer = "Spieler 0", erwerber = "Spieler 1", gegenstand = "HOLZ", gesamtpreisCent = "1")) }
+                besitzer = "Spieler 0", erwerber = "Spieler 1", gegenstand = "BRETTER", gesamtpreisCent = "1")) }
         var bereich by mutableStateOf(SpielEventArbeitsbereich("h0", events))
         val spiel = VieleAnleihenPartie.spiel
         val start = SystemClock.elapsedRealtimeNanos()

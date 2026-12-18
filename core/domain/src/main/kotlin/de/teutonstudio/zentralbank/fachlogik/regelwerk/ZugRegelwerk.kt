@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.fortschreibenBis
@@ -16,7 +17,9 @@ internal object ZugRegelwerk {
         zustand: SpielZustand,
         ereignis: SpielEreignis,
     ) {
-        if (ereignis is SpielEreignis.WaffenstillstandsangebotAufgehoben ||
+        if (ereignis is SpielEreignis.AlleinspielBegonnen ||
+            ereignis == SpielEreignis.SeewegeAktualisiert ||
+            ereignis == SpielEreignis.EinzelzugAktiviert || ereignis is SpielEreignis.WaffenstillstandsangebotAufgehoben ||
             ereignis == SpielEreignis.BankUndOffshoreRegelnAktiviert ||
             ereignis == SpielEreignis.DualzugRegelnAktiviert
         ) return
@@ -29,6 +32,15 @@ internal object ZugRegelwerk {
         ) return
         if (ereignis is SpielEreignis.AngeboteAbgelaufen) return
         if (ereignis is SpielEreignis.SpielerAusgeschieden) {
+            return
+        }
+        if (ereignis is SpielEreignis.BelagerungGewonnen) return
+        if (ereignis is SpielEreignis.AllianzVerlassen) {
+            pruefeFreigabe(zustand, SpielEreignis.KriegKapituliert(ereignis.krieg, ereignis.spieler))
+            return
+        }
+        if (ereignis is SpielEreignis.KriegsurkundeBeantwortet) {
+            require(zustand.spielabschnitt == Spielabschnitt.REGULAER)
             return
         }
         if (ereignis is SpielEreignis.BelagerungAktualisiert ||
@@ -58,12 +70,15 @@ internal object ZugRegelwerk {
 
         val zug = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }
         when (ereignis) {
-            SpielEreignis.BankUndOffshoreRegelnAktiviert, SpielEreignis.DualzugRegelnAktiviert -> Unit
+            SpielEreignis.BankUndOffshoreRegelnAktiviert, SpielEreignis.DualzugRegelnAktiviert,
+            SpielEreignis.SeewegeAktualisiert, SpielEreignis.EinzelzugAktiviert, is SpielEreignis.ZugplanGebucht -> Unit
             is SpielEreignis.SpielerStilGesetzt -> {
                 require(ereignis.spieler == zug.spieler) {
                     "Nur der aktive Spieler darf seinen KI-Stil ändern."
                 }
             }
+            is SpielEreignis.BelagerungGewonnen, is SpielEreignis.AllianzVerlassen,
+            is SpielEreignis.KriegsurkundeBeantwortet,
             is SpielEreignis.BelagerungAktualisiert,
             is SpielEreignis.FriedensvertragAbgeschlossen,
             is SpielEreignis.WaffenstillstandAbgelehnt,
@@ -120,15 +135,15 @@ internal object ZugRegelwerk {
             }
             is SpielEreignis.AngeboteAbgelaufen -> Unit
             is SpielEreignis.SpielerAusgeschieden,
-            is SpielEreignis.PartieBeendet -> Unit // vor dem when abschließend geprüft
+            is SpielEreignis.PartieBeendet, is SpielEreignis.AlleinspielBegonnen -> Unit // vor dem when abschließend geprüft
             is SpielEreignis.LagerAktionAusgefuehrt -> Unit // Das Lagerregelwerk prüft Phase und Spieler.
             is SpielEreignis.ProzugBegonnen -> {
-                require(zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen) {
+                require(zug.phase != ZugPhase.Epizug && !zug.prozug.begonnen) {
                     "Der Prozug wurde bereits begonnen oder ist nicht aktiv."
                 }
             }
             is SpielEreignis.VerarbeitungAusgefuehrt -> {
-                if (zustand.dualzugRegelnAktiv && zug.phase == ZugPhase.Epizug) pruefeEpizug(zug)
+                if (zug.phase == ZugPhase.Zug || zustand.dualzugRegelnAktiv && zug.phase == ZugPhase.Epizug) pruefeEpizug(zug)
                 else pruefeBegonnenenProzug(zug)
             }
             is SpielEreignis.VerwaltungsstandortVersorgt,
@@ -156,7 +171,7 @@ internal object ZugRegelwerk {
                 require(ereignis.emittent == zug.spieler) {
                     "Nur der aktive Spieler darf seine Anleihe zurückkaufen."
                 }
-                pruefeNichtFaellig(zug, ereignis.anleihe)
+                pruefeNichtFaellig(zug, ereignis.anleihe, zinsAbloesbar = ereignis.unterschriften != null)
             }
             is SpielEreignis.AnleiheAufgestockt -> {
                 pruefeHandelsphase(zug)
@@ -164,6 +179,7 @@ internal object ZugRegelwerk {
                     "Nur der aktive Spieler darf seine Anleihe aufstocken."
                 }
                 pruefeNichtFaellig(zug, ereignis.alteAnleihe,
+                    zinsAbloesbar = ereignis.glaeubiger == KontoId.Bank && ereignis.unterschriften != null,
                     rueckkaufAbloesbar = zustand.bankUndOffshoreRegelnAktiv && ereignis.glaeubiger == KontoId.Bank)
             }
             is SpielEreignis.AnleiheGekauft -> {
@@ -172,7 +188,8 @@ internal object ZugRegelwerk {
                     ereignis.kaeufer == zug.spieler ||
                         ereignis.verkaeufer == KontoId.Spieler(zug.spieler),
                 ) { "Der aktive Spieler muss am Anleihenhandel beteiligt sein." }
-                pruefeNichtFaellig(zug, ereignis.anleihe)
+                pruefeNichtFaellig(zug, ereignis.anleihe, zinsAbloesbar = ereignis.unterschriften != null &&
+                    zustand.anleihen[ereignis.anleihe]?.emittent == ereignis.kaeufer)
             }
             is SpielEreignis.AnleiheVerkauft -> {
                 pruefeHandelsphase(zug)
@@ -180,7 +197,8 @@ internal object ZugRegelwerk {
                     ereignis.verkaeufer == zug.spieler ||
                         ereignis.kaeufer == KontoId.Spieler(zug.spieler),
                 ) { "Der aktive Spieler muss am Anleihenhandel beteiligt sein." }
-                pruefeNichtFaellig(zug, ereignis.anleihe)
+                pruefeNichtFaellig(zug, ereignis.anleihe, zinsAbloesbar = ereignis.unterschriften != null &&
+                    (ereignis.kaeufer as? KontoId.Spieler)?.id == zustand.anleihen[ereignis.anleihe]?.emittent)
             }
 
             is SpielEreignis.Expansion,
@@ -201,6 +219,7 @@ internal object ZugRegelwerk {
                         ?.bauteil == de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp.LAGER
                 val beutezug = zustand.lagerwirtschaft?.offeneBeute.orEmpty().any { it.spieler == zug.spieler }
                 val zivilerBau = when (ereignis) {
+                    is SpielEreignis.KartenBelegungEntfernt -> ereignis.ort is de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt.Kante
                     is SpielEreignis.Expansion,
                     is SpielEreignis.EckGebaeudeGebaut,
                     is SpielEreignis.EckGebaeudeAufgewertet,
@@ -252,7 +271,7 @@ internal object ZugRegelwerk {
                     "Nur der aktive Spieler darf kapitulieren."
                 }
                 require(
-                    zug.phase == ZugPhase.Epizug ||
+                    zug.phase != ZugPhase.Prozug ||
                         (zug.phase == ZugPhase.Prozug &&
                             de.teutonstudio.zentralbank.fachlogik.auswertung
                                 .ZahlungsfaehigkeitsAuswertung.plan(zustand, zug.spieler)
@@ -264,14 +283,14 @@ internal object ZugRegelwerk {
             SpielEreignis.ZugBeendet -> pruefeEpizug(zug)
             is SpielEreignis.RundenwerteAktualisiert -> {
                 require(
-                    zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen &&
+                    zug.phase != ZugPhase.Epizug && !zug.prozug.begonnen &&
                         ereignis.runde == zustand.rundenzähler,
                 ) { "Rundenwerte werden genau vor Beginn des neuen Prozuges aktualisiert." }
             }
             is SpielEreignis.PreisstandNachZugGespeichert -> Unit
             is SpielEreignis.RundeBegonnen -> {
                 require(
-                    zug.phase == ZugPhase.Prozug && !zug.prozug.begonnen &&
+                    zug.phase != ZugPhase.Epizug && !zug.prozug.begonnen &&
                     ereignis.runde == zustand.rundenzähler &&
                     (!zustand.dualzugRegelnAktiv || zustand.rundenwerte.none { it.runde == ereignis.runde }),
                 ) { "Eine neue Runde wird genau vor dem ersten Prozug begonnen." }
@@ -300,7 +319,9 @@ internal object ZugRegelwerk {
     fun zugBeenden(zustand: SpielZustand): SpielZustand {
         val zug = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }
         pruefeEpizug(zug)
-        return naechsterZug(zustand, zug.spieler)
+        val stand = if (zustand.entwurf != null) de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.abschliessen(zustand) else zustand
+        require(!stand.einzelzug || stand.zugStatus?.prozug?.erfolgreichAbgeschlossen == true) { "Der Zugplan ist noch nicht abgerechnet." }
+        return naechsterZug(stand, zug.spieler)
     }
 
     fun naechsterZug(
@@ -321,11 +342,12 @@ internal object ZugRegelwerk {
         return zustand.copy(
             aktiverSpieler = naechsterSpieler.id,
             rundenzähler = neueRunde,
+            zugHandel = emptyMap(),
             aussenhandelsHistorie = zustand.aussenhandelsHistorie.fortschreibenBis(neueRunde),
             zugStatus = ZugStatus(
                 zugId = naechsteZugId,
                 spieler = naechsterSpieler.id,
-                phase = ZugPhase.Prozug,
+                phase = if (zustand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug,
             ),
         )
     }
@@ -341,7 +363,7 @@ internal object ZugRegelwerk {
     }
 
     private fun pruefeEpizug(zug: ZugStatus) {
-        require(zug.phase == ZugPhase.Epizug && zug.prozug.erfolgreichAbgeschlossen) {
+        require(zug.phase == ZugPhase.Zug || zug.phase == ZugPhase.Epizug && zug.prozug.erfolgreichAbgeschlossen) {
             "Diese Aktion ist erst im Epizug nach erfolgreichem Prozug erlaubt."
         }
     }
@@ -350,12 +372,14 @@ internal object ZugRegelwerk {
         zug: ZugStatus,
         anleihe: de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId,
         rueckkaufAbloesbar: Boolean = false,
+        zinsAbloesbar: Boolean = false,
     ) {
         require(zug.prozug.verbindlichkeiten.none { verbindlichkeit ->
             verbindlichkeit.id.anleihe == anleihe &&
                 verbindlichkeit.id !in zug.prozug.beglicheneVerbindlichkeiten &&
+                !(zinsAbloesbar && verbindlichkeit.id.art == VerbindlichkeitArt.UNVERMOEGEN) &&
                 !(rueckkaufAbloesbar && verbindlichkeit.empfaenger == KontoId.Bank &&
-                    verbindlichkeit.id.art == de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt.RUECKKAUF)
+                    verbindlichkeit.id.art == VerbindlichkeitArt.RUECKKAUF)
         }) { "Eine im Prozug fällige Anleihe darf nicht mehr gehandelt werden." }
     }
 

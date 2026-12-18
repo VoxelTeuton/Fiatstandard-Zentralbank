@@ -4,25 +4,57 @@ import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 object BeobachtungsAuswertung {
+    fun anleihe(zustand: SpielZustand, anleihe: Anleihe): AnleiheBeobachtung =
+        AnleiheBeobachtung(
+            id = anleihe.id,
+            emittent = anleihe.emittent,
+            glaeubiger = requireNotNull(AnleihenAuswertung.besitzer(zustand, anleihe.id)),
+            nennwert = anleihe.nennwert,
+            rueckkaufsbetrag = anleihe.nennwert,
+            zinsBasispunkte = anleihe.zinsBasispunkte,
+            laufzeitRunden = anleihe.laufzeitRunden,
+            emissionsRunde = anleihe.emissionsRunde,
+            faelligkeitsRunde = anleihe.faelligkeitsRunde,
+            geleisteteZinszahlungen = anleihe.geleisteteZinszahlungen,
+            bankstandort = zustand.anleiheBankstandorte[anleihe.id],
+            zinsbetrag = anleihe.zinsbetrag?.takeUnless {
+                it == AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte)
+            },
+        )
+
     fun fuerSpieler(
         zustand: SpielZustand,
         spieler: SpielerId,
         bestaetigterProzug: ProzugStatus? = null,
+        mitZwischenpreisen: Boolean = false,
+        mitBankdetails: Boolean = false,
+        mitMilitaer: Boolean = false,
+        mitGeldfluessen: Boolean = false,
+        mitLagerplan: Boolean = false,
     ): SpielBeobachtung {
         require(zustand.spieler.any { it.id == spieler }) { "Unbekannter Spieler: ${spieler.wert}." }
         val karte = zustand.karte
         val netzKarte = zustand.karteMitHandelswegen()
         val handelslinien = karte?.belegung?.kanten.orEmpty().sortedWith(compareBy({ it.position.anfang }, { it.position.ende }))
         val wirtschaft = WirtschaftsAuswertung.fuerSpieler(zustand, spieler, bestaetigterProzug, handelslinien)
-        val erreichbarkeit = netzKarte?.let { kartenErreichbarkeit(zustand, it) }
         val anlagen = netzKarte?.let { KartenAuswertung.feldAnlagenAuswertung(it, zustand.konflikte) }.orEmpty()
+        val erreichbarkeit = netzKarte?.let { kartenErreichbarkeit(zustand, it, anlagen) }
         val spielerBeobachtungen = zustand.spieler.mapIndexed { index, eintrag ->
             spielerBeobachtung(zustand, eintrag, index, erreichbarkeit, anlagen)
         }
         return SpielBeobachtung(
             betrachtenderSpieler = spieler,
+            hafenpunkte = AussenhandelsAuswertung.hafenpunkte(zustand, spieler),
+            zugHandel = AussenhandelsAuswertung.mengen(zustand, spieler),
+            militaer = if (mitMilitaer && karte != null) MilitaerAuswertung.fuerKarte(zustand, karte, anlagen) else null,
+            bankangebote = if (mitBankdetails && zustand.bankUndOffshoreRegelnAktiv)
+                AnleihenAuswertung.alleBankangebote(zustand) else null,
             regelVersion = zustand.regelVersion,
             handelsbelege = zustand.belegeFuer(spieler),
+            fremdeVertraege = zustand.fremdeVertraegeFuer(spieler),
+            aussenhandelsbelege = zustand.aussenhandelsbelegeFuer(spieler),
+            anleiheVertraege = zustand.anleiheVertraegeFuer(spieler),
+            finanzierung = if (mitBankdetails) Finanzierung.fuer(zustand, spieler) else null,
             freieFrachter = FlottenAuswertung.freieFrachter(zustand, spieler),
             freiVerfuegbar = if (zustand.mk3) zustand.frei(spieler) else null,
             zahlungskalender = zustand.anleihen.values.mapNotNull { papier ->
@@ -50,11 +82,13 @@ object BeobachtungsAuswertung {
                 auslandskonto = zustand.auslandskonto,
                 inflationsWarenkorb = zustand.inflationsWarenkorb,
                 vergleichsWarenkorb = zustand.warenkorb,
-                preisinflation = zustand.rundenwerte.lastOrNull()?.preisinflation,
+                preisinflation = RundenAuswertung.aktuellePreisinflation(zustand),
+                inflationsRunden = zustand.geldpolitik.inflationsRunden,
             ),
             preisHistorie = zustand.preisHistorie.map { snapshot ->
                 PreisSnapshotBeobachtung(
                     zeitpunkt = snapshot.zeitpunkt,
+                    zwischenpreise = if (mitZwischenpreisen) snapshot.zwischenpreise else null,
                     preise = Rohstoff.entries.map { rohstoff ->
                         RohstoffPreisBeobachtung(rohstoff, snapshot.marktpreise[rohstoff] ?: Geld.NULL)
                     },
@@ -63,6 +97,7 @@ object BeobachtungsAuswertung {
             aussenhandelsHistorie = zustand.aussenhandelsHistorie.map { bilanz ->
                 AussenhandelsBilanzBeobachtung(
                     runde = bilanz.runde,
+                    importausgaben = if (mitGeldfluessen) bilanz.importausgaben else null,
                     werte = Rohstoff.entries.map { rohstoff ->
                         RohstoffBilanzBeobachtung(
                             rohstoff = rohstoff,
@@ -78,21 +113,56 @@ object BeobachtungsAuswertung {
                 }
             },
             karte = karte?.let { kartenBeobachtung(zustand, it, requireNotNull(erreichbarkeit), spieler, wirtschaft, handelslinien) },
-            angebote = alleAngebote(zustand),
+            angebote = alleAngebote(zustand, spieler),
             kriege = zustand.konflikte.sortedBy { it.id.wert },
             friedensvertraege = zustand.friedensvertraege.sortedBy { it.id.wert },
+            kriegsurkunden = zustand.kriegsurkunden.filter { spieler in it.vertrag.beteiligteSpieler },
             belagerungen = zustand.belagerungen.sortedBy { it.standort },
             schuldenstriche = zustand.schuldenstriche,
             zentralbankGeldschoepfungen = zustand.zentralbankGeldschoepfungen,
             ergebnis = zustand.ergebnis,
             wirtschaft = wirtschaft,
-            lager = LagerAuswertung.beobachtung(zustand, spieler),
+            lager = LagerAuswertung.beobachtung(zustand, spieler, mitLagerplan),
             startaufstellung = if (karte != null && zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL &&
                 zustand.aktiverSpieler == spieler
             ) StartaufstellungBeobachtung(
                 zustand.rundeNullRestbestand, zustand.rundeNullFreieWirtschaftseinheiten, karte.formatVersion,
             ) else null,
         )
+    }
+
+    /** Schienen und neutrale Feldanlagen werden nach der Startaufstellung nur auf
+     * der Karte fortgeschrieben. Inventar und Baukosten bleiben unverändert. */
+    fun bauwerksbestand(
+        zustand: SpielZustand, spieler: Spieler, anlagen: Map<KartenFeld, FeldAnlagenAuswertung>? = null,
+    ): Map<BauteilTyp, Int> {
+        val karte = zustand.karte ?: return spieler.bauteile
+        if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return spieler.bauteile
+        val bestand = spieler.bauteile.filterKeys {
+            it != BauteilTyp.EISENBAHNLINIE && it.art != BauteilArt.WIRTSCHAFTSREGION
+        }.toMutableMap()
+        val schienen = karte.belegung.intakteSchienenJeErbauer.getOrDefault(spieler.id, 0)
+        if (schienen > 0) bestand[BauteilTyp.EISENBAHNLINIE] = schienen
+        if (karte.belegung.felder.isEmpty()) return bestand
+        val felder = if (zustand.zonenwirtschaftAktiv) {
+            // Die Zonen berücksichtigen auch abgetrennte Standorte, eigene Lager und Eroberungen.
+            ZonenAuswertung.ermittle(zustand, spieler.id).flatMap { it.felder }
+        } else {
+            val auswertung = anlagen ?: KartenAuswertung.feldAnlagenAuswertung(karte, zustand.konflikte)
+            karte.belegung.felder.filter { spieler.id in auswertung.getValue(it.position).anschlussStaerken }
+        }
+        for (feld in felder) {
+            if (feld.zustand == AnlagenZustand.ZERSTOERT) continue
+            val typ = when (val anlage = feld.anlage) {
+                FeldAnlage.Geschaeftsbank -> BauteilTyp.GESCHAEFTSBANK
+                is FeldAnlage.Wirtschaftsregion -> anlage.bauteil
+                is FeldAnlage.Abbaueinheit -> BauteilTyp.entries.firstOrNull {
+                    it.produktionsArt == ProduktionsArt.ABBAU && anlage.rohstoff in it.ertrag
+                } ?: continue
+            }
+            bestand[typ] = bestand.getOrDefault(typ, 0) + 1
+        }
+        return bestand
     }
 
     private fun spielerBeobachtung(
@@ -108,6 +178,7 @@ object BeobachtungsAuswertung {
             .sortedBy { it.position }
         val erreichbar = erreichbarkeit?.felder?.get(spieler.id).orEmpty().sortedMitKartenfeldern()
         val bewertung = MarktAuswertung.spielerBewertung(zustand, spieler.id, anlagen)
+        val bestand = bauwerksbestand(zustand, spieler, anlagen)
         val ertrag = karte?.let { KartenAuswertung.anlagenErtrag(it, spieler.id, anlagen) }
         val abbauErtrag = ertrag?.abbau.orEmpty()
         val produktionsErtrag = ertrag?.verarbeitung.orEmpty()
@@ -127,24 +198,7 @@ object BeobachtungsAuswertung {
         val kriege = zustand.konflikte.filter { spieler.id in it.teilnehmer }.sortedBy { it.id.wert }
         val offeneAnleihen = zustand.anleihen.values.filter { it.emittent == spieler.id }
             .sortedBy { it.id.wert }
-            .map { anleihe ->
-                AnleiheBeobachtung(
-                    id = anleihe.id,
-                    emittent = anleihe.emittent,
-                    glaeubiger = requireNotNull(AnleihenAuswertung.besitzer(zustand, anleihe.id)),
-                    nennwert = anleihe.nennwert,
-                    rueckkaufsbetrag = anleihe.nennwert,
-                    zinsBasispunkte = anleihe.zinsBasispunkte,
-                    laufzeitRunden = anleihe.laufzeitRunden,
-                    emissionsRunde = anleihe.emissionsRunde,
-                    faelligkeitsRunde = anleihe.faelligkeitsRunde,
-                    geleisteteZinszahlungen = anleihe.geleisteteZinszahlungen,
-                    bankstandort = zustand.anleiheBankstandorte[anleihe.id],
-                    zinsbetrag = anleihe.zinsbetrag?.takeUnless {
-                        it == AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte)
-                    },
-                )
-            }
+            .map { anleihe(zustand, it) }
         val handel = buildList {
             zustand.handelsAngebote.filter {
                 it.status != HandelsAngebotStatus.OFFEN &&
@@ -186,7 +240,7 @@ object BeobachtungsAuswertung {
             anleihenImBesitz = spieler.anleihen.sortedBy { it.wert },
             offeneEigeneAnleihen = offeneAnleihen,
             bauteile = BauteilTyp.entries.map {
-                BauteilBestandBeobachtung(it, spieler.bauteile.getOrDefault(it, 0))
+                BauteilBestandBeobachtung(it, bestand.getOrDefault(it, 0))
             },
             gesamtertragJeRunde = rohstoffListe(gesamtErtrag),
             produktionsmengenJeRohstoff = rohstoffListe(produktionsErtrag),
@@ -218,16 +272,16 @@ object BeobachtungsAuswertung {
         val felder: Map<SpielerId, Set<KartenFeld>>,
     )
 
-    private fun kartenErreichbarkeit(zustand: SpielZustand, karte: Spielkarte): KartenErreichbarkeit {
+    private fun kartenErreichbarkeit(
+        zustand: SpielZustand, karte: Spielkarte, anlagen: Map<KartenFeld, FeldAnlagenAuswertung>,
+    ): KartenErreichbarkeit {
         // Auch ausgeschiedene Spieler bleiben in der öffentlichen Spielerübersicht
         // enthalten. Nur die Karten-Kontrolle blendet sie später wie bisher aus.
         val ecken = zustand.spieler.associate { spieler ->
             spieler.id to ErreichbarkeitsAuswertung.erreichbareEcken(karte, spieler.id, zustand.konflikte)
         }
-        val felder = ecken.mapValues { (_, erreicht) ->
-            karte.belegung.felder.asSequence()
-                .filter { feld -> feld.position.ecken().any { it in erreicht } }
-                .mapTo(linkedSetOf()) { it.position }
+        val felder = ecken.mapValues { (id, erreicht) ->
+            ErreichbarkeitsAuswertung.erreichbareFelder(karte, erreicht) { id in anlagen.getValue(it).anschlussStaerken }
         }
         return KartenErreichbarkeit(ecken, felder)
     }
@@ -295,6 +349,8 @@ object BeobachtungsAuswertung {
             name = karte.name,
             hexagon = karte.hexagon,
             ausrichtung = karte.ausrichtung,
+            nahrungskette = karte.nahrungskette,
+            gitterringe = karte.gitterringe,
             felder = alleFelder.map { feld ->
                 val gelaende = karte.landNachPosition[feld]
                 TopologieFeldBeobachtung(
@@ -369,7 +425,7 @@ object BeobachtungsAuswertung {
         )
     }
 
-    private fun alleAngebote(zustand: SpielZustand): List<AngebotBeobachtung> = buildList {
+    private fun alleAngebote(zustand: SpielZustand, spieler: SpielerId): List<AngebotBeobachtung> = buildList {
         zustand.handelsAngebote.forEach { angebot ->
             add(AngebotBeobachtung.RohstoffHandel(
                 angebot.id,
@@ -392,6 +448,9 @@ object BeobachtungsAuswertung {
                 angebot.anleihe,
                 angebot.preis,
                 angebot.status.name,
+                angebot.verkaeuferZeichen.takeIf {
+                    angebot.anbieter == spieler || angebot.empfaenger == spieler || angebot.empfaenger == null
+                }.orEmpty(),
             ))
         }
     }.sortedBy { angebot -> when (angebot) {

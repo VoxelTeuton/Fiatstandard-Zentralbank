@@ -39,26 +39,38 @@ fun Rohstoffe.rohstoffIconPfad(): Int = when (this) {
     Rohstoffe.NAHRUNG -> R.drawable.rohstoff_nahrung
     Rohstoffe.LEHM -> R.drawable.rohstoff_lehm
     Rohstoffe.ZIEGEL -> R.drawable.rohstoff_ziegel
-    Rohstoffe.HOLZ -> R.drawable.rohstoff_holz
+    Rohstoffe.BRETTER -> R.drawable.rohstoff_bretter
+    Rohstoffe.STAMM -> R.drawable.rohstoff_stamm
     Rohstoffe.ROHÖL -> R.drawable.rohstoff_rohoel
     Rohstoffe.SCHWERÖL -> R.drawable.rohstoff_schweroel
     Rohstoffe.DIESEL -> R.drawable.rohstoff_diesel
     Rohstoffe.KOHLE -> R.drawable.rohstoff_kohle
     Rohstoffe.STAHL -> R.drawable.rohstoff_stahl
     Rohstoffe.EISEN -> R.drawable.rohstoff_eisen
+    Rohstoffe.FLEISCH -> R.drawable.rohstoff_fleisch
+    Rohstoffe.WOLLE -> R.drawable.rohstoff_wolle
+    Rohstoffe.FISCH -> R.drawable.rohstoff_fisch
+    Rohstoffe.GETREIDE -> R.drawable.rohstoff_weizen
+    Rohstoffe.MEHL -> R.drawable.rohstoff_mehl
 }
 
 fun Rohstoff.rohstoffIconPfad(): Int = when (this) {
     Rohstoff.NAHRUNG -> R.drawable.rohstoff_nahrung
     Rohstoff.LEHM -> R.drawable.rohstoff_lehm
     Rohstoff.ZIEGEL -> R.drawable.rohstoff_ziegel
-    Rohstoff.HOLZ -> R.drawable.rohstoff_holz
+    Rohstoff.BRETTER -> R.drawable.rohstoff_bretter
+    Rohstoff.STAMM -> R.drawable.rohstoff_stamm
     Rohstoff.ROHOEL -> R.drawable.rohstoff_rohoel
     Rohstoff.SCHWEROEL -> R.drawable.rohstoff_schweroel
     Rohstoff.DIESEL -> R.drawable.rohstoff_diesel
     Rohstoff.KOHLE -> R.drawable.rohstoff_kohle
     Rohstoff.STAHL -> R.drawable.rohstoff_stahl
     Rohstoff.EISEN -> R.drawable.rohstoff_eisen
+    Rohstoff.FLEISCH -> R.drawable.rohstoff_fleisch
+    Rohstoff.WOLLE -> R.drawable.rohstoff_wolle
+    Rohstoff.FISCH -> R.drawable.rohstoff_fisch
+    Rohstoff.GETREIDE -> R.drawable.rohstoff_weizen
+    Rohstoff.MEHL -> R.drawable.rohstoff_mehl
 }
 
 fun Bauteil.zuPfad(): Int = bauteilIconPfadOderNull() ?: R.drawable.leer
@@ -78,9 +90,14 @@ fun Wirtschaftsregionen.wirtschaftseinheitIconPfad(): Int = when (this) {
     Wirtschaftsregionen.GESCHÄFTSBANK -> R.drawable.wirtschaftseinheit_geschaeftsbank
     Wirtschaftsregionen.VIEHHOF -> R.drawable.wirtschaftseinheit_viehhof
     Wirtschaftsregionen.ANGLER -> R.drawable.wirtschaftseinheit_angler
+    Wirtschaftsregionen.METZGER -> R.drawable.wirtschaftseinheit_metzger
+    Wirtschaftsregionen.ACKERBAU -> R.drawable.wirtschaftseinheit_feld
+    Wirtschaftsregionen.WINDMUEHLE -> R.drawable.wirtschaftseinheit_windmuehle
+    Wirtschaftsregionen.BAECKER -> R.drawable.wirtschaftseinheit_baecker
     Wirtschaftsregionen.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     Wirtschaftsregionen.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
     Wirtschaftsregionen.FÖRSTER -> R.drawable.wirtschaftseinheit_foerster
+    Wirtschaftsregionen.SCHREINER -> R.drawable.wirtschaftseinheit_schreiner
     Wirtschaftsregionen.BOHRTURM -> R.drawable.wirtschaftseinheit_bohrturm
     Wirtschaftsregionen.RAFFINERIE -> R.drawable.wirtschaftseinheit_raffinerie
     Wirtschaftsregionen.SRAFINNERIE -> R.drawable.wirtschaftseinheit_synthetik_raffinerie
@@ -112,9 +129,14 @@ fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
     BauteilTyp.GESCHAEFTSBANK -> R.drawable.wirtschaftseinheit_geschaeftsbank
     BauteilTyp.VIEHHOF -> R.drawable.wirtschaftseinheit_viehhof
     BauteilTyp.ANGLER -> R.drawable.wirtschaftseinheit_angler
+    BauteilTyp.METZGER -> R.drawable.wirtschaftseinheit_metzger
+    BauteilTyp.ACKERBAU -> R.drawable.wirtschaftseinheit_feld
+    BauteilTyp.WINDMUEHLE -> R.drawable.wirtschaftseinheit_windmuehle
+    BauteilTyp.BAECKER -> R.drawable.wirtschaftseinheit_baecker
     BauteilTyp.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     BauteilTyp.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
     BauteilTyp.FOERSTER -> R.drawable.wirtschaftseinheit_foerster
+    BauteilTyp.SCHREINER -> R.drawable.wirtschaftseinheit_schreiner
     BauteilTyp.BOHRTURM -> R.drawable.wirtschaftseinheit_bohrturm
     BauteilTyp.RAFFINERIE -> R.drawable.wirtschaftseinheit_raffinerie
     BauteilTyp.SYNTHETIK_RAFFINERIE -> R.drawable.wirtschaftseinheit_synthetik_raffinerie
@@ -194,16 +216,6 @@ fun zeigeRohstoff(
 @Composable
 private fun RohstoffPreview() {
     Column() {
-        zeigeRohstoff(Rohstoffe.NAHRUNG)
-        zeigeRohstoff(Rohstoffe.LEHM)
-        zeigeRohstoff(Rohstoffe.ZIEGEL)
-        zeigeRohstoff(Rohstoffe.HOLZ)
-        zeigeRohstoff(Rohstoffe.ROHÖL)
-        zeigeRohstoff(Rohstoffe.SCHWERÖL)
-        zeigeRohstoff(Rohstoffe.DIESEL)
-        zeigeRohstoff(Rohstoffe.KOHLE)
-        zeigeRohstoff(Rohstoffe.STAHL)
-        zeigeRohstoff(Rohstoffe.EISEN)
-        zeigeRohstoff(Rohstoffe.KOHLE)
+        Rohstoffe.entries.forEach { zeigeRohstoff(it) }
     }
 }

@@ -126,7 +126,7 @@ class SpielstandAblageReihenfolgeTest {
     fun neuererAuftragSichertNachRueckgaengigAuchEinenKuerzerenVerlauf() = runBlocking {
         val sitzung = SpielSitzung(
             SpielZustand(spieler = List(3) { FachSpieler(SpielerId("p$it"), "Spieler $it") }), List(3) {
-                SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to it + 1))
+                SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to it + 1))
             })
         val vorUndo = sitzung.sicherungsSnapshot(42, emptyMap()).spielstand
         sitzung.rueckgaengig()

@@ -101,7 +101,15 @@ data class Spielkarte(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val gitterringe: Boolean = false,
+    // Karten aus bestehenden Partien enthalten diesen Schalter noch nicht.
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val nahrungskette: Boolean = false,
     val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
+    /** Nur zum Nachspielen bereits gebuchter Züge vor SeewegeAktualisiert. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val historischeWasserwege: Boolean = false,
 ) {
 
     @kotlinx.serialization.Transient
@@ -113,7 +121,61 @@ data class Spielkarte(
     val landNachPosition: Map<KartenFeld, GelaendeTyp> get() = grundlage.landNachPosition
     val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> get() = grundlage.vorkommenNachPosition
 
-    internal val landKantenFuerPruefung: Set<KartenKante>? get() = grundlage.landKanten
+    val gewaesser: Kartengewaesser get() = grundlage.gewaesser
+
+    internal val schienenKantenFuerPruefung: Set<KartenKante>? get() = grundlage.schienenKanten?.kanten
+
+    /** Geländeprüfung unabhängig von Eigentum, Belegung und verfügbaren Baustoffen. */
+    fun istSchienenkante(kante: KartenKante): Boolean {
+        schienenKantenFuerPruefung?.let { return kante in it }
+        val nachbarn = angrenzendeFelder(kante)
+        return nachbarn.size == 2 && nachbarn.all(hexagon::enthaelt) && (nachbarn.any { it in landNachPosition } ||
+            kante.istBrueckenkante(hexagon::enthaelt, landNachPosition::containsKey))
+    }
+
+    fun istKuestenkante(kante: KartenKante): Boolean {
+        grundlage.schienenKanten?.let { return kante in it.kueste }
+        val nachbarn = angrenzendeFelder(kante)
+        return nachbarn.size == 2 && nachbarn.all(hexagon::enthaelt) && nachbarn.count { it in landNachPosition } == 1
+    }
+
+    /** Die neue Kante kann am Ende oder in der Mitte einer Dreierfolge liegen, auch bei umgekehrter Baurichtung. */
+    fun kuestenfolgeErlaubt(kante: KartenKante, geplant: List<KartenKante> = emptyList()): Boolean {
+        if (!istKuestenkante(kante)) return true
+        fun laenge(ort: KartenEcke, vorher: KartenEcke, rest: Int): Int {
+            var maximum = 0
+            for (ziel in benachbarteEcken(ort)) {
+                if (ziel == vorher) continue
+                val weitere = KartenKante.zwischen(ort, ziel)
+                if (weitere !in belegung.kantenNachPosition && weitere !in geplant || !istKuestenkante(weitere)) continue
+                if (rest == 1 || laenge(ziel, ort, 1) == 1) return rest
+                maximum = 1
+            }
+            return maximum
+        }
+        val links = laenge(kante.anfang, kante.ende, 2)
+        return links < 2 && links + laenge(kante.ende, kante.anfang, 2 - links) < 2
+    }
+
+    fun moeglicheSchienenkanten(): Set<KartenKante> {
+        val kanten = schienenKantenFuerPruefung ?: schienenKanten(hexagon, landNachPosition.keys).kanten
+        return if (spezialfelder.isEmpty()) kanten else kanten - spezialfelder.flatMap { it.gesperrteKanten() }.toSet()
+    }
+
+    /** Beim Laden entstehen wieder gewöhnliche Listen. Für viele Bauproben
+     * dieselben unveränderlichen Geländedaten wie bei der Kartenprüfung nutzen.
+     * Belegung und Regelprofil bleiben unverändert. */
+    fun fuerPlanung(): Spielkarte {
+        val daten = grundlage.daten
+        if (gelaendefelder === daten.land && spezialfelder === daten.spezial && vorkommen === daten.vorkommen) return this
+        // Auch nach einer nachträglichen Änderung von Eingabelisten nur deren
+        // aktuellen Inhalt übernehmen und durch den Kartenkonstruktor prüfen.
+        return copy(
+            gelaendefelder = if (gelaendefelder == daten.land) daten.land else Kartendaten(gelaendefelder),
+            spezialfelder = if (spezialfelder == daten.spezial) daten.spezial else Kartendaten(spezialfelder),
+            vorkommen = if (vorkommen == daten.vorkommen) daten.vorkommen else Kartendaten(vorkommen),
+        )
+    }
 
     internal val wasserwegGeometrie: WasserwegGeometrie by lazy(LazyThreadSafetyMode.PUBLICATION) {
         wasserwegGeometrieFuer(hexagon, gelaendefelder)
@@ -137,23 +199,29 @@ data class Spielkarte(
         ausrichtung = ausrichtung,
     )
 
+    fun istFischerstandort(position: KartenFeld): Boolean = position in landNachPosition &&
+        (istTeichfeld(position) || gitterringe && position.kanten().any { kante ->
+            angrenzendeFelder(kante).any { it !in landNachPosition && enthaeltFeld(it) }
+        })
+
     fun pruefeFeldAnlage(position: KartenFeld, anlage: FeldAnlage) {
         val gelaende = requireNotNull(landNachPosition[position]) {
             "Eine Feldanlage darf nur auf Gelände stehen: $position."
         }
         val typ = (anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
         val teich = istTeichfeld(position)
-        val kueste = typ == BauteilTyp.ANGLER && gitterringe && position.kanten().any { kante ->
-            angrenzendeFelder(kante).any { it !in landNachPosition && enthaeltFeld(it) }
-        }
-        require(if (typ == BauteilTyp.ANGLER) teich || kueste else !teich) {
-            if (teich) "Auf einem Teichfeld darf nur ein Angler stehen: $position."
+        require(typ?.benoetigtNahrungskette != true || nahrungskette) { "Diese Partie verwendet noch die direkte Nahrungsproduktion." }
+        require(if (typ == BauteilTyp.ANGLER) istFischerstandort(position) else !teich) {
+            if (teich) "Auf einem Teichfeld darf nur ein Fischer stehen: $position."
             else if (gitterringe) "Ein Fischer braucht einen Teich oder eine Küste: $position."
-            else "Ein Angler darf nur auf einem Teichfeld stehen: $position."
+            else "Ein Fischer darf nur auf einem Teichfeld stehen: $position."
         }
         when (typ) {
             BauteilTyp.FOERSTER -> require(gelaende == GelaendeTyp.WALD) {
                 "Ein Förster darf nur auf einem Waldgebiet gebaut werden: $position."
+            }
+            BauteilTyp.ACKERBAU -> require(gelaende == GelaendeTyp.EBENE) {
+                "Ackerbau ist nur auf einer Ebene möglich: $position."
             }
             BauteilTyp.VIEHHOF -> require(gelaende == GelaendeTyp.EBENE) {
                 "Ein Viehhof darf nur auf einer Ebene gebaut werden: $position."
@@ -246,28 +314,22 @@ enum class SpezialfeldTyp {
     TEICH,
 }
 
-private class GepruefteKartenGrundlage(
-    private val land: List<GelaendeFeld>,
-    private val vorkommen: List<RohstoffVorkommen>,
-) {
+private class GepruefteKartenGrundlage(val daten: KartenGrundlageSchluessel) {
+    private val land get() = daten.land
+    private val vorkommen get() = daten.vorkommen
     val landNachPosition: Map<KartenFeld, GelaendeTyp> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         java.util.Collections.unmodifiableMap(land.associate { it.position to it.gelaende })
     }
     val vorkommenNachPosition: Map<KartenFeld, VorkommensArt> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         java.util.Collections.unmodifiableMap(vorkommen.associate { it.position to it.art })
     }
-    val landKanten: Set<KartenKante>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    val gewaesser by lazy { Kartengewaesser(daten.hexagon, landNachPosition.keys) }
+    val schienenKanten: SchienenGeometrie? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         // Extreme Feldkoordinaten können beim Erzeugen ihrer Ecken überlaufen.
         // Solche Grundlagen behalten die bisherige Prüfung nur der angefragten Kante.
         val sicher = Int.MAX_VALUE / 8
         if (land.any { it.position.zeile !in -sicher..sicher || it.position.spalte !in -sicher..sicher }) null
-        else {
-            val anzahl = mutableMapOf<KartenKante, Int>()
-            land.forEach { feld -> feld.position.kanten().forEach { kante ->
-                anzahl[kante] = anzahl.getOrDefault(kante, 0) + 1
-            } }
-            java.util.Collections.unmodifiableSet(anzahl.entries.filter { it.value == 2 }.mapTo(linkedSetOf()) { it.key })
-        }
+        else schienenKanten(daten.hexagon, landNachPosition.keys)
     }
 }
 
@@ -281,11 +343,9 @@ private class Kartendaten<T>(werte: List<T>) : AbstractList<T>(), RandomAccess {
     override fun hashCode() = inhaltswert
 }
 
-internal fun Spielkarte.mitFestemGelaende() = copy(
-    gelaendefelder = Kartendaten(gelaendefelder),
-    spezialfelder = Kartendaten(spezialfelder),
-    vorkommen = Kartendaten(vorkommen),
+internal fun Spielkarte.mitFestemGelaende() = fuerPlanung().copy(
     gitterringe = true,
+    nahrungskette = true,
 )
 
 private class KartenGrundlageSchluessel(
@@ -397,7 +457,7 @@ private fun pruefeKartenGrundlage(
     }
 
     val eingefroren = schluessel.eingefroren()
-    val grundlage = GepruefteKartenGrundlage(eingefroren.land, eingefroren.vorkommen)
+    val grundlage = GepruefteKartenGrundlage(eingefroren)
     return synchronized(gepruefteGrundlagen) {
         gepruefteGrundlagen[eingefroren] ?: grundlage.also { gepruefteGrundlagen[eingefroren] = it }
     }

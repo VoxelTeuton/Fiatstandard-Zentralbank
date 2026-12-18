@@ -23,9 +23,12 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsSeite
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
+import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteEcken
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.fachlogik.modell.frei
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteKartenkanten
@@ -98,6 +101,15 @@ object AktionsAuswertung {
             )
         }
 
+        val zug = zustand.zugStatus
+        if (zustand.spielabschnitt == Spielabschnitt.REGULAER && zug?.phase == ZugPhase.Zug &&
+            zustand.entwurf == null && !zug.prozug.erfolgreichAbgeschlossen) {
+            val plan = de.teutonstudio.zentralbank.fachlogik.planung.PhasenPlan(spieler, zug.zugId, zug.phase, 0)
+            val stand = de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.auswerten(
+                zustand, plan, StandardSpielEngine(false)).vorschau
+            if (stand.entwurf == null) return AktionsRaum(spieler, emptyList())
+            return erlaubteAktionenIntern(stand, spieler, typ, mitBewegungen, vorauswahl)
+        }
         val kandidaten = if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             rundeNullAktionen(zustand, spieler)
         } else {
@@ -116,7 +128,7 @@ object AktionsAuswertung {
         return kandidaten
             .filter { kannKartenbauBezahlen(zustand, it) }
             .distinct()
-            .filter { aktion -> pruefe(aktion).isSuccess }
+            .filter { aktion -> pruefe(aktion.zurAnleihePruefung(zustand)).isSuccess }
             .let(::sortierteKandidaten)
     }
 
@@ -130,7 +142,7 @@ object AktionsAuswertung {
 
     private fun kannKartenbauBezahlen(zustand: SpielZustand, aktion: SpielAktion): Boolean {
         // Runde 0 verwendet Startbauteile statt der regulären Rohstoffkosten.
-        if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return true
+        if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL || zustand.freiePlanung()) return true
         fun kosten(typ: EckGebaeudeTyp): Map<Rohstoff, Int> = when (typ) {
             EckGebaeudeTyp.HAUPTBAHNHOF -> BauteilTyp.HAUPTBAHNHOF.kosten
             EckGebaeudeTyp.BAHNHOF -> BauteilTyp.BAHNHOF.kosten
@@ -157,11 +169,35 @@ object AktionsAuswertung {
         return rohstoffeVorhanden(bestand.rohstoffe, bedarf)
     }
 
+    private fun SpielZustand.freiePlanung() = entwurf != null &&
+        spieler.first { it.id == aktiverSpieler }.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.MENSCH
+
     private fun rohstoffeVorhanden(bestand: Map<Rohstoff, Int>, bedarf: Map<Rohstoff, Int>): Boolean =
         bedarf.all { (rohstoff, menge) -> bestand.getOrDefault(rohstoff, 0) >= menge }
 
     fun aktionsSchluessel(aktion: SpielAktion): String =
         sortierJson.encodeToString(aktionsSerializer, aktion)
+
+    private fun lagerUeberschussAktionen(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        ueberschuesse: List<LagerUeberschuss>,
+    ): List<SpielAktion> = buildList {
+        for (ueberschuss in ueberschuesse) {
+            var offen = ueberschuss.menge
+            val export = mutableMapOf<Rohstoff, Int>()
+            val entsorgen = mutableMapOf<Rohstoff, Int>()
+            for (art in Rohstoff.entries) {
+                val menge = minOf(offen, ueberschuss.bestand.getOrDefault(art, 0))
+                if (menge <= 0) continue
+                val preis = if (ueberschuss.standort == null)
+                    LagerAuswertung.moeglicherExport(zustand, spieler, art, menge) else null
+                (if (preis != null) export else entsorgen)[art] = menge
+                offen -= menge
+            }
+            add(SpielAktion.LagerAktion.UeberschussBehandeln(spieler, ueberschuss.standort, export, entsorgen))
+        }
+    }
 
     private fun regulaereAktionen(
         zustand: SpielZustand,
@@ -181,7 +217,7 @@ object AktionsAuswertung {
         if (typ == SpielAktion.AnlageErrichten::class) {
             return anlagenKandidaten(zustand, spieler)
         }
-        if (zug.phase == ZugPhase.Epizug && typ == SpielAktion.VerarbeitungAusfuehren::class) {
+        if (zug.phase != ZugPhase.Prozug && typ == SpielAktion.VerarbeitungAusfuehren::class) {
             return epizugVerarbeitungsAktionen(zustand, spieler)
         }
         val gemeinsameAktionen = handelsAktionen(zustand, spieler) +
@@ -194,7 +230,7 @@ object AktionsAuswertung {
                     plan?.produktionsStandorte
                         ?.filter { it.verbleibendeLaeufe > 0 && it.mitBestandMoeglicheLaeufe > 0 }
                         ?.forEach { standort ->
-                            add(SpielAktion.VerarbeitungAusfuehren(zug.zugId, standort.standort.feld))
+                            add(SpielAktion.VerarbeitungAusfuehren(zug.zugId, standort.standort.feld, zutat = standort.zutat))
                         }
                     zug.prozug.verwaltungsVerpflichtungen
                         .filter { it.id !in zug.prozug.versorgteStandorte }
@@ -215,20 +251,7 @@ object AktionsAuswertung {
                     if (zustand.lagerwirtschaft != null) {
                         val ueberschuesse = LagerAuswertung.ueberschuesse(zustand, spieler)
                         if (!zustand.dualzugRegelnAktiv && ueberschuesse.isNotEmpty()) addAll(lagerbauKandidaten(zustand, spieler))
-                        for (ueberschuss in ueberschuesse) {
-                            var offen = ueberschuss.menge
-                            val export = mutableMapOf<Rohstoff, Int>()
-                            val entsorgen = mutableMapOf<Rohstoff, Int>()
-                            for (art in Rohstoff.entries) {
-                                val menge = minOf(offen, ueberschuss.bestand.getOrDefault(art, 0))
-                                if (menge == 0) continue
-                                val preis = if (ueberschuss.standort == null)
-                                    LagerAuswertung.moeglicherExport(zustand, spieler, art, menge) else null
-                                (if (preis != null) export else entsorgen)[art] = menge
-                                offen -= menge
-                            }
-                            add(SpielAktion.LagerAktion.UeberschussBehandeln(spieler, ueberschuss.standort, export, entsorgen))
-                        }
+                        addAll(lagerUeberschussAktionen(zustand, spieler, ueberschuesse))
                         if (!zustand.dualzugRegelnAktiv && zustand.lagerwirtschaft.offeneBeute.any { it.spieler == spieler }) {
                             addAll(kartenAktionen(zustand, spieler, SpielAktion.SchieneBauen::class, false))
                             zustand.lagerwirtschaft.offeneBeute.filter { it.spieler == spieler }.forEach {
@@ -250,7 +273,7 @@ object AktionsAuswertung {
                     }
                 }
             }
-            ZugPhase.Epizug -> buildList {
+            ZugPhase.Zug, ZugPhase.Epizug -> buildList {
                 if (typ == null) addAll(epizugVerarbeitungsAktionen(zustand, spieler))
                 addAll(gemeinsameAktionen)
                 addAll(anleihenAktionen(zustand, spieler))
@@ -258,6 +281,8 @@ object AktionsAuswertung {
                 if (zustand.zonenwirtschaftAktiv) addAll(offshoreAktionen(zustand, spieler))
                 addAll(konfliktAktionen(zustand, spieler))
                 if (zustand.lagerwirtschaft != null) {
+                    if (zug.phase == ZugPhase.Zug) addAll(lagerUeberschussAktionen(zustand, spieler,
+                        LagerAuswertung.ueberschuesse(zustand, spieler)))
                     zustand.belagerungen.filter {
                         it.fuehrenderBelagerer == spieler && it.letztePluenderungsrunde != zustand.rundenzähler
                     }.forEach { belagerung ->
@@ -267,6 +292,10 @@ object AktionsAuswertung {
                             add(SpielAktion.LagerAktion.Pluendern(spieler, belagerung.standort, lager.ort, lager.bestand))
                         }
                     }
+                }
+                if (zug.phase == ZugPhase.Zug && typ == null &&
+                    ZahlungsfaehigkeitsAuswertung.plan(zustand, spieler).automatischeAbwicklungNoetig) {
+                    add(SpielAktion.ZahlungsunfaehigkeitFeststellen(spieler, zug.zugId))
                 }
                 add(SpielAktion.ZugBeenden)
             }
@@ -295,7 +324,8 @@ object AktionsAuswertung {
                     angebot.mindestabnahme?.takeIf { it < angebot.angeboteneRohstoffe.values.single() }?.let {
                         add(SpielAktion.HandelsangebotAnnehmen(spieler, angebot.id, it))
                     }
-                    add(SpielAktion.HandelsangebotAblehnen(spieler, angebot.id))
+                    if (angebot.empfaenger != null || !zustand.mk3)
+                        add(SpielAktion.HandelsangebotAblehnen(spieler, angebot.id))
                 }
             }
         zustand.anleihenAngebote
@@ -366,7 +396,10 @@ object AktionsAuswertung {
                 }
             }.filter { it > java.math.BigInteger.ZERO }.sorted()
         }
-        if (emissionErlaubt && AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, spieler) > 0) {
+        val banken by lazy(LazyThreadSafetyMode.NONE) { AnleihenAuswertung.bankangebote(zustand, spieler) }
+        val platzFrei = emissionErlaubt && if (zustand.bankUndOffshoreRegelnAktiv) banken.any { it.frei > 0 }
+            else AnleihenAuswertung.freieGeschaeftsbankPlaetze(zustand, spieler) > 0
+        if (platzFrei) {
             kandidatenCent.forEach { nennwertCent ->
                 add(
                     SpielAktion.AnleiheEmittieren(
@@ -386,13 +419,17 @@ object AktionsAuswertung {
                     anleihe.id,
                     anleihe.nennwert,
                 ))
-                if (aufstockungErlaubt || (zustand.bankUndOffshoreRegelnAktiv && anleihe.id in zustand.bankAnleihen)) {
+                val bank = zustand.bankUndOffshoreRegelnAktiv && anleihe.id in zustand.bankAnleihen
+                if (aufstockungErlaubt || bank) {
+                    val grenze = if (bank) AnleihenAuswertung.laufzeitBeiAbloesung(
+                        banken, zustand.anleiheBankstandorte[anleihe.id]) else anleihe.laufzeitRunden
+                    if (grenze == 0) return@forEach
                     add(SpielAktion.AnleiheAufstocken(
                         spieler = spieler,
                         alteAnleihe = anleihe.id,
                         neuerNennwert = marktwertGrenze,
                         zinsBasispunkte = maxOf(zustand.leitzins.wert, anleihe.zinsBasispunkte),
-                        laufzeitRunden = maxOf(1, anleihe.laufzeitRunden),
+                        laufzeitRunden = minOf(grenze, anleihe.laufzeitRunden),
                     ))
                 }
             }
@@ -417,10 +454,7 @@ object AktionsAuswertung {
         zustand: SpielZustand,
         spieler: SpielerId,
     ): List<SpielAktion> = buildList {
-        val karte = zustand.karteMitHandelswegen() ?: return@buildList
-        if (!de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
-                .kannAussenhandelBetreiben(karte, spieler, zustand.konflikte)
-        ) return@buildList
+        if (AussenhandelsAuswertung.hafenpunkte(zustand, spieler) == 0) return@buildList
         val bestand = zustand.spieler.single { it.id == spieler }
         Rohstoff.entries.forEach { rohstoff ->
             val preis = zustand.marktpreise[rohstoff]?.takeIf { it > Geld.NULL } ?: return@forEach
@@ -443,7 +477,7 @@ object AktionsAuswertung {
                 zustand, spieler, rohstoff, 1,
                 de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt.IMPORT,
             )
-            if (bestand.geldkonto >= importpreis) {
+            if (zustand.freiePlanung() || bestand.geldkonto >= importpreis) {
                 add(
                     SpielAktion.MitAuslandHandeln(
                         spieler,
@@ -477,6 +511,25 @@ object AktionsAuswertung {
         SpielAktion.VerwaltungsruineAbreissen::class,
     )
 
+    /** Auch Brücken müssen an einem eigenen Gebäude oder einer bestehenden Strecke beginnen.
+     * Die Regelprüfung klärt anschließend Besitzverhältnisse und freie Richtungen. */
+    private fun Spielkarte.schienenKandidaten(spieler: SpielerId): List<KartenKante> {
+        val anschluesse = buildSet {
+            for (ort in belegung.ecken) if (ort.besitzer == spieler) add(ort.position)
+            for (kante in belegung.kantenNachPosition.keys) {
+                add(kante.anfang)
+                add(kante.ende)
+            }
+        }
+        val moeglich = moeglicheSchienenkanten()
+        return buildSet {
+            for (start in anschluesse) for (ziel in benachbarteEcken(start)) {
+                val kante = KartenKante.zwischen(start, ziel)
+                if (kante in moeglich && kante !in belegung.kantenNachPosition && kuestenfolgeErlaubt(kante)) add(kante)
+            }
+        }.sortedMitKanten()
+    }
+
     private fun kartenAktionen(
         zustand: SpielZustand,
         spieler: SpielerId,
@@ -486,7 +539,7 @@ object AktionsAuswertung {
     ): List<SpielAktion> {
         val karte = zustand.karte ?: return emptyList()
         val bestand = zustand.spieler.first { it.id == spieler }
-        val bezahlbar = BauteilTyp.entries.filterTo(mutableSetOf()) { rohstoffeVorhanden(bestand.rohstoffe, it.kosten) }
+        val bezahlbar = BauteilTyp.entries.filterTo(mutableSetOf()) { zustand.freiePlanung() || rohstoffeVorhanden(bestand.rohstoffe, it.kosten) }
         val eckTypen = buildList {
             if (BauteilTyp.BAHNHOF in bezahlbar) add(EckGebaeudeTyp.BAHNHOF)
             if (BauteilTyp.HAFEN in bezahlbar) add(EckGebaeudeTyp.HAFEN)
@@ -525,7 +578,9 @@ object AktionsAuswertung {
                 }
                 if (!nurZivilerBau) add(SpielAktion.BelegungAbreissen(spieler, KartenOrt.Ecke(belegung.position)))
             }
-            if (BauteilTyp.EISENBAHNLINIE in bezahlbar) kanten.forEach { kante -> add(SpielAktion.SchieneBauen(spieler, kante)) }
+            if (BauteilTyp.EISENBAHNLINIE in bezahlbar) {
+                karte.schienenKandidaten(spieler).forEach { add(SpielAktion.SchieneBauen(spieler, it)) }
+            }
             if (!nurZivilerBau && karte.belegung.kanten.isNotEmpty()) {
                 val kontrollen = KartenAuswertung.handelslinienKontrolle(karte)
                 karte.belegung.kanten.forEach { belegung ->
@@ -559,7 +614,7 @@ object AktionsAuswertung {
                 .sorted()
             haefen.forEachIndexed { index, hafenA ->
                 haefen.drop(index + 1).forEach { hafenB ->
-                    FrachtRichtung.entries.forEach { richtung ->
+                    FrachtRichtung.entries.filter { (it == FrachtRichtung.BEIDE) == zustand.einzelzug }.forEach { richtung ->
                         if (!zustand.mk3) add(SpielAktion.SeewegEinrichten(spieler, hafenA, hafenB, richtung))
                         else frei.filter { it.heimathafen == hafenA || it.heimathafen == hafenB }.forEach {
                             add(SpielAktion.SeewegEinrichten(spieler, hafenA, hafenB, richtung, it.id))
@@ -638,7 +693,7 @@ object AktionsAuswertung {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler || zustand.ergebnis != null || !zug.prozug.begonnen) return emptyList()
         val kandidaten = when (zug.phase) {
-            ZugPhase.Epizug -> epizugVerarbeitungsAktionen(zustand, spieler) +
+            ZugPhase.Zug, ZugPhase.Epizug -> epizugVerarbeitungsAktionen(zustand, spieler) +
                 if (zustand.zonenwirtschaftAktiv) offshoreAktionen(zustand, spieler) else emptyList()
             ZugPhase.Prozug -> buildList {
                 if (zustand.dualzugRegelnAktiv && zustand.zonenwirtschaftAktiv) addAll(bohrinselBauAktionen(zustand, spieler))
@@ -647,7 +702,7 @@ object AktionsAuswertung {
                 }
                 ProzugAuswertung.plan(zustand, mitVarianten = false)?.produktionsStandorte.orEmpty()
                     .filter { it.mitBestandMoeglicheLaeufe > 0 }.forEach {
-                        add(SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld))
+                        add(SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.standort.feld, zutat = it.zutat))
                     }
             }
         }
@@ -657,11 +712,26 @@ object AktionsAuswertung {
     private fun epizugVerarbeitungsAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> {
         if (!zustand.dualzugRegelnAktiv) return emptyList()
         val zug = requireNotNull(zustand.zugStatus)
+        if (zustand.einzelzug) {
+            val frei = zustand.frei(spieler).rohstoffe
+            val netz = de.teutonstudio.zentralbank.fachlogik.planung.Verkehrsnetz(zustand, spieler)
+            val gebucht = zug.prozug.produktionsBuchungen.groupingBy { it.standort.feld }
+                .fold(0) { n, lauf -> n + lauf.laeufe }
+            // Der Einzelzug bestimmt die Quelle beim Einfügen anhand des Felds.
+            // Bots bewerten Bestände weiterhin nur in ihrem gerade ausgewählten Bereich.
+            val alleBereiche = zustand.freiePlanung() && spieler == zustand.aktiverSpieler
+            return ZonenAuswertung.verarbeitung(zustand, spieler).filter { ort ->
+                ort.verwaltungsstandort !in zustand.entwurf?.unversorgt.orEmpty() &&
+                    (alleBereiche || netz.ort(ort.verwaltungsstandort) == netz.ort(zustand.entwurf?.quelle)) &&
+                    (gebucht[ort.feld] ?: 0) < ort.maximaleLaeufe &&
+                    (zustand.freiePlanung() || rohstoffeVorhanden(frei, ort.einsatzJeLauf))
+            }.map { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.feld, zutat = it.zutat) }
+        }
         val gebucht = zug.prozug.produktionsBuchungen.mapTo(hashSetOf()) { it.standort.feld }
         val versorgt = zug.prozug.versorgteStandorte.mapTo(hashSetOf()) { it.ecke }
         return ZonenAuswertung.verarbeitung(zustand, spieler)
             .filter { it.feld !in gebucht && it.verwaltungsstandort in versorgt }
-            .map { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.feld) }
+            .map { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it.feld, zutat = it.zutat) }
     }
 
     private fun bohrinselBauAktionen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion.Offshore.BohrinselBauen> {
@@ -719,7 +789,7 @@ object AktionsAuswertung {
         if (zustand.lagerwirtschaft == null) return emptyList()
         val karte = zustand.karte ?: return emptyList()
         val bestand = zustand.spieler.first { it.id == spieler }.rohstoffe
-        if (!rohstoffeVorhanden(bestand, BauteilTyp.LAGER.kosten)) return emptyList()
+        if (!zustand.freiePlanung() && !rohstoffeVorhanden(bestand, BauteilTyp.LAGER.kosten)) return emptyList()
         val anlage = FeldAnlage.Wirtschaftsregion(BauteilTyp.LAGER)
         val erreichbar = KartenAuswertung.verwaltungswege(requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte)
         return erreichbar.keys.flatMap { ecke ->
@@ -732,7 +802,7 @@ object AktionsAuswertung {
         val karte = zustand.karte ?: return emptyList()
         val bestand = zustand.spieler.first { it.id == spieler }.rohstoffe
         val anlagen = BauteilTyp.entries.asSequence()
-            .filter { it != BauteilTyp.LAGER && it.art == BauteilArt.WIRTSCHAFTSREGION && rohstoffeVorhanden(bestand, it.kosten) }
+            .filter { it != BauteilTyp.LAGER && it.art == BauteilArt.WIRTSCHAFTSREGION && (zustand.freiePlanung() || rohstoffeVorhanden(bestand, it.kosten)) }
             .map { FeldAnlage.Wirtschaftsregion(it) }.toList()
         return buildList {
             addAll(lagerbauKandidaten(zustand, spieler))
@@ -868,7 +938,6 @@ object AktionsAuswertung {
         val karte = zustand.karte ?: return emptyList()
         val felder = karte.gelaendefelder.map { it.position }.sortedMitKartenfeldern()
         val ecken = felder.flatMap { it.ecken() }.distinct().sorted()
-        val kanten = felder.flatMap { it.kanten() }.distinct().sortedMitKanten()
         val rest = zustand.rundeNullRestbestand?.get(spieler).orEmpty()
         val freieWirtschaft = zustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(spieler, 0)
         return buildList {
@@ -884,7 +953,7 @@ object AktionsAuswertung {
                 }
             }
             if (rest.getOrDefault(BauteilTyp.EISENBAHNLINIE, 0) > 0) {
-                kanten.forEach { add(SpielAktion.SchieneBauen(spieler, it)) }
+                karte.schienenKandidaten(spieler).forEach { add(SpielAktion.SchieneBauen(spieler, it)) }
             }
             rest.entries.filter { (typ, menge) ->
                 menge > 0 && typ.art == BauteilArt.WIRTSCHAFTSREGION
@@ -906,7 +975,7 @@ object AktionsAuswertung {
     private fun List<de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld>.sortedMitKartenfeldern() =
         sortedWith(compareBy({ it.zeile }, { it.spalte }, { it.haelfte.name }))
 
-    private fun List<de.teutonstudio.zentralbank.fachlogik.modell.KartenKante>.sortedMitKanten() =
+    private fun Iterable<KartenKante>.sortedMitKanten() =
         sortedWith(compareBy({ it.anfang.y }, { it.anfang.x }, { it.ende.y }, { it.ende.x }))
 
 }

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.domain
 
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.schnittstelle.anzeigeText
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
@@ -51,6 +52,7 @@ data class ProduktionsAnzeige(
     val bereitsVerwendet: Boolean,
     val versorgungFehlt: Boolean,
     val kannVerarbeiten: Boolean,
+    val zutat: Rohstoff? = null,
 )
 
 data class VerwaltungsAnzeige(
@@ -120,7 +122,7 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
         fortschritt = "$versorgt von ${verwaltung.size} Standorten versorgt, " +
             "$bezahlt von ${verbindlichkeiten.size} Zahlungen beglichen",
         abbauErtraege = plan.abbauErtraege.entries.map { (rohstoff, menge) ->
-            "+$menge ${rohstoff.name.lowercase()} · bereits gutgeschrieben"
+            "+$menge ${rohstoff.zuRohstoffe().str} · bereits gutgeschrieben"
         },
         produktion = plan.produktionsStandorte.filter {
             it.verwaltungsstandort !in prozug.abgetrennteStandorte
@@ -133,6 +135,7 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
                 bereitsVerwendet = standort.gebuchteLaeufe > 0,
                 versorgungFehlt = !standort.verwaltungsstandortVersorgt,
                 kannVerarbeiten = standort.mitBestandMoeglicheLaeufe > 0,
+                zutat = standort.zutat,
             )
         },
         verwaltung = verwaltung,
@@ -175,4 +178,4 @@ fun SpielZustand.zuProzugAnzeigeZustand(): ProzugAnzeigeZustand? {
 
 private fun Map<Rohstoff, Int>.mengenText(): String = entries
     .filter { it.value != 0 }
-    .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.name.lowercase()}" }
+    .joinToString { (rohstoff, menge) -> "$menge ${rohstoff.zuRohstoffe().str}" }

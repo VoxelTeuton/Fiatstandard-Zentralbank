@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,7 +146,7 @@ fun zeigeAnleihe(
                                     textAlign = TextAlign.Center
                                 )
 
-                                DropdownMenu(
+                                SpielAuswahlmenue(
                                     expanded = expanded,
                                     onDismissRequest = { expanded = false }
                                 ) {

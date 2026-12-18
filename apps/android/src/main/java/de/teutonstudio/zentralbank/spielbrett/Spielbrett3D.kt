@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.animation.core.LinearEasing
@@ -9,6 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -71,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -80,9 +86,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import dev.romainguy.kotlin.math.Quaternion
+import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebaeudeKatalogziel
@@ -91,13 +100,10 @@ import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.createEngine
 import io.github.sceneview.geometries.Geometry
+import io.github.sceneview.geometries.UvCoordinate
 import io.github.sceneview.material.setColor
-import io.github.sceneview.material.setMetallic
-import io.github.sceneview.material.setReflectance
-import io.github.sceneview.material.setRoughness
 import io.github.sceneview.math.Direction
 import io.github.sceneview.math.Position
-import io.github.sceneview.math.Position2
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size
@@ -115,7 +121,6 @@ import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.createModelLoader
 import io.github.sceneview.safeDestroyModelLoader
 import io.github.sceneview.rememberMaterialLoader
-import io.github.sceneview.loaders.MaterialLoader
 import io.github.sceneview.utils.screenToRay
 import io.github.sceneview.utils.worldToScreen
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
@@ -129,6 +134,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
+import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -145,16 +151,14 @@ import kotlin.math.sin
 
 private const val HIMMELSRICHTUNG_ABSTAND_ZUM_WASSER = 0.065f
 internal const val OBERFLAECHEN_ABSTAND = 0.004f
-private const val WASSER_MINDEST_SICHTWEITE = 10_000f
 private const val BRETT_RAND = 0.35f
 private const val MAX_VERANKERTE_INFOKARTEN = 6
+// Begrenzt die bei einer lokalen Rodung neu zu erzeugende Geometrie.
+private const val MOTIVE_PRO_GRUPPE = 1536
 private const val KAMERA_FOKUS_HOEHE = AUFLAGEN_HOEHE * 0.2f
-private const val OBJEKT_BASIS_HOEHE = AUFLAGEN_HOEHE + 0.03f
-private const val HANDELSLINIEN_BASIS_HOEHE = AUFLAGEN_HOEHE - 0.04f
+internal const val OBJEKT_BASIS_HOEHE = AUFLAGEN_HOEHE + 0.03f
 
 private val WasserFarbe = Color(0xFF1565A8)
-private val NachtWasserFarbe = Color(0xFF061A31)
-private const val WASSER_KANTEN_HELLIGKEIT = 0.76f
 private val WasserRasterHell = Color(0x1A90A4AE)
 private val WasserRasterDunkel = Color(0x0D90A4AE)
 private val VorschauFarbe = Color(0xFF0B3D66)
@@ -198,6 +202,8 @@ fun Spielbrett3D(
     betrachtungsStatus: BetrachtungsTransformationsStatus =
         rememberBetrachtungsTransformationsStatus(),
     onDreieckBeruehrt: ((DreieckTreffer) -> Unit)? = null,
+    spielernamen: Map<String, String> = emptyMap(),
+    letzterZug: Boolean = false,
     statischeVorschau: Boolean = false,
     himmel: HimmelsDarstellung = HimmelsDarstellung.fuerUhrzeit(12f),
     eingabeAktiv: Boolean = true,
@@ -223,7 +229,12 @@ fun Spielbrett3D(
     beiBauwerkBeruehrt: ((KartenOrt) -> Boolean)? = null,
     eingebetteteVorschau: Boolean = false,
     beiPlanungsOrt: ((KartenOrt) -> Unit)? = null,
-    gewaehlterPlanungsOrt: KartenOrt? = null,
+    bauEbene: BauEbene? = null,
+    beiBankOeffnen: ((KartenFeld) -> Unit)? = null,
+    militaer: MilitaerLage? = null,
+    geplanteBewegungen: List<GeplanteBewegung> = emptyList(),
+    vorschauAktiv: State<Boolean>? = null,
+    kameraRandUnten: Dp = bauwerkInfoFreiraum.calculateBottomPadding(),
 ) {
     if (LocalInspectionMode.current || statischeVorschau) {
         SpielbrettVorschau(
@@ -242,8 +253,6 @@ fun Spielbrett3D(
         max(geometrie.breite, geometrie.tiefe),
         if (modell.unbegrenztesBearbeitungsRaster) 24f else 0f,
     )
-    val kameraAbstand = szenengroesse * 1.15f + AUFLAGEN_HOEHE * 2f
-    val maximalerZoom = maximalerSpielbrettZoom(kameraAbstand)
     val transformation = betrachtungsStatus.transformation
     val rasterMitte = if (modell.unbegrenztesBearbeitungsRaster) {
         geometrie.unbegrenzterTreffer(
@@ -256,7 +265,8 @@ fun Spielbrett3D(
         rasterMitte?.let { geometrie.rasterAusschnittUm(it) } ?: geometrie
     }
     val hoverZeiger = remember(geometrie) { KartenHoverZeiger() }
-    val hoverBild = remember { mutableStateOf<KartenHoverBild?>(null) }
+    val letzterBautipp = remember(geometrie) { mutableStateOf<KartenHoverBild?>(null) }
+    val hoverBild = remember(geometrie) { mutableStateOf<KartenHoverBild?>(null) }
     val dichte = LocalDensity.current.density
     val hoverProjektion = remember(geometrie, modell.auflagen, modell.zeigeWasserFlaeche, spielDarstellung, dichte) {
         if (spielDarstellung) KartenHoverProjektion(
@@ -269,8 +279,15 @@ fun Spielbrett3D(
             hoverBild.value = null
         }
     }
-    val bauwerkHoverZiele = remember(modell, geometrie) {
-        erstelleBauwerkHoverZiele(modell, geometrie)
+    val gleisplan = rememberGleisplan(geometrie, modell)
+    val zuglinien = remember(spielDarstellung, gleisplan.strecken, gleisplan.stationen) {
+        if (spielDarstellung) gleisplan.zuglinien() else emptyList()
+    }
+    val gleisMeshes by produceState(emptyMap<Gleismaterial, GelaendeMeshDaten>(), gleisplan) {
+        value = withContext(Dispatchers.Default) { gleisplan.meshes { ensureActive() } }
+    }
+    val bauwerkHoverZiele = remember(modell, geometrie, gleisplan) {
+        erstelleBauwerkHoverZiele(modell, geometrie, gleisplan)
     }
     val bauwerkIndex = remember(bauwerkHoverZiele) {
         buildMap {
@@ -279,13 +296,13 @@ fun Spielbrett3D(
             }
         }
     }
-    val wirtschaftsAuswahl = remember(geometrie) { WirtschaftsKartenAuswahl() }
+    val wirtschaftsAuswahl = rememberSaveable(geometrie, saver = wirtschaftsAuswahlSpeicher) { WirtschaftsKartenAuswahl() }
     var kartenSichtbarkeit by remember(geometrie) { mutableStateOf<Map<KartenOrt, Boolean>>(emptyMap()) }
     var katalogZiel by remember { mutableStateOf<KatalogZiel?>(null) }
     var abrechnungsOrt by remember(geometrie) { mutableStateOf<KartenOrt.Ecke?>(null) }
     var ansicht by rememberSaveable { mutableStateOf(KartenAnsicht.WIRTSCHAFTLICH) }
     val aktiveAnsicht = ansicht.takeIf { zeigeAnsichtsmodi }
-    val vorkommenSichtbar = aktiveAnsicht?.zeigtVorkommen != false
+    val vorkommenSichtbar = bauEbene != null || aktiveAnsicht?.zeigtVorkommen != false
     val wirtschaftsInhalt = wirtschaft.takeIf { aktiveAnsicht == null || aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH }
     val aktuelleWirtschaft = rememberUpdatedState(wirtschaftsInhalt)
     val wirtschaftOffen = wirtschaftsInhalt != null && wirtschaftsAuswahl.modus != null
@@ -344,6 +361,30 @@ fun Spielbrett3D(
             }
     }
     val aktiverWirtschaftsweg = wirtschaftsInhalt?.let(wirtschaftsAuswahl::weg).orEmpty()
+    val wasserweg = wirtschaftsInhalt?.let(wirtschaftsAuswahl::handelsweg)?.takeUnless { it.schienenweg }
+    val wasserfahrt = remember(wasserweg, gleisplan) {
+        wasserweg?.takeIf { it.kanten.isNotEmpty() }?.let { weg ->
+            gleisplan.seewegPunkte(weg.kanten, weg.seewegStart()).takeIf { it.isNotEmpty() }?.let(::Fahrspur)
+        }
+    }
+    val wegSegmente = remember(aktiverWirtschaftsweg, wasserfahrt, gleisplan, geometrie) {
+        if (wasserfahrt != null) return@remember wasserfahrt.punkte
+            .positionen(WASSER_DREIECK_HOEHE).zipWithNext()
+        aktiverWirtschaftsweg.flatMap { kante ->
+            val gleis = gleisplan.strecken[kante]
+            if (gleis != null) {
+                gleis.positionen().zipWithNext()
+            } else if (kante in gleisplan.seewege) {
+                // Auch der gemischte Weg einer Zone folgt auf See derselben Mittellinie.
+                gleisplan.seewege.getValue(kante).positionen(WASSER_DREIECK_HOEHE).zipWithNext()
+            } else {
+                val a = geometrie.punkt(kante.anfang) ?: return@flatMap emptyList()
+                val b = geometrie.punkt(kante.ende) ?: return@flatMap emptyList()
+                val hoehe = OBJEKT_BASIS_HOEHE
+                listOf(Position(a.x, hoehe, a.z) to Position(b.x, hoehe, b.z))
+            }
+        }
+    }
     var bauwerkUnterZeiger by remember(geometrie) {
         mutableStateOf<BauwerkHoverZiel?>(null)
     }
@@ -374,24 +415,26 @@ fun Spielbrett3D(
             engine.safeDestroyModelLoader(modelLoader)
         }
     }
-    // On large boards, one renderable per terrain type avoids thousands of
-    // SceneView nodes and still keeps buildings and deposits as separate models.
-    val gebuendeltesLand = spielDarstellung && modell.hexagon.radius >= 32
+    // Spiel und interaktive Kartenvorschau teilen dieselbe Landschaft. Nur die
+    // Katalogbeispiele und das Bearbeitungsraster behalten ihre festen GLB-Motive.
+    val gebuendeltesLand = spielDarstellung || (eingebetteteVorschau && modell.wirtschaftsringe.isNotEmpty()) ||
+        (!eingebetteteVorschau && !modell.zeigeBearbeitungsRaster)
     val abgeschraegtesGelaende = spielDarstellung || modell.zeigeWasserFlaeche
-    val benoetigteModelle = remember(modell, abgeschraegtesGelaende, gebuendeltesLand, zeigeZentralbank) {
+    val benoetigteModelle = remember(modell, abgeschraegtesGelaende, gebuendeltesLand, zeigeZentralbank, zuglinien) {
         val landModelle = if (gebuendeltesLand) emptyList() else
             listOf(SpielbrettModellAsset.GELAENDE_EBENE.fuerDarstellung(abgeschraegtesGelaende)) +
                 modell.auflagen.mapNotNull { it.typ.modellAsset?.fuerDarstellung(abgeschraegtesGelaende) }
-        (landModelle +
-            modell.eckObjekte.mapNotNull { it.typ.modellAsset } +
-            modell.kantenObjekte.mapNotNull { it.typ.modellAsset } +
+        val bahnModelle = if (zuglinien.isEmpty()) emptyList() else zugmodelle
+        (landModelle + modell.eckObjekte.flatMap { it.benoetigteModelle(gleisplan) } +
+            bahnModelle +
+            modell.kantenObjekte.filterNot { it.typ.form == SpielObjektForm.SCHIENE }.mapNotNull { it.typ.modellAsset } +
             modell.feldObjekte.mapNotNull { it.typ.modellAsset } +
             listOfNotNull(SpielbrettModellAsset.ZENTRALBANK.takeIf { zeigeZentralbank })).toSet()
     }
     LaunchedEffect(modelle, benoetigteModelle) { modelle.laden(context, benoetigteModelle) }
     val environmentLoader = rememberEnvironmentLoader(engine)
     val environment = rememberEnvironment(environmentLoader)
-    val cameraNode = rememberCameraNode(engine)
+    val cameraNode = rememberCameraNode(engine) { focalLength = BRENNWEITE_MM }
     val kartenDrehung = remember(cameraNode) { mutableStateOf(Quaternion()) }
     // Detach the SceneView subtree before releasing the loaders when the board is closed.
     if (!szeneAktiv) return
@@ -431,7 +474,10 @@ fun Spielbrett3D(
             }
         }
     }
-    val lichtVektor = himmel.lichtVektor()
+    if (letzterZug) LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) { HimmelsDarstellung.nachtVorbereiten() }
+    }
+    val lichtVektor = himmel.richtung
     val sonnenHoehenAnteil = (himmel.lichtHoeheGrad / 58f).coerceIn(0f, 1f)
     val himmelsFarbe = himmel.himmelsFarbe()
     val lichtFarbe = if (himmel.mondSichtbarkeit > himmel.sonnenSichtbarkeit) {
@@ -439,11 +485,8 @@ fun Spielbrett3D(
     } else {
         colorOf(lerp(Color(0xFFFFA45B), Color.White, sqrt(sonnenHoehenAnteil)))
     }
-    val hauptlichtIntensitaet = if (himmel.mondSichtbarkeit > himmel.sonnenSichtbarkeit) {
-        350f + 650f * himmel.mondSichtbarkeit
-    } else {
-        1_500f + 11_500f * sonnenHoehenAnteil
-    }
+    val tageslicht = 1_500f + 11_500f * sonnenHoehenAnteil * himmel.sonnenSichtbarkeit
+    val hauptlichtIntensitaet = tageslicht + (145f - tageslicht) * himmel.nachtAnteil
     val mainLightNode = rememberMainLightNode(engine) {
         intensity = hauptlichtIntensitaet
         lightDirection = Direction(-lichtVektor.x, -lichtVektor.y, -lichtVektor.z)
@@ -451,11 +494,9 @@ fun Spielbrett3D(
         isShadowCaster = true
     }
     val fillLightNode = rememberFillLightNode(engine) {
-        intensity = if (himmel.nachtAnteil > 0f) {
-            120f + 180f * himmel.nachtAnteil
-        } else {
-            700f + 1_300f * sonnenHoehenAnteil
-        }
+        isShadowCaster = false
+        val tag = 700f + 1_300f * sonnenHoehenAnteil
+        intensity = tag + (45f - tag) * himmel.nachtAnteil
         lightDirection = Direction(
             lichtVektor.x * 0.6f,
             -max(lichtVektor.y, 0.25f),
@@ -463,6 +504,16 @@ fun Spielbrett3D(
         )
     }
     var ansichtsGroesse by remember { mutableStateOf(IntSize.Zero) }
+    val ortUnterZeiger = rememberUpdatedState<(Offset) -> KartenHoverBild?> { pixel ->
+        val ansicht = cameraNode.view
+        val strahl = ansicht?.screenToRay(pixel.x, pixel.y)?.let {
+            KartenHoverStrahl(GelaendeMeshVektor(it.origin.x, it.origin.y, it.origin.z),
+                GelaendeMeshVektor(it.direction.x, it.direction.y, it.direction.z))
+        }
+        hoverProjektion?.bild(pixel, strahl, ansichtsGroesse) { punkt ->
+            ansicht?.worldToScreen(Position(punkt.x, punkt.y, punkt.z))?.let { Offset(it.x, it.y) }
+        }
+    }
     val aktuellerBeruehrungsEmpfaenger = rememberUpdatedState(onDreieckBeruehrt)
     val aktuellerPlanungsEmpfaenger = rememberUpdatedState(beiPlanungsOrt)
     val aktuellerSeewegEmpfaenger = rememberUpdatedState(beiAktivemSeeweg)
@@ -471,10 +522,12 @@ fun Spielbrett3D(
     val automatischSichtbareKarten = rememberUpdatedState(bankBestaende.keys + schwebekarten.map { it.ort })
     val weltkartenKlick = rememberWeltkartenKlick(eingabeAktiv, wirtschaftsInhalt, wirtschaftsAuswahl,
         wirtschaftOffen, schwebekarten.map { it.ort } + kartenSichtbarkeit.filterValues { it }.keys,
-        bankBestaende, beiAnleihenregisterOeffnen, abrechnungsOrte.keys, { abrechnungsOrt = it })
+        bankBestaende, beiBankOeffnen, beiAnleihenregisterOeffnen, abrechnungsOrte.keys, { abrechnungsOrt = it })
     val aktuellerWeltkartenKlick = rememberUpdatedState(weltkartenKlick)
+    val drehung = rememberKartenDrehung(betrachtungsStatus)
     val betrachtungsGesten = remember(
         betrachtungsStatus,
+        drehung,
         cameraNode,
         geometrie,
         modell.hexagon,
@@ -483,8 +536,17 @@ fun Spielbrett3D(
         auswahlZiele,
         wirtschaftsGebaeude,
     ) {
-        BetrachtungsGesten(betrachtungsStatus) { x, y ->
+        BetrachtungsGesten(betrachtungsStatus, drehung) { x, y ->
+            // Ohne Bauauswahl bleibt der Tipp bis zur nächsten Geste sichtbar.
+            if (aktuellerPlanungsEmpfaenger.value == null) hoverZeiger.aktualisieren(Offset(x, y), schwebend = true)
             aktuellerPlanungsEmpfaenger.value?.let { waehleOrt ->
+                val treffer = ortUnterZeiger.value(Offset(x, y))
+                letzterBautipp.value = treffer
+                treffer?.let {
+                    waehleOrt(it.ort)
+                    return@BetrachtungsGesten
+                }
+                // Ein Tipp knapp außerhalb des Kartenrandes kann eine äußere Kante treffen.
                 val strahl = cameraNode.view?.screenToRay(x, y) ?: return@BetrachtungsGesten
                 if (abs(strahl.direction.y) < 0.0001f) return@BetrachtungsGesten
                 val distanz = (PLANUNGS_RASTER_HOEHE - strahl.origin.y) / strahl.direction.y
@@ -551,6 +613,7 @@ fun Spielbrett3D(
             if (objektOrt != null && objektOrt in wirtschaftsGebaeude) {
                 val sichtbar = kartenSichtbarkeit[objektOrt] ?: (objektOrt in automatischSichtbareKarten.value)
                 kartenSichtbarkeit = kartenSichtbarkeit + (objektOrt to !sichtbar)
+                // Das Bankgebäude schaltet die Tafel um. Nur die Tafel öffnet die Filialdetails.
                 if (angeklicktesBauwerk.typ.form == SpielObjektForm.GESCHAEFTSBANK) return@BetrachtungsGesten
             }
             if (auswahlWirtschaft != null && objektOrt != null) {
@@ -572,14 +635,14 @@ fun Spielbrett3D(
             }
         }
     }
-    val aktuelleGesten = rememberUpdatedState(betrachtungsGesten)
+    val aktuelleGesten = rememberUpdatedState(betrachtungsGesten.takeIf { eingabeAktiv })
 
-    val wasserMaterial = remember(materialLoader) {
-        materialLoader.createColorInstance(color = WasserFarbe, metallic = 0.08f, roughness = 0.28f)
+    val wasser = remember(materialLoader, modell.zeigeWasserFlaeche) {
+        if (modell.zeigeWasserFlaeche) WasserAnimation(materialLoader) else null
     }
     val sternenMaterial = remember(materialLoader) {
         materialLoader.createUnlitColorInstance(Color.White.copy(alpha = 0.001f)).apply {
-            setDoubleSided(true)
+            setCullingMode(Material.CullingMode.NONE)
         }
     }
     val sonnenMaterial = remember(materialLoader) {
@@ -614,18 +677,17 @@ fun Spielbrett3D(
             },
         )
     }
+    val panzerZiele = remember(geometrie, objektDarstellung.kanten, objektDarstellung.ecken, militaer?.kriege, militaer?.belagerungen) {
+        geometrie.panzerZiele(objektDarstellung, militaer?.kriege.orEmpty(), militaer?.belagerungen.orEmpty())
+    }
     val oelfelder = remember(modell.feldObjekte) {
         modell.feldObjekte.mapNotNull { objekt ->
-            val hoehe = when (objekt.typ.modellAsset) {
-                SpielbrettModellAsset.VORKOMMEN_WASSEROEL -> WASSER_DREIECK_HOEHE
-                SpielbrettModellAsset.VORKOMMEN_ROHOEL -> OBJEKT_BASIS_HOEHE
-                else -> return@mapNotNull null
-            }
-            objekt.position to (hoehe + 0.015f)
+            if (objekt.typ.modellAsset?.istOelvorkommen != true) return@mapNotNull null
+            objekt.position to (objekt.typ.feldBasisHoehe + 0.015f)
         }.toMap()
     }
-    val oelflaeche = remember(geometrie, oelfelder, aktiveAnsicht?.zeigtVorkommen) {
-        if (aktiveAnsicht?.zeigtVorkommen == true) erstelleOelflaechenMesh(geometrie, oelfelder) else null
+    val oelflaeche = remember(geometrie, oelfelder, vorkommenSichtbar, zeigeAnsichtsmodi) {
+        if (zeigeAnsichtsmodi && vorkommenSichtbar) erstelleOelflaechenMesh(geometrie, oelfelder) else null
     }
     val oelMaterial = remember(materialLoader) {
         materialLoader.doppelseitigesMaterial(Color(0xFF292238), rauheit = 0.22f)
@@ -649,15 +711,15 @@ fun Spielbrett3D(
                 }
                 BrettGelaende(
                     auflagen = modell.auflagen,
-                    ersatz = erstelleAbgeschraegteGelaendeMeshes(geometrie, ersatzAuflagen),
+                    boden = erstelleAbgeschraegteGelaendeMeshes(geometrie, ersatzAuflagen.map { it.mitBodenton() }),
                     sockel = erstelleAbgeschraegteGelaendeMeshes(geometrie, glbAuflagen,
                         oberkante = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE -
                             MODELL_BODEN_DICKE * gelaendeModellSkalierung + 0.001f, bevelHoehe = 0f),
                     wasser = if (modell.zeigeWasserFlaeche) {
-                        erstelleWasserMesh(geometrie, modell.auflagen)
+                        erstelleWasserMeshes(geometrie, modell.auflagen)
                     } else null,
-                    gebirge = erstelleGebirgsPyramidenMesh(geometrie, gebirgsAuflagen),
                     gebirgsAuflagen = gebirgsAuflagen,
+                    details = geometrie.landschaftsdetails(ersatzAuflagen).chunked(MOTIVE_PRO_GRUPPE),
                 )
             }
         }
@@ -668,11 +730,6 @@ fun Spielbrett3D(
     val sichtbareAuflagen = gelaende?.auflagen ?: modell.auflagen
     val auflagenMaterialien = remember(brettMaterialien, sichtbareAuflagen) {
         sichtbareAuflagen.map(DreieckAuflage::typ).distinct().associateWith(brettMaterialien::auflage)
-    }
-    val wasserRandMesh = remember(geometrie, modell.zeigeWasserFlaeche) {
-        if (modell.zeigeWasserFlaeche) {
-            erstelleAbgeschraegtenWasserRand(geometrie)
-        } else null
     }
     val gebirgsTyp = remember(sichtbareAuflagen) {
         sichtbareAuflagen.firstOrNull { auflage ->
@@ -697,16 +754,29 @@ fun Spielbrett3D(
     val sichtbarerZentralbankStandort = remember(zeigeZentralbank, geometrie, gelaende?.auflagen, belegteFelder) {
         gelaende?.auflagen?.takeIf { zeigeZentralbank }?.let { zentralbankStandort(geometrie, it, belegteFelder) }
     }
-    val gebirgsPyramidenMesh = remember(geometrie, gelaende, sichtbarerZentralbankStandort) {
-        val gebirgsAuflagen = gelaende?.gebirgsAuflagen.orEmpty()
-        if (sichtbarerZentralbankStandort != null && gebirgsAuflagen.any { it.position == sichtbarerZentralbankStandort.position }) {
-            erstelleGebirgsPyramidenMesh(geometrie, gebirgsAuflagen.filterNot {
-                it.position == sichtbarerZentralbankStandort.position
-            })
-        } else gelaende?.gebirge
-    }
     val freizuhaltendeFelder = remember(belegteFelder, sichtbarerZentralbankStandort) {
         sichtbarerZentralbankStandort?.let { belegteFelder + it.position } ?: belegteFelder
+    }
+    val freieBerge = remember(gelaende, freizuhaltendeFelder) {
+        gelaende?.gebirgsAuflagen.orEmpty().filterNot { it.position in freizuhaltendeFelder }
+    }
+    val gleiseImGebirge = remember(gelaende, gleisplan.strecken.keys) {
+        val ecken = gelaende?.gebirgsEcken.orEmpty()
+        gleisplan.strecken.keys.filterTo(hashSetOf()) { it.anfang in ecken || it.ende in ecken }
+    }
+    val bebauteGebirgsecken = remember(gelaende, objektDarstellung.ecken) {
+        val ecken = gelaende?.gebirgsEcken.orEmpty()
+        objektDarstellung.ecken.asSequence()
+            .filter { it.typ.form != SpielObjektForm.MARKIERUNG && it.position in ecken }
+            .mapTo(hashSetOf()) { it.position }
+    }
+    val gebirge by produceState<GebirgsMesh?>(null, geometrie, freieBerge, gleiseImGebirge, bebauteGebirgsecken) {
+        value = withContext(Dispatchers.Default) {
+            erstelleGebirgsMesh(geometrie, freieBerge, gleiseImGebirge, bebauteGebirgsecken)
+        }
+    }
+    val bauflaechen = remember(geometrie, objektDarstellung, sichtbarerZentralbankStandort, gleisplan) {
+        geometrie.bauflaechen(objektDarstellung, bebauteFelder, sichtbarerZentralbankStandort, gleisplan)
     }
     val rasterMeshes = remember(rasterGeometrie, modell.zeigeBearbeitungsRaster) {
         if (modell.zeigeBearbeitungsRaster) erstelleBearbeitungsRasterMeshes(rasterGeometrie)
@@ -720,26 +790,20 @@ fun Spielbrett3D(
             .filter(SpielObjektTyp::istVerwaltungsstandort)
             .associateWith(brettMaterialien::kern)
     }
-    val verwaltungsHaloMaterialien = remember(materialLoader, verwendeteObjektTypen) {
-        verwendeteObjektTypen
-            .filter(SpielObjektTyp::istVerwaltungsstandort)
-            .associateWith(brettMaterialien::halo)
-    }
 
     SideEffect {
         environment.skybox?.setColor(colorOf(himmelsFarbe).toFloatArray())
-        environment.indirectLight?.intensity = if (himmel.nachtAnteil > 0f) {
-            500f + 700f * (1f - himmel.nachtAnteil)
-        } else {
-            3_000f + 7_000f * sonnenHoehenAnteil
-        }
-        wasserMaterial.aktualisiereWasser(himmel.nachtAnteil)
+        // Auch im Schatten und bei flachem Licht um 6 Uhr bleibt das Gelände lesbar.
+        // Der erste und letzte Frame der Nacht schließen ohne Helligkeitssprung an.
+        val streulicht = max(4_000f, 3_000f + 7_000f * sonnenHoehenAnteil)
+        environment.indirectLight?.intensity = streulicht + (235f - streulicht) * himmel.nachtAnteil
+        wasser?.beleuchten(himmel.nachtAnteil)
+        modelle.licht.aktualisieren(himmel)
         sternenMaterial.setColor(Color.White.copy(alpha = 0.92f * himmel.sterneSichtbarkeit))
-        brettMaterialien.aktualisiereNacht(himmel.nachtAnteil)
     }
 
     val richtungsGroesse = (szenengroesse * 0.08f).coerceIn(0.75f, 1.25f)
-    val richtungsAbstand = richtungsGroesse * 0.65f + WASSER_BEVEL_BREITE
+    val richtungsAbstand = richtungsGroesse * 0.65f + BRETT_RAND
     val (brettMinX, brettMaxX, brettMinZ, brettMaxZ) = remember(geometrie) {
         listOf(
             geometrie.dreiecke.minOf { it.ecken.minOf(BrettPunkt::x) },
@@ -784,36 +848,18 @@ fun Spielbrett3D(
     val sternenMesh = remember(himmelsRadius) {
         erstelleSternenhimmelMesh(himmelsRadius)
     }
-    val wasserAusdehnung = max(szenengroesse * 64f, WASSER_MINDEST_SICHTWEITE)
-    val wasserGrundPfad = remember(wasserRandMesh, wasserAusdehnung) {
-        if (wasserRandMesh == null) return@remember emptyList()
-        val halbeAusdehnung = wasserAusdehnung / 2f
-        val aussenKontur = listOf(
-            Position2(x = -halbeAusdehnung, y = halbeAusdehnung),
-            Position2(x = halbeAusdehnung, y = halbeAusdehnung),
-            Position2(x = halbeAusdehnung, y = -halbeAusdehnung),
-            Position2(x = -halbeAusdehnung, y = -halbeAusdehnung),
-        )
-        val brettAussparung = wasserRandMesh.aussenKontur
-            .map { punkt ->
-                Position2(x = punkt.x, y = -punkt.z)
-            }
-        aussenKontur + brettAussparung
-    }
-    val kameraDistanz = kameraAbstand / min(transformation.zoom, maximalerZoom)
-    val azimut = Math.toRadians(transformation.azimutGrad.toDouble())
-    val neigung = Math.toRadians(transformation.neigungGrad.toDouble())
-    val horizontalerAbstand = kameraDistanz * cos(neigung).toFloat()
-    val fokusPosition = Position(
-        x = transformation.fokusX,
-        y = KAMERA_FOKUS_HOEHE,
-        z = transformation.fokusZ,
+    val sichererFreiraum = kartenOverlayFreiraum(bauwerkInfoFreiraum)
+    // Aufklappbare Leisten verschieben nur die Infokarten. Für die Draufsicht und
+    // ihre Gesten bleibt der Ausschnitt zwischen Kopf und fester Fußzeile gleich.
+    val kameraFreiraum = if (spielDarstellung && betrachtungsStatus.istDraufsicht) {
+        kartenOverlayFreiraum(bauwerkInfoFreiraum, kameraRandUnten - LocalAktionsleistenHoehe.current)
+    } else sichererFreiraum
+    val kamera = spielbrettKamera(
+        transformation, szenengroesse, ansichtsGroesse, kameraFreiraum,
     )
-    val kameraPosition = Position(
-        x = fokusPosition.x + horizontalerAbstand * sin(azimut).toFloat(),
-        y = fokusPosition.y + kameraDistanz * sin(neigung).toFloat(),
-        z = fokusPosition.z + horizontalerAbstand * cos(azimut).toFloat(),
-    )
+    // SceneView bindet den Touch-Listener einmalig, noch vor der ersten Größenmessung.
+    val aktuelleKamera = rememberUpdatedState(kamera)
+    val fokusPosition = kamera.fokus
     val himmelskoerperPosition = Position(
         x = fokusPosition.x + lichtVektor.x * himmelsRadius * 0.88f,
         y = fokusPosition.y + lichtVektor.y * himmelsRadius * 0.88f,
@@ -845,10 +891,26 @@ fun Spielbrett3D(
             }
         }
     }
-    val weltkarten = rememberBauwerkWeltkarten(
+    val alleKarten = rememberBauwerkWeltkarten(
         schwebekarten, einzelkarten, baukosten, bankBestaende, kartenSichtbarkeit,
-        wirtschaftsGebaeude, abrechnungsOrte.keys, geometrie, modell.hexagon,
+        wirtschaftsGebaeude, abrechnungsOrte.keys, geometrie, modell.hexagon, transformation,
     )
+    val laeufe = LocalVerarbeitung.current?.takeIf { spielDarstellung && eingabeAktiv }
+    val grenzen = remember(laeufe) {
+        laeufe.orEmpty().associateBy<de.teutonstudio.zentralbank.fachlogik.planung.Laufgrenze, KartenOrt> { KartenOrt.Feld(it.feld) }
+    }
+    val kompakt = betrachtungsStatus.istDraufsicht && spielDarstellung && eingabeAktiv
+    val weltkarten = if (kompakt || laeufe != null) emptyMap() else alleKarten
+    val kurzkarten = if (kompakt && laeufe == null) alleKarten else emptyMap()
+    val namen = remember(modell.eckObjekte, spielernamen) {
+        modell.eckObjekte.mapNotNull { objekt ->
+            if (objekt.typ.form != SpielObjektForm.HAUPTBAHNHOF) return@mapNotNull null
+            val name = spielernamen[objekt.typ.spieler.singleOrNull()] ?: return@mapNotNull null
+            KartenOrt.Ecke(objekt.position) to (name to objekt.typ.farbe)
+        }.toMap()
+    }
+    val anzeigeOrte = remember(grenzen, kurzkarten, namen) { grenzen.keys + kurzkarten.keys + namen.keys }
+    val anzeigepunkte = remember(geometrie, anzeigeOrte) { mutableStateOf<Map<KartenOrt, GebaeudeAnker>>(emptyMap()) }
     val infosAmRand = sichtbareBauwerkInfos.any { it.kartenOrt() in wirtschaftsGebaeude }
     val infoAnker = rememberBauwerkInfoAnker(sichtbareBauwerkInfos, infosAmRand)
     val himmelsAnker = remember(geometrie, modell.himmelsausrichtung, modell.zeigeWasserFlaeche, spielDarstellung) {
@@ -857,32 +919,127 @@ fun Spielbrett3D(
         ) else emptyList()
     }
 
+    val auswahlEcke = when {
+        !eingabeAktiv -> null
+        bauEbene != null -> (bauEbene.bau.von ?: bauEbene.bau.ort) as? KartenOrt.Ecke
+        wirtschaftOffen -> (wirtschaftsAuswahl.ort as? KartenOrt.Ecke)?.takeIf { wirtschaftsAuswahl.schiff == null }
+        else -> angehefteteBauwerke.firstOrNull()?.kartenOrt() as? KartenOrt.Ecke
+    }
+    val hafen = auswahlEcke?.position?.takeIf { gleisplan.stationen[it]?.hafen == true }
+    val hatFrachtwege = remember(modell.kantenObjekte, modell.weitereFrachtpfade) {
+        modell.weitereFrachtpfade.isNotEmpty() || modell.kantenObjekte.any {
+            it.typ.form == SpielObjektForm.FRACHTSCHIFF && it.bewegungsRoute.isNotEmpty()
+        }
+    }
+    val pfadModus = when {
+        wirtschaftsModus == WirtschaftsModus.HANDELSWEG -> PfadModus.HANDELSNETZ
+        aktiveAnsicht == KartenAnsicht.MILITAERISCH -> PfadModus.MILITAER
+        aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH && hatFrachtwege -> PfadModus.WIRTSCHAFT
+        hafen != null && hatFrachtwege -> PfadModus.HAFENAUSWAHL
+        else -> null
+    }
+    val pfadkarte = pfadModus?.let {
+        vorbereitetePfadkarte(modell, geometrie, gleisplan, militaer,
+            if (it == PfadModus.MILITAER) geplanteBewegungen else emptyList(), it, hafen)
+    }
+    val pfade = remember(pfadkarte, view, dichte) {
+        pfadkarte?.let { PfadProjektion(it, dichte) }
+    }
+
+    val bauAnker = remember(geometrie, bauEbene?.bau?.ort, bauEbene?.bau?.von) {
+        bauEbene?.anker(geometrie).orEmpty()
+    }
+    val bauPunkte = remember(bauAnker) { mutableStateOf<Baupunkte>(emptyMap()) }
+    val ringe = if (aktiveAnsicht == KartenAnsicht.WIRTSCHAFTLICH || eingebetteteVorschau)
+        modell.wirtschaftsringe else emptyList()
+    val flaechenSchluessel = remember(geometrie, ringe) { Any() }
+    val einzugsgebiete by key(flaechenSchluessel) {
+        produceState(WirtschaftsFlaechen()) {
+            if (ringe.isNotEmpty()) value = withContext(Dispatchers.Default) { wirtschaftsflaechen(ringe, geometrie) }
+        }
+    }
+    val wegblick = if (wegSegmente.isNotEmpty() || ringe.isNotEmpty()) remember(view) { mutableStateOf<PfadBlick?>(null) } else null
+
     fun projiziereKarten() {
+        if (bauAnker.isNotEmpty()) {
+            bauPunkte.value = buildMap {
+                bauAnker.forEach { (ort, punkte) ->
+                    // Beim Schwenken muss eine Wasserfläche auf ihrer tatsächlichen Höhe bleiben.
+                    val hoehe = letzterBautipp.value?.takeIf { it.ort == ort }?.hoehe
+                        ?: (ort as? KartenOrt.Feld)?.let { oelfelder[it.position.zu3DPosition()] }
+                        ?: PLANUNGS_RASTER_HOEHE
+                    val pixel = punkte.mapNotNull { p ->
+                        val position = Position(p.x, hoehe, p.z)
+                        if (-cameraNode.getLocalPosition(position).z <= cameraNode.near) null
+                        else view.worldToScreen(position)?.let { Offset(it.x, it.y) }
+                    }
+                    if (pixel.size == punkte.size) put(ort, pixel)
+                }
+            }
+        }
+        if (anzeigeOrte.isNotEmpty()) {
+            anzeigepunkte.value = buildMap {
+                for (ort in anzeigeOrte) {
+                    val ziel = wirtschaftsGebaeude[ort]
+                    val pos = ziel?.let { Position(it.infoPosition.x, it.trefferEnde.y, it.infoPosition.z) }
+                        ?: geometrie.kartenAnker(ort) ?: continue
+                    if (-cameraNode.getLocalPosition(pos).z <= cameraNode.near) continue
+                    val p = view.worldToScreen(pos) ?: continue
+                    val rand = view.worldToScreen(Position(pos.x + (ziel?.trefferRadius ?: .3f), pos.y, pos.z))
+                    val radius = rand?.let { kotlin.math.hypot(it.x - p.x, it.y - p.y) } ?: 0f
+                    put(ort, GebaeudeAnker(Offset(p.x, p.y), maxOf(8f * dichte, radius)))
+                }
+            }
+        }
         projektionen.aktualisiere(
-            view, cameraNode, weltkarten, kartenDrehung.value, infoAnker, himmelsAnker, aktiverWirtschaftsweg, geometrie,
+            view, cameraNode, weltkarten, kartenDrehung.value, infoAnker, himmelsAnker,
         )
     }
 
     SideEffect {
-        cameraNode.position = kameraPosition
-        cameraNode.lookAt(targetWorldPosition = fokusPosition, smooth = false)
-        kartenDrehung.value = weltkartenDrehung(cameraNode.worldQuaternion)
+        // Im Hochformat kann die Gesamtsicht großer Karten die normale Sichtweite überschreiten.
+        if (betrachtungsStatus.istDraufsicht && kamera.position.y + 1f >= cameraNode.far) {
+            cameraNode.far = kamera.position.y * 2f
+        }
+        cameraNode.position = kamera.position
+        cameraNode.lookAt(targetWorldPosition = fokusPosition, upDirection = kamera.oben, smooth = false)
+        kartenDrehung.value = if (betrachtungsStatus.istDraufsicht) cameraNode.worldQuaternion
+            else weltkartenDrehung(cameraNode.worldQuaternion)
         projiziereKarten()
     }
 
-    var auswahlHoehe by remember { mutableIntStateOf(0) }
+    val leiste = LocalKartenleiste.current
+    var eigeneLeistenHoehe by remember { mutableIntStateOf(0) }
     val dichteEinheit = LocalDensity.current
     val layoutRichtung = LocalLayoutDirection.current
-    val sichererFreiraum = kartenOverlayFreiraum(bauwerkInfoFreiraum)
-    val overlayFreiraum = if (aktiveAnsicht == null) sichererFreiraum else PaddingValues(
+    val overlayFreiraum = if (leiste != null || aktiveAnsicht == null || !eingabeAktiv) sichererFreiraum else PaddingValues(
         start = sichererFreiraum.calculateStartPadding(layoutRichtung),
-        top = sichererFreiraum.calculateTopPadding() + with(dichteEinheit) { auswahlHoehe.toDp() } + 4.dp,
+        top = sichererFreiraum.calculateTopPadding(),
         end = sichererFreiraum.calculateEndPadding(layoutRichtung),
-        bottom = sichererFreiraum.calculateBottomPadding(),
+        bottom = sichererFreiraum.calculateBottomPadding() + with(dichteEinheit) { eigeneLeistenHoehe.toDp() } + 4.dp,
     )
-    Box(modifier = modifier.fillMaxSize()) {
+    // Nur beim ersten Laden auf die vollständige Vorschau warten. Beim Blättern muss
+    // die SceneView erhalten bleiben, solange Filament die Texturen der Richtungszeichen bindet.
+    val vorschauBereit = !eingebetteteVorschau || (gelaende != null && benoetigteModelle.all(modelle::verarbeitet))
+    var vorschauGezeigt by remember(engine) { mutableStateOf(false) }
+    if (!vorschauBereit && !vorschauGezeigt) {
+        if (vorschauAktiv != null) {
+            SpielbrettVorschau(modell, transformation, modifier.fillMaxSize())
+            return
+        }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+        }
+        return
+    }
+    if (eingebetteteVorschau && !vorschauGezeigt) SideEffect { vorschauGezeigt = true }
+    SpielbrettEbenen(modifier) {
+        // Die Textur kann auch nach dem ersten onFrame noch durchsichtig sein.
+        // Die statische Karte bleibt darunter, bis die 3D-Ansicht sie verdeckt.
+        if (vorschauAktiv != null) SpielbrettVorschau(modell, transformation, Modifier.matchParentSize())
         SceneView(
             surfaceType = if (eingebetteteVorschau) SurfaceType.TextureSurface else SurfaceType.Surface,
+            isRendering = vorschauBereit && vorschauAktiv?.value != false,
             modifier = Modifier
                 .matchParentSize()
                 .onSizeChanged { groesse -> ansichtsGroesse = groesse }
@@ -939,7 +1096,8 @@ fun Spielbrett3D(
                 .semantics {
                     contentDescription =
                         "Hexagonales 3D-Spielbrett mit ${modell.hexagon.anzahlFelder} " +
-                            "Dreiecken und ${modell.auflagen.size} Auflagen"
+                            "Dreiecken und ${modell.auflagen.size} Auflagen" +
+                            if (betrachtungsStatus.istDraufsicht) " in der Draufsicht" else ""
                 },
             engine = engine,
             view = view,
@@ -960,38 +1118,34 @@ fun Spielbrett3D(
                         hoverBild.value = null
                     }
                 }
-                if (eingabeAktiv) {
-                    aktuelleGesten.value.verarbeite(
-                        ereignis = ereignis,
-                        ansichtsGroesse = ansichtsGroesse,
-                        szenengroesse = szenengroesse,
-                        maximalerZoom = maximalerZoom,
-                    )
-                } else {
-                    !eingebetteteVorschau
-                }
+                aktuelleGesten.value?.verarbeite(ereignis, aktuelleKamera.value) ?: !eingebetteteVorschau
             },
             onFrame = {
-                val hoverAnsicht = cameraNode.view
-                val zeiger = hoverZeiger.position.takeIf { spielDarstellung && eingabeAktiv }
-                val strahl = zeiger?.let { hoverAnsicht?.screenToRay(it.x, it.y) }?.let {
-                    KartenHoverStrahl(GelaendeMeshVektor(it.origin.x, it.origin.y, it.origin.z),
-                        GelaendeMeshVektor(it.direction.x, it.direction.y, it.direction.z))
+                if (aktiveAnsicht != null && de.teutonstudio.zentralbank.BuildConfig.BUILD_TYPE != "release") {
+                    Spielbrett3DInstrumentierung.beiKartenbild?.invoke(aktiveAnsicht, modelle.anzahlAktiverVorkommen())
                 }
-                val neuesHoverBild = hoverProjektion?.bild(zeiger, strahl, ansichtsGroesse) { punkt ->
-                    hoverAnsicht?.worldToScreen(Position(punkt.x, punkt.y, punkt.z))?.let { Offset(it.x, it.y) }
+                wasser?.aktualisieren(if (de.teutonstudio.zentralbank.BuildConfig.DEBUG)
+                    Spielbrett3DInstrumentierung.festeWasserzeitNanos ?: it else it)
+                // Netz, Bewegungsbefehle und die gewählte Route mit demselben Kamerabild zeichnen.
+                if (pfade != null || wegblick != null) {
+                    view.pfadBlick()?.let { blick ->
+                        pfade?.aktualisiere(blick)
+                        wegblick?.value = blick
+                    }
                 }
+                val neuesHoverBild = hoverZeiger.position.takeIf { spielDarstellung && eingabeAktiv }
+                    ?.let(ortUnterZeiger.value)
                 if (hoverBild.value != neuesHoverBild) hoverBild.value = neuesHoverBild
                 projiziereKarten()
             },
             autoCenterContent = false,
         ) {
-            SternenhimmelNode(
+            if (!betrachtungsStatus.istDraufsicht) SternenhimmelNode(
                 meshDaten = sternenMesh,
                 materialInstance = sternenMaterial,
                 position = Position(x = fokusPosition.x, z = fokusPosition.z),
             )
-            if (himmel.sonnenSichtbarkeit > 0.01f) {
+            if (!betrachtungsStatus.istDraufsicht && himmel.sonnenSichtbarkeit > 0.01f) {
                 SphereNode(
                     radius = himmelsRadius * 0.022f,
                     stacks = 10,
@@ -1000,7 +1154,7 @@ fun Spielbrett3D(
                     position = himmelskoerperPosition,
                 )
             }
-            if (himmel.mondSichtbarkeit > 0.01f) {
+            if (!betrachtungsStatus.istDraufsicht && himmel.mondSichtbarkeit > 0.01f) {
                 SphereNode(
                     radius = himmelsRadius * 0.018f,
                     stacks = 10,
@@ -1010,29 +1164,18 @@ fun Spielbrett3D(
                 )
             }
 
-            if (modell.zeigeWasserFlaeche) {
-                ShapeNode(
-                    polygonPath = wasserGrundPfad,
-                    polygonHoles = listOf(4),
-                    normal = Direction(z = 1f),
-                    materialInstance = wasserMaterial,
-                    position = Position(y = WASSER_AUSSEN_HOEHE),
-                    rotation = Rotation(x = -90f),
-                )
-                wasserRandMesh?.let { randDaten ->
-                    key("wasser-hexagon-bevel") {
-                        AbgeschraegtesGelaendeNode(
-                            meshDaten = randDaten.mesh,
-                            materialInstance = wasserMaterial,
-                        )
-                    }
-                }
-                gelaende?.wasser?.let { meshDaten ->
-                    key("wasserflaeche") {
-                        AbgeschraegtesGelaendeNode(
-                            meshDaten = meshDaten,
-                            materialInstance = wasserMaterial,
-                        )
+            if (wasser != null) {
+                gelaende?.wasser?.let { flaechen ->
+                    AbgeschraegtesGelaendeNode(flaechen.meer, wasser.meer, schattenWerfen = false)
+                    flaechen.binnen?.let { AbgeschraegtesGelaendeNode(it, wasser.binnen, schattenWerfen = false) }
+                    flaechen.kueste?.let { kueste ->
+                        kueste.sand?.let {
+                            AbgeschraegtesGelaendeNode(it, brettMaterialien.landschaft(Color(0xFFF4D28D)), false)
+                        }
+                        kueste.felsen?.let {
+                            AbgeschraegtesGelaendeNode(it, brettMaterialien.landschaft(Color(0xFF646269)), false)
+                        }
+                        Brandung(kueste, wasser.brandung)
                     }
                 }
                 richtungsPositionen.forEach { (richtung, position) ->
@@ -1042,10 +1185,13 @@ fun Spielbrett3D(
                             size = Size(x = richtungsGroesse, z = richtungsGroesse),
                             normal = Direction(y = 1f),
                             position = position.copy(
-                                y = WASSER_AUSSEN_HOEHE + HIMMELSRICHTUNG_ABSTAND_ZUM_WASSER,
+                                y = WASSER_DREIECK_HOEHE + HIMMELSRICHTUNG_ABSTAND_ZUM_WASSER,
                             ),
                             rotation = Rotation(y = transformation.azimutGrad),
-                        )
+                        ) {
+                            // Die Textur bleibt gebunden. Auf der Karte reichen die projizierten Richtungsmarken.
+                            SideEffect { parentNode.isVisible = !betrachtungsStatus.istDraufsicht }
+                        }
                     }
                 }
             }
@@ -1059,7 +1205,7 @@ fun Spielbrett3D(
                         y = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE,
                         z = sichtbarerZentralbankStandort.mittelpunkt.z,
                     ),
-                    scale = Scale((AUFLAGEN_RADIUS - 2f * GELAENDE_BEVEL_BREITE) /
+                    scale = Scale((2f * ZENTRALBANK_RADIUS) /
                         sqrt(asset.breite * asset.breite + asset.tiefe * asset.tiefe)),
                 )
             }
@@ -1079,23 +1225,23 @@ fun Spielbrett3D(
                     AbgeschraegtesGelaendeNode(meshDaten, auflagenMaterialien.getValue(typ))
                 }
             }
-            gelaende?.ersatz.orEmpty().forEach { (typ, meshDaten) ->
+            gelaende?.boden.orEmpty().forEach { (typ, meshDaten) ->
                 key("abgeschraegtes-gelaende", typ) {
                     AbgeschraegtesGelaendeNode(
                         meshDaten = meshDaten,
-                        materialInstance = auflagenMaterialien.getValue(typ),
+                        materialInstance = brettMaterialien.auflage(typ),
                     )
                 }
             }
 
-            if (gebirgsPyramidenMesh != null && gebirgsTyp != null) {
-                key("gebirgs-pyramiden") {
-                    AbgeschraegtesGelaendeNode(
-                        meshDaten = gebirgsPyramidenMesh,
-                        materialInstance = auflagenMaterialien.getValue(gebirgsTyp),
-                    )
+            gebirge?.let { mesh ->
+                if (gebirgsTyp != null) {
+                    AbgeschraegtesGelaendeNode(mesh.fels, auflagenMaterialien.getValue(gebirgsTyp))
+                    mesh.schiefer?.let { AbgeschraegtesGelaendeNode(it, brettMaterialien.landschaft(Color(0xFF5C626A))) }
+                    mesh.schnee?.let { AbgeschraegtesGelaendeNode(it, brettMaterialien.landschaft(Color(0xFFE6F4FA))) }
                 }
             }
+            VegetationsNodes(gelaende?.details.orEmpty(), bauflaechen, brettMaterialien)
 
             spezialAuflagen.forEach { auflage ->
                 key(auflage.position, auflage.ebene) {
@@ -1124,15 +1270,35 @@ fun Spielbrett3D(
             if (oelflaeche != null) {
                 key("oelvorkommen") { AbgeschraegtesGelaendeNode(oelflaeche, oelMaterial) }
             }
-            BrettObjektNodes(sichtbareObjekte, geometrie, modelle, objektMaterialien, bebauteFelder,
-                himmel.nachtAnteil, verwaltungsKernMaterialien, verwaltungsHaloMaterialien)
-            PlanungsRasterNodes(geometrie, materialLoader, beiPlanungsOrt != null, gewaehlterPlanungsOrt)
+            einzugsgebiete.meshes.forEach { (farbe, mesh) ->
+                key("einzugsgebiet", farbe) {
+                    val ton = if (eingebetteteVorschau) farbe.copy(alpha = .68f) else farbe
+                    AbgeschraegtesGelaendeNode(mesh, brettMaterialien.unbeleuchtet(ton), schattenWerfen = false)
+                }
+            }
+            gleisMeshes.forEach { (material, mesh) ->
+                key("gleis", material) { AbgeschraegtesGelaendeNode(mesh, brettMaterialien.gleis(material)) }
+            }
+            if (zuglinien.isNotEmpty() && gleisMeshes.isNotEmpty()) {
+                Zugverkehr(zuglinien, gleisplan, modelle, brettMaterialien, himmel.fensterlicht())
+            }
+            BrettObjektNodes(sichtbareObjekte, geometrie, modelle, objektMaterialien, bebauteFelder, panzerZiele,
+                himmel.nachtAnteil, himmel.uhrzeitStunde, verwaltungsKernMaterialien, gleisplan, brettMaterialien, pfade?.schiffsorte, wasser?.brandung, letzterZug || himmel.nachtAnteil > 0f || himmel.sonnenSichtbarkeit == 0f)
             WeltkartenNodes(weltkarten, kartenDrehung)
         }
+        if (wegblick != null && einzugsgebiete.meshes.isNotEmpty()) {
+            WirtschaftsFaktoren(einzugsgebiete, freizuhaltendeFelder, wegblick, Modifier.matchParentSize(),
+                vorschau = eingebetteteVorschau)
+        }
+        pfade?.Ebene(Modifier.matchParentSize().testTag(when (pfadModus) {
+            PfadModus.MILITAER -> "militaerkarte"
+            PfadModus.HANDELSNETZ -> "handelsnetz"
+            else -> "frachtwege"
+        }))
         if (spielDarstellung && eingabeAktiv) KartenHoverEbene(hoverBild, Modifier.matchParentSize())
-        SpielbrettRendererOptionen(view)
+        SpielbrettRendererOptionen(view, himmel.fensterlicht() > .02f)
         if (wirtschaftsInhalt != null && eingabeAktiv) {
-            if (aktiverWirtschaftsweg.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
+            if (wegblick != null && wegSegmente.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
                 val route = wirtschaftsAuswahl.handelsweg(wirtschaftsInhalt)
                 val farbe = when (route?.zustand) {
                     de.teutonstudio.zentralbank.fachlogik.beobachtung.HandelswegZustand.BLOCKIERT,
@@ -1140,23 +1306,23 @@ fun Spielbrett3D(
                     de.teutonstudio.zentralbank.fachlogik.beobachtung.HandelswegZustand.OELABHOLUNG -> Color(0xFFFFC45B)
                     else -> Color(0xFF63DDE1)
                 }
-                projektionen.wirtschaftsweg.value.forEachIndexed { index, (a, b) ->
-                    val ende = (route?.nach as? KartenOrt.Ecke)?.position
-                    val pfeil = index == projektionen.wirtschaftsweg.value.lastIndex && ende != null && route?.schienenweg == false
-                    drawLine(farbe, a, b, strokeWidth = 3.dp.toPx())
-                    if (pfeil) {
-                        val letzteKante = aktiverWirtschaftsweg.last()
-                        val (von, nach) = if (letzteKante.anfang == ende) b to a else a to b
-                        val richtung = nach - von
-                        val laenge = richtung.getDistance()
-                        if (laenge > 1f) {
-                            val spitze = von + richtung * 0.8f
-                            val einheit = richtung / laenge
-                            val quer = Offset(-einheit.y, einheit.x)
-                            val basis = spitze - einheit * 10.dp.toPx()
-                            drawLine(farbe, spitze, basis + quer * 5.dp.toPx(), 3.dp.toPx())
-                            drawLine(farbe, spitze, basis - quer * 5.dp.toPx(), 3.dp.toPx())
-                        }
+                val blick = wegblick.value ?: return@Canvas
+                for ((start, ziel) in wegSegmente) {
+                    val a = blick.punkt(start) ?: continue
+                    val b = blick.punkt(ziel) ?: continue
+                    drawLine(farbe, a, b, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                }
+                if (wasserfahrt != null) {
+                    val von = blick.punkt(wasserfahrt.position(.70f).ort, WASSER_DREIECK_HOEHE) ?: return@Canvas
+                    val spitze = blick.punkt(wasserfahrt.position(.71f).ort, WASSER_DREIECK_HOEHE) ?: return@Canvas
+                    val richtung = spitze - von
+                    val laenge = richtung.getDistance()
+                    if (laenge > .01f) {
+                        val einheit = richtung / laenge
+                        val quer = Offset(-einheit.y, einheit.x)
+                        val basis = spitze - einheit * 10.dp.toPx()
+                        drawLine(farbe, spitze, basis + quer * 5.dp.toPx(), 3.dp.toPx())
+                        drawLine(farbe, spitze, basis - quer * 5.dp.toPx(), 3.dp.toPx())
                     }
                 }
             }
@@ -1175,6 +1341,12 @@ fun Spielbrett3D(
             { ort -> aktuellerWeltkartenKlick.value[ort]?.invoke() == true },
             { ziel -> katalogZiel = ziel; true }, Modifier.matchParentSize(), klickbareOrte = weltkartenKlick.keys,
         )
+        if (anzeigeOrte.isNotEmpty()) {
+            GebaeudeAnzeigen(anzeigepunkte, overlayFreiraum, grenzen, kurzkarten, namen,
+                wirtschaftsAktionen, beiWirtschaftsAktion,
+                { ort -> aktuellerWeltkartenKlick.value[ort]?.invoke() == true },
+                { ziel -> katalogZiel = ziel }, Modifier.matchParentSize())
+        }
         BauwerkInfoEbene(
             ziele = sichtbareBauwerkInfos,
             positionen = projektionen.bauwerke,
@@ -1197,19 +1369,30 @@ fun Spielbrett3D(
             ansicht = aktiveAnsicht,
             nurRandliste = infosAmRand,
         )
+        if (eingabeAktiv) bauEbene?.Zeichnen(bauPunkte, Modifier.matchParentSize())
         if (aktiveAnsicht != null && eingabeAktiv) {
-            KartenAnsichtsAuswahl(
-                ansicht = aktiveAnsicht,
-                beiWechsel = {
+            val steuerung = remember(aktiveAnsicht, wirtschaftsInhalt, wirtschaftsAuswahl, drehung) {
+                KartenSteuerung(aktiveAnsicht, beiWechsel = {
                     ansicht = it
                     wirtschaftsAuswahl.modus = null
                     bauwerkUnterZeiger = null
-                },
-                wirtschaft = wirtschaftsInhalt,
-                wirtschaftsAuswahl = wirtschaftsAuswahl,
-                modifier = Modifier.align(Alignment.TopStart).padding(sichererFreiraum)
-                    .onSizeChanged { auswahlHoehe = it.height },
-            )
+                }, wirtschaftsInhalt, wirtschaftsAuswahl, drehung)
+            }
+            if (leiste != null) {
+                DisposableEffect(leiste, steuerung) {
+                    leiste.steuerung = steuerung
+                    onDispose { if (leiste.steuerung === steuerung) leiste.steuerung = null }
+                }
+            } else {
+                // Ein einzeln eingebettetes Brett hat keinen Spielrahmen.
+                KartenUnterleiste(steuerung, Modifier.align(Alignment.BottomCenter).padding(sichererFreiraum)
+                    .onSizeChanged { eigeneLeistenHoehe = it.height }) { kartentasten ->
+                    Row(Modifier.fillMaxWidth().background(blattFarben.kopf)
+                        .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        kartentasten()
+                    }
+                }
+            }
         }
     }
     katalogZiel?.let { ziel -> KatalogDialog(startZiel = ziel) { katalogZiel = null } }
@@ -1236,19 +1419,27 @@ fun Spielbrett3D(
     }
 }
 
-private fun MaterialInstance.aktualisiereWasser(nachtAnteil: Float) {
-    setColor(lerp(WasserFarbe, NachtWasserFarbe, nachtAnteil))
-    setMetallic(0.08f + 0.52f * nachtAnteil)
-    setRoughness(0.28f - 0.15f * nachtAnteil)
-    setReflectance(0.45f + 0.4f * nachtAnteil)
+// Eigene Kompositionsgrenze für Szene und Einblendungen. Andernfalls übersteigt
+// die gemeinsame Methode auf Android die zuverlässig nutzbaren DEX-Register.
+@Composable
+private fun SpielbrettEbenen(modifier: Modifier, inhalt: @Composable BoxScope.() -> Unit) {
+    Box(modifier.fillMaxSize(), content = inhalt)
 }
 
 @Composable
-private fun SpielbrettRendererOptionen(view: View) {
+private fun SpielbrettRendererOptionen(view: View, lichtschein: Boolean) {
     // Nach SceneView anwenden, da dessen initiales Profil die Optionen überschreibt.
     LaunchedEffect(view) {
+        view.setShadowingEnabled(true)
         view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
-        view.bloomOptions = view.bloomOptions.apply { enabled = false }
+    }
+    LaunchedEffect(view, lichtschein) {
+        view.bloomOptions = view.bloomOptions.apply {
+            enabled = lichtschein
+            strength = .38f
+            levels = 5
+            threshold = true
+        }
     }
 }
 
@@ -1429,7 +1620,6 @@ private class SpielbrettProjektionen {
     var weltkartenDaten = emptyMap<KartenOrt, Weltkarte>()
         private set
     val weltkarten = mutableStateOf<Map<KartenOrt, WeltkartenBildlage>>(emptyMap())
-    val wirtschaftsweg = mutableStateOf<List<Pair<Offset, Offset>>>(emptyList())
     val bauwerke = mutableStateOf<Map<String, SchwebekartenAnker>>(emptyMap())
     val himmelsrichtungen = mutableStateOf<List<Pair<String, Offset>>>(emptyList())
 
@@ -1440,8 +1630,6 @@ private class SpielbrettProjektionen {
         kartenDrehung: Quaternion,
         infoAnker: Map<String, Pair<Position, Dp>>,
         himmelsAnker: List<Pair<String, Position>>,
-        wirtschaftswegKanten: List<KartenKante>,
-        geometrie: SpielbrettGeometrie,
     ) {
         himmelsrichtungen.value = himmelsAnker.mapNotNull { (text, welt) ->
             view.worldToScreen(welt)?.let { text to Offset(it.x, it.y) }
@@ -1449,13 +1637,6 @@ private class SpielbrettProjektionen {
         weltkartenDaten = weltkarten
         this.weltkarten.value = projiziereWeltkarten(view, kamera, weltkarten, kartenDrehung)
         bauwerke.value = projiziereAnker(view, kamera, infoAnker)
-        wirtschaftsweg.value = wirtschaftswegKanten.mapNotNull { kante ->
-            val start = geometrie.punkt(kante.anfang) ?: return@mapNotNull null
-            val ende = geometrie.punkt(kante.ende) ?: return@mapNotNull null
-            val a = view.worldToScreen(Position(start.x, OBJEKT_BASIS_HOEHE, start.z)) ?: return@mapNotNull null
-            val b = view.worldToScreen(Position(ende.x, OBJEKT_BASIS_HOEHE, ende.z)) ?: return@mapNotNull null
-            Offset(a.x, a.y) to Offset(b.x, b.y)
-        }
     }
 
     private fun projiziereAnker(
@@ -1488,6 +1669,7 @@ private fun rememberBauwerkWeltkarten(
     abrechnungsOrte: Set<KartenOrt.Ecke>,
     geometrie: SpielbrettGeometrie,
     hexagon: KartenHexagon,
+    blick: BetrachtungsTransformation,
 ): Map<KartenOrt, Weltkarte> {
     val inhalte = remember(schwebekarten, einzelkarten, baukosten, bankkarten, sichtbarkeit, gebaeude, abrechnungsOrte) {
         buildMap<KartenOrt, WeltkartenInhalt> {
@@ -1511,7 +1693,12 @@ private fun rememberBauwerkWeltkarten(
             }
         }
     }
-    return remember(inhalte, gebaeude, geometrie, hexagon) {
+    // Bei steilem Blick verdeckt die Tafel sonst die anklickbare Bank. Bis zur
+    // Draufsicht wandert sie entlang der Bildschirmhochachse über das Gebäude.
+    val bankVersatz = if (bankkarten.isNotEmpty() && blick.neigungGrad > 45f) {
+        kartenVersatz(0f, -(blick.neigungGrad - 45f) / 45f, blick.azimutGrad)
+    } else null
+    return remember(inhalte, gebaeude, geometrie, hexagon, bankVersatz) {
         buildMap {
             inhalte.forEach { (ort, inhalt) ->
                 if (ort is KartenOrt.Feld && !hexagon.enthaelt(ort.position)) return@forEach
@@ -1522,7 +1709,11 @@ private fun rememberBauwerkWeltkarten(
                     geometrie.kartenAnker(ort) ?: return@forEach
                 } else Position(ziel.infoPosition.x, ziel.trefferEnde.y + basisBreite * 0.36f, ziel.infoPosition.z)
                 val hoehe = breite * inhalt.texturHoehe / WELTKARTE_BITMAP_BREITE
-                val position = Position(unterkante.x, unterkante.y + hoehe / 2f, unterkante.z)
+                val mitte = Position(unterkante.x, unterkante.y + hoehe / 2f, unterkante.z)
+                val position = if (inhalt.bank != null && ziel != null && bankVersatz != null) {
+                    val abstand = hoehe / 2f + ziel.trefferRadius
+                    Position(mitte.x + bankVersatz.x * abstand, mitte.y, mitte.z + bankVersatz.z * abstand)
+                } else mitte
                 put(ort, Weltkarte(WeltkartenGeometrie(position, breite, hoehe), inhalt))
             }
         }
@@ -1537,18 +1728,23 @@ private fun rememberWeltkartenKlick(
     wirtschaftOffen: Boolean,
     kartenOrte: List<KartenOrt>,
     bankkarten: Map<KartenOrt, GeschaeftsbankBestand>,
+    beiBankOeffnen: ((KartenFeld) -> Unit)?,
     beiAnleihenregisterOeffnen: (() -> Unit)?,
     abrechnungsOrte: Set<KartenOrt.Ecke>,
     beiAbrechnung: (KartenOrt.Ecke) -> Unit,
 ): Map<KartenOrt, () -> Boolean> = remember(eingabeAktiv, beobachtung, auswahl, wirtschaftOffen,
-    kartenOrte, bankkarten, beiAnleihenregisterOeffnen, abrechnungsOrte, beiAbrechnung) {
+    kartenOrte, bankkarten, beiBankOeffnen, beiAnleihenregisterOeffnen, abrechnungsOrte, beiAbrechnung) {
     if (!eingabeAktiv) return@remember emptyMap()
     buildMap {
         if (wirtschaftOffen && beobachtung != null) {
             kartenOrte.forEach { ort -> put(ort) { auswahl.waehle(ort, beobachtung); true } }
         }
-        if (beiAnleihenregisterOeffnen != null) {
-            bankkarten.keys.forEach { ort -> put(ort) { beiAnleihenregisterOeffnen(); true } }
+        for (ort in bankkarten.keys) {
+            if (beiBankOeffnen != null && ort is KartenOrt.Feld) {
+                put(ort) { beiBankOeffnen(ort.position); true }
+            } else if (beiAnleihenregisterOeffnen != null) {
+                put(ort) { beiAnleihenregisterOeffnen(); true }
+            }
         }
         abrechnungsOrte.forEach { ort ->
             put(ort) {
@@ -1664,6 +1860,8 @@ private fun BauwerkInfoKarte(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
+            val siege = de.teutonstudio.zentralbank.spielui.LocalBelagerungen.current
+            ziel.ecke?.let { siege[it] }?.let { Text(it, fontWeight = FontWeight.Bold) }
             val infos = ziel.typ.infos.filter { info ->
                 info.bezeichnung != "Kosten" &&
                     (ansicht == null || info.bezeichnung !in listOf("Erträge", "Verbrauch"))
@@ -1702,9 +1900,11 @@ private fun BauwerkInfoKarte(
                     Text("Route ändern")
                 }
             }
-            if (beweglicheIds.isNotEmpty() && beiTruppenBewegen != null) {
-                val anzahl = truppenAuswahl?.takeIf { it.ids == beweglicheIds }?.anzahl
+            val anzahl = if (beweglicheIds.isEmpty()) ziel.objektIds.size.coerceAtLeast(1)
+                else truppenAuswahl?.takeIf { it.ids == beweglicheIds }?.anzahl
                     ?.coerceIn(1, beweglicheIds.size) ?: beweglicheIds.size
+            ziel.typ.form.truppenTyp?.let { KostenJeKante(it, anzahl) }
+            if (beweglicheIds.isNotEmpty() && beiTruppenBewegen != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1857,56 +2057,21 @@ private fun SceneScope.SternenhimmelNode(
     NodeLifecycle(node, content = null)
 }
 
-@Composable
-private fun SceneScope.PlanungsRasterNodes(
-    geometrie: SpielbrettGeometrie,
-    materialLoader: MaterialLoader,
-    aktiv: Boolean,
-    auswahl: KartenOrt?,
-) {
-    var raster by remember(geometrie) { mutableStateOf<PlanungsRasterMeshes?>(null) }
-    LaunchedEffect(geometrie, aktiv) {
-        if (aktiv && raster == null) {
-            raster = withContext(Dispatchers.Default) { geometrie.planungsRaster { ensureActive() } }
-        }
-    }
-    val materialien by remember(materialLoader) {
-        lazy {
-            listOf(
-                Color(0xFF79DDFB).copy(alpha = 0.22f),
-                Color(0xFF9AE9FF).copy(alpha = 0.40f),
-                Color(0xFFFFCF85).copy(alpha = 0.62f),
-                Color(0xFFFFDF6B).copy(alpha = 0.92f),
-            ).map { farbe ->
-                materialLoader.createUnlitColorInstance(farbe).apply {
-                    setDepthWrite(false)
-                    setDepthCulling(false)
-                }
-            }
-        }
-    }
-    if (!aktiv) return
-    val (feldMaterial, kantenMaterial, eckMaterial, auswahlMaterial) = materialien
-    raster?.let {
-        AbgeschraegtesGelaendeNode(it.felder, feldMaterial)
-        AbgeschraegtesGelaendeNode(it.kanten, kantenMaterial)
-        AbgeschraegtesGelaendeNode(it.ecken, eckMaterial)
-    }
-    val gewaehltesMesh = remember(geometrie, auswahl) { auswahl?.let(geometrie::planungsAuswahl) }
-    gewaehltesMesh?.let { AbgeschraegtesGelaendeNode(it, auswahlMaterial) }
-}
-
 @SuppressLint("RestrictedApi")
 @Composable
-private fun SceneScope.AbgeschraegtesGelaendeNode(
+internal fun SceneScope.AbgeschraegtesGelaendeNode(
     meshDaten: GelaendeMeshDaten,
     materialInstance: MaterialInstance,
+    schattenWerfen: Boolean = true,
 ) {
-    val node = remember(engine, meshDaten, materialInstance) {
+    val node = remember(engine, meshDaten, materialInstance, schattenWerfen) {
+        // SceneViews beleuchtetes Farbmaterial verlangt auch bei einfarbigen Flächen UV0.
+        val brauchtUv = VertexBuffer.VertexAttribute.UV0 in materialInstance.material.requiredAttributes
         val geometrie = Geometry.Builder()
             .vertices(
                 meshDaten.ecken.map { ecke ->
                     Geometry.Vertex(
+                        uvCoordinate = if (brauchtUv) UvCoordinate(ecke.position.x, ecke.position.z) else null,
                         position = Position(
                             x = ecke.position.x,
                             y = ecke.position.y,
@@ -1926,36 +2091,68 @@ private fun SceneScope.AbgeschraegtesGelaendeNode(
             engine = engine,
             geometry = geometrie,
             materialInstance = materialInstance,
-        )
+        ).apply {
+            isShadowReceiver = true
+            isShadowCaster = schattenWerfen
+        }
     }
     NodeLifecycle(node, content = null)
 }
 
-private data class BrettGelaende(
-    val auflagen: List<DreieckAuflage>,
-    val ersatz: Map<DreieckTyp, GelaendeMeshDaten>,
-    val sockel: Map<DreieckTyp, GelaendeMeshDaten>,
-    val wasser: GelaendeMeshDaten?,
-    val gebirge: GelaendeMeshDaten?,
-    val gebirgsAuflagen: List<DreieckAuflage>,
-)
+// Auch auf großen Karten liegen nur zwei Gruppen gleichzeitig als Rohdaten vor.
+private val vegetationsBerechnung = Dispatchers.Default.limitedParallelism(2)
 
-private data class ObjektAbmessungen(
+/** Bei einem Bau ändern sich nur die Gruppen mit tatsächlich verdeckten Pflanzen. */
+@SuppressLint("RestrictedApi")
+@Composable
+private fun SceneScope.VegetationsNodes(
+    gruppen: List<List<Landschaftsdetail>>,
+    bauflaechen: Map<DreieckPosition, List<Bauflaeche>>,
+    materialien: SpielbrettMaterialien,
+) {
+    gruppen.forEachIndexed { index, gruppe ->
+        val sichtbar = remember(gruppe, bauflaechen) { gruppe.ausserhalbVon(bauflaechen) }
+        val puffer by produceState(emptyMap<Color, VegetationsPuffer>(), sichtbar) {
+            value = withContext(vegetationsBerechnung) {
+                sichtbar.vegetationsMeshes().mapValues { VegetationsPuffer(it.value) }
+            }
+        }
+        puffer.forEach { (farbe, daten) ->
+            key(index, farbe) {
+                val material = materialien.landschaft(farbe)
+                val node = remember(engine, daten, material) { daten.knoten(engine, material) }
+                NodeLifecycle(node, content = null)
+            }
+        }
+    }
+}
+
+private class BrettGelaende(
+    val auflagen: List<DreieckAuflage>,
+    val boden: Map<DreieckTyp, GelaendeMeshDaten>,
+    val sockel: Map<DreieckTyp, GelaendeMeshDaten>,
+    val wasser: WasserMeshes?,
+    val gebirgsAuflagen: List<DreieckAuflage>,
+    val details: List<List<Landschaftsdetail>>,
+) {
+    val gebirgsEcken = gebirgsAuflagen.flatMapTo(hashSetOf()) { it.position.zuKartenFeld().ecken() }
+}
+
+internal data class ObjektAbmessungen(
     val radius: Float,
     val hoehe: Float,
     val seiten: Int,
 )
 
-private fun SpielbrettModellAsset.massstabFuerGrundflaeche(durchmesser: Float): Float = durchmesser / max(breite, tiefe)
+internal fun SpielbrettModellAsset.massstabFuerGrundflaeche(durchmesser: Float): Float = durchmesser / max(breite, tiefe)
 
 private fun ObjektAbmessungen.schwebekartenUmriss(
     asset: SpielbrettModellAsset?,
     durchmesser: Float = radius * 2f,
-    hoehenFaktor: Float = 1f,
 ): SchwebekartenUmriss {
     if (asset == null) return SchwebekartenUmriss(radius * 2f, radius * 2f, hoehe)
     val massstab = asset.massstabFuerGrundflaeche(durchmesser)
-    return SchwebekartenUmriss(asset.breite * massstab, asset.tiefe * massstab, asset.hoehe * massstab * hoehenFaktor)
+    return SchwebekartenUmriss(asset.breite * massstab, asset.tiefe * massstab, asset.hoehe * massstab)
 }
 
 private fun BauwerkHoverZiel?.kartenBreite() = this?.kartenUmriss?.kartenBreite() ?: 116.dp
@@ -1987,6 +2184,8 @@ internal data class BauwerkHoverZiel(
     val objektIds: List<String> = emptyList(),
     val feld: KartenFeld? = null,
     val kartenUmriss: SchwebekartenUmriss? = null,
+    val trefferPfade: List<List<Position>> = emptyList(),
+    val kais: List<Hafenkai> = emptyList(),
 ) {
     fun kartenOrt(): KartenOrt? = when {
         feld != null -> KartenOrt.Feld(feld)
@@ -2003,116 +2202,132 @@ internal data class BauwerkHoverZiel(
         richtungY: Float,
         richtungZ: Float,
     ): Float? {
-        val abstandQuadrat = quadratischerAbstandZwischenStrahlUndStrecke(
+        fun abstand(a: Position, b: Position) = quadratischerAbstandZwischenStrahlUndStrecke(
             ursprungX = ursprungX,
             ursprungY = ursprungY,
             ursprungZ = ursprungZ,
             richtungX = richtungX,
             richtungY = richtungY,
             richtungZ = richtungZ,
-            anfang = trefferAnfang,
-            ende = trefferEnde,
+            anfang = a,
+            ende = b,
         )
+        val abstandQuadrat = if (trefferPfade.isEmpty()) abstand(trefferAnfang, trefferEnde)
+            else trefferPfade.minOf { pfad -> (1..pfad.lastIndex).minOf { abstand(pfad[it - 1], pfad[it]) } }
         val radiusQuadrat = trefferRadius * trefferRadius
-        return if (abstandQuadrat <= radiusQuadrat) {
-            abstandQuadrat / radiusQuadrat
-        } else {
-            null
+        var wert = abstandQuadrat / radiusQuadrat
+        // Jeder Steg ist Teil desselben Hafens. Freie Bereiche zwischen den
+        // Stegen bleiben für die Auswahl der Schienen und Schiffe zugänglich.
+        for (kai in kais) {
+            fun punkt(r: Float, y: Float) = Position(
+                trefferAnfang.x + kai.versatz.x + kai.richtung.x * r, y,
+                trefferAnfang.z + kai.versatz.z + kai.richtung.z * r,
+            )
+            val radius = .13f
+            val innen = punkt(.50f, OBJEKT_BASIS_HOEHE)
+            val aussen = punkt(kai.kopf, WASSER_DREIECK_HOEHE + .13f)
+            wert = minOf(wert, abstand(innen, aussen) / (radius * radius))
+            if (kai.kran) {
+                val kran = punkt(kai.kranPosition, OBJEKT_BASIS_HOEHE)
+                val spitze = punkt(kai.kranPosition, OBJEKT_BASIS_HOEHE + .55f)
+                wert = minOf(wert, abstand(kran, spitze) / (radius * radius))
+            }
         }
+        return wert.takeIf { it <= 1f }
     }
 }
 
 @Composable
-private fun SceneScope.BewegtesFrachtschiffNode(
+private fun SceneScope.FrachtschiffNode(
     objekt: KantenObjektAuflage,
-    geometrie: SpielbrettGeometrie,
+    fahrt: Frachtschifffahrt,
+    schiffsorte: Schiffsorte?,
+    zeitversetzt: Boolean,
+    schaum: MaterialInstance?,
     materialInstance: MaterialInstance,
     modelle: SpielbrettModelle,
 ) {
-    val routenPunkte = remember(objekt.bewegungsRoute, objekt.routenStart, geometrie) {
-        objekt.ermittleRoutenPunkte(geometrie)
-    }
-    if (routenPunkte.size < 2) return
-    val uebergang = rememberInfiniteTransition(label = "Frachtschiff ${objekt.objektId}")
-    val phase by uebergang.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = (objekt.bewegungsRoute.size * 2_400).coerceIn(2_400, 24_000),
-                easing = LinearEasing,
+    val zeitMillis = if (fahrt.pendelt) {
+        val uebergang = rememberInfiniteTransition(label = "Frachtschiff ${objekt.objektId}")
+        uebergang.animateFloat(
+            initialValue = 0f,
+            targetValue = fahrt.dauerMillis.toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = fahrt.dauerMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
             ),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "Pendelweg",
-    )
-    val fortschritt = if (phase <= 1f) phase else 2f - phase
-    val skalierterFortschritt = fortschritt * (routenPunkte.size - 1)
-    val segmentIndex = min(skalierterFortschritt.toInt(), routenPunkte.size - 2)
-    val segmentFortschritt = skalierterFortschritt - segmentIndex
-    val anfang = routenPunkte[segmentIndex]
-    val ende = routenPunkte[segmentIndex + 1]
-    val deltaX = ende.x - anfang.x
-    val deltaZ = ende.z - anfang.z
+            label = "Pendelweg",
+        ).value
+    } else 0f
+    val (ort, kurs) = fahrt.position(zeitMillis, zeitversetzt)
+    if (schiffsorte != null && objekt.objektId != null) {
+        SideEffect { schiffsorte.setze(objekt.objektId, ort) }
+    }
     val asset = objekt.typ.modellAsset
-    val faktor = if (asset != null) 0.65f / asset.breite else 1f
+    if (schaum != null) Brandung(schiffssaum, schaum, Position(ort.x, 0f, ort.z), kurs)
+    val faktor = if (asset != null) FRACHTER_LAENGE / asset.breite else 1f
     if (!SpielbrettModellNode(
         modelle, asset,
-        position = Position(anfang.x + deltaX * segmentFortschritt, WASSER_DREIECK_HOEHE, anfang.z + deltaZ * segmentFortschritt),
-        rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat() + if (phase > 1f) 180f else 0f),
+        position = Position(ort.x, WASSER_DREIECK_HOEHE, ort.z),
+        rotation = Rotation(y = kurs),
         scale = Scale(faktor), farbe = objekt.typ.farbe,
     )) {
         CubeNode(
-            size = Size(x = 0.34f, y = 0.12f, z = 0.16f),
+            size = Size(x = FRACHTER_LAENGE, y = .12f, z = .16f),
             materialInstance = materialInstance,
-            position = Position(
-                x = anfang.x + deltaX * segmentFortschritt,
-                y = OBJEKT_BASIS_HOEHE + 0.16f,
-                z = anfang.z + deltaZ * segmentFortschritt,
-            ),
-            rotation = Rotation(
-                y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat(),
-            ),
+            position = Position(ort.x, WASSER_DREIECK_HOEHE + .06f, ort.z),
+            rotation = Rotation(y = kurs),
         )
     }
 }
 
-private fun KantenObjektAuflage.ermittleRoutenPunkte(
-    geometrie: SpielbrettGeometrie,
-): List<BrettPunkt> {
-    var aktuelleEcke = routenStart ?: return emptyList()
-    val ersterPunkt = geometrie.punkt(aktuelleEcke) ?: return emptyList()
-    val punkte = mutableListOf(ersterPunkt)
-    bewegungsRoute.forEach { kante ->
-        aktuelleEcke = when (aktuelleEcke) {
-            kante.anfang -> kante.ende
-            kante.ende -> kante.anfang
-            else -> return emptyList()
-        }
-        punkte += geometrie.punkt(aktuelleEcke) ?: return emptyList()
+@Composable
+private fun rememberGleisplan(geometrie: SpielbrettGeometrie, modell: Spielbrett3DModell): Gleisplan =
+    remember(geometrie, modell.kantenObjekte, modell.eckObjekte, modell.auflagen, modell.weitereFrachtpfade) {
+        geometrie.gleisplan(modell)
     }
-    return punkte
+
+private fun EckObjektAuflage.station(plan: Gleisplan) = when (typ.form) {
+    SpielObjektForm.MARKIERUNG, SpielObjektForm.TEICH -> null
+    else -> plan.stationen[position]
 }
 
-private fun erstelleBauwerkHoverZiele(
+private fun EckObjektAuflage.benoetigteModelle(plan: Gleisplan): List<SpielbrettModellAsset> {
+    val station = station(plan)
+    val halle = station?.halle ?: return listOfNotNull(typ.modellAsset?.ohneFestesGleis())
+    return listOfNotNull(halle.modell, halle.aufsatz) + station.kais.map { it.modell }
+}
+
+private fun List<Gleispunkt>.positionen(hoehe: Float) = map { Position(it.ort.x, hoehe, it.ort.z) }
+private fun Gleisstrecke.positionen() = punkte.positionen(GLEIS_OBERKANTE)
+
+internal fun erstelleBauwerkHoverZiele(
     modell: Spielbrett3DModell,
     geometrie: SpielbrettGeometrie,
+    gleisplan: Gleisplan,
 ): List<BauwerkHoverZiel> = buildList {
     modell.kantenObjekte
         .filter { objekt -> objekt.typ.hatHoverInfo }
         .forEach { objekt ->
-            val hoverKanten = objekt.bewegungsRoute.ifEmpty { listOf(objekt.position) }
-            hoverKanten.forEach route@ { kante ->
-                val anfang = geometrie.punkt(kante.anfang) ?: return@route
-                val ende = geometrie.punkt(kante.ende) ?: return@route
+            val schiff = objekt.typ.form == SpielObjektForm.FRACHTSCHIFF
+            val fahrt = if (schiff) objekt.frachtschifffahrt(geometrie, gleisplan) else null
+            val hoverKanten = if (fahrt?.pendelt == true) fahrt.abschnitte.map { it.kante } else listOf(objekt.position)
+            hoverKanten.forEachIndexed route@ { index, kante ->
+                val teil = fahrt?.abschnitte?.get(index)
+                val anfang = teil?.hin?.first()?.ort ?: geometrie.punkt(kante.anfang) ?: return@route
+                val ende = if (fahrt?.pendelt == false) anfang
+                    else teil?.hin?.last()?.ort ?: geometrie.punkt(kante.ende) ?: return@route
+                val hoehe = if (schiff) WASSER_DREIECK_HOEHE + .12f else OBJEKT_BASIS_HOEHE + .12f
                 val mitteX = (anfang.x + ende.x) / 2f
                 val mitteZ = (anfang.z + ende.z) / 2f
                 val laenge = hypot(ende.x - anfang.x, ende.z - anfang.z)
                 val asset = objekt.typ.modellAsset
+                val gleis = if (objekt.typ.form == SpielObjektForm.SCHIENE) {
+                    gleisplan.strecken.getValue(kante).positionen()
+                } else null
                 val kartenUmriss = when {
+                    gleis != null -> SchwebekartenUmriss(laenge, 0.28f, GLEIS_OBERKANTE - OBJEKT_BASIS_HOEHE)
                     asset == null -> SchwebekartenUmriss(laenge, 0.12f, 0.16f)
-                    objekt.typ.form == SpielObjektForm.SCHIENE ->
-                        SchwebekartenUmriss(laenge, asset.tiefe * 0.5f, asset.hoehe)
                     else -> {
                         val massstab = asset.massstabFuerGrundflaeche(0.65f)
                         SchwebekartenUmriss(asset.breite * massstab, asset.tiefe * massstab, asset.hoehe * massstab)
@@ -2122,14 +2337,19 @@ private fun erstelleBauwerkHoverZiele(
                     BauwerkHoverZiel(
                         schluessel = "kante:$kante:${objekt.typ.name}:${objekt.objektIds.joinToString()}",
                         typ = objekt.typ,
-                        trefferAnfang = Position(
+                        trefferPfade = when {
+                            gleis != null -> listOf(gleis)
+                            teil != null && fahrt.pendelt -> listOf(gleisplan.seewege.getValue(kante).positionen(hoehe))
+                            else -> emptyList()
+                        },
+                        trefferAnfang = gleis?.first() ?: Position(
                             x = anfang.x,
-                            y = OBJEKT_BASIS_HOEHE + 0.12f,
+                            y = hoehe,
                             z = anfang.z,
                         ),
-                        trefferEnde = Position(
+                        trefferEnde = gleis?.last() ?: Position(
                             x = ende.x,
-                            y = OBJEKT_BASIS_HOEHE + 0.12f,
+                            y = hoehe,
                             z = ende.z,
                         ),
                         trefferRadius = 0.30f,
@@ -2156,7 +2376,7 @@ private fun erstelleBauwerkHoverZiele(
     modell.feldObjekte
         .filter { objekt -> objekt.typ.hatHoverInfo }
         .forEach { objekt ->
-            val mitte = geometrie.dreieck(objekt.position).mittelpunkt
+            val mitte = geometrie.dreieck(objekt.position).platz(objekt.typ).ort
             val abmessungen = objekt.typ.feldAbmessungen()
             add(
                 BauwerkHoverZiel(
@@ -2165,19 +2385,19 @@ private fun erstelleBauwerkHoverZiele(
                     feld = objekt.position.zuKartenFeld(),
                     trefferAnfang = Position(
                         x = mitte.x,
-                        y = OBJEKT_BASIS_HOEHE,
+                        y = objekt.typ.feldBasisHoehe,
                         z = mitte.z,
                     ),
                     trefferEnde = Position(
                         x = mitte.x,
-                        y = OBJEKT_BASIS_HOEHE + abmessungen.hoehe,
+                        y = objekt.typ.feldBasisHoehe + abmessungen.hoehe,
                         z = mitte.z,
                     ),
                     trefferRadius = max(abmessungen.radius * 1.35f, 0.44f),
                     prioritaet = 1,
                     infoPosition = Position(
                         x = mitte.x,
-                        y = OBJEKT_BASIS_HOEHE + abmessungen.hoehe + 0.42f,
+                        y = objekt.typ.feldBasisHoehe + abmessungen.hoehe + 0.42f,
                         z = mitte.z,
                     ),
                     kartenUmriss = objekt.typ.feldKartenUmriss(abmessungen),
@@ -2190,6 +2410,12 @@ private fun erstelleBauwerkHoverZiele(
         .forEach { objekt ->
             val punkt = geometrie.punkt(objekt.position) ?: return@forEach
             val abmessungen = objekt.typ.eckAbmessungen()
+            val station = objekt.station(gleisplan)
+            val halle = station?.halle
+            val hoehe = if (halle == null) abmessungen.hoehe else max(
+                (halle.modell.hoehe + (halle.aufsatz?.hoehe ?: 0f)) * halle.massstab,
+                if (station.kais.isEmpty()) 0f else 0.65f,
+            )
             add(
                 BauwerkHoverZiel(
                     schluessel = "ecke:${objekt.position}:${objekt.typ.name}",
@@ -2202,17 +2428,21 @@ private fun erstelleBauwerkHoverZiele(
                     ecke = objekt.position,
                     trefferEnde = Position(
                         x = punkt.x,
-                        y = OBJEKT_BASIS_HOEHE + abmessungen.hoehe,
+                        y = OBJEKT_BASIS_HOEHE + hoehe,
                         z = punkt.z,
                     ),
-                    trefferRadius = max(abmessungen.radius * 1.55f, 0.48f),
+                    kais = station?.kais.orEmpty(),
+                    trefferRadius = if (station?.hafen == true) station.radius + 0.04f
+                        else halle?.torAbstand ?: max(abmessungen.radius * 1.55f, 0.48f),
                     prioritaet = 0,
                     infoPosition = Position(
                         x = punkt.x,
-                        y = OBJEKT_BASIS_HOEHE + abmessungen.hoehe + 0.42f,
+                        y = OBJEKT_BASIS_HOEHE + hoehe + 0.42f,
                         z = punkt.z,
                     ),
-                    kartenUmriss = abmessungen.schwebekartenUmriss(objekt.typ.modellAsset),
+                    kartenUmriss = if (halle == null) abmessungen.schwebekartenUmriss(objekt.typ.modellAsset)
+                        else SchwebekartenUmriss(halle.modell.breite * halle.massstab,
+                            halle.modell.tiefe * halle.massstab, hoehe),
                 ),
             )
         }
@@ -2340,7 +2570,7 @@ private fun quadratischerAbstandZwischenStrahlUndStrecke(
     return minimum
 }
 
-private fun SpielObjektTyp.eckAbmessungen(): ObjektAbmessungen = when (form) {
+internal fun SpielObjektTyp.eckAbmessungen(): ObjektAbmessungen = when (form) {
     SpielObjektForm.TEICH -> ObjektAbmessungen(0.58f, 0.04f, 32)
     SpielObjektForm.HAUPTBAHNHOF -> ObjektAbmessungen(0.34f, 0.92f, 6)
     SpielObjektForm.BAHNHOF -> ObjektAbmessungen(0.28f, 0.64f, 4)
@@ -2360,24 +2590,26 @@ private fun SpielObjektTyp.eckAbmessungen(): ObjektAbmessungen = when (form) {
 private val SpielObjektTyp.bankModellstufe: Int
     get() = if (bankBestand.modellstufe > 0) bankBestand.modellstufe else (bankStufe - 1).coerceAtLeast(0)
 
-private fun SpielObjektTyp.feldHoehenFaktor(): Float =
-    if (form == SpielObjektForm.GESCHAEFTSBANK) 1.27f + bankModellstufe * 0.07f else 1f
+internal val SpielObjektTyp.feldBasisHoehe: Float
+    get() = when (modellAsset) {
+        SpielbrettModellAsset.BOHRINSEL, SpielbrettModellAsset.VORKOMMEN_WASSEROEL -> WASSER_DREIECK_HOEHE
+        else -> OBJEKT_BASIS_HOEHE
+    }
 
-private fun SpielObjektTyp.feldGrundflaechenDurchmesser(radius: Float): Float =
+internal fun SpielObjektTyp.feldGrundflaechenDurchmesser(radius: Float): Float =
     if (modellAsset?.istVorkommen == true) 0.45f else radius * 2f
 
 private fun SpielObjektTyp.feldKartenUmriss(abmessungen: ObjektAbmessungen): SchwebekartenUmriss {
     if (form == SpielObjektForm.GESCHAEFTSBANK) {
-        val basis = copy(bankStufe = 1, bankBestand = GeschaeftsbankBestand.LEER)
-        val basisAsset = modellAsset?.let { SpielbrettModellAsset.GESCHAEFTSBANK }
-        return basis.feldAbmessungen().schwebekartenUmriss(basisAsset, hoehenFaktor = basis.feldHoehenFaktor())
+        // Die lesbare Tafelbreite bleibt unabhängig von der Größe und Stufe der Bank.
+        return abmessungen.schwebekartenUmriss(SpielbrettModellAsset.GESCHAEFTSBANK, durchmesser = 0.94f)
     }
     return abmessungen.schwebekartenUmriss(modellAsset, feldGrundflaechenDurchmesser(abmessungen.radius))
 }
 
-private fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
+internal fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
     SpielObjektForm.ABBAUEINHEIT -> ObjektAbmessungen(0.32f, 0.46f, 8)
-    SpielObjektForm.GESCHAEFTSBANK -> ObjektAbmessungen(0.47f + bankModellstufe * 0.035f, 1f, 4)
+    SpielObjektForm.GESCHAEFTSBANK -> ObjektAbmessungen(0.30f + bankModellstufe * 0.015f, 0.58f, 4)
     SpielObjektForm.PANZER -> ObjektAbmessungen(0.34f, 0.38f, 4)
     SpielObjektForm.KRIEGSSCHIFF -> ObjektAbmessungen(0.38f, 0.30f, 3)
     SpielObjektForm.MARKIERUNG -> ObjektAbmessungen(0.50f, 0.08f, 12)
@@ -2386,8 +2618,26 @@ private fun SpielObjektTyp.feldAbmessungen(): ObjektAbmessungen = when (form) {
     val asset = modellAsset
     if (asset == null) abmessungen else abmessungen.copy(
         hoehe = max(abmessungen.hoehe,
-            asset.hoehe * asset.massstabFuerGrundflaeche(abmessungen.radius * 2f) * feldHoehenFaktor()),
+            asset.hoehe * asset.massstabFuerGrundflaeche(abmessungen.radius * 2f)),
     )
+}
+
+/** Die Markierung liegt unter dem Schiff. Punkte verbinden die letzte befahrbare
+ * Ecke mit der Plattform, ohne eine weitere Wasserkante vorzutäuschen. */
+@Composable
+private fun SceneScope.SeewegLinie(punkte: List<Gleispunkt>, insel: BrettPunkt?, material: MaterialInstance) {
+    if (punkte.isEmpty()) return
+    val hoehe = WASSER_DREIECK_HOEHE + .018f
+    val band = remember(punkte) { punkte.seewegMarkierung() }
+    AbgeschraegtesGelaendeNode(band, material, schattenWerfen = false)
+    if (insel != null) {
+        val ende = punkte.last().ort
+        for (i in 1..5) {
+            val p = ende + (insel - ende) * (i / 6f)
+            CylinderNode(radius = .052f, height = .014f, sideCount = 10, materialInstance = material,
+                position = Position(p.x, hoehe, p.z))
+        }
+    }
 }
 
 /** Unveränderte Anlagen und Vorkommen werden durch eine Kamerageste nicht erneut komponiert. */
@@ -2398,59 +2648,90 @@ private fun SceneScope.BrettObjektNodes(
     modelle: SpielbrettModelle,
     objektMaterialien: Map<SpielObjektTyp, MaterialInstance>,
     bebauteFelder: Set<DreieckPosition>,
+    panzerZiele: Map<KantenObjektAuflage, PanzerZiel>,
     nachtAnteil: Float,
+    stunde: Float,
     verwaltungsKernMaterialien: Map<SpielObjektTyp, MaterialInstance>,
-    verwaltungsHaloMaterialien: Map<SpielObjektTyp, MaterialInstance>,
+    gleisplan: Gleisplan,
+    brettMaterialien: SpielbrettMaterialien,
+    schiffsorte: Schiffsorte?,
+    schaum: MaterialInstance?,
+    lichtBereit: Boolean,
 ) {
+    val bahnsteigMaterial = brettMaterialien.gleis(bahnsteigBeton)
+    val versetzt = remember(darstellung.kanten) { zeitversetzteFrachter(darstellung.kanten) }
     darstellung.kanten.forEach { objekt ->
+        if (objekt.typ.form == SpielObjektForm.SCHIENE) return@forEach
+        val strecke = gleisplan.strecken[objekt.position]
+        if (strecke != null && objekt.typ.form == SpielObjektForm.MARKIERUNG) {
+            val auswahl = remember(strecke) { strecke.markierung() }
+            AbgeschraegtesGelaendeNode(auswahl, objektMaterialien.getValue(objekt.typ))
+            return@forEach
+        }
         val anfang = geometrie.punkt(objekt.position.anfang)
         val ende = geometrie.punkt(objekt.position.ende)
         if (anfang != null && ende != null) {
-            key(objekt.position, objekt.typ.name, objekt.typ.zustand) {
+            key(objekt.position, objekt.typ.modellAsset, objekt.typ.name, objekt.typ.zustand) {
                 val deltaX = ende.x - anfang.x
                 val deltaZ = ende.z - anfang.z
                 val laenge = hypot(deltaX, deltaZ)
                 val markierung = objekt.typ.form == SpielObjektForm.MARKIERUNG
                 val seeweg = objekt.typ.form == SpielObjektForm.FRACHTSCHIFF
-                if (seeweg && objekt.bewegungsRoute.isNotEmpty()) {
-                    BewegtesFrachtschiffNode(
+                val fahrt = if (seeweg) remember(objekt, geometrie, gleisplan) {
+                    objekt.frachtschifffahrt(geometrie, gleisplan, gesamteRoute = objekt.seewegMarkierung != null)
+                } else null
+                if (fahrt != null) {
+                    objekt.seewegMarkierung?.let { markierung ->
+                        val linie = remember(objekt, gleisplan) {
+                            objekt.routenStart?.let { gleisplan.seewegPunkte(objekt.bewegungsRoute, it) }.orEmpty()
+                        }
+                        SeewegLinie(linie, markierung.insel?.let { geometrie.dreieck(it).mittelpunkt },
+                            brettMaterialien.unbeleuchtet(markierung.farbe))
+                    }
+                    FrachtschiffNode(
                         objekt = objekt,
-                        geometrie = geometrie,
+                        fahrt = fahrt,
+                        schiffsorte = schiffsorte,
+                        zeitversetzt = objekt.objektId in versetzt,
+                        schaum = schaum,
                         materialInstance = objektMaterialien.getValue(objekt.typ),
                         modelle = modelle,
                     )
                 } else {
-                    val basisHoehe = if (objekt.typ.form == SpielObjektForm.SCHIENE) {
-                        HANDELSLINIEN_BASIS_HOEHE
-                    } else if (objekt.typ.form == SpielObjektForm.FRACHTSCHIFF || objekt.typ.form == SpielObjektForm.KRIEGSSCHIFF) {
-                        WASSER_DREIECK_HOEHE
-                    } else {
-                        OBJEKT_BASIS_HOEHE
+                    val basisHoehe = when {
+                        seeweg || objekt.typ.form == SpielObjektForm.KRIEGSSCHIFF -> WASSER_DREIECK_HOEHE
+                        objekt.typ.form == SpielObjektForm.PANZER &&
+                            gleisplan.strecken[objekt.position]?.brueckenmitte != null -> GLEIS_OBERKANTE
+                        else -> OBJEKT_BASIS_HOEHE
                     }
                     val asset = objekt.typ.modellAsset
-                    val strecke = objekt.typ.form == SpielObjektForm.SCHIENE
-                    val faktor = asset?.massstabFuerGrundflaeche(if (markierung) 0.3f else 0.65f) ?: 1f
+                    val faktor = asset?.massstabFuerGrundflaeche(if (markierung) 0.3f else FAHRZEUG_LAENGE) ?: 1f
+                    if (schaum != null && (seeweg || objekt.typ.form == SpielObjektForm.KRIEGSSCHIFF)) {
+                        Brandung(schiffssaum, schaum, Position((anfang.x + ende.x) / 2f, .004f, (anfang.z + ende.z) / 2f),
+                            -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat())
+                    }
                     // Auch GLBs ohne Spielerfarbe-Material behalten eine sichtbare
                     // Besitzer-/Zustandsmarkierung, ohne ihre festen Farben zu verändern.
                     if (!markierung && (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT)) {
-                        if (strecke) {
-                            CubeNode(size = Size(laenge, 0.018f, 0.28f),
-                                materialInstance = objektMaterialien.getValue(objekt.typ),
-                                position = Position((anfang.x + ende.x) / 2f, OBJEKT_BASIS_HOEHE, (anfang.z + ende.z) / 2f),
-                                rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat()))
-                        } else {
-                            CylinderNode(radius = 0.38f, height = 0.018f, sideCount = 24,
-                                materialInstance = objektMaterialien.getValue(objekt.typ),
-                                position = Position((anfang.x + ende.x) / 2f, basisHoehe, (anfang.z + ende.z) / 2f))
-                        }
+                        CylinderNode(radius = 0.38f, height = 0.018f, sideCount = 24,
+                            materialInstance = objektMaterialien.getValue(objekt.typ),
+                            position = Position((anfang.x + ende.x) / 2f, basisHoehe, (anfang.z + ende.z) / 2f))
                     }
+                    val ziel = panzerZiele[objekt]
                     val modellSichtbar = SpielbrettModellNode(
                         modelle, asset,
                         position = Position((anfang.x + ende.x) / 2f, basisHoehe, (anfang.z + ende.z) / 2f),
                         rotation = Rotation(y = -Math.toDegrees(atan2(deltaZ, deltaX).toDouble()).toFloat()),
-                        scale = if (strecke && asset != null) Scale(laenge / asset.breite, 1f, 0.5f) else Scale(faktor),
+                        scale = Scale(faktor),
                         farbe = objekt.typ.farbe,
+                        turmdrehung = ziel?.turmdrehung ?: 0f,
                     )
+                    if (modellSichtbar && ziel?.belagerung != null) {
+                        val standort = ziel.belagerung
+                        val halle = gleisplan.stationen[standort]?.halle
+                        Belagerungsfeuer(anfang, ende, standort == objekt.position.anfang,
+                            basisHoehe, faktor, halle?.torAbstand ?: .42f, brettMaterialien)
+                    }
                     if (markierung || !modellSichtbar) {
                         CubeNode(
                             size = Size(
@@ -2475,33 +2756,34 @@ private fun SceneScope.BrettObjektNodes(
     }
 
     darstellung.felder.forEach { objekt ->
-        key(objekt.position, objekt.typ.name, objekt.typ.zustand) {
-            val mitte = geometrie.dreieck(objekt.position).mittelpunkt
+        key(objekt.position, objekt.typ.modellAsset, objekt.typ.name, objekt.typ.zustand) {
+            val (mitte, drehung) = remember(geometrie, objekt, objekt.position in bebauteFelder) {
+                geometrie.dreieck(objekt.position).platz(objekt.typ, objekt.position in bebauteFelder)
+            }
             val (radius, hoehe, seiten) = objekt.typ.feldAbmessungen()
             val asset = objekt.typ.modellAsset
-            val vorkommen = asset?.istVorkommen == true
-            val hatAnlage = objekt.position in bebauteFelder
-            val versatz = if (vorkommen && hatAnlage) 0.62f else 0f
             val faktor = asset?.massstabFuerGrundflaeche(objekt.typ.feldGrundflaechenDurchmesser(radius)) ?: 1f
             if (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT) {
                 CylinderNode(radius = radius * 1.2f, height = 0.025f, sideCount = 24,
                     materialInstance = objektMaterialien.getValue(objekt.typ),
-                    position = Position(mitte.x, OBJEKT_BASIS_HOEHE, mitte.z))
+                    position = Position(mitte.x, objekt.typ.feldBasisHoehe, mitte.z))
             }
             if (!SpielbrettModellNode(
                 modelle, asset,
-                position = Position(mitte.x + versatz, OBJEKT_BASIS_HOEHE, mitte.z),
-                scale = Scale(faktor, faktor * objekt.typ.feldHoehenFaktor(), faktor),
+                position = Position(mitte.x, objekt.typ.feldBasisHoehe, mitte.z),
+                rotation = Rotation(y = drehung),
+                scale = Scale(faktor),
                 farbe = objekt.typ.farbe,
             )) {
                 CylinderNode(
                     radius = radius,
                     height = hoehe,
                     sideCount = seiten,
+                    rotation = Rotation(y = drehung),
                     materialInstance = objektMaterialien.getValue(objekt.typ),
                     position = Position(
                         x = mitte.x,
-                        y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
+                        y = objekt.typ.feldBasisHoehe + hoehe / 2f,
                         z = mitte.z,
                     ),
                 )
@@ -2512,18 +2794,72 @@ private fun SceneScope.BrettObjektNodes(
     darstellung.ecken.forEach { objekt ->
         val punkt = geometrie.punkt(objekt.position)
         if (punkt != null) {
-            key(objekt.position, objekt.typ.name, objekt.typ.zustand) {
+            key(objekt.position, objekt.typ.modellAsset, objekt.typ.name, objekt.typ.zustand) {
                 val (radius, hoehe, seiten) = objekt.typ.eckAbmessungen()
                 val leuchtet =
-                    objekt.typ.istVerwaltungsstandort && nachtAnteil > 0.04f
-                val asset = objekt.typ.modellAsset
-                val faktor = asset?.massstabFuerGrundflaeche(radius * 2f) ?: 1f
-                if (objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT) {
-                    CylinderNode(radius = radius * 1.2f, height = 0.025f, sideCount = 24,
-                        materialInstance = objektMaterialien.getValue(objekt.typ),
-                        position = Position(punkt.x, OBJEKT_BASIS_HOEHE, punkt.z))
+                    objekt.typ.istVerwaltungsstandort && lichtBereit && objekt.typ.zustand != ObjektDarstellungsZustand.ZERSTOERT
+                val station = objekt.station(gleisplan)
+                val halle = station?.halle
+                val asset = halle?.modell ?: objekt.typ.modellAsset?.ohneFestesGleis()
+                val faktor = halle?.massstab ?: asset?.massstabFuerGrundflaeche(radius * 2f) ?: 1f
+                val boden = halle?.boden ?: if (station == null) OBJEKT_BASIS_HOEHE else BAHNSTEIG_HOEHE - 0.002f
+                if (station != null || objekt.typ.spieler.isNotEmpty() || objekt.typ.zustand != ObjektDarstellungsZustand.INTAKT) {
+                    val kaiDicke = 0.022f
+                    val hoeheSockel = when {
+                        station == null -> 0.025f
+                        station.hafen -> boden - WASSER_DREIECK_HOEHE - kaiDicke
+                        else -> 0.14f
+                    }
+                    val mitteY = when {
+                        station == null -> OBJEKT_BASIS_HOEHE
+                        station.hafen -> WASSER_DREIECK_HOEHE + hoeheSockel / 2
+                        else -> (halle?.boden ?: OBJEKT_BASIS_HOEHE) - hoeheSockel / 2
+                    }
+                    CylinderNode(radius = station?.let { it.radius + 0.04f } ?: (radius * 1.2f),
+                        height = hoeheSockel, sideCount = 24, materialInstance = objektMaterialien.getValue(objekt.typ),
+                        position = Position(punkt.x, mitteY, punkt.z))
+                    if (station?.hafen == true) {
+                        CylinderNode(radius = station.radius + 0.04f, height = kaiDicke, sideCount = 24,
+                            materialInstance = bahnsteigMaterial,
+                            position = Position(punkt.x, boden - kaiDicke / 2f, punkt.z))
+                        station.kais.forEach { kai ->
+                            key(kai.kante, kai.rechts, kai.modell) {
+                                val ort = punkt + kai.modellVersatz
+                                SpielbrettModellNode(modelle, kai.modell, Position(ort.x, boden, ort.z),
+                                    Rotation(y = kai.drehung), Scale(kai.laengsfaktor, 1f, 1f), objekt.typ.farbe)
+                            }
+                        }
+                    } else if (station != null && halle == null) {
+                        CylinderNode(radius = station.radius, height = boden - OBJEKT_BASIS_HOEHE, sideCount = 24,
+                            materialInstance = bahnsteigMaterial,
+                            position = Position(punkt.x, (OBJEKT_BASIS_HOEHE + boden) / 2, punkt.z))
+                    }
                 }
-                if (asset == null && objekt.typ.zustand == ObjektDarstellungsZustand.ZERSTOERT) {
+                if (halle != null) {
+                    val drehung = Rotation(y = halle.drehung)
+                    val sichtbar = SpielbrettModellNode(
+                        modelle, halle.modell, Position(punkt.x, boden, punkt.z),
+                        drehung, Scale(faktor), objekt.typ.farbe,
+                    )
+                    if (!sichtbar) {
+                        // Auch während des Ladens darf kein massiver Sockel die Schienen verdecken.
+                        CylinderNode(radius = station.radius, height = 0.06f, sideCount = 6,
+                            materialInstance = objektMaterialien.getValue(objekt.typ),
+                            position = Position(punkt.x, boden + 0.37f * faktor, punkt.z))
+                    } else if (halle.aufsatz != null) {
+                        val basis = Position(punkt.x, boden + halle.modell.hoehe * faktor, punkt.z)
+                        val bereit = SpielbrettModellNode(
+                            modelle, halle.aufsatz, basis, drehung, Scale(faktor), objekt.typ.farbe,
+                        )
+                        if (bereit && halle.aufsatz == SpielbrettModellAsset.HAFEN_FEUER &&
+                            objekt.typ.zustand != ObjektDarstellungsZustand.ZERSTOERT) {
+                            Hafenfeuer(basis, faktor, modelle.licht, nachtAnteil)
+                        }
+                        if (bereit && halle.aufsatz == SpielbrettModellAsset.HALLE_UHRTURM) {
+                            Bahnhofsuhr(Position(basis.x, basis.y + .123f * faktor, basis.z), faktor, stunde, halle.drehung)
+                        }
+                    }
+                } else if (asset == null && objekt.typ.zustand == ObjektDarstellungsZustand.ZERSTOERT) {
                     val stein = objektMaterialien.getValue(objekt.typ)
                     CubeNode(
                         size = Size(0.52f, 0.13f, 0.39f), materialInstance = stein,
@@ -2540,7 +2876,7 @@ private fun SceneScope.BrettObjektNodes(
                         rotation = Rotation(y = -18f),
                     )
                 } else if (!SpielbrettModellNode(
-                    modelle, asset, position = Position(punkt.x, OBJEKT_BASIS_HOEHE, punkt.z),
+                    modelle, asset, position = Position(punkt.x, boden, punkt.z),
                     scale = Scale(faktor), farbe = objekt.typ.farbe,
                 )) {
                     CylinderNode(
@@ -2558,19 +2894,11 @@ private fun SceneScope.BrettObjektNodes(
                             z = punkt.z,
                         ),
                     )
-                }
-                if (objekt.typ.istVerwaltungsstandort) {
-                    CylinderNode(
-                        radius = radius * 1.34f,
-                        height = hoehe * 1.08f,
-                        sideCount = 16,
-                        materialInstance = verwaltungsHaloMaterialien.getValue(objekt.typ),
-                        position = Position(
-                            x = punkt.x,
-                            y = OBJEKT_BASIS_HOEHE + hoehe / 2f,
-                            z = punkt.z,
-                        ),
-                    )
+                } else if (asset == SpielbrettModellAsset.SPIEL_GROSSBAHNHOF ||
+                    asset == SpielbrettModellAsset.SPIEL_HAUPTBAHNHOF) {
+                    // Freistehende Stationen verwenden die viereckigen Zifferblätter aus station().
+                    Bahnhofsuhr(Position(punkt.x - .42f * faktor, boden + .88f * faktor, punkt.z - .14f * faktor),
+                        faktor, stunde, rechteckig = true)
                 }
             }
         }
@@ -2621,129 +2949,171 @@ internal fun rememberSpielbrettEngine() = rememberEngine(engineCreator = { egl -
 internal fun maximalerSpielbrettZoom(kameraAbstand: Float): Float =
     (kameraAbstand / (3f * GRUNDDREIECK_SEITENLAENGE)).coerceAtLeast(BetrachtungsTransformation.MIN_ZOOM)
 
+private const val BRENNWEITE_MM = 28.0
+private const val SENSORHOEHE_MM = 24f
+
+private data class SpielbrettKamera(
+    val position: Position,
+    val fokus: Position,
+    val oben: Direction,
+    val maximalerZoom: Float,
+    val massstab: Float?,
+    val kartenMitte: Offset? = null,
+) {
+    fun welteinheitenProPixel(zoom: Float): Float? = massstab?.div(min(zoom, maximalerZoom))
+}
+
+@Composable
+private fun spielbrettKamera(
+    blick: BetrachtungsTransformation,
+    szenengroesse: Float,
+    groesse: IntSize,
+    freiraum: PaddingValues,
+): SpielbrettKamera {
+    if (blick.neigungGrad == BetrachtungsTransformation.DRAUFSICHT_GRAD) {
+        val richtung = LocalLayoutDirection.current
+        val frei = with(LocalDensity.current) {
+            Rect(
+                freiraum.calculateLeftPadding(richtung).toPx(),
+                freiraum.calculateTopPadding().toPx(),
+                groesse.width - freiraum.calculateRightPadding(richtung).toPx(),
+                groesse.height - freiraum.calculateBottomPadding().toPx(),
+            )
+        }
+        // Filaments perspektivische Kamera bildet die komplette Sensorhöhe ab.
+        // Den Kartenmittelpunkt zwischen die Leisten rücken, ohne den gespeicherten Fokus zu ändern.
+        // Der Umkreis hält alle sechs Ecken bei jeder Drehung im Bild, ohne Zoomwechsel.
+        val massstab = 1.08f * szenengroesse / frei.minDimension.coerceAtLeast(1f)
+        val abstand = massstab * groesse.height.coerceAtLeast(1) * BRENNWEITE_MM.toFloat() / SENSORHOEHE_MM
+        val maximalerZoom = maximalerSpielbrettZoom(abstand)
+        val zoom = min(blick.zoom, maximalerZoom)
+        val versatz = kartenVersatz(
+            (groesse.width * .5f - frei.center.x) * massstab / zoom,
+            (groesse.height * .5f - frei.center.y) * massstab / zoom,
+            blick.azimutGrad,
+        )
+        val fokus = Position(
+            x = blick.fokusX + versatz.x,
+            y = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE,
+            z = blick.fokusZ + versatz.z,
+        )
+        // Bei senkrechtem Blick wäre die übliche Y-Achse parallel zur Blickrichtung.
+        val oben = kartenVersatz(0f, -1f, blick.azimutGrad)
+        return SpielbrettKamera(fokus.copy(y = fokus.y + abstand / zoom), fokus,
+            Direction(x = oben.x, z = oben.z), maximalerZoom, massstab, frei.center)
+    }
+
+    val abstand = szenengroesse * 1.15f + AUFLAGEN_HOEHE * 2f
+    val maximalerZoom = maximalerSpielbrettZoom(abstand)
+    val zoom = min(blick.zoom, maximalerZoom)
+    val distanz = abstand / zoom
+    val azimut = Math.toRadians(blick.azimutGrad.toDouble())
+    val neigung = Math.toRadians(blick.neigungGrad.toDouble())
+    val horizontal = distanz * cos(neigung).toFloat()
+    val fokus = Position(blick.fokusX, KAMERA_FOKUS_HOEHE, blick.fokusZ)
+    val position = Position(
+        x = fokus.x + horizontal * sin(azimut).toFloat(),
+        y = fokus.y + distanz * sin(neigung).toFloat(),
+        z = fokus.z + horizontal * cos(azimut).toFloat(),
+    )
+    val seite = min(groesse.width, groesse.height)
+    return SpielbrettKamera(position, fokus, Direction(y = 1f), maximalerZoom,
+        if (seite > 0) szenengroesse / seite else null)
+}
+
 private class BetrachtungsGesten(
     private val status: BetrachtungsTransformationsStatus,
+    private val drehung: KartenDrehung,
     private val beiTippen: (x: Float, y: Float) -> Unit,
 ) {
-    private var letzteZeigerAnzahl = 0
-    private var letzterSchwerpunktX = 0f
-    private var letzterSchwerpunktY = 0f
-    private var letzteSpannweite = 0f
-    private var startX = 0f
-    private var startY = 0f
+    private var letzteMitte = Offset.Zero
+    private var letzteAchse = Offset.Zero
+    private var ersterZeiger = -1
     private var wurdeBewegt = false
 
-    fun verarbeite(
-        ereignis: MotionEvent,
-        ansichtsGroesse: IntSize,
-        szenengroesse: Float,
-        maximalerZoom: Float,
-    ): Boolean {
+    fun verarbeite(ereignis: MotionEvent, kamera: SpielbrettKamera): Boolean {
         when (ereignis.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                startX = ereignis.x
-                startY = ereignis.y
+                letzteMitte = ereignis.punkt(0)
                 wurdeBewegt = false
-                merkeAktuellePosition(ereignis)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 wurdeBewegt = true
-                merkeAktuellePosition(ereignis)
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                val zeigerAnzahl = ereignis.pointerCount
-                val schwerpunktX = ereignis.schwerpunktX()
-                val schwerpunktY = ereignis.schwerpunktY()
-                if (hypot(schwerpunktX - startX, schwerpunktY - startY) > 12f) {
-                    wurdeBewegt = true
-                }
-
-                if (zeigerAnzahl == letzteZeigerAnzahl) {
-                    val deltaX = schwerpunktX - letzterSchwerpunktX
-                    val deltaY = schwerpunktY - letzterSchwerpunktY
-
-                    if (zeigerAnzahl == 1) {
-                        val welteinheitenProPixel = berechneWelteinheitenProPixel(
-                            ansichtsGroesse = ansichtsGroesse,
-                            szenengroesse = szenengroesse,
-                            zoom = min(status.zoom, maximalerZoom),
-                        )
-                        if (welteinheitenProPixel != null) {
-                            status.verschiebeDurchBildschirmgeste(
-                                deltaX = deltaX,
-                                deltaY = deltaY,
-                                welteinheitenProPixel = welteinheitenProPixel,
-                            )
-                        }
-                    } else if (zeigerAnzahl >= 2) {
-                        val spannweite = ereignis.spannweite()
-                        if (letzteSpannweite > 0f && spannweite > 0f) {
-                            status.zoome(spannweite / letzteSpannweite, maximalerZoom)
-                        }
-
-                        status.dreheUmFokus(
-                            azimutDeltaGrad = -deltaX * 0.3f,
-                            neigungsDeltaGrad = -deltaY * 0.24f,
-                        )
-                        letzteSpannweite = spannweite
-                    }
-                }
-
-                letzteZeigerAnzahl = zeigerAnzahl
-                letzterSchwerpunktX = schwerpunktX
-                letzterSchwerpunktY = schwerpunktY
-                if (zeigerAnzahl >= 2 && letzteSpannweite == 0f) {
-                    letzteSpannweite = ereignis.spannweite()
+                if (ereignis.pointerCount == 2) {
+                    drehung.unterbrechen()
+                    merkeFinger(ereignis, 0, 1)
                 }
             }
-
-            MotionEvent.ACTION_POINTER_UP -> {
-                wurdeBewegt = true
-                zuruecksetzen()
+            MotionEvent.ACTION_MOVE -> when (ereignis.pointerCount) {
+                1 -> ziehe(ereignis, kamera)
+                2 -> zweiFinger(ereignis, kamera)
+            }
+            MotionEvent.ACTION_POINTER_UP -> when (ereignis.pointerCount) {
+                3 -> {
+                    val uebrig = (0..2).filter { it != ereignis.actionIndex }
+                    merkeFinger(ereignis, uebrig[0], uebrig[1])
+                }
+                2 -> {
+                    drehung.einrasten()
+                    letzteMitte = ereignis.punkt(1 - ereignis.actionIndex)
+                }
             }
             MotionEvent.ACTION_UP -> {
+                ziehe(ereignis, kamera)
                 if (!wurdeBewegt) beiTippen(ereignis.x, ereignis.y)
-                zuruecksetzen()
             }
-            MotionEvent.ACTION_CANCEL -> zuruecksetzen()
+            MotionEvent.ACTION_CANCEL -> if (ereignis.pointerCount >= 2) drehung.einrasten()
         }
         return true
     }
 
-    private fun merkeAktuellePosition(ereignis: MotionEvent) {
-        letzteZeigerAnzahl = ereignis.pointerCount
-        letzterSchwerpunktX = ereignis.schwerpunktX()
-        letzterSchwerpunktY = ereignis.schwerpunktY()
-        letzteSpannweite = if (ereignis.pointerCount >= 2) ereignis.spannweite() else 0f
+    private fun ziehe(ereignis: MotionEvent, kamera: SpielbrettKamera) {
+        val punkt = ereignis.punkt(0)
+        val delta = punkt - letzteMitte
+        val schwelle = if (ereignis.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) 2f else 12f
+        if (!wurdeBewegt && delta.getDistance() < schwelle) return
+        wurdeBewegt = true
+        letzteMitte = punkt
+        val massstab = kamera.welteinheitenProPixel(status.zoom) ?: return
+        status.verschiebeDurchBildschirmgeste(delta.x, delta.y, massstab)
     }
 
-    private fun zuruecksetzen() {
-        letzteZeigerAnzahl = 0
-        letzteSpannweite = 0f
+    private fun merkeFinger(ereignis: MotionEvent, erster: Int, zweiter: Int) {
+        ersterZeiger = ereignis.getPointerId(erster)
+        letzteMitte = (ereignis.punkt(erster) + ereignis.punkt(zweiter)) / 2f
+        letzteAchse = ereignis.punkt(zweiter) - ereignis.punkt(erster)
     }
-}
 
-private fun berechneWelteinheitenProPixel(
-    ansichtsGroesse: IntSize,
-    szenengroesse: Float,
-    zoom: Float,
-): Float? {
-    val kurzeAnsichtsseite = min(ansichtsGroesse.width, ansichtsGroesse.height)
-    return kurzeAnsichtsseite.takeIf { it > 0 }
-        ?.let { seite -> szenengroesse / seite / zoom }
-}
+    private fun zweiFinger(ereignis: MotionEvent, kamera: SpielbrettKamera) {
+        val erster = ereignis.findPointerIndex(ersterZeiger)
+        if (erster < 0) return
+        val vorher = letzteAchse
+        val von = letzteMitte
+        merkeFinger(ereignis, erster, 1 - erster)
+        val alt = vorher.getDistance()
+        val neu = letzteAchse.getDistance()
+        if (alt < 1f || neu < 1f) return
 
-private fun MotionEvent.schwerpunktX(): Float =
-    (0 until pointerCount).sumOf { index -> getX(index).toDouble() }.toFloat() / pointerCount
+        val mitte = kamera.kartenMitte
+        if (mitte == null) {
+            val delta = letzteMitte - von
+            status.zoome(neu / alt, kamera.maximalerZoom)
+            status.dreheUmFokus(-delta.x * .3f, -delta.y * .24f)
+        } else {
+            // Der Kartenpunkt zwischen den Fingern bleibt beim Drehen und Zoomen unter ihnen.
+            fun versatz(punkt: Offset): BrettPunkt {
+                val abstand = (punkt - mitte) * requireNotNull(kamera.welteinheitenProPixel(status.zoom))
+                return kartenVersatz(abstand.x, abstand.y, status.azimutGrad)
+            }
+            val anker = versatz(von)
+            status.zoome(neu / alt, kamera.maximalerZoom)
+            status.dreheUmFokus(drehwinkel(vorher, letzteAchse), 0f)
+            val danach = versatz(letzteMitte)
+            status.setzeFokus(status.fokusX + anker.x - danach.x, status.fokusZ + anker.z - danach.z)
+        }
+    }
 
-private fun MotionEvent.schwerpunktY(): Float =
-    (0 until pointerCount).sumOf { index -> getY(index).toDouble() }.toFloat() / pointerCount
-
-private fun MotionEvent.spannweite(): Float = if (pointerCount >= 2) {
-    hypot(getX(1) - getX(0), getY(1) - getY(0))
-} else {
-    0f
+    private fun MotionEvent.punkt(index: Int) = Offset(getX(index), getY(index))
 }
 
 private fun io.github.sceneview.loaders.MaterialLoader.doppelseitigesMaterial(
@@ -2754,7 +3124,8 @@ private fun io.github.sceneview.loaders.MaterialLoader.doppelseitigesMaterial(
     metallic = 0f,
     roughness = rauheit,
 ).apply {
-    setDoubleSided(true)
+    // Das Farbmaterial unterstützt keine doppelseitige Beleuchtung, aber sichtbare Rückseiten.
+    setCullingMode(Material.CullingMode.NONE)
 }
 
 /**
@@ -2771,8 +3142,13 @@ private fun SpielbrettVorschau(
     val geometrie = remember(modell.hexagon) {
         berechneSpielbrettGeometrie(modell.hexagon)
     }
-    val wasserRand = remember(geometrie, modell.zeigeWasserFlaeche) {
-        if (modell.zeigeWasserFlaeche) erstelleAbgeschraegtenWasserRand(geometrie) else null
+    val feldOrte = remember(geometrie, modell.feldObjekte) {
+        val bebaut = modell.feldObjekte.filter { it.typ.form != SpielObjektForm.MARKIERUNG }.mapTo(hashSetOf()) { it.position }
+        modell.feldObjekte.map { geometrie.dreieck(it.position).platz(it.typ, it.position in bebaut).ort }
+    }
+    val gleisplan = rememberGleisplan(geometrie, modell)
+    val binnen = remember(geometrie, modell.zeigeWasserFlaeche, modell.auflagen) {
+        if (modell.zeigeWasserFlaeche) binnenmeerDreiecke(geometrie, modell.auflagen) else emptySet()
     }
     val rasterMitte = geometrie.unbegrenzterTreffer(
         BrettPunkt(transformation.fokusX, transformation.fokusZ),
@@ -2803,7 +3179,7 @@ private fun SpielbrettVorschau(
             contentDescription = "Vorschau des 3D-Spielbretts"
         },
     ) {
-        drawRect(if (wasserRand != null) WasserFarbe else VorschauFarbe)
+        drawRect(if (modell.zeigeWasserFlaeche) WasserFarbe else VorschauFarbe)
 
         val rand = 24.dp.toPx()
         val nutzbareBreite = (size.width - rand * 2f).coerceAtLeast(1f)
@@ -2832,9 +3208,8 @@ private fun SpielbrettVorschau(
             )
         }
 
-        val brettRand = if (wasserRand != null) WASSER_BEVEL_BREITE else BRETT_RAND
-        val halbeBrettBreite = rahmenGeometrie.breite / 2f + brettRand
-        val halbeBrettTiefe = rahmenGeometrie.tiefe / 2f + brettRand
+        val halbeBrettBreite = rahmenGeometrie.breite / 2f + BRETT_RAND
+        val halbeBrettTiefe = rahmenGeometrie.tiefe / 2f + BRETT_RAND
         val maximaleHoehe = when {
             modell.eckObjekte.isNotEmpty() -> OBJEKT_BASIS_HOEHE + 0.92f
             modell.auflagen.any { it.ebene == AuflagenEbene.SPEZIAL } ->
@@ -2845,7 +3220,7 @@ private fun SpielbrettVorschau(
         val begrenzungsPunkte = buildList {
             listOf(-halbeBrettBreite, halbeBrettBreite).forEach { x ->
                 listOf(-halbeBrettTiefe, halbeBrettTiefe).forEach { z ->
-                    add(unskalierteProjektion(VorschauWeltPunkt(x, WASSER_AUSSEN_HOEHE, z)))
+                    add(unskalierteProjektion(VorschauWeltPunkt(x, WASSER_DREIECK_HOEHE, z)))
                     add(unskalierteProjektion(VorschauWeltPunkt(x, maximaleHoehe, z)))
                 }
             }
@@ -2880,9 +3255,9 @@ private fun SpielbrettVorschau(
             close()
         }
 
-        wasserRand?.mesh?.ecken?.chunked(4)?.forEach { seite ->
-            val punkte = seite.map { ecke -> ecke.position.let { VorschauWeltPunkt(it.x, it.y, it.z) } }
-            drawPath(pfad(punkte), WasserFarbe.abgedunkelt(WASSER_KANTEN_HELLIGKEIT))
+        for (feld in binnen) {
+            val punkte = geometrie.dreieck(feld).ecken.map { VorschauWeltPunkt(it.x, WASSER_DREIECK_HOEHE, it.z) }
+            drawPath(pfad(punkte), Color(0xFF2C8986))
         }
 
         if (modell.zeigeBearbeitungsRaster) {
@@ -2977,12 +3352,58 @@ private fun SpielbrettVorschau(
                         ),
                         start = auflagenDachEcken[index].alsOffset(),
                         end = auflagenDachEcken[naechsterIndex].alsOffset(),
-                        strokeWidth = 1.5.dp.toPx(),
+                        strokeWidth = min(1.5.dp.toPx(), massstab * .09f),
                     )
                 }
             }
 
+        fun zeichneGleis(strecke: Gleisstrecke, farbe: Color, breite: Float) {
+            val pfad = Path()
+            strecke.punkte.forEachIndexed { index, punkt ->
+                val p = VorschauWeltPunkt(punkt.ort.x, GLEIS_OBERKANTE, punkt.ort.z).alsOffset()
+                if (index == 0) pfad.moveTo(p.x, p.y) else pfad.lineTo(p.x, p.y)
+            }
+            drawPath(pfad, farbe, style = Stroke(width = breite))
+        }
+        gleisplan.stationen.values.forEach { station ->
+            station.kais.forEach { kai ->
+                val innen = station.mitte + kai.versatz + kai.richtung * .42f
+                val ende = station.mitte + kai.versatz + kai.richtung * kai.kopf
+                drawLine(station.farbe,
+                    VorschauWeltPunkt(innen.x, OBJEKT_BASIS_HOEHE, innen.z).alsOffset(),
+                    VorschauWeltPunkt(ende.x, WASSER_DREIECK_HOEHE + 0.13f, ende.z).alsOffset(),
+                    strokeWidth = if (kai.kran) 6.dp.toPx() else 3.dp.toPx())
+            }
+        }
+        gleisplan.strecken.values.forEach { zeichneGleis(it, it.farbe, 4.dp.toPx()) }
         modell.kantenObjekte.forEach { objekt ->
+            if (objekt.typ.form == SpielObjektForm.SCHIENE) return@forEach
+            val strecke = gleisplan.strecken[objekt.position]
+            if (strecke != null && objekt.typ.form == SpielObjektForm.MARKIERUNG) {
+                zeichneGleis(strecke, objekt.typ.farbe, 6.dp.toPx())
+                return@forEach
+            }
+            if (objekt.typ.form == SpielObjektForm.FRACHTSCHIFF) {
+                val fahrt = objekt.frachtschifffahrt(geometrie, gleisplan, gesamteRoute = objekt.seewegMarkierung != null)
+                if (fahrt != null) {
+                    objekt.seewegMarkierung?.let { markierung ->
+                        val pfad = Path()
+                        val linie = objekt.routenStart?.let { gleisplan.seewegPunkte(objekt.bewegungsRoute, it) }.orEmpty()
+                        linie.forEachIndexed { index, punkt ->
+                            val p = VorschauWeltPunkt(punkt.ort.x, WASSER_DREIECK_HOEHE, punkt.ort.z).alsOffset()
+                            if (index == 0) pfad.moveTo(p.x, p.y) else pfad.lineTo(p.x, p.y)
+                        }
+                        drawPath(pfad, markierung.farbe, style = Stroke(width = 2.dp.toPx()))
+                    }
+                    val halt = fahrt.hin.punkte.first()
+                    fun rumpf(weg: Float) = halt.versetzt(weg, 0f).let {
+                        VorschauWeltPunkt(it.x, WASSER_DREIECK_HOEHE + .12f, it.z).alsOffset()
+                    }
+                    drawLine(objekt.typ.farbe, rumpf(-FRACHTER_LAENGE / 2), rumpf(FRACHTER_LAENGE / 2),
+                        strokeWidth = 4.dp.toPx())
+                    return@forEach
+                }
+            }
             val anfang = geometrie.punkt(objekt.position.anfang) ?: return@forEach
             val ende = geometrie.punkt(objekt.position.ende) ?: return@forEach
             drawLine(
@@ -2996,12 +3417,18 @@ private fun SpielbrettVorschau(
                 },
             )
         }
-        modell.feldObjekte.forEach { objekt ->
-            val mitte = geometrie.dreieck(objekt.position).mittelpunkt
+        modell.feldObjekte.forEachIndexed { index, objekt ->
+            val mitte = feldOrte[index]
+            // Auch auf kleinen Vorschauen soll ein Vorkommen in sein Dreieck passen.
+            val markierung = objekt.typ.form == SpielObjektForm.MARKIERUNG
             drawCircle(
                 color = objekt.typ.farbe,
-                radius = if (objekt.typ.form == SpielObjektForm.MARKIERUNG) 8.dp.toPx() else 6.dp.toPx(),
-                center = VorschauWeltPunkt(mitte.x, OBJEKT_BASIS_HOEHE, mitte.z).alsOffset(),
+                radius = when {
+                    markierung && objekt.typ.modellAsset != null -> min(8.dp.toPx(), massstab * .36f)
+                    markierung -> 8.dp.toPx()
+                    else -> 6.dp.toPx()
+                },
+                center = VorschauWeltPunkt(mitte.x, objekt.typ.feldBasisHoehe, mitte.z).alsOffset(),
             )
         }
         modell.eckObjekte.forEach { objekt ->

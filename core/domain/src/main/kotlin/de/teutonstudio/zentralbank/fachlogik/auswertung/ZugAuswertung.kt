@@ -19,7 +19,9 @@ object ZugAuswertung {
 
     fun kannZugBeenden(zustand: SpielZustand): Boolean =
         zustand.zugStatus?.let { zug ->
-            zug.phase == ZugPhase.Epizug && zug.prozug.erfolgreichAbgeschlossen &&
+            if (zug.phase == ZugPhase.Zug) zustand.entwurf != null &&
+                de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.sperren(zustand).isEmpty()
+            else zug.phase == ZugPhase.Epizug && zug.prozug.erfolgreichAbgeschlossen &&
                 WaffenstillstandsAuswertung.offeneAngebote(zustand).isEmpty()
         } == true
 }

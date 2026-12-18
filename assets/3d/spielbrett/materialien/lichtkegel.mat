@@ -1,0 +1,44 @@
+material {
+    name : Lichtkegel,
+    shadingModel : lit,
+    customSurfaceShading : true,
+    variables : [ lampe ],
+    blending : add,
+    depthWrite : false,
+    culling : none,
+    requires : [ uv0 ],
+    parameters : [ { type : float, name : helligkeit } ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // Den Querschnitt immer quer zur Blickrichtung aufspannen.
+        highp mat4 welt = getWorldFromModelMatrix();
+        highp vec3 achse = welt[0].xyz - 0.25 * welt[1].xyz;
+        highp vec3 blick = normalize(getWorldCameraPosition() - welt[3].xyz);
+        highp vec3 quer = cross(blick, achse);
+        quer /= max(length(quer), 0.001);
+        highp vec2 uv = material.uv0;
+        material.lampe.xyz = welt[3].xyz;
+        material.worldPosition.xyz = welt[3].xyz + achse * getPosition().x + quer * (uv.y - 0.5);
+    }
+}
+fragment {
+    vec3 surfaceShading(const MaterialInputs material, const ShadingData shading, const LightData licht) {
+        // Nur der eigene Scheinwerfer darf den Kegel sichtbar machen, auch bei sich kreuzenden Strahlen.
+        if (licht.attenuation <= 0.0 || distance(licht.worldPosition, variable_lampe.xyz) > 0.25) {
+            return vec3(0.0);
+        }
+        vec2 uv = getUV0();
+        float abstand = abs(uv.y - 0.5) / (0.034 + 0.46*uv.x);
+        float saeume = 1.0 - smoothstep(0.0, 1.0, abstand);
+        float staerke = saeume * (1.0 - smoothstep(0.0, 1.0, uv.x));
+        // Dieselbe Schattenkarte begrenzt den sichtbaren Strahl und den Lichtfleck auf dem Brett.
+        return vec3(1.0, 0.78, 0.38) * staerke * materialParams.helligkeit * licht.visibility;
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(0.0, 0.0, 0.0, 1.0);
+        material.reflectance = 0.0;
+    }
+}

@@ -13,13 +13,13 @@ internal data class BotHafenProjekt(val schienen: List<SpielAktion.SchieneBauen>
     val ersteAktion: SpielAktion get() = schienen.firstOrNull() ?: requireNotNull(hafenBau)
 }
 
-/** Häfen über höchstens sechs neue Landschienen erschließen.
+/** Häfen über höchstens sechs neue Schienen erschließen.
  * Neubauten nur für fehlenden Verwaltungsabbau, mit zwei geprüften Folgezyklen. */
 internal class BotHafenPlaner {
     private val engine=StandardSpielEngine(false)
     private val strategie=BotStrategie()
     private fun fehlendeImporte(s: SpielZustand,id: SpielerId): Map<Rohstoff,Int> {
-        val grund=strategie.grundReserve(s,id)
+        val grund=strategie.planReserve(s,id)
         val reserve=mitProduktionsBedarf(s,id,grund)
         val deckung=bevorrateterProduktionsErtrag(s,id,grund)
         val bestand=s.spieler.single { it.id==id }.rohstoffe
@@ -28,19 +28,19 @@ internal class BotHafenPlaner {
     }
     fun planen(s: SpielZustand,id: SpielerId,erlaubt: List<SpielAktion>): BotHafenProjekt? {
         val k=s.karte ?: return null
-        if(s.spielabschnitt!=Spielabschnitt.REGULAER || s.aktiverSpieler!=id || s.zugStatus?.phase!=ZugPhase.Epizug) return null
+        if(s.spielabschnitt!=Spielabschnitt.REGULAER || s.aktiverSpieler!=id || s.zugStatus?.phase==ZugPhase.Prozug) return null
         val haefen=k.belegung.ecken.filter { it.besitzer==id && it.zustand==BauwerkZustand.INTAKT &&
-            it.typ in setOf(EckGebaeudeTyp.HAFEN,EckGebaeudeTyp.GROSSHAFEN) }.map { it.position }.toSet()
-        if(KartenAuswertung.kannAussenhandelBetreiben(k,id,s.konflikte)) return null
+            it.typ.frachterLiegeplaetze > 0 && k.gewaesser.hatMeereszugang(it.position) }.map { it.position }.toSet()
+        if(AussenhandelsAuswertung.hafenpunkte(s,id) > 0) return null
         val neubau=haefen.isEmpty()
         if(neubau) {
             val bestand=s.spieler.single { it.id==id }.rohstoffe
-            val ertrag=KartenAuswertung.abbauErtrag(k,id,s.konflikte)
+            val ertrag=WirtschaftsAuswertung.versorgungsErtrag(s, id)
             val bedarf=KartenAuswertung.verwaltungsStandorte(k,id).flatMap { it.bedarf.entries }
                 .groupBy({it.key},{it.value}).mapValues { it.value.sum() }
             val abbau=erlaubt.filterIsInstance<SpielAktion.AnlageErrichten>().mapNotNull {
                 (it.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
-            }.filter { it.produktionsArt==ProduktionsArt.ABBAU }.flatMap { it.ertrag.keys }.toSet()
+            }.map(k::rezept).filter { it.produktionsArt==ProduktionsArt.ABBAU }.flatMap { it.ertrag.keys }.toSet()
             if(bedarf.none { (r,q) -> ertrag.getOrDefault(r,0)<q && r !in abbau &&
                 bestand.getOrDefault(r,0).toLong()<2L*(q-ertrag.getOrDefault(r,0)) }) return null
         } else if(fehlendeImporte(s,id).isEmpty()) return null
@@ -48,30 +48,12 @@ internal class BotHafenPlaner {
         val spieler=s.spieler.single { it.id==id }
         val kosten=if(neubau) BauteilTyp.HAFEN.kosten else emptyMap()
         if(kosten.any { (r,q) -> spieler.rohstoffe.getOrDefault(r,0)<q }) return null
-        val budget=minOf(6,spieler.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)-kosten.getOrDefault(Rohstoff.HOLZ,0),
+        val budget=minOf(6,spieler.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)-kosten.getOrDefault(Rohstoff.BRETTER,0),
             spieler.rohstoffe.getOrDefault(Rohstoff.STAHL,0)-kosten.getOrDefault(Rohstoff.STAHL,0))
         if(budget<0 || !neubau && budget==0) return null
-        val bestand=k.belegung.kanten.filter { it.zustand==BauwerkZustand.INTAKT }.map { it.position }.toSet()
-        val land=k.landNachPosition.keys
-        val graph=land.flatMap { it.kanten() }.distinct().filter { e ->
-            angrenzendeFelder(e).all { it in land } && !k.istSpezialfeldInnenkante(e)
-        }.sortedWith(compareBy({it.anfang},{it.ende})).flatMap { listOf(it.anfang to it,it.ende to it) }.groupBy({it.first},{it.second})
-        data class Route(val ort: KartenEcke,val neu: List<KartenKante>)
-        val offen=ArrayDeque<Route>(); offen.add(Route(hbf.position,emptyList()))
-        val routen=mutableMapOf(hbf.position to emptyList<KartenKante>())
-        while(offen.isNotEmpty()) {
-            val route=offen.removeFirst()
-            if(routen.getValue(route.ort).size!=route.neu.size) continue
-            for(kante in graph[route.ort].orEmpty()) {
-                val ziel=if(kante.anfang==route.ort) kante.ende else kante.anfang
-                val neu=if(kante in bestand) route.neu else route.neu+kante
-                if(neu.size>budget || neu.size>=(routen[ziel]?.size ?: Int.MAX_VALUE)) continue
-                routen[ziel]=neu
-                if(kante in bestand) offen.addFirst(Route(ziel,neu)) else offen.addLast(Route(ziel,neu))
-            }
-        }
+        val routen = schienenWege(k, hbf.position, budget)
         val ziele=if(neubau) routen.keys.filter { ort -> KartenAuswertung.istHafenstandort(k,ort) &&
-            k.freierVerwaltungsstandort(ort) }.toSet() else haefen
+            k.freierVerwaltungsstandort(ort) && k.gewaesser.hatMeereszugang(ort) }.toSet() else haefen
         val kandidaten=ziele.mapNotNull { h -> routen[h]?.takeIf { neubau || it.isNotEmpty() }?.let { h to it } }
             .sortedWith(compareBy<Pair<KartenEcke,List<KartenKante>>> { it.second.size }.thenBy { it.first }).take(12)
         for((ort,weg) in kandidaten) {
@@ -86,7 +68,7 @@ internal class BotHafenPlaner {
             }
             if(!gueltig) continue
             if(hafenBau!=null) probe=engine.anwenden(probe,hafenBau).getOrNull()?.zustand ?: continue
-            if(!KartenAuswertung.kannAussenhandelBetreiben(probe.karte!!,id,probe.konflikte)) continue
+            if(AussenhandelsAuswertung.hafenpunkte(probe,id) == 0) continue
             val importe=mutableListOf<SpielAktion.MitAuslandHandeln>()
             val fehlend=if(neubau) zweizyklusImporte(probe,id) else fehlendeImporte(probe,id)
             // Auch die abschließende Einfuhr gehört zum endlichen Projektbudget.
@@ -126,7 +108,7 @@ internal class BotHafenPlaner {
             val zug=probe.zugStatus ?: return false
             if(zug.zugId==Long.MAX_VALUE || probe.rundenzähler==Int.MAX_VALUE) return false
             val nr=zug.zugId+1
-            val start=probe.copy(rundenzähler=probe.rundenzähler+1,aktiverSpieler=id,zugStatus=ZugStatus(nr,id,ZugPhase.Prozug))
+            val start=probe.copy(rundenzähler=probe.rundenzähler+1,aktiverSpieler=id,zugHandel=emptyMap(),zugStatus=ZugStatus(nr,id,ZugPhase.Prozug))
             val begonnen=engine.anwenden(start,SpielAktion.ProzugBeginnen(nr)).getOrNull()?.zustand ?: return false
             val offen=ArrayDeque<SpielZustand>(); offen.add(begonnen)
             val besucht=mutableSetOf(begonnen.zugStatus!!.prozug.versorgteStandorte)
@@ -150,4 +132,30 @@ internal class BotHafenPlaner {
         }
         return true
     }
+}
+
+internal fun schienenWege(k: Spielkarte, start: KartenEcke, budget: Int): Map<KartenEcke, List<KartenKante>> {
+    val bestand = k.belegung.kanten.filter { it.zustand == BauwerkZustand.INTAKT }.map { it.position }.toSet()
+    val moeglich = k.moeglicheSchienenkanten()
+    data class Route(val ort: KartenEcke, val neu: List<KartenKante>)
+    val offen = ArrayDeque<Route>()
+    offen.add(Route(start, emptyList()))
+    val routen = mutableMapOf(start to emptyList<KartenKante>())
+    while (offen.isNotEmpty()) {
+        val route = offen.removeFirst()
+        if (routen.getValue(route.ort).size != route.neu.size) continue
+        // Nur die Nachbarn der erreichten Ecken untersuchen, auch auf Weltkarten.
+        for (ziel in benachbarteEcken(route.ort).sorted()) {
+            val kante = KartenKante.zwischen(route.ort, ziel)
+            if (kante !in moeglich) continue
+            val vorhanden = kante in bestand
+            val anzahl = route.neu.size + if (vorhanden) 0 else 1
+            if (anzahl > budget || anzahl >= (routen[ziel]?.size ?: Int.MAX_VALUE)) continue
+            if (!vorhanden && !k.kuestenfolgeErlaubt(kante, route.neu)) continue
+            val neu = if (vorhanden) route.neu else route.neu + kante
+            routen[ziel] = neu
+            if (vorhanden) offen.addFirst(Route(ziel, neu)) else offen.addLast(Route(ziel, neu))
+        }
+    }
+    return routen
 }

@@ -1,5 +1,8 @@
 package de.teutonstudio.zentralbank.leistung
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsUntergrund
+import de.teutonstudio.zentralbank.fachlogik.auswertung.KantenKosten
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -33,12 +36,21 @@ class WlanTruppenAuswahlLastTest {
             WlanPartieHud(SpielUiZustand(beobachtung = beobachtung, revision = 1,
                 bewegungsStapel = listOf(TruppenStapelAuswahl("Gespeicherter Stapel", List(10000) { "e-$it" }))),
                 ausgefuehrt::add, {}, arbeitsbereichAntwort = antwort, beiArbeitsbereichAenderung = gespeichert::add,
-                beiBewegungsZiele = { auswahl, rev -> assertEquals(ids.toSet(), auswahl); assertEquals(1L, rev); listOf(aktion) })
+                beiBewegungsZiele = { auswahl, rev -> assertEquals(ids.toSet(), auswahl); assertEquals(1L, rev); listOf(aktion) },
+                beiBewegungskosten = { auswahl, rev, kante ->
+                    assertEquals(ids.toSet(), auswahl)
+                    assertEquals(1L, rev)
+                    assertEquals(ziel, kante)
+                    BewegungsKosten(KriegsEinheitTyp.KRIEGSSCHIFF, 2, listOf(KantenKosten(ziel, BewegungsUntergrund.SEE, 1)), 4)
+                })
         } }
         compose.onNodeWithText("2 von 10000 Einheiten ausgewählt").assertIsDisplayed()
         compose.runOnIdle { gespeichert.clear() }
         compose.onNodeWithText("Ziele prüfen").performClick()
         compose.onNodeWithText(bewegungsZielText(aktion)).performClick()
+        compose.onNodeWithText("Seekante").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("1 × Schweröl").assertCountEquals(2)
+        compose.onAllNodesWithText("Schweröl", substring = true).assertCountEquals(0)
         compose.onNodeWithText("Übernehmen").performClick()
         compose.runOnIdle {
             assertEquals(listOf(aktion), ausgefuehrt.map { it.aktion })

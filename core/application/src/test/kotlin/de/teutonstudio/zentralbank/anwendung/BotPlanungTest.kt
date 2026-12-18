@@ -62,7 +62,7 @@ class BotPlanungTest {
         val bots=BotKoordinator(geladen)
         assertTrue(bots.schritt());assertTrue(bots.schritt())
         assertEquals(Spielabschnitt.REGULAER,geladen.zustand.spielabschnitt)
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.HOLZ to 3),KartenAuswertung.abbauErtrag(geladen.zustand.karte!!,id))
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.STAMM to 3),KartenAuswertung.abbauErtrag(geladen.zustand.karte!!,id))
     }
 
     @Test fun neueVerwaltungOhneVersorgungsreserveWirdNichtGebaut() {
@@ -106,7 +106,7 @@ class BotPlanungTest {
             SpielAktion.VerwaltungsstandortVersorgen(3,ecke)).getOrThrow().zustand
         assertEquals(1,probe.spieler.first().rohstoffe[Rohstoff.NAHRUNG])
         engine.anwenden(probe,SpielAktion.ProzugAbschliessen(3)).getOrThrow()
-        val zuWenig=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 0,Rohstoff.HOLZ to 3)) else it })
+        val zuWenig=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 0,Rohstoff.BRETTER to 3)) else it })
         assertEquals(SpielAktion.ZugBeenden,BotStrategie().entscheiden(zuWenig,id,listOf(bau,SpielAktion.ZugBeenden))!!.aktion)
     }
 
@@ -117,7 +117,7 @@ class BotPlanungTest {
             ecken=basis.karte!!.belegung.ecken+haefen.map { EckBelegung(it,EckGebaeudeTyp.HAFEN,id) },
             kanten=(-3..2).map { KantenBelegung(KartenKante.zwischen(KartenEcke(it*2,0),KartenEcke((it+1)*2,0))) }))
         val s=basis.copy(rundenzähler=1,karte=k,spieler=basis.spieler.map { if(it.id==id)
-            it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 4)) else it })
+            it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 4)) else it })
         fun bauoptionen(stand: SpielZustand)=BotAktionsAuswahl.erlaubteAktionen(stand,id)
             .filter { it is SpielAktion.AnlageErrichten && it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF) || it==SpielAktion.ZugBeenden }
         val erste=BotStrategie().entscheiden(s,id,bauoptionen(s))!!
@@ -126,17 +126,17 @@ class BotPlanungTest {
         val zweite=BotStrategie().entscheiden(probe,id,bauoptionen(probe))!!
         assertTrue(zweite.aktion is SpielAktion.AnlageErrichten)
         probe=engine.anwenden(probe,zweite.aktion).getOrThrow().zustand
-        assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.HOLZ,0))
+        assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.BRETTER,0))
         assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.ZIEGEL,0))
         for(aktion in listOf(SpielAktion.ZugBeenden,SpielAktion.ProzugBeginnen(2),SpielAktion.ProzugAbschliessen(2),
             SpielAktion.ZugBeenden,SpielAktion.ProzugBeginnen(3))) probe=engine.anwenden(probe,aktion).getOrThrow().zustand
         for(ecke in listOf(KartenEcke(0,0))+haefen) probe=engine.anwenden(probe,
             SpielAktion.VerwaltungsstandortVersorgen(3,ecke)).getOrThrow().zustand
         engine.anwenden(probe,SpielAktion.ProzugAbschliessen(3)).getOrThrow()
-        for((holz,ziegel) in listOf(5 to 4,6 to 3)) {
+        for((bretter,ziegel) in listOf(5 to 4,6 to 3)) {
             val knapp=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+
-                mapOf(Rohstoff.HOLZ to holz,Rohstoff.ZIEGEL to ziegel)) else it })
-            assertEquals("Budget Holz=$holz Ziegel=$ziegel",SpielAktion.ZugBeenden,
+                mapOf(Rohstoff.BRETTER to bretter,Rohstoff.ZIEGEL to ziegel)) else it })
+            assertEquals("Budget Bretter=$bretter Ziegel=$ziegel",SpielAktion.ZugBeenden,
                 BotStrategie().entscheiden(knapp,id,bauoptionen(knapp))!!.aktion)
         }
     }
@@ -149,9 +149,9 @@ class BotPlanungTest {
             kanten=(-3..2).map { KantenBelegung(KartenKante.zwischen(KartenEcke(it*2,0),KartenEcke((it+1)*2,0))) }))
         for (profil in BotProfil.entries) {
             val s=basis.copy(rundenzähler=1,karte=k,spieler=basis.spieler.map { if(it.id==id)
-                it.copy(botProfil=profil,rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.HOLZ to 7,Rohstoff.ZIEGEL to 4)) else it.copy(geldkonto=Geld.mark(100)) })
+                it.copy(botProfil=profil,rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.BRETTER to 7,Rohstoff.ZIEGEL to 4)) else it.copy(geldkonto=Geld.mark(100)) })
             val reserve=BotStrategie().reserve(s,id)
-            assertEquals(6,reserve[Rohstoff.HOLZ]); assertEquals(4,reserve[Rohstoff.ZIEGEL])
+            assertEquals(6,reserve[Rohstoff.BRETTER]); assertEquals(4,reserve[Rohstoff.ZIEGEL])
             val nahrungsPflicht=KartenAuswertung.verwaltungsStandorte(k,id).sumOf { it.bedarf.getOrDefault(Rohstoff.NAHRUNG,0) }
             var prozug=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.NAHRUNG to nahrungsPflicht+1)) else it },
                 zugStatus=ZugStatus(1,id,ZugPhase.Prozug))
@@ -159,7 +159,7 @@ class BotPlanungTest {
             for(ecke in listOf(KartenEcke(0,0))+haefen) prozug=engine.anwenden(prozug,
                 SpielAktion.VerwaltungsstandortVersorgen(1,ecke)).getOrThrow().zustand
             assertEquals(1,prozug.spieler.first().rohstoffe[Rohstoff.NAHRUNG])
-            for (ausgang in listOf(s,prozug)) for ((ware,menge,erlaubt) in listOf(Triple(Rohstoff.HOLZ,1,true),Triple(Rohstoff.HOLZ,2,false),Triple(Rohstoff.ZIEGEL,1,false))) {
+            for (ausgang in listOf(s,prozug)) for ((ware,menge,erlaubt) in listOf(Triple(Rohstoff.BRETTER,1,true),Triple(Rohstoff.BRETTER,2,false),Triple(Rohstoff.ZIEGEL,1,false))) {
                 val angebot=HandelsAngebot(HandelsAngebotId(1),fremd,id,
                     geforderteRohstoffe=mapOf(ware to menge),angebotenerGeldbetrag=Geld.mark(menge.toLong()),erstelltInZug=1,erstelltInRunde=1)
                 val stand=ausgang.copy(handelsAngebote=listOf(angebot),naechsteAngebotsNummer=2,
@@ -170,12 +170,12 @@ class BotPlanungTest {
                 assertEquals("$profil ${ausgang.zugStatus!!.phase} $ware $menge",if(erlaubt) verkauf else weiter,
                     BotStrategie().entscheiden(stand,id,listOf(verkauf,weiter))!!.aktion)
             }
-            val knapp=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 5)) else it })
-            assertEquals("Unbezahlbare Folge erzeugt keine Sechserreserve",3,BotStrategie().reserve(knapp,id)[Rohstoff.HOLZ])
+            val knapp=s.copy(spieler=s.spieler.map { if(it.id==id) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 5)) else it })
+            assertEquals("Unbezahlbare Folge erzeugt keine Sechserreserve",3,BotStrategie().reserve(knapp,id)[Rohstoff.BRETTER])
             val bau=BotStrategie().entscheiden(s,id,BotAktionsAuswahl.erlaubteAktionen(s,id)
                 .filter { it is SpielAktion.AnlageErrichten || it==SpielAktion.ZugBeenden })!!.aktion
             val nachBau=engine.anwenden(s,bau).getOrThrow().zustand
-            assertEquals(3,BotStrategie().reserve(nachBau,id)[Rohstoff.HOLZ])
+            assertEquals(3,BotStrategie().reserve(nachBau,id)[Rohstoff.BRETTER])
             assertEquals(2,BotStrategie().reserve(nachBau,id)[Rohstoff.ZIEGEL])
         }
     }

@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.foundation.Image
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,10 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import de.teutonstudio.zentralbank.spielui.SpielVollbildDialog
+import de.teutonstudio.zentralbank.spielui.Darstellung
+import de.teutonstudio.zentralbank.spielui.BlattBereich
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
+import androidx.compose.foundation.layout.widthIn
 
 @Composable
 internal fun StandortAbrechnungDialog(
@@ -54,7 +59,8 @@ internal fun StandortAbrechnungDialog(
     beiSchliessen: () -> Unit,
     beiGebaeude: ((KartenOrt) -> Unit)? = null,
 ) {
-    SpielVollbildDialog("$titel · Abrechnung", beiSchliessen, Modifier.testTag("standort-abrechnung")) {
+    SpielVollbildDialog("$titel · Abrechnung", beiSchliessen, Modifier.testTag("standort-abrechnung"),
+        darstellung = Darstellung.TABELLE) {
         if (zone == null) {
             Text("Für diesen Standort liegen keine Wirtschaftsdaten vor.", Modifier.padding(16.dp))
             return@SpielVollbildDialog
@@ -69,74 +75,82 @@ internal fun StandortAbrechnungDialog(
                 }
             }
         }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-        ) {
-            item {
-                Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (vorschau) Text("Vorschau nächster Prozug", style = MaterialTheme.typography.labelLarge)
-                    Text(zone.grund ?: zone.versorgung.titel())
-                    Text(zone.wennEigenversorgung(), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            item {
-                HorizontalDivider()
-                AbrechnungsZeile(hervorgehoben = true,
-                    bezeichnung = { Text("Gebäude", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
-                    verbrauch = { Text("Verbrauch", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
-                    ertrag = { Text("Ertrag", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
-                )
-            }
-            if (zone.gebaeude.isEmpty()) item {
-                AbrechnungsZeile(
-                    bezeichnung = { Text("Keine Gebäude erfasst.") }, verbrauch = { Text("—") }, ertrag = { Text("—") },
-                )
-            }
-            items(zone.gebaeude, key = { it.ort.toString() }) { gebaeude ->
-                val karte = gebaeude.alsKarte(zone)
-                AbrechnungsZeile(
-                    bezeichnung = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(karte.titel, style = MaterialTheme.typography.titleSmall)
-                            val status = when (gebaeude.buchung) {
-                                WirtschaftsBuchung.MOEGLICH -> if (karte.bezugszeit == "je Lauf") "Möglich · je Lauf" else "Möglich"
-                                else -> karte.status
-                            }
-                            status?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-                            if (gebaeude.ort is KartenOrt.Feld && beiGebaeude != null) {
-                                TextButton(onClick = { beiGebaeude(gebaeude.ort) }, contentPadding = PaddingValues(0.dp)) {
-                                    Text("Auf dem Brett")
+        BlattBereich {
+            Leseblatt(Modifier.widthIn(max = 960.dp).fillMaxWidth()) {
+                LazyColumn(
+                    Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp),
+                ) {
+                    item {
+                        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (vorschau) Text("Vorschau nächster Zug", style = MaterialTheme.typography.labelLarge)
+                            Text(zone.grund ?: zone.versorgung.titel())
+                            Text(zone.wennEigenversorgung(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    item {
+                        HorizontalDivider()
+                        AbrechnungsZeile(hervorgehoben = true,
+                            bezeichnung = { Text("Gebäude", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
+                            verbrauch = { Text("Verbrauch", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
+                            ertrag = { Text("Ertrag", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall) },
+                        )
+                    }
+                    if (zone.gebaeude.isEmpty()) item {
+                        AbrechnungsZeile(
+                            bezeichnung = { Text("Keine Gebäude erfasst.") }, verbrauch = { Text("—") }, ertrag = { Text("—") },
+                        )
+                    }
+                    items(zone.gebaeude, key = { it.ort.toString() }) { gebaeude ->
+                        val karte = gebaeude.alsKarte(zone)
+                        AbrechnungsZeile(
+                            bezeichnung = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(karte.titel, style = MaterialTheme.typography.titleSmall)
+                                    val status = when (gebaeude.buchung) {
+                                        WirtschaftsBuchung.MOEGLICH -> if (karte.bezugszeit == "je Lauf") "Möglich · je Lauf" else "Möglich"
+                                        else -> karte.status
+                                    }
+                                    status?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                                    if (gebaeude.ort is KartenOrt.Feld && beiGebaeude != null) {
+                                        TextButton(onClick = { beiGebaeude(gebaeude.ort) }, contentPadding = PaddingValues(0.dp)) {
+                                            Text("Auf dem Brett")
+                                        }
+                                    }
                                 }
+                            },
+                            verbrauch = {
+                                if (gebaeude.name == BauteilTyp.METZGER.name && gebaeude.buchung == WirtschaftsBuchung.MOEGLICH) {
+                                    Text("1 Fleisch oder 1 Fisch", style = MaterialTheme.typography.bodySmall)
+                                } else AbrechnungsSymbole("Verbrauch", gebaeude.minus)
+                            },
+                            ertrag = { AbrechnungsSymbole("Ertrag", gebaeude.plus) },
+                        )
+                    }
+                    if (weitereBuchungen.isNotEmpty()) item {
+                        AbrechnungsSaldoZeile("Weitere Buchungen und Abgrenzungen", weitereBuchungen)
+                    }
+                    item {
+                        AbrechnungsSaldoZeile("Zonensaldo", zone.saldo, hervorgehoben = true)
+                    }
+                    item {
+                        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AbrechnungsBestand("Laufender Fehlbedarf", zone.laufenderFehlbedarf)
+                            AbrechnungsBestand("Zonenlager", zone.lager)
+                            AbrechnungsBestand("Fehlende Rohstoffe", zone.fehlend)
+                            zone.belagerer?.let {
+                                Text("Führender Belagerer · ${it.wert}")
+                                AbrechnungsBestand("Gesammelter Ertrag", zone.gespeicherterErtrag)
                             }
                         }
-                    },
-                    verbrauch = { AbrechnungsSymbole("Verbrauch", gebaeude.minus) },
-                    ertrag = { AbrechnungsSymbole("Ertrag", gebaeude.plus) },
-                )
-            }
-            if (weitereBuchungen.isNotEmpty()) item {
-                AbrechnungsSaldoZeile("Weitere Buchungen und Abgrenzungen", weitereBuchungen)
-            }
-            item {
-                AbrechnungsSaldoZeile("Zonensaldo", zone.saldo, hervorgehoben = true)
-            }
-            item {
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AbrechnungsBestand("Laufender Fehlbedarf", zone.laufenderFehlbedarf)
-                    AbrechnungsBestand("Zonenlager", zone.lager)
-                    AbrechnungsBestand("Fehlende Rohstoffe", zone.fehlend)
-                    zone.belagerer?.let {
-                        Text("Führender Belagerer · ${it.wert}")
-                        AbrechnungsBestand("Gesammelter Ertrag", zone.gespeicherterErtrag)
+                    }
+                    if (stand != null) items(standortAktionen, key = { it.toString() }) { aktion ->
+                        TextButton(onClick = {
+                            beiSchliessen()
+                            beiAktion(aktion)
+                        }) { Text(wirtschaftsAktionText(aktion, stand)) }
                     }
                 }
-            }
-            if (stand != null) items(standortAktionen, key = { it.toString() }) { aktion ->
-                TextButton(onClick = {
-                    beiSchliessen()
-                    beiAktion(aktion)
-                }) { Text(wirtschaftsAktionText(aktion, stand)) }
             }
         }
     }

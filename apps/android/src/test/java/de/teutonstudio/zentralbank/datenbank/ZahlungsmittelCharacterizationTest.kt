@@ -38,7 +38,7 @@ class ZahlungsmittelCharacterizationTest {
             erwerber = bernd,
             betrag = 15.toZahlungsmittel(),
             anzahl = 3,
-            rohstoff = Rohstoffe.HOLZ,
+            rohstoff = Rohstoffe.BRETTER,
         )
 
         val ergebnis = start.handelt(handel)

@@ -70,7 +70,7 @@ internal fun KatalogSzenario.schritte(
         ))
         add(KatalogSzenarioSchritt(
             "Die Belagerung beginnt",
-            "Ein zweiter feindlicher Panzer besetzt die letzte freie Schiene direkt am Bahnhof. Der Standort ist jetzt belagert und der normale Ertrag fällt aus.",
+            "In Runde 1 besetzt ein zweiter feindlicher Panzer am Bahnhof die letzte freie Zufahrt zum Hauptbahnhof. Der Standort ist jetzt belagert und der normale Ertrag fällt aus.",
             beideSperren, KatalogStandortStatus.BELAGERT, "Belagerungsbestand leer", volleRunden = 0,
         ))
         add(KatalogSzenarioSchritt(
@@ -99,7 +99,7 @@ internal fun KatalogSzenario.schritte(
             }
             add(KatalogSzenarioSchritt(
                 "Der Bahnhof wird zur Ruine",
-                "Nach $dauer vollen Runden wird der Bahnhof zur neutralen Ruine. Der führende Belagerer erhält die gesammelte Kohle.",
+                "Zu Beginn von Runde ${dauer + 2} erhält der führende Belagerer die gesammelte Kohle. Die Siegesmeldung enthält ein Friedensangebot. Bei Ablehnung geht der Krieg weiter.",
                 beideSperren, KatalogStandortStatus.RUINE, "Ausgezahlt · $dauer Kohle", volleRunden = dauer,
             ))
         }
@@ -131,18 +131,18 @@ private val schienentrennung = listOf(
     ),
     KatalogSzenarioSchritt(
         "Die Zone versorgt sich örtlich",
-        "Im nächsten eigenen Prozug liefern ein Viehhof und zwei Kohleminen 1 Nahrung und 2 Kohle. Nach dem Bedarf von 1 Nahrung und 1 Kohle bleibt 1 Kohle im örtlichen Lager.",
-        beideSperren, KatalogStandortStatus.ABGETRENNT, "Örtliches Lager · 1 Kohle",
+        "Der Metzger verarbeitet 1 Fleisch vom Viehhof zu 1 Nahrung. Zwei Kohleminen liefern 2 Kohle. Nach der Versorgung des Bahnhofs bleiben 1 Wolle und 1 Kohle im örtlichen Lager.",
+        beideSperren, KatalogStandortStatus.ABGETRENNT, "Örtliches Lager · 1 Kohle und 1 Wolle",
     ),
     KatalogSzenarioSchritt(
         "Die direkte Strecke ist wieder frei",
-        "Der Bahnhof ist wieder angeschlossen. Die zuvor gelagerte Kohle wartet am Standort auf den nächsten eigenen Prozug.",
-        setOf(KatalogStrecke.UMWEG), KatalogStandortStatus.ANGESCHLOSSEN, "Örtliches Lager · 1 Kohle",
+        "Der Bahnhof ist wieder angeschlossen. Kohle und Wolle stehen sofort im gemeinsamen Plan bereit.",
+        setOf(KatalogStrecke.UMWEG), KatalogStandortStatus.ANGESCHLOSSEN, "Örtliches Lager · 1 Kohle und 1 Wolle",
     ),
     KatalogSzenarioSchritt(
-        "Der nächste Prozug überträgt den Bestand",
-        "Weil der Weg bei Beginn des eigenen Prozugs frei ist, geht die gelagerte Kohle ins Reichslager.",
-        setOf(KatalogStrecke.UMWEG), KatalogStandortStatus.ANGESCHLOSSEN, "Ins Reichslager übertragen · 1 Kohle",
+        "Gemeinsamer Bestand",
+        "Alle verbundenen Standorte können Kohle und Wolle gemeinsam verwenden.",
+        setOf(KatalogStrecke.UMWEG), KatalogStandortStatus.ANGESCHLOSSEN, "Ins Reichslager übertragen · 1 Kohle und 1 Wolle",
     ),
 )
 
@@ -154,7 +154,7 @@ private val hafentrennung = listOf(
         "Das feindliche Kriegsschiff besetzt eine Seekante am rechten Hafen. Die einzige Seeverbindung fällt aus. Der Hafen bleibt intakt, und seine Zone nutzt ihr örtliches Lager.",
         eineSperre, KatalogStandortStatus.ABGETRENNT),
     KatalogSzenarioSchritt("Der Hafen ist wieder frei",
-        "Das Kriegsschiff fährt ab. Der Frachter nimmt die Verbindung wieder auf. Örtliche Bestände fließen zu Beginn des nächsten eigenen Prozugs ins Reichslager.",
+        "Das Kriegsschiff fährt ab. Der Frachter nimmt die Verbindung wieder auf. Die Bereiche nutzen ihre Bestände wieder gemeinsam.",
         emptySet(), KatalogStandortStatus.ANGESCHLOSSEN),
 )
 
@@ -175,7 +175,7 @@ private val bohrinselverbindung = listOf(
         "Die beiden eigenen Bohrinseln teilen eine Feldkante. Zusammen bilden sie eine Bohrinselgruppe. Ohne Frachter bleibt das geförderte Rohöl auf den Inseln.",
         emptySet(), KatalogStandortStatus.OHNE_FRACHTER),
     KatalogSzenarioSchritt("Ein Frachter bedient beide Inseln",
-        "Ein Ölauftrag verbindet die ganze Gruppe mit dem eigenen Hafen. Der Frachter bringt je Prozug insgesamt bis zu fünf Rohöl zum Hafen.",
+        "Ein Ölauftrag verbindet die ganze Gruppe mit dem eigenen Hafen. Der Frachter bringt je Zug insgesamt bis zu fünf Rohöl zum Hafen.",
         emptySet(), KatalogStandortStatus.VERBUNDEN),
     KatalogSzenarioSchritt("Eine zweite Gruppe braucht einen weiteren Frachter",
         "Die abseits liegende Bohrinsel hat keine gemeinsame Feldkante mit der ersten Gruppe. Für den Transport aus beiden Gruppen sind zwei Frachtschiffe nötig.",

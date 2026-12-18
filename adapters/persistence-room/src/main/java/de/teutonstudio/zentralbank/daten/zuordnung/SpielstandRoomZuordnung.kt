@@ -2,6 +2,11 @@ package de.teutonstudio.zentralbank.daten.zuordnung
 
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielPlanungsDatensatz
+import de.teutonstudio.zentralbank.anwendung.SpielstandStart
+import de.teutonstudio.zentralbank.anwendung.neustart
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.daten.raumdatenbank.entitaet.SpielstandEntitaet
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
@@ -57,13 +62,19 @@ fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
         planungen = planung.planungen,
         einigungen = planung.einigungen,
         planungsRevision = planung.revision,
-        startzustand = spielstandJson.decodeFromString(
-            SpielZustand.serializer(),
-            startzustandJson,
-        ),
+        startzustand = SpielstandStart.lesen(spielstandJson, startzustandJson),
         ereignisse = spielstandJson.decodeFromString(ereignisListe, ereignisseJson),
         arbeitsbereiche = runCatching {
             spielstandJson.decodeFromString(arbeitsbereichKarte, arbeitsbereicheJson)
         }.getOrDefault(emptyMap()),
     )
+}
+
+/** Runde 0 liegt in einer eigenen Spalte. Selbst unlesbare Buchungen oder Pläne sind hier unerheblich. */
+fun SpielstandEntitaet.alsNeustart(): GespeichertesSpiel {
+    val start = SpielstandStart.lesen(spielstandJson, startzustandJson)
+    val seed = runCatching {
+        spielstandJson.parseToJsonElement(planungJson).jsonObject["seed"]?.jsonPrimitive?.longOrNull
+    }.getOrNull()
+    return GespeichertesSpiel(spielId, start, seed = seed).neustart()
 }

@@ -7,6 +7,9 @@ data class SachwertBewertung(val bekannterWert: Geld, val fehlendePreise: Set<Ro
 }
 
 object MarktAuswertung {
+    fun schienenerstattung(zustand: SpielZustand): Geld =
+        (bauteilMarktwert(zustand, BauteilTyp.EISENBAHNLINIE) * 3).geteiltDurch(5)
+
     fun bewertungsKosten(bauteil: BauteilTyp): Map<Rohstoff, Int> {
         val grund = when (bauteil) {
             BauteilTyp.GROSSBAHNHOF -> BauteilTyp.BAHNHOF.kosten
@@ -27,6 +30,19 @@ object MarktAuswertung {
         rohstoff: Rohstoff,
     ): Geld? = zustand.marktpreise[rohstoff]?.takeIf { it > Geld.NULL }
 
+    /** Der gesamte Bestand zählt, auch wenn ein Teil noch über der Lagerkapazität liegt. */
+    fun lagerBewertung(bestand: Map<Rohstoff, Int>, marktpreise: Map<Rohstoff, Geld>): SachwertBewertung {
+        var wert = Geld.NULL
+        val fehlend = mutableSetOf<Rohstoff>()
+        for ((ware, menge) in bestand) {
+            if (menge <= 0) continue
+            val preis = marktpreise[ware]
+            if (preis == null || preis <= Geld.NULL) fehlend += ware
+            else wert += preis * menge
+        }
+        return SachwertBewertung(wert, fehlend)
+    }
+
     fun bauteilMarktwert(
         zustand: SpielZustand,
         bauteil: BauteilTyp,
@@ -35,7 +51,7 @@ object MarktAuswertung {
             summe + requireNotNull(aktuellerPreis(zustand, rohstoff)) * menge
         }
 
-    private fun gemeinsameAnschluesse(zustand: SpielZustand): (Spielkarte, KartenFeld) -> Set<SpielerId> {
+    internal fun gemeinsameAnschluesse(zustand: SpielZustand): (Spielkarte, KartenFeld) -> Set<SpielerId> {
         val auswertung by lazy(LazyThreadSafetyMode.NONE) {
             KartenAuswertung.feldAnlagenAuswertung(requireNotNull(zustand.karte), zustand.konflikte)
         }
@@ -71,7 +87,7 @@ object MarktAuswertung {
                 EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN
             })
         }
-        if (karte.belegung.kanten.any { it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT }) kosten(BauteilTyp.EISENBAHNLINIE)
+        if (spieler in karte.belegung.intakteSchienenJeErbauer) kosten(BauteilTyp.EISENBAHNLINIE)
         if (zustand.flotte.any { it.besitzer == spieler } || karte.belegung.seewege.any { it.besitzer == spieler }) kosten(BauteilTyp.FRACHTSCHIFF)
         karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }.forEach {
             benoetigt += Rohstoff.STAHL
@@ -107,9 +123,7 @@ object MarktAuswertung {
                     }
                     summe + bauteilMarktwert(zustand, typ)
                 }
-            val schienen = karte.belegung.kanten.count {
-                it.erbautVon == spieler && it.zustand == BauwerkZustand.INTAKT
-            }
+            val schienen = karte.belegung.intakteSchienenJeErbauer.getOrDefault(spieler, 0)
             val fracht = if (zustand.mk3) zustand.flotte.count { it.besitzer == spieler } else karte.belegung.seewege.count { it.besitzer == spieler }
             val einheiten = karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }
                 .fold(Geld.NULL) { summe, einheit ->

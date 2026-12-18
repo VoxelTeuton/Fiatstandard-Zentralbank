@@ -14,7 +14,7 @@ class BotBaurohstoffHandelTest {
         val hex = KartenHexagon(radius=3)
         return SpielZustand(spieler = listOf(
             Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT, geldkonto=Geld.mark(100),
-                rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 3,Rohstoff.LEHM to 3)),
+                rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 3,Rohstoff.LEHM to 3)),
             Spieler(mensch,"Lieferant",geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.ZIEGEL to 5))),
             rundenzähler=1, aktiverSpieler=bot,
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
@@ -24,7 +24,7 @@ class BotBaurohstoffHandelTest {
     }
 
     @Test fun einzelmengenKaufangeboteSindBezahlbarUndFuerAlleRohstoffeLegal() {
-        val s = start()
+        val s = start().neuesRegelprofil()
         val engine = StandardSpielEngine(false)
         val angebote = AktionsAuswertung.erlaubteAktionen(s,bot).aktionen.filterIsInstance<SpielAktion.HandelsangebotErstellen>()
             .filter { it.geforderteRohstoffe.size == 1 && it.geforderteRohstoffe.values.single() == 1 }
@@ -63,22 +63,22 @@ class BotBaurohstoffHandelTest {
             fun fertig() = sitzung.zustand.karte!!.belegung.felder.any { it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.ZIEGELBRENNER) } &&
                 sitzung.zustand.spieler.first().rohstoffe.getOrDefault(Rohstoff.ZIEGEL,0)>=2
             while (!fertig() && schritte++ < 120) {
-                if(sitzung.zustand.aktiverSpieler==bot) {
-                    assertTrue("$profil: ${sitzung.botFortschritt.meldung}",bots.schritt())
+                val angebot = sitzung.zustand.handelsAngebote.firstOrNull { it.status == HandelsAngebotStatus.OFFEN &&
+                    it.anbieter == bot && it.empfaenger == mensch && it.geforderteRohstoffe.keys == setOf(ware) }
+                if (angebot != null) {
+                    // Der Lieferant antwortet, solange das direkte Angebot noch gilt.
+                    assertEquals(bot, sitzung.zustand.aktiverSpieler)
+                    sitzung.aktionAnwenden(SpielAktion.HandelsangebotAnnehmen(mensch, angebot.id)).getOrThrow()
+                    gekauft += angebot.geforderteRohstoffe.getValue(ware)
+                } else if (sitzung.zustand.aktiverSpieler == bot) {
+                    assertTrue("$profil: ${sitzung.botFortschritt.meldung}", bots.schritt())
                 } else {
-                    val angebot=sitzung.zustand.handelsAngebote.firstOrNull { it.status==HandelsAngebotStatus.OFFEN &&
-                        it.anbieter==bot && it.empfaenger==mensch && it.geforderteRohstoffe.keys==setOf(ware) }
-                    if(angebot!=null) {
-                        sitzung.aktionAnwenden(SpielAktion.HandelsangebotAnnehmen(mensch,angebot.id)).getOrThrow()
-                        gekauft+=angebot.geforderteRohstoffe.getValue(ware)
-                    } else {
-                        val zug=requireNotNull(sitzung.zustand.zugStatus)
-                        sitzung.aktionAnwenden(when {
-                            !zug.prozug.begonnen -> SpielAktion.ProzugBeginnen(zug.zugId)
-                            zug.phase==ZugPhase.Prozug -> SpielAktion.ProzugAbschliessen(zug.zugId)
-                            else -> SpielAktion.ZugBeenden
-                        }).getOrThrow()
-                    }
+                    val zug = requireNotNull(sitzung.zustand.zugStatus)
+                    sitzung.aktionAnwenden(when {
+                        !zug.prozug.begonnen -> SpielAktion.ProzugBeginnen(zug.zugId)
+                        zug.phase == ZugPhase.Prozug -> SpielAktion.ProzugAbschliessen(zug.zugId)
+                        else -> SpielAktion.ZugBeenden
+                    }).getOrThrow()
                 }
             }
             assertTrue("$profil nach $schritte Schritten: ${sitzung.botFortschritt.meldung}",fertig())

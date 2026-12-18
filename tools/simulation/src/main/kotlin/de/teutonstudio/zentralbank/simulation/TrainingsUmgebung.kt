@@ -1,7 +1,8 @@
 package de.teutonstudio.zentralbank.simulation
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
-import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
+import de.teutonstudio.zentralbank.anwendung.SpielSitzung
+import de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
@@ -11,6 +12,7 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielErgebnis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZahlungsfaehigkeitsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZahlungsfaehigkeitsPlan
@@ -39,7 +41,7 @@ data class TrainingsUebergang(
 )
 
 class StandardTrainingsUmgebung(
-    private val engine: SpielEngine = StandardSpielEngine(),
+    private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
     private val belohnungsModell: BelohnungsModell = PotentialBelohnungsModell(),
     private val maximaleEntscheidungen: Int = 10_000,
 ) : TrainingsUmgebung {
@@ -47,7 +49,7 @@ class StandardTrainingsUmgebung(
         require(maximaleEntscheidungen > 0) { "Das Entscheidungslimit muss positiv sein." }
     }
 
-    private var ablauf: SpielAblauf? = null
+    private var ablauf: SpielSitzung? = null
     private var entscheidungen: Int = 0
     private var technischBeendet: Boolean = false
     private var szenarioId: String? = null
@@ -61,7 +63,7 @@ class StandardTrainingsUmgebung(
     val zustand: SpielZustand
         get() = requireNotNull(ablauf).zustand
     val ereignisse: List<SpielEreignis>
-        get() = requireNotNull(ablauf).ereignisVerlauf.angewandteEreignisse
+        get() = requireNotNull(ablauf).fachEreignisse
     val aktuellesSzenarioId: String
         get() = requireNotNull(szenarioId)
     val seed: Long
@@ -70,25 +72,17 @@ class StandardTrainingsUmgebung(
     val letzteAktionen: List<SpielAktion> get() = letzteAktionenPuffer.toList()
 
     override fun reset(szenario: TrainingsSzenario, seed: Long): Entscheidungspunkt {
-        val neuerAblauf = SpielAblauf(szenario.startzustand(seed))
+        val start = Einzelzug.aktivieren(szenario.startzustand(seed))
+        val neuerAblauf = SpielSitzung(start.copy(spieler = start.spieler.map {
+            it.copy(steuerung = SpielerSteuerung.BOT)
+        }), engine = engine)
         ablauf = neuerAblauf
         entscheidungen = 0
         technischBeendet = false
         szenarioId = szenario.id
         startSeed = seed
-        val zug = neuerAblauf.zustand.zugStatus
-        if (
-            neuerAblauf.zustand.spielabschnitt !=
-                de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.RUNDE_NULL &&
-            zug != null && !zug.prozug.begonnen
-        ) {
-            val automatisch = engine.anwenden(
-                neuerAblauf.zustand,
-                SpielAktion.ProzugBeginnen(zug.zugId),
-            ).getOrThrow()
-            automatisch.ereignisse.forEach { neuerAblauf.ereignisAnwenden(it).getOrThrow() }
-        }
-        val punkt = requireNotNull(entscheidungspunkt(neuerAblauf.zustand)) {
+        neuerAblauf.versorgungsbereichWaehlen()
+        val punkt = requireNotNull(entscheidungspunkt(neuerAblauf.vorschauZustand)) {
             "Das Szenario besitzt beim Reset keinen Entscheidungspunkt."
         }
         aktuellerPunkt = punkt
@@ -109,11 +103,13 @@ class StandardTrainingsUmgebung(
         require(aktion in punkt.aktionsRaum.aktionen) {
             "Die Aktion gehört nicht zum aktuellen Aktionsraum."
         }
-        val schritt = engine.anwenden(vorher, aktion).getOrThrow()
-        schritt.ereignisse.forEach { spielAblauf.ereignisAnwenden(it).getOrThrow() }
-        check(spielAblauf.zustand == schritt.zustand) {
-            "Engine-Schritt und Ereignis-Replay sind auseinander gelaufen."
-        }
+        // Vorschau für die nächste Entscheidung, nur bestätigte Ereignisse für Episoden und Replay.
+        val schritt = spielAblauf.planungsAktionAnwenden(aktion).getOrThrow()
+        val abrechnung = if (spielAblauf.zustand.zugStatus?.zugId == vorher.zugStatus?.zugId &&
+            (schritt.zustand.zugStatus?.zugId != vorher.zugStatus?.zugId ||
+                schritt.zustand.ergebnis != null && spielAblauf.zustand.ergebnis == null)) {
+            spielAblauf.planungsAktionAnwenden(SpielAktion.ZugBeenden).getOrThrow().ereignisse
+        } else emptyList()
         entscheidungen += 1
         val marktwerteVorher = vorher.spieler.associate { spieler ->
             spieler.id to MarktAuswertung.spielerMarktwert(vorher, spieler.id)
@@ -134,7 +130,8 @@ class StandardTrainingsUmgebung(
         val naechsterPunkt = if (terminated || truncated) {
             null
         } else {
-            requireNotNull(entscheidungspunkt(spielAblauf.zustand)) {
+            spielAblauf.versorgungsbereichWaehlen()
+            requireNotNull(entscheidungspunkt(spielAblauf.vorschauZustand)) {
                 "Nichtterminaler Zustand besitzt keinen erlaubten Folgepunkt."
             }
         }
@@ -150,7 +147,7 @@ class StandardTrainingsUmgebung(
             terminated = terminated,
             truncated = truncated,
             ergebnis = spielAblauf.zustand.ergebnis,
-            ereignisse = schritt.ereignisse,
+            ereignisse = schritt.ereignisse + abrechnung,
         )
     }
 
@@ -174,7 +171,7 @@ class StandardTrainingsUmgebung(
             zustand = zustand,
             aktionsRaum = raum,
             zahlungsfaehigkeitsPlan = zustand.zugStatus
-                ?.takeIf { it.phase == de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase.Prozug }
+                ?.takeIf { it.spieler == spieler }
                 ?.let { ZahlungsfaehigkeitsAuswertung.plan(zustand, spieler) },
         )
     }

@@ -21,6 +21,7 @@ internal fun wlanBilanzReihen(historie: List<AussenhandelsBilanzBeobachtung>): W
     val geld = Array(Rohstoff.entries.size) { ArrayList<Double>(historie.size) }
     val mengen = Array(Rohstoff.entries.size) { ArrayList<Double>(historie.size) }
     val ersteWerte = arrayOfNulls<RohstoffBilanzBeobachtung>(Rohstoff.entries.size)
+    val vorher = LongArray(Rohstoff.entries.size)
     historie.forEach { bilanz ->
         ersteWerte.fill(null)
         bilanz.werte.forEach { wert ->
@@ -29,7 +30,9 @@ internal fun wlanBilanzReihen(historie: List<AussenhandelsBilanzBeobachtung>): W
         Rohstoff.entries.forEach { rohstoff ->
             val wert = ersteWerte[rohstoff.ordinal]
             geld[rohstoff.ordinal].add(wert?.geld?.zuDiagrammMark() ?: 0.0)
-            mengen[rohstoff.ordinal].add((wert?.menge ?: 0).toDouble())
+            val stand = wert?.menge?.toLong() ?: 0L
+            mengen[rohstoff.ordinal].add((stand - vorher[rohstoff.ordinal]).toDouble())
+            vorher[rohstoff.ordinal] = stand
         }
     }
     return WlanBilanzReihen(

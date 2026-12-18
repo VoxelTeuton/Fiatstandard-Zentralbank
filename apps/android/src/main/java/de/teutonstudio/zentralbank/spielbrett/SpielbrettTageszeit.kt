@@ -64,8 +64,8 @@ data class HimmelsDarstellung(
         require(nachtAnteil in 0f..1f)
     }
 
-    val uhrzeitText: String
-        get() = formatiereUhrzeit(uhrzeitStunde)
+    internal val richtung = lichtVektor()
+    val uhrzeitText: String = formatiereUhrzeit(uhrzeitStunde)
 
     val sichtbarerHimmelskoerper: String
         get() = if (mondSichtbarkeit > sonnenSichtbarkeit) "Mond" else "Sonne"
@@ -96,6 +96,18 @@ data class HimmelsDarstellung(
         /** Beschleunigter Lauf von 18:00 Uhr bis 06:00 Uhr des Folgetags. */
         fun fuerNachtFortschritt(fortschritt: Float): HimmelsDarstellung {
             val t = fortschritt.coerceIn(0f, 1f)
+            return nacht?.get((t * SCHRITTE).roundToInt()) ?: nachtbild(t)
+        }
+
+        // Ein Eintrag je Spielminute. Vor Veröffentlichung bleibt die direkte Berechnung verfügbar.
+        private const val SCHRITTE = 720
+        @Volatile private var nacht: Array<HimmelsDarstellung>? = null
+
+        internal fun nachtVorbereiten() {
+            if (nacht == null) nacht = Array(SCHRITTE + 1) { nachtbild(it.toFloat() / SCHRITTE) }
+        }
+
+        private fun nachtbild(t: Float): HimmelsDarstellung {
             val einblendung = glatterUebergang((t / 0.16f).coerceIn(0f, 1f))
             val ausblendung = glatterUebergang(((1f - t) / 0.16f).coerceIn(0f, 1f))
             val nacht = minOf(einblendung, ausblendung)
@@ -113,8 +125,17 @@ data class HimmelsDarstellung(
     }
 }
 
+private fun tagesMinuten(stunde: Float) = (normalisiereStunde(stunde) * 60f).roundToInt() % (24 * 60)
+
+internal data class Zeigerwinkel(val stunden: Float, val minuten: Float)
+
+internal fun zeigerwinkel(stunde: Float): Zeigerwinkel {
+    val zeit = tagesMinuten(stunde)
+    return Zeigerwinkel((zeit % 720) * .5f, (zeit % 60) * 6f)
+}
+
 internal fun formatiereUhrzeit(stunde: Float): String {
-    val minutenGesamt = (normalisiereStunde(stunde) * 60f).roundToInt() % (24 * 60)
+    val minutenGesamt = tagesMinuten(stunde)
     val stunden = minutenGesamt / 60
     val minuten = minutenGesamt % 60
     return "%02d:%02d".format(stunden, minuten)

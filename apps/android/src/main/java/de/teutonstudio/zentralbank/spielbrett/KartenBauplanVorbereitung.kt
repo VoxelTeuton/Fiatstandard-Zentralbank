@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.runtime.*
+import de.teutonstudio.zentralbank.daten.zuordnung.bauimporte
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.SpielRegelwerk
@@ -26,6 +27,7 @@ internal class GepruefterBauplan(
     val fehlende: Map<Rohstoff, Int>,
     val lager: Result<SpielZustand>,
     val finanziert: Result<SpielZustand>,
+    val einkauf: Result<List<SpielEreignis.AuslandsHandel>>,
 ) {
     fun istAktuell(aktuell: BauplanQuelle): Boolean = quelle == aktuell
 }
@@ -51,18 +53,31 @@ internal fun pruefeBauereignisse(zustand: SpielZustand, ereignisse: List<SpielEr
     }
 }
 
-private fun berechneBauplan(quelle: BauplanQuelle, abbruchPruefen: () -> Unit): GepruefterBauplan {
+private fun berechneBauplan(quelle: BauplanQuelle, vorher: GepruefterBauplan? = null, abbruchPruefen: () -> Unit): GepruefterBauplan {
     abbruchPruefen()
     val kosten = summiereRohstoffKosten(quelle.auftraege.map { abbruchPruefen(); it.kosten })
     val fehlende = fehlendeBauRohstoffe(quelle.zustand, kosten)
-    val projektion = projiziereBauauftraege(quelle.zustand, quelle.auftraege, abbruchPruefen)
+    // Beim Verlängern einer Strecke nur die neu angehängten Aufträge prüfen.
+    val prefix = vorher?.takeIf { alt ->
+        alt.quelle.zustand === quelle.zustand && alt.quelle.auftraege.size <= quelle.auftraege.size &&
+            alt.quelle.auftraege.indices.all { alt.quelle.auftraege[it] === quelle.auftraege[it] }
+    }
+    val start = prefix?.projektion?.getOrNull()
+    val rest = if (start == null) quelle.auftraege else quelle.auftraege.drop(prefix.quelle.auftraege.size)
+    val projektion = projiziereBauauftraege(start ?: quelle.zustand, rest, abbruchPruefen)
     abbruchPruefen()
     val ereignisse = quelle.auftraege.map { abbruchPruefen(); it.ereignis }
-    val lager = pruefeBauereignisse(quelle.zustand, ereignisse, abbruchPruefen)
+    val lager = if (fehlende.isEmpty() && (prefix == null || prefix.fehlende.isEmpty())) projektion else pruefeBauereignisse(quelle.zustand, ereignisse, abbruchPruefen)
     abbruchPruefen()
-    val finanziert = pruefeBauereignisse(quelle.zustand.mitZusaetzlichenRohstoffen(fehlende), ereignisse, abbruchPruefen)
+    val finanziert = if (fehlende.isEmpty()) lager else
+        pruefeBauereignisse(quelle.zustand.mitZusaetzlichenRohstoffen(fehlende), ereignisse, abbruchPruefen)
     abbruchPruefen()
-    return GepruefterBauplan(quelle, projektion, kosten, fehlende, lager, finanziert)
+    val einkauf = baupruefung {
+        val importe = bauimporte(quelle.zustand, fehlende)
+        if (importe.isNotEmpty()) pruefeBauereignisse(quelle.zustand, importe + ereignisse, abbruchPruefen).getOrThrow()
+        importe
+    }
+    return GepruefterBauplan(quelle, projektion, kosten, fehlende, lager, finanziert, einkauf)
 }
 
 internal suspend fun bereiteBauplanVor(quelle: BauplanQuelle): GepruefterBauplan = withContext(Dispatchers.Default) {
@@ -74,6 +89,11 @@ internal fun rememberBauplanPruefung(quelle: BauplanQuelle): GepruefterBauplan? 
     // Ein leerer Plan führt keine Regeln aus und kann sofort bereitstehen.
     val leer = remember(quelle) { if (quelle.auftraege.isEmpty()) berechneBauplan(quelle) {} else null }
     val ergebnis = remember { mutableStateOf<GepruefterBauplan?>(null, referentialEqualityPolicy()) }
-    LaunchedEffect(quelle) { ergebnis.value = leer ?: bereiteBauplanVor(quelle) }
+    LaunchedEffect(quelle) {
+        val vorher = ergebnis.value
+        ergebnis.value = leer ?: withContext(Dispatchers.Default) {
+            berechneBauplan(quelle, vorher) { ensureActive() }
+        }
+    }
     return leer ?: ergebnis.value
 }

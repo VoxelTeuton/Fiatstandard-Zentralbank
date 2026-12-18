@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.spielbrett
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
 import kotlin.math.floor
@@ -51,6 +52,8 @@ internal data class SpielbrettGeometrie(
     val ursprung: BrettPunkt = BrettPunkt(0f, 0f),
 ) {
     private val nachPosition = dreiecke.associateBy(GrundDreieck::position)
+
+    fun enthaelt(position: DreieckPosition) = position in nachPosition
 
     fun dreieck(position: DreieckPosition): GrundDreieck =
         requireNotNull(nachPosition[position]) { "Unbekannte Dreieckposition: $position" }
@@ -126,10 +129,7 @@ internal data class SpielbrettGeometrie(
     }
 
     fun punkt(ecke: KartenEcke): BrettPunkt? {
-        return BrettPunkt(
-            x = ecke.x * GRUNDDREIECK_SEITENLAENGE / 2f - ursprung.x,
-            z = ecke.y * GRUNDDREIECK_HOEHE / 2f - ursprung.z,
-        )
+        return ecke.brettPunkt() - ursprung
     }
 }
 
@@ -158,7 +158,7 @@ internal fun SpielbrettGeometrie.aussenKontur(): List<BrettPunkt> {
     return unten.dropLast(1) + oben.dropLast(1)
 }
 
-private fun quadratischerAbstandZuStrecke(
+internal fun quadratischerAbstandZuStrecke(
     punkt: BrettPunkt,
     a: BrettPunkt,
     b: BrettPunkt,
@@ -196,11 +196,17 @@ private fun BrettPunkt.fastGleich(anderer: BrettPunkt): Boolean =
     kotlin.math.abs(x - anderer.x) < 0.0001f &&
         kotlin.math.abs(z - anderer.z) < 0.0001f
 
+private fun KartenEcke.brettPunkt() = BrettPunkt(x * GRUNDDREIECK_SEITENLAENGE / 2f, y * GRUNDDREIECK_HOEHE / 2f)
+
+/** Beim Sprung aus der Ortsliste muss nicht das gesamte Brett neu berechnet werden. */
+internal fun KartenOrt.brettPunkt(mitte: KartenEcke): BrettPunkt = when (this) {
+    is KartenOrt.Feld -> grundDreieck(position.zu3DPosition(), mitte.brettPunkt()).mittelpunkt
+    is KartenOrt.Ecke -> position.brettPunkt() - mitte.brettPunkt()
+    is KartenOrt.Kante -> (position.anfang.brettPunkt() + position.ende.brettPunkt()) * .5f - mitte.brettPunkt()
+}
+
 internal fun berechneSpielbrettGeometrie(hexagon: KartenHexagon): SpielbrettGeometrie {
-    val ursprung = BrettPunkt(
-        x = hexagon.zentrum.x * GRUNDDREIECK_SEITENLAENGE / 2f,
-        z = hexagon.zentrum.y * GRUNDDREIECK_HOEHE / 2f,
-    )
+    val ursprung = hexagon.zentrum.brettPunkt()
     return geometrieAusPositionen(
         positionen = hexagon.felder().map(KartenFeld::zu3DPosition),
         ursprung = ursprung,

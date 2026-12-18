@@ -1,5 +1,16 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.spielui.AnleiheBlatt
+import de.teutonstudio.zentralbank.spielui.AnleiheUnterzeichnen
+import de.teutonstudio.zentralbank.spielui.blatt
+import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheZeichnung
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
+import de.teutonstudio.zentralbank.fachlogik.modell.frei
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,15 +26,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.spielui.geldEingabe
+import de.teutonstudio.zentralbank.spielui.bankangeboteFuerDialog
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,24 +87,24 @@ data class AnleiheFormularZustand(
     val nennwert: Int?,
     val zins: Int?,
     val laufzeit: Int?,
+    val nennwertText: String = nennwert?.toString().orEmpty(),
+    val zinsText: String = zins?.toString().orEmpty(),
 )
+
+private fun AnleiheAnzeige.blatt() = AnleiheBlatt(schuldiger.name, sondervermoegen.zuGeld(),
+    unvermoegen.zuGeld(), laufzeit, faellig = faelligkeit)
 
 private data class AnleiheAuswahl(
     val vorgang: AnleiheVorgang,
     val anleihe: AnleiheAnzeige? = null,
+    val papier: AnleiheBlatt? = anleihe?.blatt(),
+    val besitzer: JuristischePerson? = anleihe?.aktuellerBesitzer,
 ) {
     fun bezeichnung(): String = when (vorgang) {
         AnleiheVorgang.EMISSION -> "Neue Anleihe emittieren"
-        AnleiheVorgang.VERKAUF -> {
-            val eintrag = requireNotNull(anleihe)
-            "Besitz verkaufen · ${eintrag.schuldiger.name} · ${eintrag.sondervermoegen.zuMark()}"
-        }
-        AnleiheVorgang.RUECKKAUF -> {
-            val eintrag = requireNotNull(anleihe)
-            "Eigene Anleihe zurückkaufen · bei ${eintrag.aktuellerBesitzer.name} · " +
-                eintrag.sondervermoegen.zuMark()
-        }
-    }
+        AnleiheVorgang.VERKAUF -> "Besitz verkaufen · ${papier?.emittent} · ${papier?.nennwert?.zuMarkString()}"
+        AnleiheVorgang.RUECKKAUF -> "Eigene Anleihe zurückkaufen · bei ${besitzer?.name} · ${papier?.nennwert?.zuMarkString()}"
+    } + (papier?.nummer?.let { " · $it" } ?: "")
 }
 
 private sealed interface HandelsgutAuswahl {
@@ -154,6 +171,7 @@ fun HandelDialog(
     alsDialog: Boolean = true,
     vertragsParteien: Set<String> = emptySet(),
     handelnder: String? = null,
+    beiAnleihen: (() -> Unit)? = null,
     beiZustandAenderung: (HandelsFormularZustand) -> Unit = {},
 ) {
     val rohstoffPersonen = remember(spiel.spielerListe) {
@@ -265,6 +283,7 @@ fun HandelDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
+                if (beiAnleihen != null) androidx.compose.material3.TextButton(onClick = beiAnleihen) { Text("Anleihen verwalten") }
                 Text("Laufende Runde: ${aktuelleRunde + 1}")
                 PersonenAuswahl("Verkäufer", personen, besitzer) { neuerBesitzer ->
                     besitzer = neuerBesitzer
@@ -286,7 +305,7 @@ fun HandelDialog(
                 PersonenAuswahl("Erwerber", personen, erwerber) { erwerber = it }
                 HandelsgutAuswahlFeld(
                     auswahl = handelsgut,
-                    handelbareAnleihen = handelbareAnleihen,
+                    handelbareAnleihen = if (beiAnleihen == null) handelbareAnleihen else emptyList(),
                     onSelect = { neueAuswahl ->
                         handelsgut = neueAuswahl
                         val erlaubtePersonen = when (neueAuswahl) {
@@ -338,6 +357,19 @@ fun HandelDialog(
                 }
             }
     }
+    var anleihePruefen by rememberSaveable { mutableStateOf(false) }
+    val papier = (handelsgut as? HandelsgutAuswahl.AnleiheWert)?.anleihe
+    if (anleihePruefen && papier != null && preisWert != null && fehler == null) {
+        val von = requireNotNull(besitzer)
+        val an = requireNotNull(erwerber)
+        AnleiheUnterzeichnen(papier.blatt(), von.takeUnless { it == Geschäftsbank }?.name,
+            an.takeUnless { it == Geschäftsbank }?.name, Geld.mark(preisWert.toLong()), false,
+            { anleihePruefen = false }) { _, v, k ->
+            anleihePruefen = false
+            onCreateAnleihe(Anleihenhandel(von, an, papier.anleihe, preisWert.toZahlungsmittel(),
+                AnleiheUnterschriften(v, k)))
+        }
+    }
     val vertrag = handelsgut is HandelsgutAuswahl.Rohstoff &&
         besitzer?.name in vertragsParteien && erwerber?.name in vertragsParteien
     val speichern: @Composable () -> Unit = {
@@ -354,20 +386,13 @@ fun HandelDialog(
                                 rohstoff = auswahl.rohstoff,
                             )
                         )
-                        is HandelsgutAuswahl.AnleiheWert -> onCreateAnleihe(
-                            Anleihenhandel(
-                                besitzer = requireNotNull(besitzer),
-                                erwerber = requireNotNull(erwerber),
-                                anleihe = auswahl.anleihe.anleihe,
-                                preis = requireNotNull(preisWert).toZahlungsmittel(),
-                            )
-                        )
+                        is HandelsgutAuswahl.AnleiheWert -> anleihePruefen = true
                     }
                 },
             ) { Text(if (vertrag) "Vertrag prüfen" else "Speichern") }
     }
     if (alsDialog) {
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = onDismiss,
             title = { RegelwerkDialogTitel("Handel erfassen", when { handelsgut is HandelsgutAuswahl.AnleiheWert -> RegelwerkAbschnitt.ANLEIHEN; besitzer == Ausland || erwerber == Ausland -> RegelwerkAbschnitt.AUSSENHANDEL; else -> RegelwerkAbschnitt.HANDEL }) },
             text = formular,
@@ -392,6 +417,11 @@ fun AnleiheDialog(
     initialerNennwert: Int? = null,
     initialerZins: Int? = null,
     initialeLaufzeit: Int? = null,
+    bankzustand: SpielZustand? = null,
+    nennwertText: String? = null,
+    zinsText: String? = null,
+    beiEmission: ((List<String>, SpielAktion.AnleiheEmittieren) -> Unit)? = null,
+    beiUebertragung: ((List<String>, SpielEreignis) -> Unit)? = null,
     beiZustandAenderung: (AnleiheFormularZustand) -> Unit = {},
 ) {
     val aktuellerSpieler = remember(spiel.spielerListe, aktuellerSpielerName) {
@@ -400,14 +430,32 @@ fun AnleiheDialog(
     val personen = remember(spiel.spielerListe) {
         spiel.spielerListe.map { it as JuristischePerson } + Geschäftsbank
     }
-    val moeglicheKaeufer = remember(personen, aktuellerSpieler) {
-        personen.filter { person -> person != aktuellerSpieler }
+    val bots = bankzustand?.spieler.orEmpty().filter { it.steuerung == SpielerSteuerung.BOT }.map { it.name }
+    val moeglicheKaeufer = remember(personen, aktuellerSpieler, bots) {
+        personen.filter { person -> person != aktuellerSpieler && person.name !in bots }
     }
     val aktuelleRunde = (spiel.aktuelleRunde - 1).coerceAtLeast(0)
     val anleihen = spiel.anleihen
-    val auswahlOptionen = remember(anleihen, aktuellerSpieler, spiel.aktuellerZeitpunkt) {
+    val auswahlOptionen = remember(anleihen, aktuellerSpieler, spiel.aktuellerZeitpunkt, bankzustand, beiUebertragung != null) {
         if (aktuellerSpieler == null) {
             emptyList()
+        } else if (bankzustand != null && beiUebertragung != null) {
+            val ich = bankzustand.spieler.firstOrNull { it.name == aktuellerSpieler.name }?.id
+            val namen = bankzustand.spieler.associate { it.id to it.name }
+            listOf(AnleiheAuswahl(AnleiheVorgang.EMISSION)) + bankzustand.anleihen.values.mapNotNull { papier ->
+                val konto = AnleihenAuswertung.besitzer(bankzustand, papier.id)
+                val inhaber = when (konto) {
+                    KontoId.Bank -> Geschäftsbank
+                    is KontoId.Spieler -> personen.firstOrNull { it.name == namen[konto.id] && it.name !in bots }
+                    else -> null
+                } ?: return@mapNotNull null
+                val art = when {
+                    inhaber == aktuellerSpieler -> AnleiheVorgang.VERKAUF
+                    papier.emittent == ich && bankzustand.rundenzähler < papier.faelligkeitsRunde -> AnleiheVorgang.RUECKKAUF
+                    else -> return@mapNotNull null
+                }
+                AnleiheAuswahl(art, papier = papier.blatt(namen[papier.emittent] ?: papier.emittent.wert), besitzer = inhaber)
+            }
         } else {
             val handelbareAnleihen = anleihen.filter { eintrag ->
                 spiel.erhalteAnleiheStatus(eintrag) == AnleiheStatus.OFFEN &&
@@ -425,31 +473,34 @@ fun AnleiheDialog(
                     .map { eintrag -> AnleiheAuswahl(AnleiheVorgang.RUECKKAUF, eintrag) }
         }
     }
-    var auswahl by remember(auswahlOptionen) { mutableStateOf(auswahlOptionen.firstOrNull()) }
+    var auswahlIndex by rememberSaveable(aktuellerSpielerName) { mutableStateOf(0) }
+    val auswahl = auswahlOptionen.getOrNull(auswahlIndex)
     var auswahlGeoeffnet by remember { mutableStateOf(false) }
-    var erwerber by remember(personen, aktuellerSpieler) {
-        mutableStateOf<JuristischePerson?>(
-            moeglicheKaeufer.firstOrNull { person -> person == Geschäftsbank }
-                ?: moeglicheKaeufer.firstOrNull()
-        )
-    }
-    var nennwert by rememberSaveable { mutableStateOf(initialerNennwert?.toString().orEmpty()) }
-    var zins by rememberSaveable { mutableStateOf(initialerZins?.toString() ?: "0") }
+    var erwerberName by rememberSaveable(aktuellerSpielerName) { mutableStateOf(Geschäftsbank.name) }
+    val erwerber = moeglicheKaeufer.firstOrNull { it.name == erwerberName }
+    var nennwert by rememberSaveable { mutableStateOf(nennwertText ?: initialerNennwert?.toString().orEmpty()) }
+    var zins by rememberSaveable { mutableStateOf(zinsText ?: initialerZins?.toString() ?: "0") }
     var preis by rememberSaveable { mutableStateOf("") }
     var laufzeit by rememberSaveable { mutableStateOf(initialeLaufzeit?.toString() ?: "1") }
 
     val vorgang = auswahl?.vorgang ?: AnleiheVorgang.EMISSION
-    val ausgewaehlteAnleihe = auswahl?.anleihe
+    val ausgewaehlteAnleihe = auswahl?.papier
     val verkaeufer = when (vorgang) {
         AnleiheVorgang.EMISSION,
         AnleiheVorgang.VERKAUF -> aktuellerSpieler
-        AnleiheVorgang.RUECKKAUF -> ausgewaehlteAnleihe?.aktuellerBesitzer
+        AnleiheVorgang.RUECKKAUF -> auswahl?.besitzer
     }
     val kaeufer = when (vorgang) {
         AnleiheVorgang.EMISSION,
         AnleiheVorgang.VERKAUF -> erwerber
         AnleiheVorgang.RUECKKAUF -> aktuellerSpieler
     }
+    val centgenau = bankzustand != null && beiEmission != null
+    val nominal = runCatching { geldEingabe(nennwert) }.getOrNull()?.takeIf { it > Geld.NULL }
+    val zahlung = runCatching { geldEingabe(zins) }.getOrNull()
+    val punkte = if (nominal != null && zahlung != null)
+        (zahlung.centWert * 10_000.toBigInteger() / nominal.centWert).takeIf { it.bitLength() <= 31 }?.toInt()
+        else null
     val nennwertWert = nennwert.toIntOrNull()
     val zinsWert = zins.toIntOrNull()
     val preisWert = if (vorgang == AnleiheVorgang.EMISSION) {
@@ -457,19 +508,35 @@ fun AnleiheDialog(
     } else {
         preis.toIntOrNull()
     }
+    val bankRueckkauf = vorgang == AnleiheVorgang.RUECKKAUF && verkaeufer == Geschäftsbank
+    val handelspreis = when {
+        bankRueckkauf -> ausgewaehlteAnleihe?.nennwert
+        ausgewaehlteAnleihe?.nummer != null -> runCatching { geldEingabe(preis) }.getOrNull()
+        else -> preisWert?.let { Geld.mark(it.toLong()) }
+    }
     val laufzeitWert = laufzeit.toIntOrNull()
+    val rueckkaufGeld = if (vorgang == AnleiheVorgang.RUECKKAUF && bankzustand != null)
+        bankzustand.aktiverSpieler?.let { bankzustand.frei(it).geld } else null
+    val bankkauf = kaeufer == Geschäftsbank && vorgang != AnleiheVorgang.RUECKKAUF
+    val emittent = ausgewaehlteAnleihe?.emittent ?: aktuellerSpieler?.name
+    val angebote = if (bankkauf) bankangeboteFuerDialog(bankzustand, emittent) else null
+    val freiePlaetze = remember(angebote) {
+        angebote?.filter { it.frei > 0 }?.groupBy { it.maxLaufzeit }
+            ?.mapValues { (_, banken) -> banken.sumOf { it.frei } }
+    }
+    val dauer = ausgewaehlteAnleihe?.laufzeit ?: laufzeitWert
     val anleiheZinssatz = when (vorgang) {
         AnleiheVorgang.EMISSION -> if (
-            nennwertWert != null && nennwertWert > 0 && zinsWert != null
+            nominal != null && zahlung != null
         ) {
-            zinsWert.toDouble() / nennwertWert * 100.0
+            zahlung.centWert.toDouble() / nominal.centWert.toDouble() * 100.0
         } else {
             null
         }
         AnleiheVorgang.VERKAUF,
         AnleiheVorgang.RUECKKAUF -> ausgewaehlteAnleihe?.let { eintrag ->
-            val nennwert = eintrag.sondervermoegen.toDoubleOderNull()
-            if (nennwert == 0.0) null else eintrag.unvermoegen.toDoubleOderNull() / nennwert * 100.0
+            val nennwert = eintrag.nennwert.centWert.toDouble()
+            if (nennwert == 0.0) null else eintrag.zins.centWert.toDouble() / nennwert * 100.0
         }
     }
     val leitzins = spiel.leitzinssatz(aktuelleRunde)?.toDouble()
@@ -481,13 +548,19 @@ fun AnleiheDialog(
         aktuellerSpieler == null || auswahl == null -> "Der aktive Spieler ist nicht verfügbar."
         verkaeufer == null || kaeufer == null -> "Es sind keine passenden Beteiligten vorhanden."
         verkaeufer == kaeufer -> "Verkäufer und Käufer müssen verschieden sein."
-        vorgang == AnleiheVorgang.EMISSION && (nennwertWert == null || nennwertWert <= 0) ->
+        vorgang == AnleiheVorgang.EMISSION && (nominal == null || !centgenau && nennwertWert == null) ->
             "Der Nennwert muss größer als 0 sein."
-        vorgang == AnleiheVorgang.EMISSION && (zinsWert == null || zinsWert < 0) ->
+        vorgang == AnleiheVorgang.EMISSION && (zahlung == null || !centgenau && zinsWert == null) ->
             "Der Zins darf nicht negativ sein."
-        preisWert == null || preisWert <= 0 -> "Der Preis muss größer als 0 sein."
+        vorgang == AnleiheVorgang.EMISSION && punkte == null -> "Der Zinssatz ist zu groß."
+        vorgang != AnleiheVorgang.EMISSION && (handelspreis == null || handelspreis <= Geld.NULL) -> "Der Preis muss größer als 0 sein."
+        rueckkaufGeld != null && handelspreis != null && rueckkaufGeld < handelspreis ->
+            "Für den Rückkauf fehlen ${(handelspreis - rueckkaufGeld).zuMarkString()}."
         vorgang == AnleiheVorgang.EMISSION && (laufzeitWert == null || laufzeitWert <= 0) ->
             "Die Laufzeit muss größer als 0 sein."
+        freiePlaetze != null && freiePlaetze.isEmpty() -> "Kein freier Geschäftsbankplatz."
+        freiePlaetze != null && dauer != null && freiePlaetze.keys.none { it >= dauer } ->
+            "Die verfügbaren Geschäftsbanken erlauben höchstens ${freiePlaetze.keys.max()} Runden."
         else -> null
     }
     LaunchedEffect(aktuellerSpieler, nennwert, zins, laufzeit) {
@@ -496,6 +569,8 @@ fun AnleiheDialog(
                 emittent = aktuellerSpieler?.name,
                 nennwert = nennwertWert,
                 zins = zinsWert,
+                nennwertText = nennwert,
+                zinsText = zins,
                 laufzeit = laufzeitWert,
             ),
         )
@@ -522,7 +597,7 @@ fun AnleiheDialog(
                                 (auswahl?.bezeichnung() ?: "Keine Anleihe verfügbar")
                         )
                     }
-                    DropdownMenu(
+                    SpielAuswahlmenue(
                         expanded = auswahlGeoeffnet,
                         onDismissRequest = { auswahlGeoeffnet = false },
                     ) {
@@ -532,14 +607,8 @@ fun AnleiheDialog(
                                 DropdownMenuItem(
                                     text = { Text(option.bezeichnung()) },
                                     onClick = {
-                                        auswahl = option
-                                        erwerber = when (option.vorgang) {
-                                            AnleiheVorgang.RUECKKAUF -> aktuellerSpieler
-                                            AnleiheVorgang.EMISSION,
-                                            AnleiheVorgang.VERKAUF -> moeglicheKaeufer.firstOrNull { person ->
-                                                person == Geschäftsbank
-                                            } ?: moeglicheKaeufer.firstOrNull()
-                                        }
+                                        auswahlIndex = auswahlOptionen.indexOf(option)
+                                        erwerberName = Geschäftsbank.name
                                         auswahlGeoeffnet = false
                                     },
                                 )
@@ -551,36 +620,37 @@ fun AnleiheDialog(
                 when (vorgang) {
                     AnleiheVorgang.EMISSION -> {
                         PersonenAuswahl("Erster Erwerber", moeglicheKaeufer, erwerber) {
-                            erwerber = it
+                            erwerberName = it.name
                         }
-                        Zahlenfeld("Sondervermögen / Nennwert (ℳ)", nennwert) { nennwert = it }
-                        Zahlenfeld("Unvermögen / Zahlung je Runde (ℳ)", zins) { zins = it }
+                        Zahlenfeld("Sondervermögen / Nennwert (ℳ)", nennwert, dezimal = centgenau) { nennwert = it }
+                        Zahlenfeld("Unvermögen / Zahlung je Runde (ℳ)", zins, dezimal = centgenau) { zins = it }
                         Zahlenfeld("Laufzeit (Runden)", laufzeit) { laufzeit = it }
                         Text(
-                            text = "Zinsen werden ab der nächsten Runde bis einschließlich " +
-                                "der Fälligkeitsrunde gezahlt.",
+                            text = "Zinsen ab der nächsten Runde. Nach der letzten Zinsrunde wird der Nennwert fällig.",
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
                     AnleiheVorgang.VERKAUF,
                     AnleiheVorgang.RUECKKAUF -> {
                         val eintrag = ausgewaehlteAnleihe
-                        Text("Schuldiger: ${eintrag?.schuldiger?.name ?: "–"}")
-                        Text("Aktueller Besitzer: ${eintrag?.aktuellerBesitzer?.name ?: "–"}")
-                        Text("Nennwert: ${eintrag?.sondervermoegen?.zuMark() ?: "–"}")
-                        Text("Zins je Runde: ${eintrag?.unvermoegen?.zuMark() ?: "–"}")
+                        Text("Schuldiger: ${eintrag?.emittent ?: "–"}")
+                        Text("Aktueller Besitzer: ${auswahl?.besitzer?.name ?: "–"}")
+                        Text("Nennwert: ${eintrag?.nennwert?.zuMarkString() ?: "–"}")
+                        Text("Zins je Runde: ${eintrag?.zins?.zuMarkString() ?: "–"}")
                         if (vorgang == AnleiheVorgang.VERKAUF) {
-                            PersonenAuswahl("Käufer", moeglicheKaeufer, erwerber) { erwerber = it }
+                            PersonenAuswahl("Käufer", moeglicheKaeufer, erwerber) { erwerberName = it.name }
                         } else {
                             Text("Rückkäufer: ${aktuellerSpieler?.name ?: "–"}")
                         }
-                        Zahlenfeld(
+                        if (bankRueckkauf) {
+                            Text("Vorzeitiger Rückkauf zum Nennwert · ${eintrag?.nennwert?.zuMarkString()}")
+                        } else Zahlenfeld(
                             if (vorgang == AnleiheVorgang.VERKAUF) {
                                 "Verkaufspreis (ℳ)"
                             } else {
                                 "Rückkaufpreis (ℳ)"
                             },
-                            preis,
+                            preis, dezimal = eintrag?.nummer != null,
                         ) { preis = it }
                     }
                 }
@@ -588,6 +658,11 @@ fun AnleiheDialog(
                     text = "Anleihezins: ${anleiheZinssatz?.let(::prozentwertText) ?: "–"}",
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (!freiePlaetze.isNullOrEmpty()) {
+                    Text("Freie Bankplätze · " + freiePlaetze.entries.joinToString(" · ") { (grenze, anzahl) ->
+                        "$anzahl × bis $grenze Runden"
+                    })
+                }
                 Text("Leitzins: ${leitzins?.let(::prozentwertText) ?: "–"}")
                 AbweichungsText(
                     label = "Abweichung zum Leitzins",
@@ -602,34 +677,46 @@ fun AnleiheDialog(
                 }
             }
     }
+    var pruefen by rememberSaveable { mutableStateOf(false) }
+    if (pruefen && fehler == null) {
+        val von = requireNotNull(verkaeufer)
+        val an = requireNotNull(kaeufer)
+        val emission = vorgang == AnleiheVorgang.EMISSION
+        val blatt = ausgewaehlteAnleihe ?: AnleiheBlatt(von.name, requireNotNull(nominal),
+            requireNotNull(zahlung), requireNotNull(laufzeitWert))
+        val betrag = if (emission) blatt.nennwert else requireNotNull(handelspreis)
+        AnleiheUnterzeichnen(blatt, von.takeUnless { it == Geschäftsbank }?.name,
+            an.takeUnless { it == Geschäftsbank }?.name, betrag, emission, { pruefen = false }) { e, v, k ->
+            pruefen = false
+            val zeichen = AnleiheUnterschriften(v, k)
+            fun id(name: String) = requireNotNull(bankzustand).spieler.single { it.name == name }.id
+            fun konto(person: JuristischePerson) = if (person == Geschäftsbank) KontoId.Bank else KontoId.Spieler(id(person.name))
+            val namen = listOf(von.name, an.name)
+            when {
+                emission && bankzustand != null && beiEmission != null -> beiEmission(namen,
+                    SpielAktion.AnleiheEmittieren(id(von.name), blatt.nennwert, requireNotNull(punkte),
+                        blatt.laufzeit, blatt.zins, konto(an), zeichnung = AnleiheZeichnung(e, zeichen)))
+                blatt.nummer != null && beiUebertragung != null -> {
+                    val nr = AnleiheId(blatt.nummer)
+                    val ereignis = if (vorgang == AnleiheVorgang.RUECKKAUF)
+                        SpielEreignis.AnleiheFreiwilligZurueckgekauft(nr, id(an.name), betrag, zeichen)
+                    else SpielEreignis.AnleiheVerkauft(nr, id(von.name), konto(an), betrag, an == Geschäftsbank, zeichen)
+                    beiUebertragung(namen, ereignis)
+                }
+                else -> {
+                    val papier = auswahl?.anleihe?.anleihe ?: Anleihe(von, requireNotNull(nennwertWert).toZahlungsmittel(),
+                        requireNotNull(zinsWert).toZahlungsmittel(), blatt.laufzeit)
+                    val summe = if (bankRueckkauf) papier.sondervermögen else requireNotNull(preisWert).toZahlungsmittel()
+                    onCreate(Anleihenhandel(von, an, papier, summe, zeichen, e))
+                }
+            }
+        }
+    }
     val speichern: @Composable () -> Unit = {
-            Button(
-                enabled = fehler == null,
-                onClick = {
-                    val aktiverSpieler = requireNotNull(aktuellerSpieler)
-                    val anleihe = when (vorgang) {
-                        AnleiheVorgang.EMISSION -> Anleihe(
-                            schuldiger = aktiverSpieler,
-                            sondervermögen = requireNotNull(nennwertWert).toZahlungsmittel(),
-                            unvermögen = requireNotNull(zinsWert).toZahlungsmittel(),
-                            laufzeit = requireNotNull(laufzeitWert),
-                        )
-                        AnleiheVorgang.VERKAUF,
-                        AnleiheVorgang.RUECKKAUF -> requireNotNull(ausgewaehlteAnleihe).anleihe
-                    }
-                    onCreate(
-                        Anleihenhandel(
-                            besitzer = requireNotNull(verkaeufer),
-                            erwerber = requireNotNull(kaeufer),
-                            anleihe = anleihe,
-                            preis = requireNotNull(preisWert).toZahlungsmittel(),
-                        )
-                    )
-                },
-            ) { Text("Speichern") }
+        Button(enabled = fehler == null, onClick = { pruefen = true }) { Text("Speichern") }
     }
     if (alsDialog) {
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = onDismiss,
             title = { RegelwerkDialogTitel("Anleihe erfassen", RegelwerkAbschnitt.ANLEIHEN) },
             text = formular,
@@ -663,7 +750,7 @@ private fun PersonenAuswahl(
         ) {
             Text("$label: ${auswahl?.name ?: "–"}")
         }
-        DropdownMenu(
+        SpielAuswahlmenue(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
@@ -698,7 +785,7 @@ private fun HandelsgutAuswahlFeld(
         ) {
             Text("Handelsgut: ${auswahl.bezeichnung()}")
         }
-        DropdownMenu(
+        SpielAuswahlmenue(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
@@ -746,15 +833,16 @@ private fun HandelsgutAuswahlFeld(
 private fun Zahlenfeld(
     label: String,
     wert: String,
+    dezimal: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = wert,
         onValueChange = { neu ->
-            if (neu.all(Char::isDigit)) onValueChange(neu)
+            if (if (dezimal) neu.matches(Regex("[0-9]*([,.][0-9]{0,2})?")) else neu.all(Char::isDigit)) onValueChange(neu)
         },
         label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = if (dezimal) KeyboardType.Decimal else KeyboardType.Number),
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()

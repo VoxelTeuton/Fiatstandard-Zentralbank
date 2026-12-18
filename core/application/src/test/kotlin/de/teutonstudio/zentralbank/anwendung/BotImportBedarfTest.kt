@@ -33,29 +33,29 @@ class BotImportBedarfTest {
     @Test fun importNurBeiBedarfFreiemAnschlussUndAusreichendemGeld() {
         val s=basis()
         assertEquals(1,KartenAuswertung.aussenhandelsHafenpunkte(s.karte!!,bot))
-        val a=import(s,Rohstoff.HOLZ)
+        val a=import(s,Rohstoff.BRETTER)
         val strategie=BotStrategie()
         for(profil in BotProfil.entries) {
             val p=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(botProfil=profil) else it })
             assertEquals(a,strategie.entscheiden(p,bot,listOf(a,SpielAktion.ZugBeenden))!!.aktion)
         }
-        val voll=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 3)) else it })
+        val voll=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 3)) else it })
         val getrennt=s.copy(karte=s.karte!!.copy(belegung=s.karte!!.belegung.copy(kanten=emptyList())))
         val ruine=s.copy(karte=s.karte!!.copy(belegung=s.karte!!.belegung.copy(ecken=s.karte!!.belegung.ecken.map {
             if(it.position==hafen) it.copy(zustand=BauwerkZustand.ZERSTOERT,besitzer=null) else it })))
         val arm=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.cent(1)) else it })
         for(p in listOf(voll,getrennt,ruine,arm))
             assertEquals(SpielAktion.ZugBeenden,strategie.entscheiden(p,bot,listOf(a,SpielAktion.ZugBeenden))!!.aktion)
-        val zuViel=import(s,Rohstoff.HOLZ,4)
+        val zuViel=import(s,Rohstoff.BRETTER,4)
         assertEquals(SpielAktion.ZugBeenden,strategie.entscheiden(s,bot,listOf(zuViel,SpielAktion.ZugBeenden))!!.aktion)
     }
 
     @Test fun ausfuehrbaresGuenstigeresAngebotBleibtVorImportBevorzugt() {
         val s=basis().let { it.copy(naechsteAngebotsNummer=2,spieler=it.spieler.map { p -> if(p.id==mensch)
-            p.copy(rohstoffe=mapOf(Rohstoff.HOLZ to 1)) else p },handelsAngebote=listOf(HandelsAngebot(HandelsAngebotId(1),mensch,bot,
-            angeboteneRohstoffe=mapOf(Rohstoff.HOLZ to 1),geforderterGeldbetrag=Geld.mark(1),erstelltInZug=1,erstelltInRunde=1))) }
+            p.copy(rohstoffe=mapOf(Rohstoff.BRETTER to 1)) else p },handelsAngebote=listOf(HandelsAngebot(HandelsAngebotId(1),mensch,bot,
+            angeboteneRohstoffe=mapOf(Rohstoff.BRETTER to 1),geforderterGeldbetrag=Geld.mark(1),erstelltInZug=1,erstelltInRunde=1))) }
         val kaufen=SpielAktion.HandelsangebotAnnehmen(bot,HandelsAngebotId(1))
-        assertEquals(kaufen,BotStrategie().entscheiden(s,bot,listOf(import(s,Rohstoff.HOLZ),kaufen,SpielAktion.ZugBeenden))!!.aktion)
+        assertEquals(kaufen,BotStrategie().entscheiden(s,bot,listOf(import(s,Rohstoff.BRETTER),kaufen,SpielAktion.ZugBeenden))!!.aktion)
         StandardSpielEngine(false).anwenden(s,kaufen).getOrThrow()
     }
 
@@ -68,7 +68,7 @@ class BotImportBedarfTest {
                 zugStatus=ZugStatus(1,bot,ZugPhase.Prozug)) }
             val begonnen=engine.anwenden(s,SpielAktion.ProzugBeginnen(1)).getOrThrow().zustand
             assertEquals(Geld.mark(10),begonnen.zugStatus!!.prozug.verbindlichkeiten.single().betrag)
-            val a=import(begonnen,Rohstoff.HOLZ)
+            val a=import(begonnen,Rohstoff.BRETTER)
             engine.pruefe(begonnen,a).getOrThrow()
             assertEquals(erlaubt,BotStrategie().entscheiden(begonnen,bot,listOf(a))!=null)
         }
@@ -81,7 +81,7 @@ class BotImportBedarfTest {
         val baufeld=karte.gelaendefelder.first { it.position!=feld &&
             KartenAuswertung.transportWeg(karte,it.position,bot)?.anschlussStaerke==3 }.position
         val s=grund.copy(marktpreise=grund.marktpreise+(Rohstoff.ZIEGEL to Geld.mark(10)),
-            spieler=grund.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.LEHM to 0,Rohstoff.HOLZ to 3)) else it },
+            spieler=grund.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.LEHM to 0,Rohstoff.BRETTER to 3)) else it },
             karte=karte.copy(belegung=karte.belegung.copy(felder=karte.gelaendefelder.filter { it.position!=baufeld }.map {
                 FeldBelegung(it.position,if(it.position==feld) FeldAnlage.Wirtschaftsregion(BauteilTyp.ZIEGELBRENNER) else FeldAnlage.Geschaeftsbank) })))
         val sitzung=SpielSitzung(s)
@@ -125,12 +125,12 @@ class BotImportBedarfTest {
             val p=sitzung.zustand.spieler.first()
             // Der letzte erreichbare Bauplatz ist nun belegt: keine zweite
             // Holzbeschaffung fuer ein nicht mehr vorhandenes Bauziel.
-            assertEquals(0,p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0))
+            assertEquals(0,p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0))
             assertEquals(0,p.rohstoffe.getOrDefault(Rohstoff.ZIEGEL,0))
             val einfuhr=sitzung.fachEreignisse.filterIsInstance<de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis.AuslandsHandel>()
                 .filter { it.art==AussenhandelsArt.IMPORT }
             assertTrue(einfuhr.isNotEmpty())
-            assertEquals(3,einfuhr.filter { it.rohstoff==Rohstoff.HOLZ }.sumOf { it.menge })
+            assertEquals(3,einfuhr.filter { it.rohstoff==Rohstoff.BRETTER }.sumOf { it.menge })
             assertEquals(sitzung.zustand,sitzung.alsGespeichertesSpiel(1).sitzung().zustand)
             println("BOT_IMPORT profil=$profil schritte=$schritte importe=${einfuhr.size} gebaeude=${sitzung.zustand.karte!!.belegung.felder.size}")
         }

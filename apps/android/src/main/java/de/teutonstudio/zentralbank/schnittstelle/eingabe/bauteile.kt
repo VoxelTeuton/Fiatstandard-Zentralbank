@@ -27,6 +27,7 @@ import de.teutonstudio.zentralbank.datenbank.Wirtschaftsregionen
 import de.teutonstudio.zentralbank.schnittstelle.farbe
 import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.istInRundeNullPlatzierbar
+import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad10
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
 import de.teutonstudio.zentralbank.schnittstelle.TextCard
@@ -80,6 +81,9 @@ internal fun definiereBauteile(
                                 Text(kategorie)
                             }
                             if (ausgeklappt) {
+                                if (kategorie == "Wirtschaftsregionen") {
+                                    Text("Ohne Vorgabe sind ${SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN} Wirtschaftsregionen in Runde 0 frei wählbar.", ModiPad5)
+                                }
                                 bauteile.forEach { bauteil ->
                                     definiereBauteilMenge(bauteil, inhalt[bauteil] ?: 0) { inhalt[bauteil] = it }
                                 }

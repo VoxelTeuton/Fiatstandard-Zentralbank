@@ -21,7 +21,7 @@ internal enum class KatalogBereich(val titel: String) {
 }
 
 internal enum class KatalogPiktogramm {
-    BAHNHOF, FISCH, PANZER, KRIEGSSCHIFF, BELAGERUNG, TRENNUNG, MARK, ANLEIHE,
+    UEBERSICHT, INSTANDHALTUNG, BAHNHOF, FISCH, PANZER, KRIEGSSCHIFF, BELAGERUNG, TRENNUNG, MARK, ANLEIHE,
 }
 
 internal data class KatalogAngabe(val titel: String, val text: String)
@@ -41,13 +41,14 @@ internal data class KatalogEintrag(
     val rohstoffe: List<KatalogRohstoffe> = emptyList(),
     val angaben: List<KatalogAngabe> = emptyList(),
     val szenario: KatalogSzenario? = null,
+    val suchbegriffe: String = "",
     val verlinkbar: Boolean = true,
 )
 
 private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: String): KatalogEintrag {
     val standort = when (typ) {
-        BauteilTyp.VIEHHOF -> "Ebene"
-        BauteilTyp.ANGLER -> "Teichfeld"
+        BauteilTyp.VIEHHOF, BauteilTyp.ACKERBAU -> "Ebene"
+        BauteilTyp.ANGLER -> "Teich oder Küste"
         BauteilTyp.FOERSTER -> "Wald"
         else -> typ.benoetigtesVorkommen?.let { "Landfeld mit passendem Vorkommen (${it.anzeigeName})" }
             ?: "Geeignetes Landfeld"
@@ -57,8 +58,9 @@ private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: Str
     val ertragTitel = if (verarbeitung) "Ertrag je Lauf" else "Grundertrag"
     val betrieb = when (typ.produktionsArt) {
         ProduktionsArt.ABBAU -> "Der zuständige Verwaltungsstandort bestimmt den Faktor für den Grundertrag."
-        ProduktionsArt.VERARBEITUNG ->
-            "Verarbeitung ist im Prozug möglich, sobald der Verwaltungsstandort versorgt ist. Sein Produktionsfaktor gibt die maximale Zahl der Läufe vor."
+        ProduktionsArt.VERARBEITUNG -> if (typ == BauteilTyp.METZGER)
+            "Beide Rezepte teilen sich drei Läufe pro Zug. Der Standortfaktor erhöht die Zahl auf sechs oder neun. Die Eigenversorgung zählt mit."
+        else "Für freiwillige Läufe muss der Verwaltungsstandort versorgt sein. Sein Produktionsfaktor bestimmt die maximale Zahl der Läufe."
         ProduktionsArt.KEINE -> null
     }
     return KatalogEintrag(
@@ -69,7 +71,9 @@ private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: Str
         modell = SpielbrettModellAsset.fuerBauteil(typ),
         rohstoffe = buildList {
             add(KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", typ.kosten))
-            if (typ.verbrauch.isNotEmpty()) add(KatalogRohstoffe(KatalogRohstoffArt.VARIABEL, "Einsatz je Lauf", typ.verbrauch))
+            typ.rezepte.filter { it.verbrauch.isNotEmpty() }.forEach { rezept ->
+                add(KatalogRohstoffe(KatalogRohstoffArt.VARIABEL, "Einsatz je Lauf", rezept.verbrauch))
+            }
             if (typ.ertrag.isNotEmpty()) add(KatalogRohstoffe(ertragArt, ertragTitel, typ.ertrag))
         },
         angaben = buildList {
@@ -81,13 +85,26 @@ private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: Str
 
 private val wirtschaft = listOf(
     wirtschaftseinheit(BauteilTyp.GESCHAEFTSBANK, "Geschäftsbank",
-        "Die Geschäftsbank kauft und hält eine vom Spieler ausgegebene Anleihe. Für den Kauf nimmt sie einen Kredit bei der Zentralbank auf. Jede Geschäftsbank hat einen Anleiheplatz.").let { bank ->
-        bank.copy(angaben = bank.angaben + KatalogAngabe("Bankmodelle",
-            "Im ersten Drittel der Laufzeit zeigt die Bank Stufe 3, im zweiten Stufe 2 und im letzten Stufe 1. Nach der Tilgung zeigt sie Stufe 0."))
+        "Die Geschäftsbank kauft Anleihen mit einem Kredit der Zentralbank. Der Standortbonus bestimmt, ob sie eine, zwei oder drei Anleihen gleichzeitig halten kann.").let { bank ->
+        bank.copy(angaben = bank.angaben + listOf(
+            KatalogAngabe("Ablösung",
+                "Die neue Anleihe übernimmt den Platz der alten bei derselben Geschäftsbank. Das ist auch bei Fälligkeit und bei voller Belegung möglich, wenn die aktuellen Standortgrenzen eingehalten werden."),
+            KatalogAngabe("Maximale Laufzeit",
+                "Hauptbahnhof 15 Runden, Großbahnhof oder Großhafen 8, Bahnhof oder Hafen 5. Außerhalb der Radien bietet die Bank direkt am eigenen, erreichbaren Gleis einen Platz für bis zu 2 Runden."),
+            KatalogAngabe("Einzugsgebiete",
+                "Es gelten die längste zulässige Laufzeit und der höchste erreichbare Ringbonus. Bei Belagerung zählen für neue Käufe und Ablösungen die verbleibenden Anschlüsse. Laufende Anleihen behalten ihre Konditionen und Plätze."),
+            KatalogAngabe("Bankmodelle",
+                "Im ersten Drittel der Laufzeit gilt Stufe 3, im zweiten Stufe 2 und im letzten Stufe 1. Die Bank zeigt die höchste Stufe der gehaltenen Anleihen, ohne Anleihen Stufe 0."),
+        ))
     },
-    wirtschaftseinheit(BauteilTyp.VIEHHOF, "Viehhof", "Erzeugt Nahrung zur Versorgung von Verwaltungsstandorten."),
-    wirtschaftseinheit(BauteilTyp.ANGLER, "Fischer", "Gewinnt Nahrung aus einem Teich."),
-    wirtschaftseinheit(BauteilTyp.FOERSTER, "Förster", "Gewinnt Holz für Gebäude und Schienen."),
+    wirtschaftseinheit(BauteilTyp.VIEHHOF, "Viehhof", "Liefert Fleisch für den Metzger und Wolle für die Netze des Fischers."),
+    wirtschaftseinheit(BauteilTyp.ANGLER, "Fischer", "Verbraucht Wolle für seine Netze und liefert Fisch an den Metzger."),
+    wirtschaftseinheit(BauteilTyp.METZGER, "Metzger", "Verarbeitet je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Für die Eigenversorgung nutzt er zuerst Fleisch. Bei weiterem Bedarf liefert der Fischer Fisch aus örtlicher Wolle."),
+    wirtschaftseinheit(BauteilTyp.ACKERBAU, "Ackerbau", "Auf einer Ebene liefert der Ackerbau je Standortfaktor eine Einheit Getreide für die Windmühle."),
+    wirtschaftseinheit(BauteilTyp.WINDMUEHLE, "Windmühle", "Mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl für den Bäcker."),
+    wirtschaftseinheit(BauteilTyp.BAECKER, "Bäcker", "Backt je Lauf aus einer Einheit Mehl ein Brot. Jedes Brot zählt als eine Einheit Nahrung."),
+    wirtschaftseinheit(BauteilTyp.FOERSTER, "Förster", "Liefert im Wald je Standortfaktor einen Baumstamm."),
+    wirtschaftseinheit(BauteilTyp.SCHREINER, "Schreiner", "Sägt je Lauf einen Baumstamm zu zwei Brettern für Gebäude und Schienen."),
     wirtschaftseinheit(BauteilTyp.LEHMINE, "Lehmmine", "Baut Lehm für den Ziegelbrenner ab."),
     wirtschaftseinheit(BauteilTyp.ZIEGELBRENNER, "Ziegelbrenner", "Verarbeitet Lehm zu Ziegeln für den Bau."),
     wirtschaftseinheit(BauteilTyp.KOHLEMINE, "Kohlemine", "Liefert Kohle zur Versorgung von Bahnhöfen und für die Verarbeitung."),
@@ -100,16 +117,16 @@ private val wirtschaft = listOf(
     KatalogEintrag(
         id = "BOHRINSEL",
         titel = "Bohrinsel",
-        beschreibung = "Fördert zu Beginn des eigenen Prozugs Rohöl. Eigene Bohrinseln mit einer gemeinsamen Feldkante bilden eine Gruppe. Ein Frachter bringt das Rohöl der ganzen Gruppe zu einem eigenen Hafen.",
+        beschreibung = "Fördert zu Beginn des eigenen Zugs Rohöl. Eigene Bohrinseln mit einer gemeinsamen Feldkante bilden eine Gruppe. Ein Frachter bringt das Rohöl der ganzen Gruppe zu einem eigenen Hafen.",
         symbol = R.drawable.wirtschaftseinheit_bohrinsel,
         modell = SpielbrettModellAsset.BOHRINSEL,
         rohstoffe = listOf(
             KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", BauteilTyp.BOHRTURM.kosten),
-            KatalogRohstoffe(KatalogRohstoffArt.FIXER_ERTRAG, "Ertrag je Prozug", mapOf(Rohstoff.ROHOEL to Bohrinsel.ROHOEL_JE_PROZUG)),
+            KatalogRohstoffe(KatalogRohstoffArt.FIXER_ERTRAG, "Ertrag je Zug", mapOf(Rohstoff.ROHOEL to Bohrinsel.ROHOEL_JE_PROZUG)),
         ),
         angaben = listOf(
-            KatalogAngabe("Bauplatz", "Freies Wasserölvorkommen in einer Partie mit Zonenwirtschaft."),
-            KatalogAngabe("Ölauftrag", "Pro Gruppe ist ein Frachter nötig. Er kann je Prozug insgesamt bis zu fünf Rohöl laden. Ein eingesetztes Handelsschiff pausiert seine Hafenverbindung während der Abholung. Ein eigener Ölfrachter braucht einen freien Liegeplatz am Zielhafen."),
+            KatalogAngabe("Bauplatz", "Unter Bauen → Frachter & Öl → Bohrinseln findest du freie Wasserölvorkommen. Wähle eines aus und tippe auf Bohrinsel."),
+            KatalogAngabe("Ölauftrag", "Wähle an der eigenen Bohrinsel einen Hafen mit einem freien Frachter und Liegeplatz. Ab dem nächsten eigenen Zug holt das Schiff je Zug bis zu fünf Einheiten Rohöl für die ganze Gruppe ab."),
         ),
     ),
 )
@@ -122,28 +139,21 @@ private fun verwaltungsstandort(
     aufwertung: Boolean = false,
 ): KatalogEintrag {
     val bauteil = BauteilTyp.valueOf(typ.name)
-    val erweiterungen = typ.einzugsRadius - 1
-    val einzug = when (erweiterungen) {
-        0 -> "Angrenzende Landdreiecke."
-        1 -> "Angrenzende Landdreiecke plus eine Erweiterung über gemeinsame Feldkanten."
-        else -> "Angrenzende Landdreiecke plus $erweiterungen Erweiterungen über gemeinsame Feldkanten."
-    }
     return KatalogEintrag(
         id = typ.name,
         titel = titel,
         beschreibung = beschreibung,
         symbol = bauteil.bauteilIconPfadOderNull(),
+        suchbegriffe = "Ertragsringe Einzugsgebiet Produktionsfaktor",
         modell = SpielbrettModellAsset.fuerBauteil(bauteil),
         rohstoffe = buildList {
             if (bauteil.kosten.isNotEmpty()) {
                 add(KatalogRohstoffe(KatalogRohstoffArt.BAU, if (aufwertung) "Aufwertungskosten" else "Baukosten", bauteil.kosten))
             }
-            add(KatalogRohstoffe(KatalogRohstoffArt.FIX, "Versorgung je Prozug", bauteil.verbrauch))
+            add(KatalogRohstoffe(KatalogRohstoffArt.FIX, "Versorgung je Zug", bauteil.verbrauch))
         },
         angaben = buildList {
             add(KatalogAngabe(if (aufwertung) "Aufwertung" else "Bauplatz", bau))
-            add(KatalogAngabe("Einzugsgebiet", einzug))
-            add(KatalogAngabe("Produktionsfaktor", "×${typ.einzugsRadius}"))
             add(KatalogAngabe("Schienenrichtungen", "Bis zu ${typ.maximaleSchienenrichtungen}"))
             if (typ.frachterLiegeplaetze > 0) {
                 add(KatalogAngabe("Frachterliegeplätze", typ.frachterLiegeplaetze.toString()))
@@ -163,40 +173,46 @@ private val infrastruktur = listOf(
         "Ausgangspunkt des Aufbaus und Ziel des eigenen Transportnetzes.",
         "Einmal pro Spieler in Runde 0 kostenfrei. Die Ecke muss an sechs Landfelder grenzen."),
     verwaltungsstandort(EckGebaeudeTyp.HAFEN, "Hafen",
-        "Verknüpft Land- und Seewege. Ein freier, an den Hauptbahnhof angeschlossener Hafen eröffnet den Außenhandel.",
-        "Freie Ecke mit intakter Schiene, mindestens zwei angrenzenden Landfeldern und zwei Wasserfeldern. Zu anderen Verwaltungsgebäuden sind drei Kartenkanten Abstand erforderlich."),
+        "Verknüpft Land- und Seewege. Für Import und Export brauchst du im Bereich mindestens einen freien, versorgten Hafen am offenen Meer. Jeder solche Hafen zählt einen Hafenpunkt. Binnenhäfen erlauben nur Frachtschiffverbindungen.",
+        "An der Ecke müssen mindestens zwei Landfelder und mindestens zwei Wasserfelder jeweils zusammenhängen. Ein freier Frachter kann die Küste ohne Schiene erschließen. Mindestens drei Kartenkanten Abstand zu anderen Verwaltungsgebäuden."),
     verwaltungsstandort(EckGebaeudeTyp.GROSSHAFEN, "Großhafen",
-        "Erschließt mehr Landfelder und bietet einen zweiten Frachterliegeplatz.",
+        "Erschließt mehr Landfelder und bietet einen zweiten Frachterliegeplatz. Ein freier, versorgter Großhafen mit Zugang zum offenen Meer zählt zwei Hafenpunkte. Binnenhäfen bleiben vom Außenhandel ausgeschlossen.",
         "Werte einen eigenen intakten Hafen auf.", aufwertung = true),
     KatalogEintrag(
         id = BauteilTyp.EISENBAHNLINIE.name,
         titel = "Schienen",
-        beschreibung = "Intakte Schienen verbinden Verwaltungsstandorte auf dem Land und können in beide Richtungen befahren werden.",
+        beschreibung = "Intakte Schienen verbinden Verwaltungsstandorte und können in beide Richtungen befahren werden.",
         symbol = BauteilTyp.EISENBAHNLINIE.bauteilIconPfadOderNull(),
         modell = SpielbrettModellAsset.fuerBauteil(BauteilTyp.EISENBAHNLINIE),
         rohstoffe = listOf(KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", BauteilTyp.EISENBAHNLINIE.kosten)),
         angaben = listOf(
-            KatalogAngabe("Bauplatz", "Freie Kante zwischen zwei Landfeldern mit zulässigem Anschluss an das Netz."),
-            KatalogAngabe("Anschluss", "An einer unbebauten Ecke sind bis zu zwei Schienenrichtungen möglich. Bei Verwaltungsstandorten gilt die jeweilige Obergrenze."),
-            KatalogAngabe("Blockade", "Feindliche Panzer sperren besetzte Schienen für den Transport. Ein freier Umweg kann den Anschluss erhalten."),
+            KatalogAngabe("Bauplatz", "Freie Kante am eigenen Netz. Ohne Gebäude höchstens zwei Schienenrichtungen."),
+            KatalogAngabe("Küstenschienen", "Nach einer Landkante oder Brücke sind wieder zwei Küstenkanten erlaubt."),
+            KatalogAngabe("Brücke", "Je eine Landkante an beiden Ufern genügt. Kosten wie eine Schiene. Schiffe können passieren."),
+            KatalogAngabe("Blockade", "Feindliche Panzer sperren das Gleis. Ein freier Umweg erhält die Verbindung."),
         ),
     ),
     KatalogEintrag(
         id = BauteilTyp.FRACHTSCHIFF.name,
         titel = "Handelsschiff (Frachtschiff)",
         kurzTitel = "Handelsschiff",
-        beschreibung = "Verbindet zwei eigene Häfen über Wasser. Die gewählte Richtung legt fest, in welche Richtung Waren über diese Verbindung zum Hauptbahnhof gelangen können.",
+        beschreibung = "Verbindet eigene Häfen und holt Rohöl von Bohrinseln. Ein freier Frachter kann an der Küste einen Hafen ohne Schiene bauen.",
         symbol = BauteilTyp.FRACHTSCHIFF.bauteilIconPfadOderNull(),
         modell = SpielbrettModellAsset.fuerBauteil(BauteilTyp.FRACHTSCHIFF),
         rohstoffe = listOf(KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", BauteilTyp.FRACHTSCHIFF.kosten)),
         angaben = listOf(
-            KatalogAngabe("Einrichtung", "Zwei eigene intakte Häfen mit freien Liegeplätzen und einem Wasserweg."),
-            KatalogAngabe("Betrieb", "Blockierte, zerstörte oder verlorene Endhäfen setzen die Verbindung aus. Der Frachter bleibt auf der Karte und fährt wieder, sobald beide Endhäfen geeignet und frei sind."),
+            KatalogAngabe("Frachter einsetzen", "Wähle unter Bauen → Frachter & Öl den Heimathafen und dann Frachter einsetzen. Unter Ziele findest du eigene Häfen und Bohrinseln."),
+            KatalogAngabe("Hafenbau über See", "Tippe nach Frachter einsetzen auf eine freie Küstenecke. Die Hafenkosten fallen einmal an."),
+            KatalogAngabe("Seeweg", "Ein freier Liegeplatz pro Hafen und ein gemeinsamer Wasserweg. Der Frachter bleibt der Route zugeteilt."),
+            KatalogAngabe("Betrieb", "Blockade, Zerstörung oder Verlust eines Hafens pausiert die Route. Sind beide Häfen wieder verfügbar, fährt das Schiff weiter."),
         ),
     ),
 )
 
-private val kampf = KatalogAngabe("Kampf", "Treffen gleichartige feindliche Einheiten auf derselben Kante aufeinander, entscheidet die Anzahl. Bei Gleichstand verlieren beide Seiten alle beteiligten Einheiten. Bei einem Vorsprung von eins bleibt eine Einheit übrig, bei zwei bleiben drei, ab drei bleibt die stärkere Seite vollständig erhalten.")
+internal val KatalogEintrag.truppentyp: KriegsEinheitTyp?
+    get() = KriegsEinheitTyp.entries.find { it.name == id }
+
+private val kampf = KatalogAngabe("Kampf", "Treffen im Krieg zwei feindliche Gruppen desselben Typs auf einer Kante aufeinander, entscheiden die Truppengrößen über Sieg und Verluste. Bei Gleichstand verlieren beide Seiten alle Einheiten. Sonst verliert die kleinere Gruppe alle Einheiten. Bei einer Einheit Vorsprung bleibt der größeren Gruppe eine Einheit, bei zwei bleiben ihr drei. Ab drei Einheiten Vorsprung bleibt die ganze Gruppe erhalten.")
 
 private val panzer = KriegsEinheitTyp.PANZER
 private val kriegsschiff = KriegsEinheitTyp.KRIEGSSCHIFF
@@ -205,8 +221,8 @@ private val militaer = listOf(
     KatalogEintrag(
         id = panzer.name,
         titel = "Panzer",
-        beschreibung = "Bewegt sich im Epizug von Kante zu Kante an Land. Besetzt er im Krieg eine gegnerische Schiene, unterbricht er dort den Transport.",
-        piktogramm = KatalogPiktogramm.PANZER,
+        beschreibung = "Bewegt sich im Zug von Kante zu Kante an Land. Besetzt er im Krieg eine gegnerische Schiene, unterbricht er dort den Transport.",
+        symbol = R.drawable.katalog_panzer,
         modell = SpielbrettModellAsset.PANZER,
         rohstoffe = listOf(
             KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", panzer.bauKosten()),
@@ -217,6 +233,9 @@ private val militaer = listOf(
             KatalogAngabe("Bauplatz", "Intakte Schiene an einem eigenen intakten Bahnhof, Großbahnhof oder Hauptbahnhof."),
             KatalogAngabe("Diesel je Zielkante",
                 "${panzer.grundkostenJeKante(intakteSchiene = true)} auf intakten Schienen, ${panzer.grundkostenJeKante()} im übrigen Gelände, ${panzer.grundkostenJeKante(amGebirge = true)} am Gebirge."),
+            KatalogAngabe("Schienenbrücken", "Panzer können intakte Schienenbrücken über Wasser zum normalen Schienentarif befahren."),
+            KatalogAngabe("Transport per Frachter",
+                "Wähle eine Landkante am Zielhafen oder dahinter. Zwischen eigenen offenen Häfen folgt die Gruppe der Frachtroute und verbraucht je Seekante ${kriegsschiff.grundkostenJeKante()} Schweröl. An Land gilt wieder der Dieseltarif."),
             KatalogAngabe("Gruppenbewegung",
                 "Auf jeder gemeinsam befahrenen Kante kostet der erste Panzer den Grundpreis. Jeder weitere kostet einen Diesel weniger als der Grundpreis. Zwei Panzer im Gelände kosten zusammen ${gruppenBewegungsKosten(2, panzer.grundkostenJeKante())} Diesel."),
             kampf,
@@ -225,8 +244,8 @@ private val militaer = listOf(
     KatalogEintrag(
         id = kriegsschiff.name,
         titel = "Kriegsschiff",
-        beschreibung = "Bewegt sich im Epizug auf Seekanten und sperrt im Krieg gegnerische Hafenzugänge an seiner Kante. Es kann auch Ölabholungen blockieren oder Rohöl von einer benachbarten feindlichen Bohrinsel erbeuten.",
-        piktogramm = KatalogPiktogramm.KRIEGSSCHIFF,
+        beschreibung = "Bewegt sich im Zug auf Seekanten und sperrt im Krieg gegnerische Hafenzugänge an seiner Kante. Es kann auch Ölabholungen blockieren oder Rohöl von einer benachbarten feindlichen Bohrinsel erbeuten.",
+        symbol = R.drawable.katalog_kriegsschiff,
         modell = SpielbrettModellAsset.KRIEGSSCHIFF,
         rohstoffe = listOf(
             KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", kriegsschiff.bauKosten()),
@@ -242,14 +261,18 @@ private val militaer = listOf(
     KatalogEintrag(
         id = "BELAGERUNG",
         titel = "Belagerung",
-        beschreibung = "Sobald feindliche Panzer alle direkt angeschlossenen Schienen besetzen, ist der Verwaltungsstandort belagert. Der Standort erhält keine laufende Versorgung oder normale Auszahlung. Sein rechnerischer Abbauertrag wird je voller Runde gesammelt.",
+        beschreibung = "Für eine Belagerung müssen feindliche Panzer direkt am Standort jede Schiene besetzen, die zu einem anderen Bahnhof führt. Auch fremde Bahnhöfe zählen. Ein Gleis ins Leere hebt die Belagerung nicht auf.",
         piktogramm = KatalogPiktogramm.BELAGERUNG,
         angaben = listOf(
+            KatalogAngabe("Ohne Bahnhofsverbindung", "Ein feindlicher Panzer auf einer beliebigen Kante direkt an der Standortecke genügt, auch ohne Schiene."),
+            KatalogAngabe("Versorgung", "Der Standort erhält keine laufende Versorgung oder normale Auszahlung. Sein rechnerischer Abbauertrag wird je voller Runde gesammelt."),
             KatalogAngabe("Volle Runden",
                 "Bahnhof und Hafen ${EckGebaeudeTyp.BAHNHOF.belagerungsRunden} · Großbahnhof und Großhafen ${EckGebaeudeTyp.GROSSBAHNHOF.belagerungsRunden} · Hauptbahnhof ${EckGebaeudeTyp.HAUPTBAHNHOF.belagerungsRunden}"),
-            KatalogAngabe("Auflösung", "Eine freie Schiene beendet die Belagerung sofort. Bei durchgehender Belagerung entsteht nach Ablauf eine neutrale Ruine."),
+            KatalogAngabe("Auflösung", "Eine freie Zufahrt zu einem anderen Bahnhof beendet die Belagerung sofort. Eine Plünderung verlängert die Belagerung um eine volle Runde. Bei Erfolg werden Bahnhöfe und Häfen beider Größen zu Ruinen."),
             KatalogAngabe("Belagerungsbestand", "Bei Erfolg erhält ihn der Spieler mit den meisten beteiligten Panzern. Bei Gleichstand behält der bisher Führende den Vorrang."),
-            KatalogAngabe("Hauptbahnhof", "Ein zerstörter Hauptbahnhof führt zum Ausscheiden des Spielers und zur Siegprüfung."),
+            KatalogAngabe("Friedensangebot", "Der führende Belagerer kann den Vertrag in der Siegesmeldung anbieten. Alle Beteiligten müssen unterzeichnen. Bei Ablehnung geht der Krieg weiter."),
+            KatalogAngabe("Hauptbahnhof", "Gebäude, Besitzer und Vorräte bleiben erhalten. Nur die gesammelten Erträge gehen an den Belagerer. Der Sieg über eine Hauptpartei beendet den Krieg. Sie übernimmt die Schulden der gesamten Siegerseite. Die Unterschriften bestätigen das Ergebnis."),
+            KatalogAngabe("Alliierte", "Bei militärischer Niederlage oder Kapitulation scheidet ein Alliierter ohne Reparationen aus. Er kann dieser Seite desselben Krieges nach 15 Runden erneut beitreten."),
         ),
         szenario = KatalogSzenario.BELAGERUNG,
     ),
@@ -261,19 +284,25 @@ private val militaer = listOf(
         piktogramm = KatalogPiktogramm.TRENNUNG,
         angaben = listOf(
             KatalogAngabe("Örtlicher Betrieb", "Die Zone deckt den Bedarf aus ihrem Ertrag und ihrem lokalen Lager. Ist ihr Verwaltungsstandort versorgt, kann sie mit eigenen Beständen weiterverarbeiten."),
-            KatalogAngabe("Wiederanschluss", "Der Lagerbestand fließt zu Beginn des nächsten eigenen Prozugs ins Reichslager, wenn der Anschluss dann besteht."),
+            KatalogAngabe("Wiederanschluss", "Sobald die Verbindung steht, sind die Bestände beider Bereiche gemeinsam nutzbar."),
         ),
         szenario = KatalogSzenario.WIRTSCHAFTSTRENNUNG,
     ),
 )
 
 private val rohstoffBeschreibungen = mapOf(
-    Rohstoff.NAHRUNG to "Versorgt Verwaltungsstandorte im Prozug. Viehhöfe und Fischer liefern Nahrung.",
+    Rohstoff.NAHRUNG to "Brot vom Bäcker und Nahrung vom Metzger versorgen die Verwaltungsstandorte im Zug.",
+    Rohstoff.GETREIDE to "Ackerbau liefert Getreide. Die Windmühle mahlt es zu Mehl.",
+    Rohstoff.MEHL to "Die Windmühle mahlt Getreide zu Mehl. Der Bäcker backt daraus Brot.",
+    Rohstoff.FLEISCH to "Der Viehhof liefert Fleisch. Der Metzger verarbeitet ein Fleisch zu einer Nahrung.",
+    Rohstoff.WOLLE to "Der Viehhof liefert Wolle. Der Fischer braucht sie für seine Netze.",
+    Rohstoff.FISCH to "Der Fischer fängt Fisch mit Netzen aus Wolle. Der Metzger verarbeitet einen Fisch zu einer Nahrung.",
     Rohstoff.LEHM to "Lehmminen fördern Lehm aus einem Vorkommen. Ziegelbrenner verarbeiten ihn zu Ziegeln.",
     Rohstoff.ZIEGEL to "Ziegelbrenner stellen Ziegel aus Lehm her. Ziegel werden für Gebäude und Infrastruktur benötigt.",
-    Rohstoff.HOLZ to "Förster gewinnen Holz im Wald. Holz wird unter anderem für Schienen und Gebäude benötigt.",
+    Rohstoff.STAMM to "Der Förster liefert Baumstämme aus dem Wald. Der Schreiner sägt aus jedem Baumstamm zwei Bretter.",
+    Rohstoff.BRETTER to "Der Schreiner macht aus einem Baumstamm zwei Bretter. Sie werden für Gebäude, Aufwertungen und Schienen benötigt.",
     Rohstoff.ROHOEL to "Bohrtürme und Bohrinseln fördern Rohöl. Raffinerien verarbeiten es zu Diesel und Schweröl.",
-    Rohstoff.SCHWEROEL to "Raffinerien und Synthetik-Raffinerien erzeugen Schweröl. Es dient als Treibstoff für Kriegsschiffe.",
+    Rohstoff.SCHWEROEL to "Raffinerien und Synthetik-Raffinerien erzeugen Schweröl. Kriegsschiffe und Frachter mit Panzern an Bord verbrauchen Schweröl.",
     Rohstoff.DIESEL to "Raffinerien und Synthetik-Raffinerien erzeugen Diesel. Panzer verbrauchen ihn bei der Bewegung.",
     Rohstoff.KOHLE to "Kohleminen liefern Kohle für die Versorgung und die Verarbeitung in Stahlfabriken und Synthetik-Raffinerien.",
     Rohstoff.STAHL to "Stahlfabriken erzeugen Stahl aus Eisen und Kohle. Stahl wird für Infrastruktur und Einheiten benötigt.",
@@ -297,7 +326,98 @@ internal fun KatalogBereich.eintraege(): List<KatalogEintrag> = when (this) {
     KatalogBereich.ROHSTOFFE -> rohstoffe
 }
 
+internal val wirtschaftsuebersicht = KatalogEintrag(
+    id = "WIRTSCHAFTSUEBERSICHT",
+    titel = "Wirtschaftsübersicht",
+    beschreibung = "Produktionsketten für Rohstoffe, Erzeugung, Verarbeitung und laufende Versorgung",
+    piktogramm = KatalogPiktogramm.UEBERSICHT,
+)
+
+internal val zentralbank = KatalogEintrag(
+    id = "ZENTRALBANK",
+    titel = "Zentralbank",
+    symbol = R.drawable.katalog_zentralbank,
+    modell = SpielbrettModellAsset.ZENTRALBANK,
+    beschreibung = "Marktpreis, Warenkorb, Preisinflation und Leitzins",
+    suchbegriffe = "Preisänderung Gewichte Skalarprodukt Durchschnitt Inflationsziel Zinsstufen Mark Bretter Stahl",
+)
+
+internal val instandhaltung = KatalogEintrag(
+    id = "INSTANDHALTUNG",
+    titel = "Instandhaltung",
+    piktogramm = KatalogPiktogramm.INSTANDHALTUNG,
+    beschreibung = "Zugplan, Fixkosten und Eigenversorgung",
+    suchbegriffe = "Standort aussetzen Bedarf Ertrag Verarbeitung Ungeplant Gruppieren Zahlungen Rückabwicklungsvertrag Belagerung",
+)
+
+// Die Geschäftsbank bleibt im Produktionsgraphen ein Wirtschaftsbauwerk.
+internal val banken = listOf(zentralbank, wirtschaft.single { it.id == BauteilTyp.GESCHAEFTSBANK.name })
+
+internal fun KatalogBereich.artikel(): List<KatalogEintrag> = when (this) {
+    KatalogBereich.WIRTSCHAFT -> listOf(wirtschaftsuebersicht) + (eintraege() - banken)
+    KatalogBereich.INFRASTRUKTUR -> listOf(instandhaltung) + eintraege()
+    else -> eintraege()
+}
+
 internal data class KatalogZiel(val bereich: KatalogBereich, val eintrag: KatalogEintrag)
+
+internal val KatalogZiel.standort: EckGebaeudeTyp?
+    get() = EckGebaeudeTyp.entries.firstOrNull { bereich == KatalogBereich.INFRASTRUKTUR && it.name == eintrag.id }
+
+
+/** Katalogziele bleiben einzeln verlinkbar, auch wenn sie sich ein Leseblatt teilen. */
+internal class KatalogSeite(val grund: KatalogZiel, val zweitesZiel: KatalogZiel? = null) {
+    val ziele = listOfNotNull(grund, zweitesZiel)
+    val id = grund.eintrag.id
+    val bereich = grund.bereich
+}
+
+internal data class KatalogTreffer(val seite: KatalogSeite, val einstieg: KatalogZiel)
+
+private val katalogSeiten = KatalogBereich.entries.flatMap { bereich ->
+    val ziele = bereich.artikel().map { KatalogZiel(bereich, it) }
+    if (bereich == KatalogBereich.WIRTSCHAFT) {
+        val paare = mapOf(
+            BauteilTyp.FOERSTER.name to BauteilTyp.SCHREINER.name,
+            BauteilTyp.LEHMINE.name to BauteilTyp.ZIEGELBRENNER.name,
+            BauteilTyp.BOHRTURM.name to "BOHRINSEL",
+            BauteilTyp.RAFFINERIE.name to BauteilTyp.SYNTHETIK_RAFFINERIE.name,
+        )
+        val nachId = ziele.associateBy { it.eintrag.id }
+        return@flatMap ziele.filterNot { it.eintrag.id in paare.values }.map { ziel ->
+            KatalogSeite(ziel, paare[ziel.eintrag.id]?.let(nachId::getValue))
+        }
+    }
+    if (bereich != KatalogBereich.INFRASTRUKTUR) return@flatMap ziele.map { KatalogSeite(it) }
+
+    val rest = ziele.associateBy { it.eintrag.id }.toMutableMap()
+    fun entnehmen(id: String) = requireNotNull(rest.remove(id))
+    fun standort(typ: EckGebaeudeTyp) = entnehmen(typ.name)
+    buildList {
+        add(KatalogSeite(entnehmen(instandhaltung.id)))
+        add(KatalogSeite(standort(EckGebaeudeTyp.HAUPTBAHNHOF)))
+        add(KatalogSeite(standort(EckGebaeudeTyp.BAHNHOF), standort(EckGebaeudeTyp.GROSSBAHNHOF)))
+        add(KatalogSeite(standort(EckGebaeudeTyp.HAFEN), standort(EckGebaeudeTyp.GROSSHAFEN)))
+        rest.values.forEach { add(KatalogSeite(it)) }
+    }
+} + banken.map { KatalogSeite(KatalogZiel(KatalogBereich.WIRTSCHAFT, it)) }
+
+internal fun katalogTreffer(suche: String): List<KatalogTreffer> {
+    val begriff = suche.trim()
+    if (begriff.isEmpty()) return katalogSeiten.map { KatalogTreffer(it, it.grund) }
+    // Bei zwei passenden Abschnitten bestimmt der beste Treffer den Einstieg.
+    return katalogSeiten.flatMap { seite ->
+        seite.ziele.filter { it.eintrag.passtZu(begriff) }.map { KatalogTreffer(seite, it) }
+    }.sortedBy {
+        val titel = it.einstieg.eintrag.titel
+        when {
+            titel.equals(begriff, ignoreCase = true) -> 0
+            it.einstieg.istGeschaeftsbank && titel.contains(begriff, ignoreCase = true) -> 1
+            titel.contains(begriff, ignoreCase = true) -> 2
+            else -> 3
+        }
+    }.distinctBy { it.seite }
+}
 
 private val gebaeudeKatalogziele = listOf(KatalogBereich.WIRTSCHAFT, KatalogBereich.INFRASTRUKTUR)
     .flatMap { bereich -> bereich.eintraege().map { KatalogZiel(bereich, it) } }
@@ -321,14 +441,19 @@ internal data class KatalogKnotenGruppe(val ziele: List<KatalogZiel>, val titel:
 }
 
 internal fun List<KatalogZiel>.alsKnotengruppen(mitte: KatalogZiel): List<KatalogKnotenGruppe> {
-    val bahnhoefe = setOf(EckGebaeudeTyp.BAHNHOF.name, EckGebaeudeTyp.GROSSBAHNHOF.name)
-    val haefen = setOf(EckGebaeudeTyp.HAFEN.name, EckGebaeudeTyp.GROSSHAFEN.name)
     val ids = map { it.eintrag.id }.toSet()
-    val paare = listOf("Bahnhöfe" to bahnhoefe, "Häfen" to haefen)
-        .filter { (_, paar) -> mitte.eintrag.id !in paar && ids.containsAll(paar) }
-    return groupBy { ziel -> paare.firstOrNull { (_, paar) -> ziel.eintrag.id in paar }?.first ?: ziel.eintrag.id }
+    val gruppen = buildMap {
+        val bahnhoefe = setOf(EckGebaeudeTyp.BAHNHOF.name, EckGebaeudeTyp.GROSSBAHNHOF.name)
+        put("Bahnhöfe", if (mitte.eintrag.id == Rohstoff.NAHRUNG.name) bahnhoefe + EckGebaeudeTyp.HAUPTBAHNHOF.name else bahnhoefe)
+        put("Häfen", setOf(EckGebaeudeTyp.HAFEN.name, EckGebaeudeTyp.GROSSHAFEN.name))
+        if (mitte.eintrag.id == Rohstoff.STAHL.name) {
+            put("Schienen & Panzer", setOf(BauteilTyp.EISENBAHNLINIE.name, panzer.name))
+            put("Schiffe", setOf(BauteilTyp.FRACHTSCHIFF.name, kriegsschiff.name))
+        }
+    }.filterValues { mitte.eintrag.id !in it && ids.containsAll(it) }
+    return groupBy { ziel -> gruppen.entries.firstOrNull { ziel.eintrag.id in it.value }?.key ?: ziel.eintrag.id }
         .map { (gruppe, ziele) ->
-            val titel = paare.firstOrNull { it.first == gruppe }?.first ?: ziele.first().eintrag.kurzTitel
+            val titel = if (gruppe in gruppen) gruppe else ziele.first().eintrag.kurzTitel
             KatalogKnotenGruppe(ziele, titel)
         }
 }
@@ -363,6 +488,10 @@ internal fun KatalogZiel.graphAbschnitte(): List<KatalogGraphAbschnitt> {
     return when {
         bereich == KatalogBereich.ROHSTOFFE ->
             listOf(KatalogGraphArt.FIXKOSTEN, KatalogGraphArt.VARIABLE_KOSTEN, bau).map(::abschnitt)
+        eintrag.id == BauteilTyp.METZGER.name -> listOf(abschnitt(bau)) + graph(wirtschaft).verbrauch.map { zutat ->
+            KatalogGraphAbschnitt(zutat.eintrag.id, "${zutat.eintrag.titel} zu Nahrung",
+                graph(wirtschaft).copy(verbrauch = listOf(zutat)))
+        }
         istGeschaeftsbank -> listOf(abschnitt(bau)) + KatalogBankPhase.entries.map { phase ->
             KatalogGraphAbschnitt(phase.name, "${wirtschaft.titel} · ${phase.titel}", graph(wirtschaft, bankPhase = phase),
                 phase.hinweis)
@@ -379,9 +508,10 @@ internal fun KatalogZiel.graphAbschnitte(): List<KatalogGraphAbschnitt> {
 }
 
 internal enum class KatalogBankPhase(val titel: String, val hinweis: String) {
-    AUSGABE("Ausgabe", "Die Geschäftsbank zahlt dem Spieler den Kaufpreis in Mark. Die Zentralbank finanziert den Kauf mit einem Kredit an die Geschäftsbank."),
-    TILGUNG("Tilgung", "Während der Laufzeit zahlt der Spieler Zinsen an die Geschäftsbank. Mit der Tilgung erlischt die Anleihe und der Platz wird frei."),
-    NEUVERSCHULDUNG("Neuverschuldung", "Eine neue Anleihe mit höherem Nennwert löst die alte bei derselben Geschäftsbank ab. Das geht auch bei Fälligkeit und wenn alle Bankplätze belegt sind. Der Spieler erhält die Differenz in Mark."),
+    AUSGABE("Ausgabe", "Der Spieler verkauft seine Anleihe an die Geschäftsbank. Die Geschäftsbank zahlt ihm das Sondervermögen in Mark aus."),
+    ZINS("Zins", "In jeder Zinsrunde zahlt der Spieler der Geschäftsbank das vereinbarte Unvermögen. Die erste Zahlung ist in der Runde nach der Ausgabe fällig. Bei Rückkauf oder Neuverschuldung entfallen alle noch unbezahlten Zinsen der alten Anleihe."),
+    TILGUNG("Tilgung", "Bei Fälligkeit zahlt der Spieler der Geschäftsbank das Sondervermögen zurück. Die Anleihe erlischt und der Halteslot wird frei."),
+    NEUVERSCHULDUNG("Neuverschuldung", "Das Sondervermögen der neuen Anleihe wird automatisch mit der Restschuld verrechnet. Ein Überschuss fließt ins Eigenkapital. Bei einem kleineren Betrag zahlt der Spieler die Differenz als Teiltilgung aus dem Eigenkapital."),
 }
 
 internal enum class KatalogPanzerGelaende(val titel: String, val diesel: Int) {
@@ -432,9 +562,10 @@ internal fun KatalogZiel.graph(
     if (istGeschaeftsbank) {
         return when (bankPhase) {
             KatalogBankPhase.AUSGABE -> KatalogGraph(verbrauch = listOf(anleihe), ertrag = listOf(mark))
+            KatalogBankPhase.ZINS -> KatalogGraph(verbrauch = listOf(mark), ertrag = listOf(this))
             KatalogBankPhase.TILGUNG -> KatalogGraph(verbrauch = listOf(mark), ertrag = listOf(erloscheneAnleihe))
             KatalogBankPhase.NEUVERSCHULDUNG -> KatalogGraph(verbrauch = listOf(anleihe), ertrag = listOf(
-                mark.copy(eintrag = mark.eintrag.copy(titel = "Überschuss in Mark", kurzTitel = "Überschuss")),
+                anleihe.copy(eintrag = anleihe.eintrag.copy(titel = "Neue Anleihe", kurzTitel = "Neue Anleihe")),
             ))
         }
     }
@@ -451,5 +582,6 @@ internal fun KatalogEintrag.passtZu(suche: String): Boolean {
     val begriff = suche.trim()
     return begriff.isEmpty() || titel.contains(begriff, ignoreCase = true) ||
         beschreibung.contains(begriff, ignoreCase = true) ||
+        suchbegriffe.contains(begriff, ignoreCase = true) ||
         angaben.any { it.titel.contains(begriff, true) || it.text.contains(begriff, true) }
 }

@@ -48,8 +48,8 @@ Aus der Anleitung ergeben sich folgende feste Anforderungen:
 - Jedes Dreieck ist Wasser oder Gelände. Nur Geländefelder können einen
   Rohstoffbezug und eine Abbaueinheit tragen.
 - Auf **Ecken** stehen Hauptbahnhof, Bahnhof, Großbahnhof, Hafen oder Großhafen.
-- Auf **Kanten** stehen Schienen. Eine Schiene ist nur zwischen zwei
-  Geländefeldern zulässig.
+- Auf **Kanten** stehen Schienen. Zwischen zwei Wasserfeldern entsteht eine
+  Brücke, wenn an beiden Enden je eine Landkante anschließt.
 - Ein Hauptbahnhof steht nur an einer Ecke mit sechs Geländefeldern. Er erlaubt
   sechs Schienenrichtungen, ein Großbahnhof vier und ein Bahnhof drei. Ohne
   Bahnhof sind höchstens zwei Richtungen erlaubt; Schienenkreuzungen ohne
@@ -300,13 +300,13 @@ Mindestens folgende Regeln werden automatisiert:
 - Ein Feld kann nur belegt werden, wenn es Gelände ist.
 - Pro Ecke und Feld sowie je baulicher Kantenbelegung gibt es höchstens eine
   zulässige Belegung; Kriegseinheiten dürfen sich auf einer Kante stapeln.
-- Eine Schiene liegt nur an einer Kante zwischen zwei Geländefeldern.
+- Eine Schiene liegt zwischen zwei Geländefeldern oder überbrückt eine Wasserkante mit beidseitigem Landanschluss.
 - Ein Hauptbahnhof liegt nur an sechs Geländefeldern. Hauptbahnhof, Großbahnhof
   und Bahnhof erlauben höchstens sechs, vier beziehungsweise drei
   Schienenrichtungen; ohne Bahnhof sind Kreuzungen mit mehr als zwei Richtungen
   verboten. Das gilt auch für Hafen und Großhafen.
-- Ein Hafen liegt nur an einer Ecke mit mindestens zwei Wasser- und zwei
-  Geländefeldern.
+- Am Hafen oder Großhafen bilden Land und Wasser rund um die Ecke jeweils
+  einen zusammenhängenden Abschnitt mit mindestens zwei Feldern.
 - Eckgebäude und Schienen haben einen gültigen Spieler aus dem Spielstand.
 - Neutrale Feldanlagen besitzen keinen Spieler.
 - Hauptbahnhöfe werden nur in Runde 0 gesetzt. Alle belegten Ecken halten
@@ -466,8 +466,8 @@ maßgebliche Quelle und benötigen keine manuell parallel gepflegten Bauteilmeng
 - Veraltete eigene Karten werden ohne Deserialisierung ignoriert.
 - Eindeutigkeit von Ecken und Kanten auch bei negativen Koordinaten.
 - Nachbarschaften an Innenpunkten und Kartenrändern.
-- Schiene nur zwischen zwei Geländefeldern.
-- Hafen nur bei mindestens zwei Wasser- und zwei Geländefeldern.
+- Landgleise, Brücken und unzulässige einseitige Küstenkanten prüfen.
+- Hafen nur bei je zwei bis vier zusammenhängenden Wasser- und Landfeldern.
 - Richtungsgrenzen für Hauptbahnhof, Großbahnhof, Bahnhof und Häfen sowie das
   Verbot einer Schienenkreuzung ohne Bahnhof.
 - Routenkontrolle, neutrale Routen und Abrissrechte für gleiche, verschiedene

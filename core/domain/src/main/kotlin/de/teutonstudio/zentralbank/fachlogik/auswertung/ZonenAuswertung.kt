@@ -3,7 +3,18 @@ package de.teutonstudio.zentralbank.fachlogik.auswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung.abbauErtragJeLauf
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
+internal fun EckGebaeudeTyp.versorgungsbedarf(erhoehterHafenbedarf: Boolean?): Map<Rohstoff, Int> {
+    val bedarf = BauteilTyp.valueOf(name).verbrauch
+    if (erhoehterHafenbedarf == null) return bedarf
+    return when (this) {
+        EckGebaeudeTyp.HAFEN -> bedarf - Rohstoff.KOHLE + (Rohstoff.SCHWEROEL to if (erhoehterHafenbedarf) 2 else 1)
+        EckGebaeudeTyp.GROSSHAFEN -> bedarf - Rohstoff.KOHLE + (Rohstoff.SCHWEROEL to if (erhoehterHafenbedarf) 5 else 2)
+        else -> bedarf
+    }
+}
+
 internal data class ZonenBetrieb(
+    val karte: Spielkarte,
     val standort: EckBelegung,
     val weg: List<TransportAbschnitt>?,
     val wegOhneSperren: List<TransportAbschnitt>?,
@@ -59,7 +70,8 @@ internal object ZonenAuswertung {
         val rang = compareByDescending<Einzug> { karte.faktor(it.standort.typ, it.entfernung) }
         val faktoren = mutableMapOf<KartenFeld, Int>()
         val staerken = if (karte.gitterringe) KartenAuswertung.anschlussStaerkenFuerSpieler(
-            requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte) else emptyMap()
+            requireNotNull(zustand.karteMitHandelswegen()), spieler, zustand.konflikte,
+            historischeGleisnutzung = zustand.entwurf?.historischeGleisnutzung == true) else emptyMap()
         val hbf = standorte.firstOrNull { it.typ == EckGebaeudeTyp.HAUPTBAHNHOF }
         val nachWeg = rang.thenBy { ohneSperren.getValue(it.standort.position).size }
             .thenBy { it.standort.position }
@@ -93,63 +105,91 @@ internal object ZonenAuswertung {
             val felder = felderNachZone[standort.position].orEmpty()
             val abbau = felder.filter { it.zustand != AnlagenZustand.ZERSTOERT }
                 .mapNotNull { feld ->
-                    val menge = feld.anlage.abbauErtragJeLauf().mapValues { it.value * (faktoren[feld.position] ?: standort.typ.einzugsRadius) }
+                    val menge = feld.anlage.abbauErtragJeLauf(karte).mapValues { it.value * (faktoren[feld.position] ?: standort.typ.einzugsRadius) }
                     if (menge.isEmpty()) null else feld.position to menge
                 }.toMap()
-            ZonenBetrieb(standort, live[standort.position], ohneSperren[standort.position], felder, abbau, faktoren)
+            ZonenBetrieb(karte, standort, live[standort.position], ohneSperren[standort.position], felder, abbau, faktoren)
         }
     }
 
     /** Vor der Versorgung sind ausschließlich lokal gedeckte Läufe für Fixkosten möglich. */
-    fun eigenproduktion(zone: ZonenBetrieb): Pair<Map<Rohstoff, Int>, List<ProduktionsBuchung>> {
-        val bedarf = BauteilTyp.valueOf(zone.standort.typ.name).verbrauch
-        var bestand = zone.bruttoErtrag
-        if (bedarf.all { (art, menge) -> bestand.getOrDefault(art, 0) >= menge }) return bestand to emptyList()
-        val laeufe = mutableMapOf<ProduktionsStandortId, Int>()
-        val anlagen = zone.felder.filter { it.zustand == AnlagenZustand.AKTIV }
+    fun eigenproduktion(
+        zone: ZonenBetrieb,
+        mitAbgetrennten: Boolean = false,
+        bedarf: Map<Rohstoff, Int> = BauteilTyp.valueOf(zone.standort.typ.name).verbrauch,
+    ): Pair<Map<Rohstoff, Int>, List<ProduktionsBuchung>> {
+        val brutto = zone.bruttoErtrag
+        if (bedarf.all { (art, menge) -> brutto.getOrDefault(art, 0) >= menge }) return brutto to emptyList()
+
+        data class Anlage(val id: ProduktionsStandortId, val rezept: ProduktionsRezept, val maximum: Int)
+        val anlagen = zone.felder.filter {
+            it.zustand == AnlagenZustand.AKTIV || mitAbgetrennten && it.zustand == AnlagenZustand.VERLASSEN
+        }
             .sortedWith(compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte }))
-        fun fehlmenge(vorrat: Map<Rohstoff, Int>) = bedarf.mapValues { (art, menge) ->
-            (menge - vorrat.getOrDefault(art, 0)).coerceAtLeast(0)
+            .flatMap { feld ->
+                val typ = (feld.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@flatMap emptyList()
+                if (zone.karte.rezept(typ).produktionsArt != ProduktionsArt.VERARBEITUNG) return@flatMap emptyList()
+                typ.rezepte.map { rezept ->
+                    Anlage(ProduktionsStandortId(feld.position), rezept, typ.maximaleLaeufe(zone.faktor(feld.position)))
+                }
+            }
+        if (anlagen.isEmpty()) return brutto to emptyList()
+
+        // Nur vollständige Ketten buchen. Ohne Abnehmer bleiben Getreide und Wolle unangetastet.
+        data class Plan(val bestand: Map<Rohstoff, Int>, val buchungen: List<ProduktionsBuchung>)
+        fun lauf(plan: Plan, anlage: Anlage): Plan? {
+            val bisher = plan.buchungen.count { it.standort == anlage.id }
+            if (bisher >= anlage.maximum) return null
+            var probe = plan
+            for ((art, menge) in anlage.rezept.verbrauch) {
+                while (probe.bestand.getOrDefault(art, 0) < menge) {
+                    // Zwischenprodukte wie Mehl und Fisch bei Bedarf vor Ort herstellen.
+                    probe = anlagen.firstNotNullOfOrNull { quelle ->
+                        if (art in quelle.rezept.ertrag) lauf(probe, quelle) else null
+                    } ?: return null
+                }
+                probe = probe.copy(bestand = probe.bestand + (art to probe.bestand.getValue(art) - menge))
+            }
+            return Plan(listOf(probe.bestand, anlage.rezept.ertrag).summeRohstoffe(),
+                probe.buchungen + ProduktionsBuchung(anlage.id, 1, anlage.rezept.zutat))
         }
 
-        while (true) {
-            val fehlt = fehlmenge(bestand)
-            val kandidat = anlagen.firstNotNullOfOrNull { anlage ->
-                val typ = (anlage.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@firstNotNullOfOrNull null
-                val id = ProduktionsStandortId(anlage.position)
-                if (typ.produktionsArt != ProduktionsArt.VERARBEITUNG ||
-                    laeufe.getOrDefault(id, 0) >= zone.faktor(anlage.position) ||
-                    typ.ertrag.keys.none { fehlt.getOrDefault(it, 0) > 0 } ||
-                    typ.verbrauch.any { (art, menge) -> bestand.getOrDefault(art, 0) < menge }
-                ) return@firstNotNullOfOrNull null
-                val folge = listOf(bestand, typ.ertrag, typ.verbrauch.mapValues { -it.value }).summeRohstoffe()
-                val offen = fehlmenge(folge)
-                if (offen.values.sum() < fehlt.values.sum() && offen.all { (art, menge) -> menge <= fehlt.getValue(art) })
-                    id to folge else null
-            } ?: break
-            laeufe[kandidat.first] = laeufe.getOrDefault(kandidat.first, 0) + 1
-            bestand = kandidat.second
+        var plan = Plan(brutto, emptyList())
+        for ((art, menge) in bedarf) {
+            while (plan.bestand.getOrDefault(art, 0) < menge) {
+                plan = anlagen.firstNotNullOfOrNull { anlage ->
+                    if (art !in anlage.rezept.ertrag) return@firstNotNullOfOrNull null
+                    lauf(plan, anlage)?.takeIf { folge ->
+                        bedarf.all { (r, n) -> folge.bestand.getOrDefault(r, 0) >= minOf(n, plan.bestand.getOrDefault(r, 0)) }
+                    }
+                } ?: break
+            }
         }
-        return bestand to laeufe.map { (id, anzahl) -> ProduktionsBuchung(id, anzahl) }
+        val buchungen = plan.buchungen.groupingBy { it }.eachCount().map { (lauf, anzahl) ->
+            lauf.copy(laeufe = anzahl)
+        }
+        return plan.bestand to buchungen
     }
 
     fun verarbeitung(zustand: SpielZustand, spieler: SpielerId): List<VerarbeitungsStandort> {
         if (!zustand.zonenwirtschaftAktiv) {
             val karte = zustand.karte ?: return emptyList()
             return KartenAuswertung.verarbeitungsStandorte(karte, spieler, zustand.konflikte)
+                .flatMap { it.jeRezept() }
         }
         return ermittle(zustand, spieler).filter { it.standort.zustand == BauwerkZustand.INTAKT }
             .flatMap { zone ->
                 zone.felder.mapNotNull { belegung ->
                     if (belegung.zustand == AnlagenZustand.ZERSTOERT) return@mapNotNull null
                     val typ = (belegung.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@mapNotNull null
-                    if (typ.produktionsArt != ProduktionsArt.VERARBEITUNG) return@mapNotNull null
+                    val rezept = zone.karte.rezept(typ)
+                    if (rezept.produktionsArt != ProduktionsArt.VERARBEITUNG) return@mapNotNull null
                     VerarbeitungsStandort(
-                        belegung.position, typ, zone.standort.position, zone.faktor(belegung.position),
-                        typ.verbrauch, typ.ertrag,
+                        belegung.position, typ, zone.standort.position, typ.maximaleLaeufe(zone.faktor(belegung.position)),
+                        rezept.verbrauch, rezept.ertrag,
                     )
                 }
-            }.sortedWith(compareBy({ it.feld.zeile }, { it.feld.spalte }, { it.feld.haelfte }))
+            }.flatMap { it.jeRezept() }.sortedWith(compareBy({ it.feld.zeile }, { it.feld.spalte }, { it.feld.haelfte }))
     }
 }
 

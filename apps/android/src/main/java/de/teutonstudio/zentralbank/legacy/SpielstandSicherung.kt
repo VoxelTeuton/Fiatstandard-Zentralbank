@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.datenbank
 
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
+import de.teutonstudio.zentralbank.anwendung.istNeustartbasis
 import de.teutonstudio.zentralbank.anwendung.SpielerArbeitsbereichDatensatz
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 
@@ -18,6 +19,7 @@ internal fun SpielSitzung.sicherungsSnapshot(
     val stand = zustand
     SpielstandSicherung(
         alsGespeichertesSpiel(id, arbeitsbereiche = arbeitsbereiche.toMap()),
-        SpielstandUebersicht(id, stand.spieler.map { it.name }, stand.rundenzähler),
+        SpielstandUebersicht(id, stand.spieler.map { it.name }, stand.rundenzähler,
+            alleinspiel = stand.alleinspiel, hatRundeNull = startzustand.istNeustartbasis),
     )
 }

@@ -14,7 +14,7 @@ class BotHandelsPaketeTest {
         val hex=KartenHexagon(radius=6)
         return SpielZustand(spieler=listOf(
             Spieler(anna,"Anna",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.LEHM to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),
-            Spieler(bert,"Bert",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30))),
+            Spieler(bert,"Bert",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30))),
             rundenzähler=1,aktiverSpieler=anna,marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             zugStatus=ZugStatus(1,anna,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=3,id="handelspaket",name="Handelspaket",hexagon=hex,

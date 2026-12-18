@@ -12,6 +12,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.*
 import io.github.sceneview.*
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Scale
+import io.github.sceneview.utils.destroy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -19,6 +22,93 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class SpielbrettModelleRenderTest {
+    @Test
+    fun turmDrehtUnabhaengigUndKehrtNachAusleiheZurueck() = runBlocking(Dispatchers.Main) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val egl = createEglContext()
+        val engine = createEngine(egl)
+        val materialien = engine.createMaterialLoader(context)
+        val loader = engine.createModelLoader(context)
+        val pool = SpielbrettModelle(loader, materialien)
+        val asset = SpielbrettModellAsset.PANZER
+        try {
+            pool.laden(context, setOf(asset))
+            val panzer = requireNotNull(pool.nehmen(asset))
+            val turm = panzer.renderableNodes.single { it.name == "Panzerturm" }
+            val rumpf = panzer.renderableNodes.single { it.name == "Fahrgestell" }
+            val kurs = io.github.sceneview.math.Rotation(y = -60f)
+            panzer.aktualisieren(Position(0f), kurs, Scale(.55f), Color.White, null, 45f)
+            assertEquals(TURM_X, turm.position.x, .0001f)
+            assertEquals(45f, turm.rotation.y, .001f)
+            assertEquals(0f, rumpf.rotation.y, .001f)
+            assertEquals(-60f, panzer.rotation.y, .001f)
+            pool.zurueck(panzer)
+            val erneut = requireNotNull(pool.nehmen(asset))
+            assertSame(panzer, erneut)
+            erneut.aktualisieren(Position(0f), kurs, Scale(.55f), Color.White, null)
+            assertEquals(0f, turm.rotation.y, .001f)
+            pool.zurueck(erneut)
+        } finally {
+            pool.vorAssetFreigabeAufraeumen()
+            loader.destroy()
+            materialien.destroy()
+            engine.destroy()
+            egl.destroy()
+        }
+    }
+
+    @Test
+    fun verschobeneRenderkomponenteErhaeltMaterialUndFehlendeWirdAusgesondert() = runBlocking(Dispatchers.Main) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val egl = createEglContext()
+        val engine = createEngine(egl)
+        val materialien = engine.createMaterialLoader(context)
+        val loader = engine.createModelLoader(context)
+        val pool = SpielbrettModelle(loader, materialien)
+        val asset = SpielbrettModellAsset.GELAENDE_EBENE
+        try {
+            pool.laden(context, setOf(asset))
+            val a = requireNotNull(pool.nehmen(asset))
+            val b = requireNotNull(pool.nehmen(asset))
+            val renderable = b.renderableNodes.single()
+            val vorher = renderable.renderableInstance
+            val manager = engine.renderableManager
+            // Durch das Entfernen von A rückt das zuletzt erzeugte B an dessen Platz.
+            engine.destroyRenderable(a.renderableNodes.single().entity)
+            val aktuell = manager.getInstance(renderable.entity)
+            assertNotEquals(0, aktuell)
+            assertNotEquals(vorher, aktuell)
+            assertEquals(aktuell, renderable.renderableInstance)
+            val original = manager.getMaterialInstanceAt(aktuell, 0).nativeObject
+            fun material() = manager.getMaterialInstanceAt(manager.getInstance(renderable.entity), 0).nativeObject
+            fun faerbe(node: SpielbrettModelle.ModellNode, farbe: Color?) {
+                node.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.White, farbe)
+            }
+            faerbe(b, Color.Blue)
+            val blau = material()
+            assertNotEquals(original, blau)
+            faerbe(a, Color.Red)
+            assertFalse(a.verwendbar)
+            assertEquals(blau, material())
+            pool.zurueck(b)
+            assertEquals(original, material())
+            pool.zurueck(a)
+            assertSame(b, pool.nehmen(asset))
+            // Ein falscher Palettenumfang darf auch bei gültiger Entity nichts überschreiben.
+            faerbe(b, Color.Blue)
+            b.festeMaterialien = listOf(emptyList())
+            faerbe(b, null)
+            assertFalse(b.verwendbar)
+            assertEquals(blau, material())
+        } finally {
+            pool.vorAssetFreigabeAufraeumen()
+            loader.destroy()
+            materialien.destroy()
+            engine.destroy()
+            egl.destroy()
+        }
+    }
+
     @Test
     fun alleGlbsRendernMitGetrenntenSpielerfarbenNachDreiSzenenwechseln() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -75,7 +165,7 @@ class SpielbrettModelleRenderTest {
                     val modelle = pool.get()
                     SpielbrettModellAsset.entries.forEach { asset ->
                         val node = requireNotNull(modelle.nehmen(asset)) { asset.name }
-                        modelle.zurueck(asset, node)
+                        modelle.zurueck(node)
                     }
                     val a = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
                     val b = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
@@ -119,8 +209,8 @@ class SpielbrettModelleRenderTest {
                         Scale(1.5f), Color.Blue, null)
                     assertEquals(Position(4f, 2f, 3f), b.worldPosition)
                     assertEquals(Scale(1.5f), b.worldScale)
-                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, a)
-                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, b)
+                    modelle.zurueck(a)
+                    modelle.zurueck(b)
                     val bodenA = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
                     val bodenB = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
                     assertSame(bodenA.festeMaterialien.first().first(), bodenB.festeMaterialien.first().first())
@@ -143,14 +233,14 @@ class SpielbrettModelleRenderTest {
                         bodenA.materialInstances.first().first().nativeObject)
                     assertNotEquals(bodenA.materialInstances.first().first().nativeObject,
                         bodenB.materialInstances.first().first().nativeObject)
-                    modelle.zurueck(SpielbrettModellAsset.GELAENDE_EBENE, bodenA)
-                    modelle.zurueck(SpielbrettModellAsset.GELAENDE_EBENE, bodenB)
+                    modelle.zurueck(bodenA)
+                    modelle.zurueck(bodenB)
                     val wiederverwendet = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
                     assertSame(b, wiederverwendet)
                     wiederverwendet.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
                         Scale(1f), Color.Red, null)
                     assertEquals(rot, spielerIds(wiederverwendet))
-                    modelle.zurueck(SpielbrettModellAsset.HAUPTBAHNHOF, wiederverwendet)
+                    modelle.zurueck(wiederverwendet)
                 }
             }
             SystemClock.sleep(700)

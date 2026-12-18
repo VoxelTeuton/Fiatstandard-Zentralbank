@@ -9,6 +9,7 @@ import de.teutonstudio.zentralbank.fachlogik.beobachtung.KartenBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.rezeptFuer
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
@@ -21,17 +22,19 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.fachlogik.modell.Konflikt
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerFarbe
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
+import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 
-private val GelaendeDarstellung = mapOf(
+internal val GelaendeDarstellung = mapOf(
     GelaendeTyp.EBENE to DreieckTyp("Ebene", Color(0xFF8DBB61), rauheit = 0.92f),
     GelaendeTyp.WALD to DreieckTyp("Wald", Color(0xFF2E7D32), rauheit = 0.98f),
     GelaendeTyp.GEBIRGE to DreieckTyp(
@@ -45,12 +48,12 @@ private val GelaendeDarstellung = mapOf(
     GelaendeTyp.SUMPF to DreieckTyp("Sumpf", Color(0xFF607D3B), rauheit = 0.72f),
 ).mapValues { (typ, darstellung) -> darstellung.copy(modellAsset = SpielbrettModellAsset.fuerGelaende(typ)) }
 
-private val VorkommensDarstellung = mapOf(
+internal val VorkommensDarstellung = mapOf(
     VorkommensArt.WASSEROEL to Color(0xFF376B87),
     VorkommensArt.ROHOEL to Color(0xFF151515),
-    VorkommensArt.EISENERZ to Color(0xFFB65D3A),
+    VorkommensArt.EISENERZ to Color(0xFF78C7FA),
     VorkommensArt.KOHLE to Color(0xFF4C4C4C),
-    VorkommensArt.LEHM to Color(0xFFC98554),
+    VorkommensArt.LEHM to Color(0xFFEC7628),
 )
 
 private val SpielerPalette = listOf(
@@ -80,6 +83,21 @@ internal fun Spielbrett3DModell.mitKartenAuswahl(ort: KartenOrt?): Spielbrett3DM
 private val TeichFarbe = Color(0xFF1565A8)
 private val RoutenFarbe = Color(0xFF00E5FF)
 
+private fun List<KantenObjektAuflage>.mitSeewegMarkierung(route: Set<KartenKante>): List<KantenObjektAuflage> {
+    if (route.isEmpty()) return this
+    // Auch bei mehreren Frachtern auf derselben Strecke nur ein Band zeichnen.
+    val index = indexOfFirst { it.typ.form == SpielObjektForm.FRACHTSCHIFF &&
+        it.bewegungsRoute.size == route.size && it.bewegungsRoute.all(route::contains) }
+    if (index >= 0) return toMutableList().apply {
+        this[index] = this[index].copy(seewegMarkierung = SeewegMarkierung(RoutenFarbe))
+    }
+    // Eine Verbindung ohne sichtbaren Frachter bleibt als Kantenauswahl erhalten.
+    return this + route.map { kante ->
+        KantenObjektAuflage(kante, SpielObjektTyp("Frachtschiffroute", RoutenFarbe,
+            SpielObjektForm.MARKIERUNG, ObjektDarstellungsZustand.AUSGEWAEHLT))
+    }
+}
+
 internal fun SpielZustand.bankZinsenJeAnleihe(): Map<SpielerId, List<Geld>> = bankAnleihen.asSequence()
     .mapNotNull(anleihen::get)
     .sortedBy { it.id.wert }
@@ -101,30 +119,36 @@ internal fun SpielBeobachtung.bankZinsenJeAnleihe(): Map<SpielerId, List<Geld>> 
     }
 }
 
-internal fun SpielZustand.bankBestaendeNachStandort(): Map<KartenFeld, GeschaeftsbankBestand> =
-    anleiheBankstandorte.entries.associate { (id, standort) ->
+internal fun SpielZustand.bankBestaendeNachStandort(): Map<KartenFeld, GeschaeftsbankBestand> = buildMap {
+    anleiheBankstandorte.forEach { (id, standort) ->
         val anleihe = anleihen.getValue(id)
-        standort to bankBestand(rundenzähler, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+        bucheAnleihe(standort, rundenzähler, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
             AnleihenAuswertung.zinszahlung(anleihe))
     }
+}
 
 internal fun SpielBeobachtung.bankBestaendeNachStandort(): Map<KartenFeld, GeschaeftsbankBestand> = buildMap {
     spieler.forEach { emittent ->
         emittent.offeneEigeneAnleihen.forEach anleihen@{ anleihe ->
             val standort = anleihe.bankstandort ?: return@anleihen
             if (anleihe.glaeubiger == KontoId.Bank) {
-                put(standort, bankBestand(runde, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
-                    anleihe.zinsbetrag ?: AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte)))
+                bucheAnleihe(standort, runde, anleihe.emissionsRunde, anleihe.faelligkeitsRunde,
+                    anleihe.zinsbetrag ?: AnleihenAuswertung.zinszahlung(anleihe.nennwert, anleihe.zinsBasispunkte))
             }
         }
     }
 }
 
-private fun bankBestand(runde: Int, emission: Int, faelligkeit: Int, zins: Geld) = GeschaeftsbankBestand(
-    anleihen = 1,
-    rundenzinsen = AnleihenAuswertung.zinszahlungInRunde(runde, emission, faelligkeit, zins),
-    modellstufe = AnleihenAuswertung.bankModellstufe(runde, emission, faelligkeit),
-)
+private fun MutableMap<KartenFeld, GeschaeftsbankBestand>.bucheAnleihe(
+    standort: KartenFeld, runde: Int, emission: Int, faelligkeit: Int, zins: Geld,
+) {
+    val bisher = get(standort) ?: GeschaeftsbankBestand.LEER
+    put(standort, GeschaeftsbankBestand(
+        anleihen = bisher.anleihen + 1,
+        rundenzinsen = bisher.rundenzinsen + AnleihenAuswertung.zinszahlungInRunde(runde, emission, faelligkeit, zins),
+        modellstufe = maxOf(bisher.modellstufe, AnleihenAuswertung.bankModellstufe(runde, emission, faelligkeit)),
+    ))
+}
 
 /** Verteilt die Bestände aus dem gemeinsamen Bankkonto für die Kartendarstellung. */
 private fun geschaeftsbankBestaende(
@@ -192,9 +216,10 @@ fun KartenBeobachtung.zu3DModell(
     vorherigesModell: Spielbrett3DModell? = null,
     bankZinsenJeAnleihe: Map<SpielerId, List<Geld>> = emptyMap(),
     festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
+    spielerFarben: Map<SpielerId, SpielerFarbe> = emptyMap(),
 ): Spielbrett3DModell {
     val farben = spielerReihenfolge.mapIndexed { index, spieler ->
-        spieler to SpielerPalette.getOrElse(index) { Color(0xFF707070) }
+        spieler to SpielerPalette.getOrElse(spielerFarben[spieler]?.ordinal ?: index) { Color(0xFF707070) }
     }.toMap()
     fun spielerFarbe(spieler: SpielerId?): Color = farben[spieler]
         ?: spieler?.let { SpielerPalette[Math.floorMod(it.wert.hashCode(), SpielerPalette.size)] }
@@ -211,8 +236,17 @@ fun KartenBeobachtung.zu3DModell(
             .associate { it.position to it.kontrolliertVon },
     )
 
+    val land by lazy(LazyThreadSafetyMode.NONE) { gelaendefelder.mapTo(hashSetOf()) { it.position } }
     return Spielbrett3DModell(
         hexagon = hexagon,
+        weitereFrachtpfade = seewege.filter { !it.frachtschiffVorhanden && it.route.isNotEmpty() }.map {
+            Frachtpfad(it.id, it.hafenA, it.hafenB, it.route, spielerFarbe(it.besitzer), it.besitzer, blockiert = true)
+        },
+        wirtschaftsringe = eckBauwerke.filter { it.zustand == BauwerkZustand.INTAKT }.flatMap {
+            val besitzer = it.besitzer ?: return@flatMap emptyList()
+            wirtschaftsringe(it.position, besitzer, spielerFarbe(besitzer),
+                KartenAuswertung.einzugsFaktoren(land, gitterringe, it.position, it.typ))
+        }.gleicheListeBehalten(vorherigesModell?.wirtschaftsringe),
         himmelsausrichtung = ausrichtung,
         zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
         zeigeWasserFlaeche = !zeigeBearbeitungsRaster,
@@ -244,6 +278,8 @@ fun KartenBeobachtung.zu3DModell(
                         spieler = eintrag.besitzer?.wert ?: "neutral",
                         gebaeude = name,
                         bauteil = eintrag.typ.zuBauteilTyp(),
+                        weitere = if (eintrag.typ.frachterLiegeplaetze > 0 && !gewaesser.hatMeereszugang(eintrag.position))
+                            listOf(SpielObjektInfoEintrag("Hafen", BINNENHAFEN_WARNUNG)) else emptyList(),
                         gebautInRunde = null,
                         zustand = objektZustand,
                     ),
@@ -257,18 +293,19 @@ fun KartenBeobachtung.zu3DModell(
             ))
         }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.eckObjekte),
         kantenObjekte = (handelslinien.map { eintrag ->
+            val name = if (eintrag.position.traegtBruecke(land)) "Eisenbahnbrücke" else "Handelslinie"
             val objektZustand = zustand(eintrag.zustand)
             KantenObjektAuflage(
                 eintrag.position,
                 SpielObjektTyp(
-                    name = "Handelslinie",
+                    name = name,
                     farbe = if (objektZustand == ObjektDarstellungsZustand.ZERSTOERT) ZerstoertFarbe
                     else spielerFarbe(eintrag.erbautVon),
                     form = SpielObjektForm.SCHIENE,
                     zustand = objektZustand,
                     infos = bauwerkInfos(
                         spieler = eintrag.erbautVon?.wert ?: "neutral",
-                        gebaeude = "Handelslinie",
+                        gebaeude = name,
                         bauteil = BauteilTyp.EISENBAHNLINIE,
                         gebautInRunde = null,
                         zustand = objektZustand,
@@ -278,7 +315,7 @@ fun KartenBeobachtung.zu3DModell(
             )
         } + seewege.filter { it.frachtschiffVorhanden }.mapNotNull { seeweg ->
             val route = seeweg.route.takeIf(List<KartenKante>::isNotEmpty) ?: return@mapNotNull null
-            val gerichteteRoute = if (seeweg.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) route else route.asReversed()
+            val gerichteteRoute = if (seeweg.richtung != de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.B_NACH_A) route else route.asReversed()
             KantenObjektAuflage(
                 position = gerichteteRoute.first(),
                 typ = SpielObjektTyp(
@@ -295,7 +332,7 @@ fun KartenBeobachtung.zu3DModell(
                 ),
                 objektId = seeweg.id,
                 bewegungsRoute = gerichteteRoute,
-                routenStart = if (seeweg.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) seeweg.hafenA else seeweg.hafenB,
+                routenStart = if (seeweg.richtung != de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.B_NACH_A) seeweg.hafenA else seeweg.hafenB,
             )
         } + kriegseinheiten.mapNotNull { einheit ->
             (einheit.ort as? KartenOrt.Kante)?.let { kante -> kante.position to einheit }
@@ -321,12 +358,8 @@ fun KartenBeobachtung.zu3DModell(
                     "Ausgewählte Kante", AuswahlFarbe, SpielObjektForm.MARKIERUNG,
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ))
-            }.let(::listOfNotNull) + routenHervorhebung.map { kante ->
-                KantenObjektAuflage(kante, SpielObjektTyp(
-                    "Frachtschiffroute", RoutenFarbe, SpielObjektForm.MARKIERUNG,
-                    ObjektDarstellungsZustand.AUSGEWAEHLT,
-                ))
-            }).gleicheListeBehalten(vorherigesModell?.kantenObjekte),
+            }.let(::listOfNotNull)).mitSeewegMarkierung(routenHervorhebung)
+            .gleicheListeBehalten(vorherigesModell?.kantenObjekte),
         feldObjekte = (vorkommen.map { eintrag ->
             FeldObjektAuflage(
                 eintrag.position.zu3DPosition(),
@@ -341,7 +374,7 @@ fun KartenBeobachtung.zu3DModell(
             val objektZustand = zustand(eintrag.zustand)
             val name = when (val anlage = eintrag.anlage) {
                 FeldAnlage.Geschaeftsbank -> "Geschäftsbank"
-                is FeldAnlage.Abbaueinheit -> "Abbaueinheit ${anlage.rohstoff.anzeigeName()}"
+                is FeldAnlage.Abbaueinheit -> "Abbaueinheit ${anlage.rohstoff.kartenName()}"
                 is FeldAnlage.Wirtschaftsregion -> anlage.bauteil.anzeigeText.replaceFirstChar(Char::uppercase)
             }
             val bauteil = when (val anlage = eintrag.anlage) {
@@ -362,6 +395,8 @@ fun KartenBeobachtung.zu3DModell(
                         spieler = eintrag.kontrolliertVon.map(SpielerId::wert).toSet().anzeigeTextOderNeutral(),
                         gebaeude = name,
                         bauteil = bauteil,
+                        ertrag = bauteil?.rezeptFuer(nahrungskette)?.ertrag.orEmpty(),
+                        verbrauch = bauteil?.rezeptFuer(nahrungskette)?.verbrauch,
                         gebautInRunde = null,
                         zustand = objektZustand,
                     ),
@@ -391,9 +426,10 @@ fun Spielkarte.zu3DModell(
     vorherigesModell: Spielbrett3DModell? = null,
     bankZinsenJeAnleihe: Map<SpielerId, List<Geld>> = emptyMap(),
     festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
+    spielerFarben: Map<SpielerId, SpielerFarbe> = emptyMap(),
 ): Spielbrett3DModell {
     val farben = spielerReihenfolge.mapIndexed { index, spieler ->
-        spieler to SpielerPalette.getOrElse(index) { Color(0xFF707070) }
+        spieler to SpielerPalette.getOrElse(spielerFarben[spieler]?.ordinal ?: index) { Color(0xFF707070) }
     }.toMap()
     fun spielerFarbe(spieler: SpielerId?): Color = farben[spieler]
         ?: spieler?.let { SpielerPalette[Math.floorMod(it.wert.hashCode(), SpielerPalette.size)] }
@@ -411,6 +447,11 @@ fun Spielkarte.zu3DModell(
 
     return Spielbrett3DModell(
         hexagon = hexagon,
+        wirtschaftsringe = belegung.ecken.filter { it.zustand == BauwerkZustand.INTAKT }.flatMap {
+            val besitzer = it.besitzer ?: return@flatMap emptyList()
+            wirtschaftsringe(it.position, besitzer, spielerFarbe(besitzer),
+                KartenAuswertung.einzugsFaktoren(landNachPosition.keys, gitterringe, it.position, it.typ))
+        }.gleicheListeBehalten(vorherigesModell?.wirtschaftsringe),
         himmelsausrichtung = ausrichtung,
         zeigeBearbeitungsRaster = zeigeBearbeitungsRaster,
         zeigeWasserFlaeche = !zeigeBearbeitungsRaster,
@@ -451,6 +492,8 @@ fun Spielkarte.zu3DModell(
                         spieler = eintrag.besitzer?.wert ?: "neutral",
                         gebaeude = name,
                         bauteil = eintrag.typ.zuBauteilTyp(),
+                        weitere = if (eintrag.typ.frachterLiegeplaetze > 0 && !gewaesser.hatMeereszugang(eintrag.position))
+                            listOf(SpielObjektInfoEintrag("Hafen", BINNENHAFEN_WARNUNG)) else emptyList(),
                         gebautInRunde = eintrag.gebautInRunde,
                         zustand = zustand,
                     ),
@@ -469,6 +512,7 @@ fun Spielkarte.zu3DModell(
             )
         }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.eckObjekte),
         kantenObjekte = (belegung.kanten.map { eintrag ->
+            val name = if (eintrag.position.traegtBruecke(landNachPosition.keys)) "Eisenbahnbrücke" else "Handelslinie"
             val zustand = eintrag.zustand.zuDarstellungsZustand()
             val kontrolle = handelslinienKontrolle.getValue(eintrag.position)
             val gewalthaber = kontrolle.gewalthaber
@@ -481,7 +525,7 @@ fun Spielkarte.zu3DModell(
             KantenObjektAuflage(
                 position = eintrag.position,
                 typ = SpielObjektTyp(
-                    name = "Handelslinie",
+                    name = name,
                     farbe = if (zustand == ObjektDarstellungsZustand.ZERSTOERT) {
                         ZerstoertFarbe
                     } else {
@@ -491,7 +535,7 @@ fun Spielkarte.zu3DModell(
                     zustand = zustand,
                     infos = bauwerkInfos(
                         spieler = kontrollierenderSpieler?.wert ?: "neutral",
-                        gebaeude = "Handelslinie",
+                        gebaeude = name,
                         bauteil = BauteilTyp.EISENBAHNLINIE,
                         gebautInRunde = eintrag.gebautInRunde,
                         zustand = zustand,
@@ -510,7 +554,7 @@ fun Spielkarte.zu3DModell(
             val route = kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB)
                 ?: return@mapNotNull null
             val gerichteteRoute = when (seeweg.richtung) {
-                de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B -> route
+                de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B, de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.BEIDE -> route
                 de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.B_NACH_A ->
                     route.asReversed()
             }
@@ -530,7 +574,7 @@ fun Spielkarte.zu3DModell(
                 objektId = seeweg.id,
                 bewegungsRoute = gerichteteRoute,
                 routenStart = when (seeweg.richtung) {
-                    de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B ->
+                    de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B, de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.BEIDE ->
                         seeweg.hafenA
                     de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.B_NACH_A ->
                         seeweg.hafenB
@@ -567,11 +611,6 @@ fun Spielkarte.zu3DModell(
                         infos = listOf(
                             SpielObjektInfoEintrag("Spieler", schluessel.besitzer.wert),
                             SpielObjektInfoEintrag("Truppen", ids.size.toString()),
-                            SpielObjektInfoEintrag(
-                                "Bewegung",
-                                "1 ${schluessel.typ.bewegungsRohstoff.anzeigeName()} " +
-                                    "je Truppe und Kante",
-                            ),
                         ),
                         spieler = setOf(schluessel.besitzer.wert),
                     ),
@@ -587,17 +626,8 @@ fun Spielkarte.zu3DModell(
                     ObjektDarstellungsZustand.AUSGEWAEHLT,
                 ),
             )
-        }.let(::listOfNotNull) + routenHervorhebung.map { kante ->
-            KantenObjektAuflage(
-                position = kante,
-                typ = SpielObjektTyp(
-                    name = "Frachtschiffroute",
-                    farbe = RoutenFarbe,
-                    form = SpielObjektForm.MARKIERUNG,
-                    zustand = ObjektDarstellungsZustand.AUSGEWAEHLT,
-                ),
-            )
-        }).gleicheListeBehalten(vorherigesModell?.kantenObjekte),
+        }.let(::listOfNotNull)).mitSeewegMarkierung(routenHervorhebung)
+            .gleicheListeBehalten(vorherigesModell?.kantenObjekte),
         feldObjekte = (vorkommen.map { eintrag ->
             FeldObjektAuflage(
                 position = eintrag.position.zu3DPosition(),
@@ -632,7 +662,7 @@ fun Spielkarte.zu3DModell(
             }
             val name = when (val anlage = eintrag.anlage) {
                 FeldAnlage.Geschaeftsbank -> "Geschäftsbank"
-                is FeldAnlage.Abbaueinheit -> "Abbaueinheit ${anlage.rohstoff.anzeigeName()}"
+                is FeldAnlage.Abbaueinheit -> "Abbaueinheit ${anlage.rohstoff.kartenName()}"
                 is FeldAnlage.Wirtschaftsregion ->
                     anlage.bauteil.anzeigeText.replaceFirstChar(Char::uppercase)
             }
@@ -661,7 +691,8 @@ fun Spielkarte.zu3DModell(
                         spieler = angeschlosseneSpieler.anzeigeTextOderNeutral(),
                         gebaeude = name,
                         bauteil = bauteil,
-                        ertrag = bauteil?.ertrag ?: abbauErtrag,
+                        ertrag = bauteil?.rezeptFuer(nahrungskette)?.ertrag ?: abbauErtrag,
+                        verbrauch = bauteil?.rezeptFuer(nahrungskette)?.verbrauch,
                         gebautInRunde = eintrag.gebautInRunde,
                         zustand = zustand,
                     ),
@@ -681,6 +712,10 @@ fun Spielkarte.zu3DModell(
         }.let(::listOfNotNull)).gleicheListeBehalten(vorherigesModell?.feldObjekte),
     ).let { modell -> vorherigesModell?.takeIf { modell == it } ?: modell }
 }
+
+// Bereits gebaute Schienen liegen entweder vollständig an Land oder auf einer Brücke.
+internal fun KartenKante.traegtBruecke(land: Set<KartenFeld>): Boolean =
+    angrenzendeFelder(this).none { it in land }
 
 internal fun KartenFeld.zu3DPosition(): DreieckPosition = DreieckPosition(
     zeile = zeile,
@@ -728,7 +763,7 @@ enum class KartenZielModus {
     FELD,
 }
 
-private fun EckGebaeudeTyp.anzeigeName(): String = when (this) {
+internal fun EckGebaeudeTyp.anzeigeName(): String = when (this) {
     EckGebaeudeTyp.HAUPTBAHNHOF -> "Hauptbahnhof"
     EckGebaeudeTyp.BAHNHOF -> "Bahnhof"
     EckGebaeudeTyp.GROSSBAHNHOF -> "Großbahnhof"
@@ -766,12 +801,14 @@ private fun bauwerkInfos(
     zustand: ObjektDarstellungsZustand,
     weitere: List<SpielObjektInfoEintrag> = emptyList(),
     gebautVon: String? = null,
+    verbrauch: Map<Rohstoff, Int>? = bauteil?.verbrauch,
 ): List<SpielObjektInfoEintrag> = listOf(
     SpielObjektInfoEintrag("Spieler", spieler),
     SpielObjektInfoEintrag("Gebäude", gebaeude),
     SpielObjektInfoEintrag("Kosten", bauteil?.kosten.alsRohstoffText(), bauteil?.kosten),
     SpielObjektInfoEintrag("Erträge", ertrag.alsRohstoffText()),
-    SpielObjektInfoEintrag("Verbrauch", bauteil?.verbrauch.alsRohstoffText()),
+    SpielObjektInfoEintrag("Verbrauch", if (bauteil == BauteilTyp.METZGER)
+        "1 Fleisch oder 1 Fisch je Lauf · 3 Läufe × Standortfaktor" else verbrauch.alsRohstoffText()),
     SpielObjektInfoEintrag(
         "Gebaut in Runde",
         (gebautInRunde?.toString() ?: "nicht erfasst") +
@@ -784,25 +821,12 @@ private fun Map<Rohstoff, Int>?.alsRohstoffText(): String = this
     ?.filterValues { menge -> menge != 0 }
     ?.entries
     ?.sortedBy { (rohstoff, _) -> rohstoff.ordinal }
-    ?.joinToString { (rohstoff, menge) -> "$menge × ${rohstoff.anzeigeName()}" }
+    ?.joinToString { (rohstoff, menge) -> "$menge × ${rohstoff.kartenName()}" }
     .orEmpty()
     .ifBlank { "–" }
 
 private fun Set<String>.anzeigeTextOderNeutral(): String =
     sorted().joinToString().ifBlank { "neutral" }
-
-private fun Rohstoff.anzeigeName(): String = when (this) {
-    Rohstoff.NAHRUNG -> "Nahrung"
-    Rohstoff.LEHM -> "Lehm"
-    Rohstoff.ZIEGEL -> "Ziegel"
-    Rohstoff.HOLZ -> "Holz"
-    Rohstoff.ROHOEL -> "Rohöl"
-    Rohstoff.SCHWEROEL -> "Schweröl"
-    Rohstoff.DIESEL -> "Diesel"
-    Rohstoff.KOHLE -> "Kohle"
-    Rohstoff.STAHL -> "Stahl"
-    Rohstoff.EISEN -> "Eisen"
-}
 
 private fun BauwerkZustand.zuDarstellungsZustand(): ObjektDarstellungsZustand = when (this) {
     BauwerkZustand.INTAKT -> ObjektDarstellungsZustand.INTAKT

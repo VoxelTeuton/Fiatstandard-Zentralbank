@@ -17,7 +17,7 @@ class BotBauBeschaffungTest {
         val nahrung=angrenzendeFelder(hbf).take(2).toSet()
         val kohle=angrenzendeFelder(KartenEcke(8,0)).filter { it.ecken().any { e -> e.x>8 } }.take(2).toSet()
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
-            rohstoffe=mapOf(Rohstoff.HOLZ to 5,Rohstoff.ZIEGEL to 2,Rohstoff.STAHL to 3,Rohstoff.NAHRUNG to 20,Rohstoff.KOHLE to 20)),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 5,Rohstoff.ZIEGEL to 2,Rohstoff.STAHL to 3,Rohstoff.NAHRUNG to 20,Rohstoff.KOHLE to 20)),
             Spieler(lieferant,"Lieferant",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.STAHL to 1))),
             rundenzähler=1,aktiverSpieler=bot,marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
@@ -61,7 +61,7 @@ class BotBauBeschaffungTest {
         assertNull(plan(s.copy(spieler=s.spieler.map { if(it.id==lieferant) it.copy(rohstoffe=emptyMap()) else it })))
         assertNull(plan(s.copy(spieler=s.spieler.map { if(it.id==lieferant) it.copy(steuerung=SpielerSteuerung.MENSCH) else it })))
         assertNull(plan(s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.NULL) else it })))
-        assertNull(plan(s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 3)) else it })))
+        assertNull(plan(s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 3)) else it })))
         val k=s.karte!!
         val zerstoert=k.belegung.felder.map {
             if(it.anlage==FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE)) it.copy(zustand=AnlagenZustand.ZERSTOERT) else it }

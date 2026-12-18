@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.fachlogik.auswertung
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsSeite
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegId
@@ -28,12 +30,35 @@ object AktionsMenueAuswertung {
     ): List<SpielAktion> {
         if (zustand.aktiverSpieler != spieler || spieler in zustand.ausgeschiedeneSpieler || zustand.ergebnis != null) return emptyList()
         val sortiert = ids.sorted()
+        val ziele = TruppenWege.erreichbareZiele(zustand, spieler, sortiert, abbruchPruefen)
+        val aktionen = ziele.mapNotNull { ziel ->
+            abbruchPruefen()
+            val aktion = if (sortiert.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, sortiert.single(), ziel)
+                else SpielAktion.KriegsEinheitenBewegen(spieler, sortiert, ziel)
+            if (engine is de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine ||
+                engine.pruefe(zustand, aktion).isSuccess) aktion else null
+        }
+        // Identische IDs sind kein Sortierkriterium. Große Stapel nur einmal im Speicher halten.
+        return AktionsAuswertung.sortierteKandidaten(aktionen) { aktion ->
+            AktionsAuswertung.aktionsSchluessel(if (aktion is SpielAktion.KriegsEinheitenBewegen)
+                aktion.copy(ids = emptyList()) else aktion)
+        }
+    }
+
+    /** Abwärtskompatible Antwort für Clients, die nur direkte Nachbarschritte verstehen. */
+    fun legaleEinzelschritte(
+        zustand: SpielZustand,
+        spieler: SpielerId,
+        ids: Set<String>,
+        engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine,
+    ): List<SpielAktion> {
+        if (zustand.aktiverSpieler != spieler || spieler in zustand.ausgeschiedeneSpieler || zustand.ergebnis != null) return emptyList()
+        val sortiert = ids.sorted()
         val ziele = bewegungsZiele(zustand, ids)
         if (ziele.isEmpty()) return emptyList()
         val pruefeAuswahl = (engine as? de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine)
             ?.bewegungsPruefer(zustand, spieler, sortiert)
         return ziele.mapNotNull { ziel ->
-            abbruchPruefen()
             val aktion = if (sortiert.size == 1) SpielAktion.KriegsEinheitBewegen(spieler, sortiert.single(), ziel)
                 else SpielAktion.KriegsEinheitenBewegen(spieler, sortiert, ziel)
             val ergebnis = if (pruefeAuswahl != null) pruefeAuswahl(ziel) else engine.pruefe(zustand, aktion)
@@ -46,7 +71,7 @@ object AktionsMenueAuswertung {
         if (spieler in zustand.ausgeschiedeneSpieler || zustand.ergebnis != null) return null
         val zug = zustand.zugStatus ?: return null
         if (zug.spieler != spieler) return null
-        val epizug = zustand.spielabschnitt == Spielabschnitt.REGULAER && zug.phase == ZugPhase.Epizug
+        val epizug = zustand.spielabschnitt == Spielabschnitt.REGULAER && zug.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug)
         val andere = zustand.spieler.count { it.id != spieler && it.id !in zustand.ausgeschiedeneSpieler }
         val eigeneEinheiten = zustand.karte?.belegung?.kriegseinheiten?.count { it.besitzer == spieler } ?: 0
         val eigeneAnleihen = zustand.spieler.firstOrNull { it.id == spieler }?.anleihen?.size ?: 0
@@ -82,7 +107,7 @@ object AktionsMenueAuswertung {
     fun bewegungsZiele(zustand: SpielZustand, ids: Set<String>): List<KartenKante> {
         val spieler = zustand.aktiverSpieler ?: return emptyList()
         val karte = zustand.karte ?: return emptyList()
-        if (zustand.zugStatus?.phase != ZugPhase.Epizug || ids.isEmpty()) return emptyList()
+        if (zustand.zugStatus?.phase !in listOf(ZugPhase.Epizug, ZugPhase.Zug) || ids.isEmpty()) return emptyList()
         val einheiten = karte.belegung.kriegseinheitenNachId
         val erste = einheiten[ids.first()] ?: return emptyList()
         for (id in ids) {
@@ -93,7 +118,7 @@ object AktionsMenueAuswertung {
     }
 
     private fun konfliktEintraege(zustand: SpielZustand, spieler: SpielerId, phase: ZugPhase) = buildList {
-        if (phase != ZugPhase.Epizug) return@buildList
+        if (phase !in listOf(ZugPhase.Epizug, ZugPhase.Zug)) return@buildList
         zustand.spieler.asSequence().filter { it.id != spieler && it.id !in zustand.ausgeschiedeneSpieler }
             .filterNot { ziel -> zustand.konflikte.any { it.betrifft(spieler, ziel.id) } }
             .sortedBy { it.name }.forEach { ziel ->
@@ -105,7 +130,7 @@ object AktionsMenueAuswertung {
     }
 
     private fun diplomatieEintraege(zustand: SpielZustand, spieler: SpielerId, phase: ZugPhase) = buildList {
-        if (phase != ZugPhase.Epizug) return@buildList
+        if (phase !in listOf(ZugPhase.Epizug, ZugPhase.Zug)) return@buildList
         zustand.friedensvertraege.asSequence()
             .filter { it.abgeschlossenInRunde == null && spieler in it.beteiligteSpieler && spieler !in it.angenommenVon }
             .sortedBy { it.id.wert }.forEach { vertrag ->
@@ -113,7 +138,7 @@ object AktionsMenueAuswertung {
             }
         zustand.konflikte.asSequence().sortedBy { it.id.wert }.forEach { krieg ->
             if (spieler !in krieg.teilnehmer) {
-                KriegsSeite.entries.forEach { seite ->
+                KriegsSeite.entries.filter { krieg.gesperrtBis(spieler, it, zustand.rundenzähler) == null }.forEach { seite ->
                     add(AktionsMenueEintrag("allianz:${krieg.id.wert}:$seite", AktionsMenueAktion.ALLIANZ_BEITRETEN, "Allianz beitreten: ${krieg.id.wert} ($seite)", konflikt = krieg.id, seite = seite))
                 }
             } else {
@@ -129,7 +154,7 @@ object AktionsMenueAuswertung {
     }
 
     private fun truppenEintraege(zustand: SpielZustand, spieler: SpielerId, phase: ZugPhase): List<AktionsMenueEintrag> {
-        if (phase != ZugPhase.Epizug) return emptyList()
+        if (phase !in listOf(ZugPhase.Epizug, ZugPhase.Zug)) return emptyList()
         return zustand.karte?.belegung?.kriegseinheiten.orEmpty().asSequence()
             .filter { it.besitzer == spieler }.groupBy { it.typ to it.position }.entries
             .sortedWith(compareBy({ it.key.first.name }, { it.key.second.anfang.y }, { it.key.second.anfang.x }, { it.key.second.ende.y }, { it.key.second.ende.x }))
@@ -139,15 +164,21 @@ object AktionsMenueAuswertung {
             }.toList()
     }
 
+    private fun verarbeitungsEintrag(feld: KartenFeld, zutat: Rohstoff?) = AktionsMenueEintrag(
+        "verarbeitung:$feld" + (zutat?.let { ":$it" } ?: ""),
+        AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN,
+        zutat?.let { "${it.name.lowercase().replaceFirstChar(Char::uppercase)} zu Nahrung" } ?: "Verarbeitung ausführen",
+        feld = feld, zutat = zutat,
+    )
+
     private fun zugEintraege(zustand: SpielZustand, spieler: SpielerId): List<AktionsMenueEintrag> {
         val zug = zustand.zugStatus ?: return emptyList()
         if (zug.spieler != spieler) return emptyList()
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) return emptyList()
-        if (zug.phase == ZugPhase.Epizug) return buildList {
+        if (zug.phase in listOf(ZugPhase.Epizug, ZugPhase.Zug)) return buildList {
             AktionsAuswertung.erlaubteAktionenVomTyp(zustand, spieler, SpielAktion.VerarbeitungAusfuehren::class)
                 .aktionen.filterIsInstance<SpielAktion.VerarbeitungAusfuehren>().forEach {
-                    add(AktionsMenueEintrag("verarbeitung:${it.feld}", AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN,
-                        "Verarbeitung ausführen", feld = it.feld))
+                    add(verarbeitungsEintrag(it.feld, it.zutat))
                 }
             if (ZugAuswertung.kannZugBeenden(zustand)) {
                 add(AktionsMenueEintrag("zug-ende", AktionsMenueAktion.ZUG_BEENDEN, "Zug beenden"))
@@ -157,7 +188,7 @@ object AktionsMenueAuswertung {
         return buildList {
             ProzugAuswertung.plan(zustand)?.produktionsStandorte.orEmpty()
                 .filter { it.verbleibendeLaeufe > 0 && it.mitBestandMoeglicheLaeufe > 0 }.forEach { standort ->
-                    add(AktionsMenueEintrag("verarbeitung:${standort.standort.feld}", AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN, "Verarbeitung ausführen", feld = standort.standort.feld))
+                    add(verarbeitungsEintrag(standort.standort.feld, standort.zutat))
                 }
             zug.prozug.verwaltungsVerpflichtungen.filter { it.id !in zug.prozug.versorgteStandorte }.forEach { verpflichtung ->
                 add(AktionsMenueEintrag("versorgung:${verpflichtung.id.ecke}", AktionsMenueAktion.VERWALTUNGSSTANDORT_VERSORGEN, "Verwaltungsstandort versorgen", ecke = verpflichtung.id.ecke))
@@ -182,7 +213,7 @@ object AktionsMenueAuswertung {
             AktionsMenueAktion.ALLIANZ_BEITRETEN -> if (eintrag.konflikt != null && eintrag.seite != null) SpielAktion.KriegsAllianzBeitreten(spieler, eintrag.konflikt, eintrag.seite) else null
             AktionsMenueAktion.FRIEDENSVERTRAG_ANNEHMEN -> eintrag.vertrag?.let { SpielAktion.FriedensvertragAnnehmen(spieler, de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId(it)) }
             AktionsMenueAktion.PROZUG_BEGINNEN -> SpielAktion.ProzugBeginnen(zug.zugId)
-            AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN -> eintrag.feld?.let { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it) }
+            AktionsMenueAktion.VERARBEITUNG_AUSFUEHREN -> eintrag.feld?.let { SpielAktion.VerarbeitungAusfuehren(zug.zugId, it, zutat = eintrag.zutat) }
             AktionsMenueAktion.VERWALTUNGSSTANDORT_VERSORGEN -> eintrag.ecke?.let { SpielAktion.VerwaltungsstandortVersorgen(zug.zugId, it) }
             AktionsMenueAktion.VERBINDLICHKEIT_BEGLLEICHEN -> eintrag.verbindlichkeit?.let { SpielAktion.VerbindlichkeitBegleichen(zug.zugId, it) }
             AktionsMenueAktion.PROZUG_ABSCHLIESSEN -> SpielAktion.ProzugAbschliessen(zug.zugId)
@@ -198,4 +229,4 @@ enum class AktionsMenueBereich { KONFLIKT, DIPLOMATIE, TRUPPEN, HANDEL, ANLEIHEN
 data class AktionsMenueUebersicht(val spieler: SpielerId, val phase: ZugPhase, val bereiche: List<AktionsMenueBereichStatus>)
 data class AktionsMenueBereichStatus(val bereich: AktionsMenueBereich, val verfuegbar: Boolean, val anzahl: Int?)
 enum class AktionsMenueAktion { KRIEG_ERKLAEREN, KAPITULIEREN, WAFFENSTILLSTAND_ANBIETEN, WAFFENSTILLSTAND_ANNEHMEN, UNABHAENGIGER_FRIEDEN, ALLIANZ_BEITRETEN, FRIEDENSVERTRAG_ANNEHMEN, TRUPPENSTAPEL_AUSWAEHLEN, TRUPPEN_BEWEGEN, PROZUG_BEGINNEN, VERARBEITUNG_AUSFUEHREN, VERWALTUNGSSTANDORT_VERSORGEN, VERBINDLICHKEIT_BEGLLEICHEN, PROZUG_ABSCHLIESSEN, ZAHLUNGSUNFAEHIGKEIT_FESTSTELLEN, ZUG_BEENDEN }
-data class AktionsMenueEintrag(val id: String, val aktion: AktionsMenueAktion, val titel: String, val zielSpieler: SpielerId? = null, val konflikt: KriegId? = null, val vertrag: String? = null, val seite: KriegsSeite? = null, val einheitenIds: List<String> = emptyList(), val feld: de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld? = null, val ecke: de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke? = null, val verbindlichkeit: de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitId? = null)
+data class AktionsMenueEintrag(val id: String, val aktion: AktionsMenueAktion, val titel: String, val zielSpieler: SpielerId? = null, val konflikt: KriegId? = null, val vertrag: String? = null, val seite: KriegsSeite? = null, val einheitenIds: List<String> = emptyList(), val feld: de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld? = null, val ecke: de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke? = null, val verbindlichkeit: de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitId? = null, val zutat: Rohstoff? = null)

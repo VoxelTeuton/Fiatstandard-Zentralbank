@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rohstoffIconPfad
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
@@ -127,12 +129,14 @@ private fun AussenhandelsbilanzDiagramm(spiel: Spiel) {
     val legende = rohstoffe.map { rohstoff ->
         DiagrammLegendenEintrag(
             id = "aussenhandel-rohstoff:${rohstoff.name}",
+            symbol = rohstoff.rohstoffIconPfad(),
             bezeichnung = rohstoff.str,
             farbe = rohstoff.farbe,
         )
     } + DiagrammLegendenEintrag(
         id = "aussenhandel-gesamt",
         bezeichnung = "Alle (Summe)",
+        symbol = R.drawable.foreign,
         farbe = aussenhandelGesamtFarbe,
     )
     val legendenStatus = rememberDiagrammLegendenStatus(legende)
@@ -144,7 +148,7 @@ private fun AussenhandelsbilanzDiagramm(spiel: Spiel) {
             }
         }
 
-        BilanzEinheit.STUECK -> spiel.aussenhandelsbilanzStueckNachRohstoff
+        BilanzEinheit.STUECK -> spiel.aussenhandelsbilanzStueckNachRohstoff.stueckJeRunde()
     }
 
     val gesamtWerte = if (einheit == BilanzEinheit.PREIS) {
@@ -240,7 +244,7 @@ private fun AussenhandelsbilanzDiagramm(spiel: Spiel) {
             Text(
                 text = when (einheit) {
                     BilanzEinheit.PREIS -> "Außenhandelsbilanz (kumuliert)"
-                    BilanzEinheit.STUECK -> "Außenmengenbilanz (kumuliert)"
+                    BilanzEinheit.STUECK -> "Außenmengenbilanz je Runde"
                 },
                 fontSize = 24.sp,
                 modifier = ModiPad5,
@@ -331,7 +335,7 @@ private fun HafenPreisKarte(
                 ) {
                     Text(text = ausgewählterTarif.bezeichnung, modifier = ModiPad5)
                 }
-                DropdownMenu(
+                SpielAuswahlmenue(
                     expanded = tarifAuswahlOffen,
                     onDismissRequest = { tarifAuswahlOffen = false },
                 ) {
@@ -451,3 +455,9 @@ private fun EigenerHafenpreis(stand: SpielZustand, rohstoff: Rohstoffe) {
 private fun PreviewAussenhandel() {
     zeigeAussenhandel(TestSpiel)
 }
+
+internal fun List<Map<Rohstoffe, Int>>.stueckJeRunde(): List<Map<Rohstoffe, Int>> =
+    mapIndexed { index, stand ->
+        val vorher = getOrNull(index - 1).orEmpty()
+        Rohstoffe.entries.associateWith { ware -> stand.getOrDefault(ware, 0) - vorher.getOrDefault(ware, 0) }
+    }

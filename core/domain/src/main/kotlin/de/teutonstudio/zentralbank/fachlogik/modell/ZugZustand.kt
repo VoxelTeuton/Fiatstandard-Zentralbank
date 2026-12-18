@@ -1,9 +1,15 @@
 package de.teutonstudio.zentralbank.fachlogik.modell
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface ZugPhase {
+    @Serializable
+    data object Zug : ZugPhase
+
+    // Nur zur Rekonstruktion historischer Spielstände.
     @Serializable
     data object Prozug : ZugPhase
 
@@ -67,6 +73,9 @@ data class FaelligeVerbindlichkeit(
 data class ProduktionsBuchung(
     val standort: ProduktionsStandortId,
     val laeufe: Int,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val zutat: Rohstoff? = null,
 )
 
 @Serializable

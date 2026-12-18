@@ -23,7 +23,7 @@ internal fun Wertetabelle(
 ) {
     var offen by rememberSaveable(titel) { mutableStateOf(false) }
     TextButton(onClick = { offen = true }, enabled = anzahl > 0 && reihen.isNotEmpty()) {
-        Text("Wertetabelle · ${reihen.size} Reihen")
+        Text(if (reihen.size == 1) "Wertetabelle · 1 Reihe" else "Wertetabelle · ${reihen.size} Reihen")
     }
     if (!offen) return
     SpielVollbildDialog(titel, { offen = false }, darstellung = Darstellung.TABELLE, rueckweg = "Zum Diagramm") {

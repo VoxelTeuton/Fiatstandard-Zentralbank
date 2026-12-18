@@ -17,7 +17,7 @@ class BotStartKohleDeckungTest {
         val hex=KartenHexagon(radius=7)
         val ausstattung=mapOf(BauteilTyp.HAUPTBAHNHOF to 1,BauteilTyp.BAHNHOF to 1,BauteilTyp.EISENBAHNLINIE to 6,BauteilTyp.VIEHHOF to 1)
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 4,Rohstoff.NAHRUNG to 10,Rohstoff.KOHLE to 10)),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 4,Rohstoff.NAHRUNG to 10,Rohstoff.KOHLE to 10)),
             Spieler(mensch,"Mensch",rohstoffe=mapOf(Rohstoff.NAHRUNG to 10,Rohstoff.KOHLE to 10))),
             spielabschnitt=Spielabschnitt.RUNDE_NULL,rundeNullRestbestand=mapOf(bot to ausstattung,mensch to ausstattung),
             karte=Spielkarte(formatVersion=4,id="kohlezukunft",name="Kohlezukunft",hexagon=hex,

@@ -7254,22 +7254,6 @@
       "position": {
         "zeile": -1,
         "spalte": -22,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -22,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -21,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -7726,14 +7710,6 @@
       "position": {
         "zeile": 0,
         "spalte": -19,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -15,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -8199,6 +8175,14 @@
         "zeile": 1,
         "spalte": -17,
         "haelfte": "OBEN"
+      },
+      "gelaende": "EBENE"
+    },
+    {
+      "position": {
+        "zeile": 1,
+        "spalte": -15,
+        "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
     },

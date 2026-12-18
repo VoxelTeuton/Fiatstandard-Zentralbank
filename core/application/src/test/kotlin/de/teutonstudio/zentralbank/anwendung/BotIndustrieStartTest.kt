@@ -17,7 +17,7 @@ class BotIndustrieStartTest {
     private fun start(): SpielZustand {
         val hex=KartenHexagon(radius=6)
         return SpielZustand(spieler=listOf(Spieler(bot,"Industrie",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
-            rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 3,Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 6,Rohstoff.LEHM to 6)),
+            rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 3,Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 6,Rohstoff.LEHM to 6)),
             Spieler(partner,"Lieferant",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(100),
                 rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 6))),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
@@ -29,7 +29,8 @@ class BotIndustrieStartTest {
                     else -> GelaendeTyp.GEBIRGE
                 }) },vorkommen=listOf(eigen[2],andere[1]).map { RohstoffVorkommen(it,VorkommensArt.KOHLE) },
                 belegung=KartenBelegung(ecken=listOf(EckBelegung(ort,EckGebaeudeTyp.HAUPTBAHNHOF,bot),EckBelegung(fremd,EckGebaeudeTyp.HAUPTBAHNHOF,partner)),
-                    felder=listOf(FeldBelegung(andere[0],FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF)),
+                    felder=listOf(FeldBelegung(eigen[4],FeldAnlage.Wirtschaftsregion(BauteilTyp.SCHREINER)),
+                        FeldBelegung(andere[0],FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF)),
                         FeldBelegung(andere[1],FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE))))))
     }
     private fun plan(s: SpielZustand)=BotIndustrieStartPlaner().planen(s,bot,BotAktionsAuswahl.erlaubteAktionen(s,bot))
@@ -81,10 +82,10 @@ class BotIndustrieStartTest {
         val s=start(); val k=s.karte!!
         val stand=s.copy(karte=k.copy(belegung=k.belegung.copy(felder=emptyList())),
             spieler=s.spieler.map { if(it.id==partner) it.copy(rohstoffe=mapOf(Rohstoff.NAHRUNG to 4,
-                Rohstoff.KOHLE to 3,Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 8)) else it })
+                Rohstoff.KOHLE to 3,Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 8)) else it })
         val reserve=BotStrategie().reserve(stand,partner)
-        assertEquals(6,reserve[Rohstoff.HOLZ]); assertEquals(4,reserve[Rohstoff.ZIEGEL])
-        val angebot=HandelsAngebot(HandelsAngebotId(1),bot,partner,geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 3),
+        assertEquals(6,reserve[Rohstoff.BRETTER]); assertEquals(4,reserve[Rohstoff.ZIEGEL])
+        val angebot=HandelsAngebot(HandelsAngebotId(1),bot,partner,geforderteRohstoffe=mapOf(Rohstoff.BRETTER to 3),
             angebotenerGeldbetrag=Geld.mark(15),erstelltInZug=1,erstelltInRunde=1)
         val anfrage=stand.copy(handelsAngebote=listOf(angebot),naechsteAngebotsNummer=2)
         assertNull(BotStrategie().entscheiden(anfrage,partner,listOf(SpielAktion.HandelsangebotAnnehmen(partner,angebot.id))))

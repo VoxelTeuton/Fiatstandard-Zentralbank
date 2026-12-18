@@ -13,7 +13,7 @@ class BotAkuterGeldkaufTest {
     private fun start(): SpielZustand {
         val hex=KartenHexagon(radius=5)
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,geldkonto=Geld.mark(2),
-            rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 1,Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)),
+            rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 1,Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)),
             Spieler(lieferant,"Lieferant",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 5))),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Prozug),
             marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },

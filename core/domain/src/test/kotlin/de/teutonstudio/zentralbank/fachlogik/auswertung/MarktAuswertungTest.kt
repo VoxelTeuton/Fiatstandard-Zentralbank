@@ -20,7 +20,7 @@ class MarktAuswertungTest {
             ),
         ),
         marktpreise = mapOf(
-            Rohstoff.HOLZ to Geld.mark(1),
+            Rohstoff.BRETTER to Geld.mark(1),
             Rohstoff.ZIEGEL to Geld.mark(2),
             Rohstoff.STAHL to Geld.mark(3),
         ),
@@ -28,8 +28,25 @@ class MarktAuswertungTest {
 
     @Test
     fun ermitteltAktuellenPreisUndVerwendetNullFuerFehlendenPreis() {
-        assertEquals(Geld.mark(1), MarktAuswertung.aktuellerPreis(zustand, Rohstoff.HOLZ))
+        assertEquals(Geld.mark(1), MarktAuswertung.aktuellerPreis(zustand, Rohstoff.BRETTER))
         assertEquals(null, MarktAuswertung.aktuellerPreis(zustand, Rohstoff.KOHLE))
+    }
+
+    @Test
+    fun lagerwertSummiertDieMengenZumJeweiligenMarktpreisInCent() {
+        val preise = mapOf(Rohstoff.BRETTER to Geld.cent(125), Rohstoff.STAHL to Geld.cent(302))
+        val waren = mapOf(Rohstoff.BRETTER to 3, Rohstoff.STAHL to 2, Rohstoff.KOHLE to 0)
+        assertEquals(SachwertBewertung(Geld.cent(979), emptySet()), MarktAuswertung.lagerBewertung(waren, preise))
+        assertEquals(SachwertBewertung(Geld.NULL, emptySet()), MarktAuswertung.lagerBewertung(emptyMap(), preise))
+    }
+
+    @Test
+    fun lagerwertKennzeichnetFehlendeUndNochNichtFestgestelltePreise() {
+        val waren = mapOf(Rohstoff.BRETTER to 4, Rohstoff.STAHL to 1, Rohstoff.KOHLE to 2)
+        val preise = mapOf(Rohstoff.BRETTER to Geld.cent(251), Rohstoff.KOHLE to Geld.NULL)
+        assertEquals(SachwertBewertung(Geld.cent(1004), setOf(Rohstoff.STAHL, Rohstoff.KOHLE)),
+            MarktAuswertung.lagerBewertung(waren, preise))
+        assertEquals(SachwertBewertung(Geld.NULL, waren.keys), MarktAuswertung.lagerBewertung(waren, emptyMap()))
     }
 
     @Test

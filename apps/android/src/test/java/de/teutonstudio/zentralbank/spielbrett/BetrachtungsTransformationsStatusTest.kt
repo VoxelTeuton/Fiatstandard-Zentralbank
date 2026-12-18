@@ -1,10 +1,43 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BetrachtungsTransformationsStatusTest {
+    @Test
+    fun `Draufsicht bleibt senkrecht und Ziehen folgt den gedrehten Bildschirmachsen`() {
+        val status = BetrachtungsTransformationsStatus(BetrachtungsTransformation(neigungGrad = 90f))
+
+        status.zoome(2f)
+        status.dreheUmFokus(azimutDeltaGrad = 90f, neigungsDeltaGrad = -30f)
+        status.verschiebeDurchBildschirmgeste(12f, -6f, .5f)
+
+        assertEquals(2f, status.zoom, .0001f)
+        assertEquals(90f, status.azimutGrad, .0001f)
+        assertEquals(90f, status.neigungGrad, .0001f)
+        assertEquals(3f, status.fokusX, .0001f)
+        assertEquals(6f, status.fokusZ, .0001f)
+        assertEquals(status.transformation, BetrachtungsTransformationsStatus(status.transformation).transformation)
+    }
+
+    @Test
+    fun `Rastwinkel nimmt auch am Nulldurchgang den kuerzesten Weg`() {
+        assertEquals(0f, rastwinkel(7.49f), .0001f)
+        assertEquals(15f, rastwinkel(7.51f), .0001f)
+        assertEquals(-15f, rastwinkel(-11f), .0001f)
+        assertEquals(345f, rastwinkel(352.4f), .0001f)
+        assertEquals(360f, rastwinkel(352.6f), .0001f)
+    }
+
+    @Test
+    fun `Fingerachse erfasst Drehsinn unabhaengig vom Zoom und vom Winkelsprung bei 180 Grad`() {
+        assertEquals(90f, drehwinkel(Offset(1f, 0f), Offset(0f, 2f)), .001f)
+        assertEquals(0f, drehwinkel(Offset(-1f, 1f), Offset(-3f, 3f)), .001f)
+        assertEquals(-11.421f, drehwinkel(Offset(-10f, -1f), Offset(-10f, 1f)), .001f)
+    }
+
     @Test
     fun `Zoom wird multipliziert und auf gueltigen Bereich begrenzt`() {
         val status = BetrachtungsTransformationsStatus()

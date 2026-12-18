@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -182,7 +183,7 @@ private fun RegelwerkLesen(dokument: RegelwerkDatei, kennung: String, modifier: 
             TextButton(onClick = { springen(RegelwerkZiel(seite + 1, 0f)) }, enabled = seite < index.seiten.lastIndex) { Text("Nächste") }
         }
     }
-    if (inhaltOffen) AlertDialog(
+    if (inhaltOffen) SpielHinweis(
         onDismissRequest = { inhaltOffen = false },
         title = { Text("Inhaltsauswahl") },
         text = {

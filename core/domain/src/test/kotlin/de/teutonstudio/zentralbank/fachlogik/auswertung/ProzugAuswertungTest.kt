@@ -62,7 +62,7 @@ class ProzugAuswertungTest {
         val zweiter = verpflichtung.copy(
             id = VerwaltungsVerpflichtungId(7L, KartenEcke(3, 5)),
             bedarf = mapOf(Rohstoff.NAHRUNG to 1),
-            auszahlbarerErtrag = mapOf(Rohstoff.HOLZ to 2),
+            auszahlbarerErtrag = mapOf(Rohstoff.BRETTER to 2),
         )
         val plan = requireNotNull(ProzugAuswertung.plan(zustand(
             rohstoffe = mapOf(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 1),
@@ -76,7 +76,7 @@ class ProzugAuswertungTest {
         assertTrue(voll.ausfuehrbar)
         assertEquals(setOf(verpflichtung.id, zweiter.id), voll.versorgteStandorte)
         assertEquals(3, voll.ausgaben[Rohstoff.NAHRUNG])
-        assertEquals(2, voll.restbestand[Rohstoff.HOLZ])
+        assertEquals(2, voll.restbestand[Rohstoff.BRETTER])
     }
 
     @Test

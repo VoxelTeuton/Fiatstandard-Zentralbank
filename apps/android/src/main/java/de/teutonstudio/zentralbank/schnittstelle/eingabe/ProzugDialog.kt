@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -41,7 +42,7 @@ fun ProzugDialog(
     var ausgewaehlt by remember(zustand.zugId, zustand.varianten) {
         mutableStateOf(vorauswahl)
     }
-    AlertDialog(
+    SpielHinweis(
         onDismissRequest = {},
         properties = DialogProperties(
             dismissOnBackPress = false,
@@ -114,7 +115,7 @@ fun ProzugInhalt(
                             Text("Fehlende Rohstoffe", fontWeight = FontWeight.SemiBold)
                             auswahl.fehlendeRohstoffe.forEach { (rohstoff, menge) ->
                                 TextButton(onClick = { onFehlendenRohstoffKaufen(rohstoff, menge) }) {
-                                    Text("$menge ${rohstoff.name.lowercase()} kaufen")
+                                    Text("$menge ${rohstoff.zuRohstoffe().str} kaufen")
                                 }
                             }
                         }

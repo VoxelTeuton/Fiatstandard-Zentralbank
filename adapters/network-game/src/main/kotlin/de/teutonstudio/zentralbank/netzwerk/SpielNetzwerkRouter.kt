@@ -79,7 +79,10 @@ class SpielNetzwerkRouter(
                 teile.take(3) == listOf("api", "v1", "games") && teile[4] == "movement-options" -> runBlocking {
                 val id = freigegebeneSpielId(teile[3])
                 val dto = json.decodeFromString<de.teutonstudio.zentralbank.protokoll.BewegungsZieleAnfrageDto>(anfrage.inhalt)
-                jsonAntwort(200, json.encodeToString(dienst.bewegungsZiele(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto)))
+                jsonAntwort(200, json.encodeToString(dienst.bewegungsZiele(id, bearer(anfrage),
+                    queryParameter(anfrage.pfad, "spieler"), dto,
+                    mitReichweite = queryParameter(anfrage.pfad, "reichweite") == "1",
+                    kostenziel = queryParameter(anfrage.pfad, "kostenziel")?.let { json.decodeFromString(it) })))
             }
 
             methode == "POST" && teile.size == 5 &&
@@ -96,6 +99,13 @@ class SpielNetzwerkRouter(
                 val id = freigegebeneSpielId(teile[3])
                 jsonAntwort(200, json.encodeToString(
                     dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"),
+                        mitRundenwerten = queryParameter(anfrage.pfad, "rundenwerte") == "1",
+                        mitLagerplan = queryParameter(anfrage.pfad, "lagerplan") == "1",
+                        mitKapitalverlauf = queryParameter(anfrage.pfad, "kapital") == "1",
+                        mitZwischenpreisen = queryParameter(anfrage.pfad, "zwischenpreise") == "1",
+                        mitBankdetails = queryParameter(anfrage.pfad, "bankdetails") == "1",
+                        mitMilitaer = queryParameter(anfrage.pfad, "militaer") == "1",
+                        mitPlanVerlauf = queryParameter(anfrage.pfad, "planVerlauf") == "1",
                         mitRohstoffPlan = queryParameter(anfrage.pfad, "rohstoffPlan") == "1"),
                 ))
             }
@@ -136,6 +146,13 @@ class SpielNetzwerkRouter(
                 val dto = json.decodeFromString<PlanAendernAnfrageDto>(anfrage.inhalt)
                 jsonAntwort(200, json.encodeToString(dienst.planAendern(
                     id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto,
+                    mitRundenwerten = queryParameter(anfrage.pfad, "rundenwerte") == "1",
+                    mitLagerplan = queryParameter(anfrage.pfad, "lagerplan") == "1",
+                    mitKapitalverlauf = queryParameter(anfrage.pfad, "kapital") == "1",
+                    mitZwischenpreisen = queryParameter(anfrage.pfad, "zwischenpreise") == "1",
+                    mitBankdetails = queryParameter(anfrage.pfad, "bankdetails") == "1",
+                    mitMilitaer = queryParameter(anfrage.pfad, "militaer") == "1",
+                    mitPlanVerlauf = queryParameter(anfrage.pfad, "planVerlauf") == "1",
                     mitRohstoffPlan = queryParameter(anfrage.pfad, "rohstoffPlan") == "1",
                 )))
             }

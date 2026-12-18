@@ -18,17 +18,19 @@ data class SpielVorlage(
         BauteilTyp.HAUPTBAHNHOF to 1,
         BauteilTyp.EISENBAHNLINIE to 9,
     ),
-    val freieWirtschaftseinheiten: Int = 3,
+    val freieWirtschaftseinheiten: Int = SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN,
     val leitzins: Basispunkte = Basispunkte.prozent(2),
     val warenkorb: Map<Rohstoff, Int> = Rohstoff.entries.associateWith { 1 },
     val ereignismodulAktiv: Boolean = false,
 )
 
 object SpielVorlagen {
+    const val FREIE_WIRTSCHAFTSEINHEITEN = 5
+
     val FREIER_AUFBAU = SpielVorlage(
         id = "freier-aufbau",
         name = "Freier Aufbau",
-        beschreibung = "Freie Wahl der drei Wirtschaftseinheiten in Runde 0.",
+        beschreibung = "Freie Wahl der fünf Wirtschaftseinheiten in Runde 0.",
         kartenVorlagenId = "vorlage-eurasien-afrika-3-mittel",
     )
     val HANDEL_UND_VERSORGUNG = SpielVorlage(

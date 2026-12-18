@@ -3,6 +3,9 @@ package de.teutonstudio.zentralbank.fachlogik.regelwerk
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
+import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
+import de.teutonstudio.zentralbank.fachlogik.auswertung.RundenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.fortschreibenBis
@@ -73,11 +76,45 @@ internal object PartieRegelwerk {
             rundenzähler = neueRunde,
             aussenhandelsHistorie = zustand.aussenhandelsHistorie.fortschreibenBis(neueRunde),
             zugStatus = if (warAktiv) {
-                naechster?.let { spieler -> ZugStatus(neueZugId, spieler, ZugPhase.Prozug) }
+                naechster?.let { spieler -> ZugStatus(neueZugId, spieler, if (zustand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug) }
             } else {
                 zustand.zugStatus
             },
         )
+    }
+
+    fun alleinWeiterspielen(stand: SpielZustand, gleitendeInflation: Boolean): SpielZustand {
+        val sieger = requireNotNull(stand.ergebnis?.gewinner) { "Die Partie hat keinen Sieger." }
+        require(stand.spieler.singleOrNull { it.id !in stand.ausgeschiedeneSpieler }?.id == sieger)
+        // Hat der Sieger in der Schlussrunde schon gespielt, beginnt seine nächste Runde.
+        val sitz = stand.spieler.indexOfFirst { it.id == sieger }
+        val gespielt = stand.preisHistorie.any {
+            it.zeitpunkt.runde == stand.rundenzähler && it.zeitpunkt.spielerSitz == sitz
+        }
+        val runde = if (gespielt) Math.incrementExact(stand.rundenzähler) else stand.rundenzähler
+        val zugId = Math.incrementExact(maxOf(
+            stand.preisHistorie.maxOfOrNull { it.zeitpunkt.zugId } ?: 0L,
+            stand.handelsbelege.maxOfOrNull { it.zug } ?: 0L,
+            (stand.rundenzähler.toLong() + 1) * stand.spieler.size,
+        ))
+        fun status(alt: HandelsAngebotStatus) =
+            if (alt == HandelsAngebotStatus.OFFEN) HandelsAngebotStatus.ABGELAUFEN else alt
+        val neu = stand.copy(
+            alleinspiel = true, ergebnis = null, aktiverSpieler = sieger, rundenzähler = runde,
+            zugStatus = ZugStatus(zugId, sieger, if (stand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug),
+            spieler = stand.spieler.map { if (it.id == sieger) it.copy(steuerung = SpielerSteuerung.MENSCH) else it },
+            zugHandel = emptyMap(), entwurf = null,
+            handelsAngebote = stand.handelsAngebote.map { it.copy(status = status(it.status)) },
+            anleihenAngebote = stand.anleihenAngebote.map { it.copy(status = status(it.status)) },
+            aussenhandelsHistorie = stand.aussenhandelsHistorie.fortschreibenBis(runde),
+        )
+        // Ausscheiden kann den Rundenwechsel vor der Preisfeststellung unterbrechen.
+        if (stand.rundenwerte.lastOrNull()?.runde == runde) return neu
+        // Alte Solokopien haben diesen Wechsel ohne eigenes RundeBegonnen gespeichert.
+        val werte = RundenAuswertung.naechsteRundenwerte(neu, gleitendeInflation)
+        return SpielRegelwerk.wendeAn(neu, SpielEreignis.RundeBegonnen(
+            runde, werte.marktpreise, werte.leitzins, werte.preisinflation,
+        )).getOrThrow()
     }
 
     fun partieBeenden(

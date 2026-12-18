@@ -28,6 +28,9 @@ data class Spielbrett3DModell(
     val zeigeWasserFlaeche: Boolean = true,
     val unbegrenztesBearbeitungsRaster: Boolean = false,
     val himmelsausrichtung: KartenAusrichtung = KartenAusrichtung(),
+    val wirtschaftsringe: List<Wirtschaftsring> = emptyList(),
+    /** Auch ohne ein gerade auf dieser Strecke fahrendes Modell sichtbar. */
+    val weitereFrachtpfade: List<Frachtpfad> = emptyList(),
 ) {
     init {
         auflagen.forEach { auflage ->
@@ -153,6 +156,9 @@ data class EckObjektAuflage(
 )
 
 @Immutable
+data class SeewegMarkierung(val farbe: Color, val insel: DreieckPosition? = null)
+
+@Immutable
 data class KantenObjektAuflage(
     val position: KartenKante,
     val typ: SpielObjektTyp,
@@ -160,6 +166,9 @@ data class KantenObjektAuflage(
     val objektIds: List<String> = emptyList(),
     val bewegungsRoute: List<KartenKante> = emptyList(),
     val routenStart: KartenEcke? = null,
+    /** Vorschau einer unzulässigen Kante, einschließlich Schienen und Schwellen. */
+    val einfarbigesGleis: Boolean = false,
+    val seewegMarkierung: SeewegMarkierung? = null,
 )
 
 @Immutable

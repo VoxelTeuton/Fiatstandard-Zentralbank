@@ -13,8 +13,8 @@ class BotWarentauschTest {
     private fun start(): SpielZustand {
         val hex=KartenHexagon(radius=6)
         return SpielZustand(spieler=listOf(
-            Spieler(anna,"Anna",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 1,Rohstoff.LEHM to 4,Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)),
-            Spieler(bert,"Bert",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 5,Rohstoff.HOLZ to 3))),
+            Spieler(anna,"Anna",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 1,Rohstoff.LEHM to 4,Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)),
+            Spieler(bert,"Bert",steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.NAHRUNG to 3,Rohstoff.KOHLE to 5,Rohstoff.BRETTER to 3))),
             rundenzähler=1,aktiverSpieler=anna,zugStatus=ZugStatus(1,anna,ZugPhase.Prozug),
             karte=Spielkarte(formatVersion=3,id="warentausch",name="Warentausch",hexagon=hex,
                 gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) },

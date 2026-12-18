@@ -17,6 +17,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SeewegBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielkarte
@@ -28,15 +29,39 @@ import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 import de.teutonstudio.zentralbank.fachlogik.modell.wasserKanten
 import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.Anleihe
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Karten3DZuordnungTest {
     private val anna = SpielerId("anna")
     private val bert = SpielerId("bert")
+
+    @Test
+    fun mehrereAnleihenProFilialeZeigenGesamtzinsUndHoechsteStufeAuchImWlan() {
+        val feld = KartenFeld(0, 0, DreieckHaelfte.UNTEN)
+        val a = Anleihe(AnleiheId("a"), anna, Geld.mark(100), 500, 15, emissionsRunde = 1)
+        val b = Anleihe(AnleiheId("b"), bert, Geld.mark(100), 300, 3, emissionsRunde = 1)
+        val stand = SpielZustand(spieler = listOf(Spieler(anna, "Anna"), Spieler(bert, "Bert")),
+            bankUndOffshoreRegelnAktiv = true, rundenzähler = 4,
+            anleihen = mapOf(a.id to a, b.id to b), bankAnleihen = listOf(a.id, b.id),
+            anleiheBankstandorte = mapOf(a.id to feld, b.id to feld))
+        val erwartet = mapOf(feld to GeschaeftsbankBestand(2, Geld.mark(8), 3))
+        assertEquals(erwartet, stand.bankBestaendeNachStandort())
+        val sicht = BeobachtungsAuswertung.fuerSpieler(stand, anna, mitBankdetails = true)
+        assertEquals(erwartet, sicht.bankBestaendeNachStandort())
+        assertEquals(stand.bankdetails(feld), sicht.bankdetails(feld))
+        assertEquals(listOf(a.id, b.id), sicht.bankdetails(feld).anleihen.map { it.id })
+        assertTrue(sicht.bankdetails(feld.copy(spalte = 1)).anleihen.isEmpty())
+    }
 
     @Test
     fun beobachteteKarteErzeugtDasselbeSichtbareBauwerkOhneLokaleRegelauswertung() {
@@ -173,7 +198,7 @@ class Karten3DZuordnungTest {
         val bahnhofInfos = vonAnnaKontrolliert.eckObjekte
             .single { objekt -> objekt.typ.form == SpielObjektForm.BAHNHOF }
             .typ.infos.associate { info -> info.bezeichnung to info.wert }
-        assertEquals("2 × Ziegel, 2 × Holz, 1 × Stahl", bahnhofInfos["Kosten"])
+        assertEquals("2 × Ziegel, 2 × Bretter, 1 × Stahl", bahnhofInfos["Kosten"])
         val bahnhofKosten = vonAnnaKontrolliert.eckObjekte
             .single { it.typ.form == SpielObjektForm.BAHNHOF }
             .typ.infos.single { it.bezeichnung == "Kosten" }.rohstoffMengen
@@ -242,11 +267,10 @@ class Karten3DZuordnungTest {
         val panzer = modell.kantenObjekte.single()
         assertEquals(kante, panzer.position)
         assertEquals(SpielObjektForm.PANZER, panzer.typ.form)
-        assertTrue(
-            panzer.typ.infos.contains(
-                SpielObjektInfoEintrag("Bewegung", "1 Diesel je Truppe und Kante"),
-            ),
-        )
+        val typ = requireNotNull(panzer.typ.form.truppenTyp)
+        assertEquals(Rohstoff.DIESEL, typ.bewegungsRohstoff)
+        assertEquals("Schiene 1 · Gelände 2 · Gebirge 5", bewegungstarife(typ, 1))
+        assertEquals("Schiene 1 · Gelände 3 · Gebirge 9", bewegungstarife(typ, 2))
         assertTrue(modell.feldObjekte.isEmpty())
     }
 
@@ -321,11 +345,7 @@ class Karten3DZuordnungTest {
         assertEquals(direkteRoute.anfang, schiff.routenStart)
         assertEquals(modell.eckObjekte.first().typ.farbe, schiff.typ.farbe)
         assertEquals(setOf("anna"), schiff.typ.spieler)
-        assertEquals(
-            route.toSet(),
-            modell.kantenObjekte
-                .filter { objekt -> objekt.typ.form == SpielObjektForm.MARKIERUNG }
-                .mapTo(mutableSetOf()) { objekt -> objekt.position },
-        )
+        assertNotNull(schiff.seewegMarkierung)
+        assertTrue(modell.kantenObjekte.none { it.typ.form == SpielObjektForm.MARKIERUNG })
     }
 }

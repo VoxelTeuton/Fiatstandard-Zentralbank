@@ -46,16 +46,16 @@ class SpielServerTest {
             erstellt.spielId.toLong(),
             sitzung.sessionToken,
             AktionAusfuehrenAnfrageDto(
-                aktion = SpielAktionDto.ProzugBeginnen(1L),
+                aktion = SpielAktionDto.ZugBeenden,
                 commandId = "test-1",
                 expectedRevision = sitzung.revision,
             ),
         )
 
-        assertEquals(false, ergebnis.zustand.zug?.prozugBegonnen)
+        assertEquals(2L, ergebnis.zustand.zug?.zugId)
         assertTrue(ergebnis.ereignisse.isEmpty())
-        assertEquals(true, dienst.beobachten(erstellt.spielId.toLong(), sitzung.sessionToken)
-            .beobachtung.zug?.prozugBegonnen)
+        assertTrue(dienst.erlaubteAktionen(erstellt.spielId.toLong(), sitzung.sessionToken)
+            .aktionen.none { it is SpielAktionDto.ZugBeenden })
         assertTrue(ergebnis.revision > sitzung.revision)
         assertTrue(zaehlend.anwendenAufrufe > 0)
     }
@@ -139,10 +139,10 @@ class SpielServerTest {
             )
             assertEquals(200, aktionenAntwort.statusCode())
             val aktionen = json.decodeFromString<ErlaubteAktionenDto>(aktionenAntwort.body())
-            val prozugAbschliessen = aktionen.aktionen.single { it is SpielAktionDto.ProzugAbschliessen }
+            val zugBeenden = aktionen.aktionen.single { it is SpielAktionDto.ZugBeenden }
 
             val kommando = AktionAusfuehrenAnfrageDto(
-                aktion = prozugAbschliessen,
+                aktion = zugBeenden,
                 commandId = "wlan-test-kommando",
                 expectedRevision = aktionen.revision,
             )
@@ -156,8 +156,8 @@ class SpielServerTest {
             )
             assertEquals(200, schrittAntwort.statusCode())
             val schritt = json.decodeFromString<AktionErgebnisDto>(schrittAntwort.body())
-            assertEquals(true, schritt.zustand.zug?.prozugBegonnen)
-            assertTrue(schritt.ereignisse.isNotEmpty())
+            assertEquals(2L, schritt.zustand.zug?.zugId)
+            assertTrue(schritt.ereignisse.isEmpty())
 
             val wiederholung = client.send(
                 jsonAnfrage(

@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,6 +68,15 @@ internal fun SaldoBauwerke(bestand: Map<BauteilTyp, Int>) {
 private fun BauwerkZeile(gruppe: List<BauteilTyp>, bestand: Map<BauteilTyp, Int>) {
     val typen = gruppe.filter { bestand.getOrDefault(it, 0) > 0 }
     val anzahl = typen.sumOf { bestand.getValue(it) }
+    if (gruppe.singleOrNull() == EISENBAHNLINIE) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("saldo-bauwerk:EISENBAHNLINIE"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(rememberSpielIcon(requireNotNull(EISENBAHNLINIE.bauteilIconPfadOderNull()), 44.dp),
+                "Schienen", Modifier.size(44.dp).testTag("saldo-symbol:EISENBAHNLINIE"))
+            Text("$anzahl km", style = MaterialTheme.typography.titleMedium)
+        }
+        return
+    }
     val beschreibung = typen.joinToString { "${it.katalogTitel}, ${bestand.getValue(it)} Stück" }
     val symbole = typen.associateWith { rememberSpielIcon(requireNotNull(it.bauteilIconPfadOderNull()), 44.dp) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

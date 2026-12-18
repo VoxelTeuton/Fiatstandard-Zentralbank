@@ -110,7 +110,7 @@ class SpielbrettVorbereitungLastTest {
             override fun get(index: Int): TopologieFeldBeobachtung { threads += Thread.currentThread().name; return roh.felder[index] }
         }
         val aktionen = List(30000) { i -> SpielAktion.KriegsEinheitBewegen(anna, "e-$i", roh.kanten[i % roh.kanten.size].position) } +
-            listOf(SpielAktion.ZugBeenden, SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.HOLZ, 1, Geld.mark(1)))
+            listOf(SpielAktion.ZugBeenden, SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.BRETTER, 1, Geld.mark(1)))
         val erwartet = roh.zu3DModell(spielerReihenfolge = listOf(anna, bert))
         val direkt = SpielKartenAktionsIndex(SpielInteraktionsKatalog.erstellen(aktionen).filter {
             (it.aktion as? SpielAktion.KriegsEinheitBewegen)?.id?.endsWith("0") != true

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
@@ -30,6 +31,7 @@ data class SpielUiZustand(
     val ausstehendeAktionen: Set<String> = emptySet(),
     val meldung: String? = null,
     val bewegungsStapel: List<TruppenStapelAuswahl>? = null,
+    val geplanteBewegungen: List<GeplanteBewegung> = emptyList(),
 )
 
 interface SpielUiSitzung {
@@ -53,10 +55,11 @@ class LokaleSpielUiSitzung(
             val quellen = SpielUiQuellen()
             sitzung.zustandsFluss.collectLatest { domain ->
                 val betrachtenderSpieler = domain.aktiverSpieler ?: spieler
-                val beobachtung = quellen.beobachtung(BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler))
+                val beobachtung = quellen.beobachtung(BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler, mitMilitaer = true))
                 val aktionen = quellen.aktionen(sitzung.erlaubteAktionen(domain, betrachtenderSpieler))
                 _zustand.update { vorher -> vorher.copy(
                     beobachtung = beobachtung,
+                    geplanteBewegungen = sitzung.planAuswertung(betrachtenderSpieler)?.verlauf?.bewegungen.orEmpty(),
                     revision = vorher.revision + 1L,
                     erlaubteAktionen = aktionen,
                     verbindung = VerbindungsZustand.LOKAL,
@@ -93,12 +96,16 @@ class WlanSpielUiSitzung(
 ) : SpielUiSitzung {
     private val _zustand = MutableStateFlow(SpielUiZustand())
     override val zustand: StateFlow<SpielUiZustand> = _zustand.asStateFlow()
+    // Die Projektion darf sich nicht mit Plandaten einer neueren Revision vermischen.
+    private val _ansicht = MutableStateFlow(SpielUiZustand() to de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerZustand())
+    internal val ansicht = _ansicht.asStateFlow()
 
     init {
         scope.launch(Dispatchers.Default) {
             val projektion = WlanSpielUiProjektion()
             wlanZustand.collect { wlan ->
                 val dargestellt = projektion.darstellen(wlan)
+                _ansicht.value = dargestellt to wlan
                 _zustand.update { vorher -> dargestellt.copy(
                     ausstehendeAktionen = vorher.ausstehendeAktionen.takeIf { dargestellt.beobachtung == null }.orEmpty(),
                 ) }

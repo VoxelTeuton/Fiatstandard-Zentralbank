@@ -1,0 +1,212 @@
+{
+  "assets": [
+    {
+      "id": "SPEICHER_00",
+      "file": "glb/speicher_00.glb",
+      "dimensions_blender": [
+        0.8504369258880615,
+        0.9819999933242798,
+        0.49900001287460327
+      ],
+      "triangles": 964,
+      "maske": 0
+    },
+    {
+      "id": "SPEICHER_01",
+      "file": "glb/speicher_01.glb",
+      "dimensions_blender": [
+        0.9212184548377991,
+        0.9819999933242798,
+        0.49900001287460327
+      ],
+      "triangles": 1036,
+      "maske": 1
+    },
+    {
+      "id": "SPEICHER_03",
+      "file": "glb/speicher_03.glb",
+      "dimensions_blender": [
+        0.9212184548377991,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1108,
+      "maske": 3
+    },
+    {
+      "id": "SPEICHER_05",
+      "file": "glb/speicher_05.glb",
+      "dimensions_blender": [
+        0.9327934980392456,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1108,
+      "maske": 5
+    },
+    {
+      "id": "SPEICHER_07",
+      "file": "glb/speicher_07.glb",
+      "dimensions_blender": [
+        0.9327934980392456,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1180,
+      "maske": 7
+    },
+    {
+      "id": "SPEICHER_09",
+      "file": "glb/speicher_09.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        0.9819999933242798,
+        0.49900001287460327
+      ],
+      "triangles": 1108,
+      "maske": 9
+    },
+    {
+      "id": "SPEICHER_11",
+      "file": "glb/speicher_11.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1180,
+      "maske": 11
+    },
+    {
+      "id": "SPEICHER_13",
+      "file": "glb/speicher_13.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1180,
+      "maske": 13
+    },
+    {
+      "id": "SPEICHER_15",
+      "file": "glb/speicher_15.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0295486450195312,
+        0.49900001287460327
+      ],
+      "triangles": 1252,
+      "maske": 15
+    },
+    {
+      "id": "SPEICHER_21",
+      "file": "glb/speicher_21.glb",
+      "dimensions_blender": [
+        0.9327934980392456,
+        1.0770971775054932,
+        0.49900001287460327
+      ],
+      "triangles": 1180,
+      "maske": 21
+    },
+    {
+      "id": "SPEICHER_23",
+      "file": "glb/speicher_23.glb",
+      "dimensions_blender": [
+        0.9327934980392456,
+        1.0770971775054932,
+        0.49900001287460327
+      ],
+      "triangles": 1252,
+      "maske": 23
+    },
+    {
+      "id": "SPEICHER_27",
+      "file": "glb/speicher_27.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0770971775054932,
+        0.49900001287460327
+      ],
+      "triangles": 1252,
+      "maske": 27
+    },
+    {
+      "id": "SPEICHER_31",
+      "file": "glb/speicher_31.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0770971775054932,
+        0.49900001287460327
+      ],
+      "triangles": 1324,
+      "maske": 31
+    },
+    {
+      "id": "SPEICHER_63",
+      "file": "glb/speicher_63.glb",
+      "dimensions_blender": [
+        0.9919999837875366,
+        1.0770971775054932,
+        0.49900001287460327
+      ],
+      "triangles": 1396,
+      "maske": 63
+    },
+    {
+      "id": "HAFEN_STEG",
+      "file": "glb/hafen_steg.glb",
+      "dimensions_blender": [
+        0.7070000171661377,
+        0.26249998807907104,
+        0.421999990940094
+      ],
+      "triangles": 572,
+      "kraene": 0
+    },
+    {
+      "id": "HAFEN_STEG_RECHTS",
+      "file": "glb/hafen_steg_rechts.glb",
+      "dimensions_blender": [
+        0.7070000171661377,
+        0.26249998807907104,
+        0.421999990940094
+      ],
+      "triangles": 572,
+      "kraene": 0
+    },
+    {
+      "id": "HAFEN_KRANKAI",
+      "file": "glb/hafen_krankai.glb",
+      "dimensions_blender": [
+        0.7070000171661377,
+        0.45000001788139343,
+        0.9873584508895874
+      ],
+      "triangles": 860,
+      "kraene": 1
+    },
+    {
+      "id": "HAFEN_KRANKAI_RECHTS",
+      "file": "glb/hafen_krankai_rechts.glb",
+      "dimensions_blender": [
+        0.7070000171661377,
+        0.45000001788139343,
+        0.9873584508895874
+      ],
+      "triangles": 824,
+      "kraene": 1
+    },
+    {
+      "id": "HAFEN_FEUER",
+      "file": "glb/hafen_feuer.glb",
+      "dimensions_blender": [
+        0.2739042639732361,
+        0.2879999876022339,
+        0.7590000033378601
+      ],
+      "triangles": 524
+    }
+  ]
+}

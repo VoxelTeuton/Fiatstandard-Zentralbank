@@ -1,5 +1,7 @@
 """Glättet Küsten im Dreiecksraster durch lokale Änderungen an der Landmaske."""
 
+import math
+from collections import deque
 from itertools import combinations
 
 
@@ -37,6 +39,74 @@ def corner_rings(grid):
         for i, vertices in enumerate(field_corners)
     ]
     return around, addresses
+
+
+def neighbours(grid):
+    ids = {(p['zeile'], p['spalte'], p['haelfte']): i for i, (p, _, _) in enumerate(grid)}
+    adjacent = []
+    for p, _, _ in grid:
+        r, c = p['zeile'], p['spalte']
+        keys = ([(r, c, 'UNTEN'), (r, c+1, 'UNTEN'), (r+1, c, 'UNTEN')]
+                if p['haelfte'] == 'OBEN' else
+                [(r, c, 'OBEN'), (r, c-1, 'OBEN'), (r-1, c, 'OBEN')])
+        adjacent.append(tuple(ids[key] for key in keys if key in ids))
+    return adjacent
+
+
+def mainland_path(land, tag, adjacent, points, endpoints):
+    fields = [i for i in sorted(land) if land[i] == tag]
+    start, end = [min(fields, key=lambda i: endpoint.distance(points[i])) for endpoint in endpoints]
+    path = {start: None}
+    todo = deque([start])
+    while todo and end not in path:
+        i = todo.popleft()
+        for j in adjacent[i]:
+            if land.get(j) == tag and j not in path:
+                path[j] = i
+                todo.append(j)
+    if end not in path:
+        raise ValueError(f'Festlandkorridor konnte nicht erhalten werden: {endpoints}')
+    fixed = set()
+    while end is not None:
+        fixed.add(end)
+        end = path[end]
+    return fixed
+
+
+def island_sites(topology, distances, limit, fixed, water):
+    """Freie Hexagone nahe dem Inselanker samt umlaufendem Wasserrand."""
+    rings, addresses = topology
+    for ring in rings:
+        if -1 in ring or min(distances[i] for i in ring) > limit:
+            continue
+        island = set(ring)
+        if island & (water | fixed):
+            continue
+        shore = {j for i in ring for vertex, _ in addresses[i] for j in rings[vertex]} - island - {-1}
+        if not shore & fixed:
+            yield ring, shore
+
+
+def offshore_oil(grid, land, forward, radius, locations):
+    # Nur zusammenhängendes Meer, keine Binnenseen. Eine Wasserkante
+    # am Vorkommen wird für die Zufahrt zur Bohrinsel benötigt.
+    adjacent = neighbours(grid)
+    sea = {i for i, edges in enumerate(adjacent) if len(edges) < 3 and i not in land}
+    todo = deque(sea)
+    while todo:
+        for j in adjacent[todo.popleft()]:
+            if j not in sea and j not in land:
+                sea.add(j)
+                todo.append(j)
+    coast = {i for i in sea if any(j in land for j in adjacent[i])}
+    candidates = coast | {j for i in coast for j in adjacent[i] if j in sea}
+    result = {}
+    for location in locations:
+        x, y = forward(*location)
+        distance, i = min((math.dist((x * radius, y * radius), grid[j][2]), j) for j in candidates)
+        if distance <= 2.5:
+            result[i] = 'WASSEROEL'
+    return result
 
 
 class CoastRaster:

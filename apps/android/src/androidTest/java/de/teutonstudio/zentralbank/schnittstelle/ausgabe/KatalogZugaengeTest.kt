@@ -1,13 +1,26 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
 import android.graphics.Rect
+import android.view.Choreographer
+import de.teutonstudio.zentralbank.schnittstelle.theme.LeistenPruefung
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.inspector.WindowInspector
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
+import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielLaden
+import de.teutonstudio.zentralbank.schnittstelle.theme.CZBTheme
+import de.teutonstudio.zentralbank.testdaten.Kuestenprobe
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.MainActivity
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
@@ -27,23 +40,107 @@ import org.junit.Test
 
 class KatalogZugaengeTest {
     @Test
+    fun zonentrennungBlaettertMitGeladener3DSzeneDurchAlleBeispiele() {
+        val szenario = KatalogSzenario.WIRTSCHAFTSTRENNUNG
+        ActivityScenario.launch(MainActivity::class.java).use { szene ->
+            szene.onActivity { activity ->
+                activity.setContent {
+                    CZBTheme {
+                        // Die Szene und die Blättertasten bleiben gleichzeitig im Bild.
+                        Column(Modifier.width(420.dp).verticalScroll(rememberScrollState())) {
+                            KatalogSzenarioAnsicht(szenario)
+                        }
+                    }
+                }
+            }
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            fun blaettern(text: String) {
+                scrolleBisSichtbar(text, vorwaerts = text == "Weiter" || text == "Zurück")
+                tippe(text)
+                automation.waitForIdle(400, 3000)
+                if (android.os.Build.VERSION.SDK_INT >= 33) automation.clearCache()
+            }
+            for (beispiel in KatalogTrennungsbeispiel.entries) {
+                blaettern(beispiel.titel)
+                val schritte = szenario.schritte(false, beispiel)
+                // Die erste Szene vollständig laden, damit Filament schon Texturen gebunden hat.
+                SystemClock.sleep(1500)
+                for ((index, schritt) in schritte.withIndex()) {
+                    if (index > 0) blaettern("Weiter")
+                    scrolleBisSichtbar(schritt.titel)
+                    warteAufSichtbarenText(schritt.titel)
+                }
+                blaettern("Zurück")
+                warteAufSichtbarenText(schritte[schritte.lastIndex - 1].titel)
+            }
+        }
+    }
+
+    @Test
+    fun verbindungenImRegelbuch() {
+        for ((eintrag, titel) in listOf("EISENBAHNLINIE" to "Schienenverlauf", "FRACHTSCHIFF" to "Zwei Routen ab Großhafen")) {
+            val gruppe = KatalogBereich.INFRASTRUKTUR
+            val ziel = KatalogZiel(gruppe, gruppe.eintraege().single { it.id == eintrag })
+            ActivityScenario.launch(MainActivity::class.java).use { szene ->
+                szene.onActivity { activity ->
+                    activity.setContent { CZBTheme { KatalogInhalt(startZiel = ziel) } }
+                }
+                warteAufModell(ziel.eintrag.titel)
+                scrolleBisSichtbar("Bau und Betrieb  +", rechts = true)
+                warteAufSichtbarenText(titel)
+                katalogBild(eintrag, 9500)
+            }
+        }
+    }
+
+    @Test
+    fun ertragsringeImRegelbuch() {
+        ActivityScenario.launch(MainActivity::class.java).use { szene ->
+            szene.onActivity { activity ->
+                activity.setContent { CZBTheme { KatalogInhalt() } }
+            }
+            warteAufWirtschaftsuebersicht()
+            katalogBild("wirtschaft")
+            tippe("Wirtschaft")
+            tippe("Zentralbank")
+            warteAufModell("Zentralbank")
+            katalogBild("zentralbank-3d")
+            tippe("Infrastruktur")
+            for (titel in listOf("Hauptbahnhof", "Bahnhof", "Großbahnhof", "Hafen", "Großhafen")) {
+                tippe(titel)
+                warteAufModell(titel)
+                scrolleBisSichtbar("Schienenrichtungen", rechts = true)
+                warteAufRinge(titel)
+                katalogBild("ringe-$titel", 8500)
+            }
+            tippe("Ring 2")
+            katalogBild("ring-zwei")
+            tippe("Draufsicht")
+            InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(300, 4000)
+            if (android.os.Build.VERSION.SDK_INT >= 33) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            warteAufSichtbarenText("Schrägansicht")
+            katalogBild("ring-auswahl")
+        }
+    }
+
+    @Test
     fun modellvorschauWechseltZwischenGebaeudenUndBleibtNachDemSchliessenVerfuegbar() {
         ActivityScenario.launch(MainActivity::class.java).use {
             regelbuchOeffnen()
-            warteAufModell("Geschäftsbank")
+            warteAufWirtschaftsuebersicht()
             pruefeVollbild("Katalog")
-            bild("regelbuch")
+            katalogBild("regelbuch")
             scrolleBisSichtbar("Bohrinsel")
             tippe("Bohrinsel")
             warteAufModell("Bohrinsel")
-            bild("bohrinsel")
+            katalogBild("bohrinsel")
             tippe("Infrastruktur")
+            tippe("Bahnhof")
             warteAufModell("Bahnhof")
             tippe("Großbahnhof")
             warteAufModell("Großbahnhof")
-            bild("gruppen")
-            tippe("Wirtschaft")
-            tippe("Militär")
+            katalogBild("gruppen")
+            vonWirtschaftZuMilitaer()
             warteAufModell("Panzer")
             tippe("Belagerung")
             warteAufSichtbarenText("Beispiel · Belagerung eines Bahnhofs")
@@ -61,9 +158,9 @@ class KatalogZugaengeTest {
             tippe("Schnellspiel")
             warteAufSichtbarenText("Brett")
             pruefeVollbild("Brett")
-            bild("ressourcen")
+            katalogBild("ressourcen")
             tippe("Mehr")
-            katalogOeffnenUndSchliessen()
+            katalogOeffnenUndSchliessen(amBrett = true)
         }
     }
 
@@ -87,8 +184,9 @@ class KatalogZugaengeTest {
             assertTrue("Das 3D-Spielbrett des Testspiels wurde nicht aufgebaut.",
                 Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > gelaendeVorher)
             tippe("Mehr")
-            regelbuchOeffnen()
-            tippe("Militär")
+            tippe("Regelbuch")
+            warteAufWirtschaftsuebersicht()
+            vonWirtschaftZuMilitaer()
             tippe("Belagerung")
             warteAufSichtbarenText("Beispiel · Belagerung eines Bahnhofs")
             tippe("Zonentrennung")
@@ -104,6 +202,38 @@ class KatalogZugaengeTest {
                 scrolleBisSichtbar(schritttitel, rechts = true)
                 warteAufSichtbarenText(schritttitel)
             }
+        }
+    }
+
+    @Test
+    fun gewaehlterSpielstandErfordertBestaetigungVorDemHosten() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue(context.packageName.endsWith(".mk3test"))
+        val ablage = RoomSpielPersistenz.oeffnen(context).spielAblage
+        val id = System.currentTimeMillis()
+        val host = WlanMehrspielerLaufzeit.zustand.value.host
+        val start = Kuestenprobe.start()
+        val eintrag = SpielstandUebersicht(id, start.spieler.map { it.name }, start.rundenzähler)
+        runBlocking { ablage.spielSpeichern(GespeichertesSpiel(id, start)) }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { szene ->
+                szene.onActivity { activity ->
+                    activity.setContent { CZBTheme { SpielLaden({}, { _, _ -> }, {}, listOf(eintrag)) } }
+                }
+                tippe("Spielnummer: $id")
+                tippe("Im WLAN fortsetzen")
+                warteAufSichtbarenText("✓ Ausgewählt")
+                warteAufSichtbarenText("Spiel $id")
+                tippe("Hosten")
+                warteAufSichtbarenText("Spiel $id im WLAN bereitstellen?")
+                warteAufSichtbarenText("Runde 12 · 3 Plätze\nBruno, Clara, Anna")
+                tippe("Abbrechen")
+                tippe("Zurück")
+                warteAufSichtbarenText("Im WLAN fortsetzen")
+                assertTrue(host == WlanMehrspielerLaufzeit.zustand.value.host)
+            }
+        } finally {
+            runBlocking { ablage.spielLoeschen(id) }
         }
     }
 
@@ -126,7 +256,8 @@ class KatalogZugaengeTest {
                 ActivityScenario.launch(WlanMehrspielerActivity::class.java).use {
                     warteAufSichtbarenText("Ansicht: WLAN-Test")
                     pruefeVollbild("WLAN")
-                    katalogOeffnenUndSchliessen(wlan = true)
+                    tippe("Mehr")
+                    katalogOeffnenUndSchliessen(amBrett = true)
                 }
             }
         } finally {
@@ -136,16 +267,49 @@ class KatalogZugaengeTest {
     }
 
     @Test
+    fun vollbildBeiKatalogUndWlanWechseln() {
+        val test = InstrumentationRegistry.getInstrumentation()
+        val pruefung = LeistenPruefung()
+        fun wechseln(taste: String, ziel: String) {
+            test.runOnMainSync { pruefung.schritt = taste }
+            tippe(taste)
+            warteAufSichtbarenText(ziel)
+            test.uiAutomation.waitForIdle(250, 3000)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            warteAufSichtbarenText("Schnellspiel")
+            pruefeVollbild("Hauptmenü")
+            test.runOnMainSync { Choreographer.getInstance().postFrameCallback(pruefung) }
+            try {
+                wechseln("Partie gründen", "Netzwerkpartie")
+                wechseln("Netzwerkpartie", "Maximale Spieler")
+                wechseln("Zurück", "Schnellspiel")
+                wechseln("Spiel beitreten", "Eigenes Spielerprofil")
+                wechseln("Zurück", "Schnellspiel")
+                wechseln("Regelbuch", "Interaktiver Katalog")
+                test.runOnMainSync { pruefung.schritt = "Interaktiver Katalog" }
+                tippe("Interaktiver Katalog")
+                warteAufWirtschaftsuebersicht()
+                wechseln("Schließen", "Schnellspiel")
+            } finally {
+                test.runOnMainSync { Choreographer.getInstance().removeFrameCallback(pruefung) }
+            }
+            assertTrue(pruefung.bilder > 0)
+            pruefung.auswerten()
+        }
+    }
+
+    @Test
     fun regelbuchUndPdfBehaltenBeimFensterwechselDasVollbild() {
         ActivityScenario.launch(MainActivity::class.java).use {
             tippe("Regelbuch")
             warteAufSichtbarenText("Regelwerk als PDF")
-            bild("regelbuch-auswahl")
+            katalogBild("regelbuch-auswahl")
             pruefeVollbild("Regelbuch-Auswahl")
             tippe("Regelwerk als PDF")
             warteAufSichtbarenText("Inhalt")
             pruefeVollbild("Regelwerk")
-            bild("regelwerk-pdf")
+            katalogBild("regelwerk-pdf")
             tippe("Schließen")
             warteAufSichtbarenText("Schnellspiel")
             pruefeVollbild("Zurück im Hauptmenü")
@@ -169,26 +333,25 @@ class KatalogZugaengeTest {
         error("Kein fokussiertes Vollbild ohne Status- und Navigationsleiste bei $ort")
     }
 
-    private fun bild(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("bilder") != "true") return
-        val test = InstrumentationRegistry.getInstrumentation()
-        SystemClock.sleep(1600) // Auf den ersten gerenderten Filament-Frame warten.
-        test.uiAutomation.waitForIdle(400, 4000)
-        val bild = test.uiAutomation.takeScreenshot()
-        java.io.File(test.targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
-            bild.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bild.recycle()
-    }
-
     private fun regelbuchOeffnen() {
         tippe("Regelbuch")
         tippe("Interaktiver Katalog")
     }
 
-    private fun katalogOeffnenUndSchliessen(wlan: Boolean = false) {
-        if (wlan) tippe("Kataloge") else regelbuchOeffnen()
-        warteAufModell("Geschäftsbank")
+    private fun katalogOeffnenUndSchliessen(amBrett: Boolean = false) {
+        if (amBrett) tippe("Regelbuch") else regelbuchOeffnen()
+        warteAufWirtschaftsuebersicht()
+        if (amBrett) {
+            katalogBild("reiter-regelbuch")
+            tippe("Regelwerk als PDF")
+            warteAufSichtbarenText("Inhalt")
+            pruefeVollbild("PDF unter Mehr")
+            katalogBild("reiter-pdf")
+            tippe("Partie")
+            warteAufSichtbarenText("Zurück zum Brett")
+            tippe("Regelbuch")
+            warteAufWirtschaftsuebersicht()
+        }
         tippe("Schließen")
     }
 
@@ -208,6 +371,24 @@ class KatalogZugaengeTest {
     }
 
     private fun warteAufSichtbarenText(text: String) = warteAufKnoten(text) { it.text?.toString() == text }
+
+    private fun vonWirtschaftZuMilitaer() {
+        tippe("Wirtschaft")
+        // Beim Einklappen wandert die nächste Kapitelüberschrift nach oben.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 4000)
+        tippe("Militär")
+    }
+
+    private fun warteAufWirtschaftsuebersicht() {
+        val titel = "3D-Modelle der Wirtschaftsübersicht"
+        warteAufKnoten(titel) { it.contentDescription?.toString() == titel }
+        // Die Position der Reiter steht erst nach der Vollbildumschaltung fest.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 4000)
+    }
+
+    private fun warteAufRinge(titel: String) {
+        warteAufKnoten("Ertragsringe von $titel") { it.contentDescription?.startsWith("$titel in 3D. Ring 1 ") == true }
+    }
 
     private fun warteAufModell(titel: String) {
         val beschreibung = "3D-Modell von $titel"
@@ -253,4 +434,19 @@ class KatalogZugaengeTest {
 
     private fun AccessibilityNodeInfo.schaltflaeche(): AccessibilityNodeInfo? =
         generateSequence(this) { it.parent }.firstOrNull { it.isClickable }
+}
+
+internal fun katalogBild(name: String, wartezeit: Long = 1600) {
+    if (InstrumentationRegistry.getArguments().getString("bilder") != "true") return
+    val test = InstrumentationRegistry.getInstrumentation()
+    SystemClock.sleep(wartezeit) // Auf den ersten gerenderten Filament-Frame warten.
+    test.uiAutomation.waitForIdle(400, 4000)
+    val bild = requireNotNull((0..3).firstNotNullOfOrNull { versuch ->
+        if (versuch > 0) SystemClock.sleep(500)
+        test.uiAutomation.takeScreenshot()
+    }) { "Keine Bildschirmaufnahme für $name" }
+    java.io.File(test.targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+        bild.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+    }
+    bild.recycle()
 }

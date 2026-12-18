@@ -1,4 +1,4 @@
-"""Ergänzt die bestehende Blender-Sammlung um die zehn Rohstoff-Icon-Motive.
+"""Ergänzt die bestehende Blender-Sammlung um die Rohstoff-Icon-Motive.
 
 blender --factory-startup --background --python tools/blender/rohstoff_modelle.py
 Vorhandene Spielbrett-Objekte und ihre Node-Bäume werden aus der Datei übernommen.
@@ -27,8 +27,10 @@ for name, color in {
     "Korb": (.48, .30, .13), "Holzschnitt": (.73, .53, .29),
     "Fleisch": (.58, .12, .085), "Fett": (.88, .73, .52),
     "Lachs": (.83, .30, .12), "Brot": (.67, .35, .10),
-    "Lehm": (.60, .29, .14), "Rohstoff_Stahl": (.47, .53, .57),
+    "Rohstoff_Lehm": (.60, .29, .14), "Rohstoff_Stahl": (.47, .53, .57),
     "Schweroel": (.115, .078, .052), "Diesel": (.84, .52, .08),
+    "Wollweiss": (.94, .85, .67), "Wollfaden": (.59, .46, .33),
+    "Silber": (.55, .75, .79), "Fischblau": (.04, .29, .45),
     "Warnrot": (.72, .09, .055),
 }.items():
     M[name] = bpy.data.materials.get(name) or api["material"](name, color)
@@ -61,6 +63,79 @@ def food():
         beam((x-.035, -.27, .33), (x+.035, -.16, .33), .012, "Fett")
 
 
+def meat():
+    # Zwei übereinanderliegende Koteletts mit Fettrand und Knochen.
+    for sign, z in [(-1, .075), (1, .24)]:
+        x, y = -.035*sign, .05*sign
+        for radius, level, color in [(.37, z, "Fett"), (.325, z+.032, "Fleisch")]:
+            steak = cyl((x, y, level), radius, .15, color, 10)
+            steak.scale = (1.22, .90, 1)
+            steak.rotation_euler.z = sign*.42
+        cyl((x-.19, y-.07*sign, z+.11), .084, .02, "Papier", 8)
+        cyl((x-.19, y-.07*sign, z+.122), .045, .01, "Holzschnitt", 8)
+        beam((x+.05, y-.17, z+.107), (x+.18, y+.14, z+.107), .022, "Fett")
+
+
+def wool():
+    # Wollknäuel mit zwei sich kreuzenden Fadenlagen und losem Ende.
+    cyl((0, 0, .055), .23, .11, "Wollweiss")
+    sphere((0, 0, .42), (.47, .47, .47), "Wollweiss")
+    for i in range(-2, 3):
+        hoop = ring((.073*i, .056*i, .43), .434-.011*i*i, .032, "Wollfaden" if i == 0 else "Wollweiss")
+        hoop.rotation_euler.x = math.pi/2
+        hoop.rotation_euler.z = -1.02
+    for i in [-1, 0, 1]:
+        hoop = ring((0, -.052*i, .43+.067*i), .44-.009*i*i, .037, "Papier")
+        hoop.rotation_euler.x = .64
+    beam((.16, -.25, .14), (.38, -.36, .035), .055, "Wollweiss")
+    beam((.36, -.36, .035), (.57, -.31, .035), .055, "Wollweiss")
+
+
+def fish():
+    # Silbriger Bauch, blauer Rücken und gegabelte Schwanzflosse.
+    cyl((-.08, 0, .045), .13, .09, "Silber")
+    sphere((-.09, 0, .275), (.58, .19, .27), "Silber")
+    sphere((-.06, 0, .37), (.55, .18, .21), "Fischblau")
+    for sign in (-1, 1):
+        tail = sphere((.47, 0, .31+sign*.085), (.21, .075, .10), "Fischblau")
+        tail.rotation_euler.y = -sign*.54
+        sphere((-.405, sign*.128, .36), (.065, .04, .065), "Papier")
+        sphere((-.42, sign*.158, .36), (.036, .02, .036), "Dunkel")
+        sphere((-.08, sign*.145, .25), (.14, .035, .069), "Wasser").rotation_euler.y = .37
+    sphere((.015, 0, .55), (.14, .054, .095), "Fischblau").rotation_euler.y = .37
+
+
+def wheat():
+    # Drei gebundene Ähren mit paarweise nach außen geneigten Körnern.
+    for i in (-1, 0, 1):
+        x = i * .285
+        z = .54 - abs(i) * .115
+        beam((-i * .12, 0, .02), (x, 0, z + .37), .042, "Signal")
+        for row in range(3):
+            for side in (-1, 1):
+                grain = sphere((x * (.8 + .1 * row) + side * .06, 0, z + row * .112),
+                               (.064, .084, .116), "Signal" if row != 1 else "Sand")
+                grain.rotation_euler.y = .55 * side
+        sphere((x, 0, z + .345), (.063, .075, .12), "Signal")
+    for z in [.26, .32]:
+        cyl((0, 0, z), .12, .055, "Holz")
+
+
+def flour():
+    # Offener Mehlsack mit heller Füllung und einer Ähre auf dem Stoff.
+    cone((0, 0, .13), .32, .405, .26, "Sand", 10)
+    cone((0, 0, .46), .405, .325, .40, "Sand", 10)
+    ring((0, 0, .67), .33, .042, "Holz")
+    cone((0, 0, .725), .32, .07, .16, "Papier", 10)
+    beam((0, -.39, .16), (0, -.34, .57), .024, "Holz")
+    for row in range(3):
+        for side in (-1, 1):
+            grain = sphere((side * .055, -.395 + .02 * row, .315 + row * .09),
+                           (.032, .027, .075), "Holz")
+            grain.rotation_euler.y = side * .68
+    sphere((.305, -.26, .06), (.23, .16, .076), "Papier")
+
+
 def clay():
     # Bauchige Sackform mit schmaler Öffnung, statt eines geraden Eimers.
     cone((0, 0, .08), .34, .40, .16, "Korb", 8)
@@ -71,7 +146,7 @@ def clay():
                            (.19, -.10, .62, .10), (-.16, .09, .64, .11),
                            (.02, .04, .69, .12), (.18, .12, .63, .10),
                            (0, .21, .62, .085)]:
-        sphere((x, y, z), (size, size*.85, size*.70), "Lehm")
+        sphere((x, y, z), (size, size*.85, size*.70), "Rohstoff_Lehm")
     for sign in [-1, 1]:
         beam((.24, sign*.24, .18), (.31, sign*.25, .51), .025, "Holzschnitt")
     box((.30, -.16, .55), (.08, .065, .06), "Holzschnitt")
@@ -110,7 +185,18 @@ def bricks(steel=False):
     straps(.82, .72, .125, .12+layers*step)
 
 
-def wood():
+def planks():
+    # Lange, flache Bretter mit versetzten Stirnseiten und zwei Stapelleisten.
+    for x in [-.34, .34]:
+        box((x, 0, .04), (.095, .65, .08), "Holz")
+    for layer in range(5):
+        for row in [-1, 0, 1]:
+            offset = ((layer + row) % 3 - 1) * .036
+            box((offset, row * .215, .12 + layer * .094), (1.13, .20, .077),
+                "Holzschnitt" if (layer + row) % 2 else "Sand")
+
+
+def logs():
     for y in [-.19, 0, .19]:
         for z in [.095, .285, .475]:
             log = cyl((0, y, z), .092, .90, "Holz", 6)
@@ -167,8 +253,10 @@ def ore_crate(iron=False):
 
 
 MODELS = [
+    ("FLEISCH", "Fleisch", meat), ("WOLLE", "Wolle", wool), ("FISCH", "Fisch", fish),
+    ("WEIZEN", "Getreide", wheat), ("MEHL", "Mehl", flour),
     ("NAHRUNG", "Nahrung", food), ("LEHM", "Lehm", clay),
-    ("ZIEGEL", "Ziegel", bricks), ("HOLZ", "Holz", wood),
+    ("ZIEGEL", "Ziegel", bricks), ("STAMM", "Stamm", logs), ("BRETTER", "Bretter", planks),
     ("ROHOEL", "Rohöl", lambda: barrels("ROHOEL")),
     ("SCHWEROEL", "Schweröl", lambda: barrels("SCHWEROEL")),
     ("DIESEL", "Diesel", lambda: barrels("DIESEL")),
@@ -201,13 +289,33 @@ for obj in list(bpy.data.objects):
 resource_collection = bpy.data.collections.new("ROHSTOFF_MODELLE")
 main_scene.collection.children.link(resource_collection)
 existing = [a for a in manifest["assets"] if a["category"] != "Rohstoff"]
+# Bestehende Katalogdateien enthalten nachträglich platzierte Bankvarianten.
+occupied = {tuple(round(v, 2) for v in bpy.data.objects[a["id"]].location) for a in existing}
+
+
+def free_positions():
+    index = 0
+    while True:
+        pos = ((index % 6 - 2.5) * 2.5, round(-(index // 6) * 3.6, 2), 0)
+        index += 1
+        if pos not in occupied:
+            yield pos
+
+
+positions = free_positions()
+new_buildings = []
+for kind, label, build in [("METZGER", "Metzger", api["butcher"]), *api["BROT_KETTE"],
+                           ("SCHREINER", "Schreiner", api["carpenter"])]:
+    if not any(asset["id"] == kind for asset in existing):
+        new_buildings.append(api["add"](kind, label, "BauteilTyp", build, position=next(positions)))
+        bpy.data.objects[kind].rotation_euler.z = math.radians(35)
+existing.extend(new_buildings)
 resources = []
-for index, (kind, label, build) in enumerate(MODELS, start=len(existing)):
-    position = ((index % 6-2.5)*2.5, -(index//6)*3.6, 0)
+for kind, label, build in MODELS:
+    position = next(positions)
     record = api["add"]("ROHSTOFF_"+kind, label+" · Rohstoff", "Rohstoff", build,
                         parent=resource_collection, position=position)
     source_icon = "apps/android/src/main/res/drawable/rohstoff_"+kind.lower()+".webp"
-    assert (ROOT/source_icon).is_file()
     record["source_icon"] = source_icon
     obj = bpy.data.objects[record["id"]]
     obj["rohstoff"] = kind
@@ -230,7 +338,7 @@ def text_object(scene, name, body, position, size, material):
 
 
 presentation = bpy.data.collections["PRAESENTATION_nicht_exportieren"]
-for asset in resources:
+for asset in new_buildings + resources:
     obj = bpy.data.objects[asset["id"]]
     x, y, _ = obj.location
     for prefix, body, offset, size in [("Label_", asset["name"], 1.20, .15),
@@ -244,9 +352,9 @@ for obj in presentation.objects:
         obj.location.y = 2.25
     if obj.type == "FONT" and obj.data.body == "FIATSTANDARD / SPIELBRETT":
         obj.location.y = 2.75
-main_scene.camera.location = (0, -41.8, 28)
-main_scene.camera.rotation_euler = (Vector((0, -12.2, 0))-main_scene.camera.location).to_track_quat("-Z", "Y").to_euler()
-main_scene.camera.data.ortho_scale = 26
+main_scene.camera.location = (0, -43.6, 28)
+main_scene.camera.rotation_euler = (Vector((0, -14, 0))-main_scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+main_scene.camera.data.ortho_scale = 32
 main_scene.render.resolution_x, main_scene.render.resolution_y = 2400, 2700
 main_scene.render.filepath = str(OUT/"vorschau.png")
 
@@ -261,7 +369,7 @@ preview.world = main_scene.world
 preview.render.engine = "CYCLES"
 preview.cycles.samples = 20
 preview.cycles.use_denoising = True
-preview.render.resolution_x, preview.render.resolution_y = 2200, 1500
+preview.render.resolution_x, preview.render.resolution_y = 2000, 2000
 preview.render.resolution_percentage = 100
 preview.render.image_settings.file_format = "PNG"
 preview.view_settings.view_transform = "Standard"
@@ -270,13 +378,13 @@ for index, asset in enumerate(resources):
     obj = bpy.data.objects[asset["id"]].copy()
     obj.name = "VORSCHAU_"+asset["id"]
     preview.collection.objects.link(obj)
-    obj.location = ((index % 5-2)*2.4, -(index//5)*3.6, 0)
+    obj.location = ((index % 4-1.5)*2.6, -(index//4)*3.4, 0)
     preview_objects.append(obj)
     x, y, _ = obj.location
     text_object(preview, "Rohstoff_Label_"+asset["id"], asset["name"].split(" ·")[0],
                 (x, y-1.10, .015), .22, bpy.data.materials["Beschriftung"])
 text_object(preview, "Rohstoff_Titel", "ROHSTOFFE / GEOMETRY NODES", (0, 2.7, .015), .42, bpy.data.materials["Beschriftung"])
-text_object(preview, "Rohstoff_Untertitel", "10 Icon-Motive als primitive 3D-Modelle", (0, 2.15, .015), .20, bpy.data.materials["Beschriftung"])
+text_object(preview, "Rohstoff_Untertitel", f"{len(resources)} Icon-Motive als primitive 3D-Modelle", (0, 2.15, .015), .20, bpy.data.materials["Beschriftung"])
 floor_mesh = bpy.data.meshes.new("Rohstoff_Studio_Boden")
 floor_mesh.from_pydata([(-100, -100, -.025), (100, -100, -.025), (100, 100, -.025), (-100, 100, -.025)], [], [(0, 1, 2, 3)])
 floor_mesh.materials.append(bpy.data.materials["Hintergrund"])
@@ -284,8 +392,8 @@ floor = bpy.data.objects.new("Rohstoff_Studio_Boden", floor_mesh)
 preview.collection.objects.link(floor)
 camera = bpy.data.objects.new("Rohstoff_Kamera", bpy.data.cameras.new("Rohstoff_Kamera"))
 preview.collection.objects.link(camera)
-camera.location = (0, -14, 14)
-camera.rotation_euler = (Vector((0, -1, 0))-camera.location).to_track_quat("-Z", "Y").to_euler()
+camera.location = (0, -16, 14)
+camera.rotation_euler = (Vector((0, -4.4, 0))-camera.location).to_track_quat("-Z", "Y").to_euler()
 camera.data.type, camera.data.ortho_scale = "ORTHO", 13.5
 preview.camera = camera
 for source in [o for o in presentation.objects if o.type == "LIGHT"]:

@@ -15,11 +15,11 @@ class BotRohstoffKettenTest {
         val hbf=KartenEcke(0,0)
         val gebiet=KartenAuswertung.felderImEinzugsgebiet(Spielkarte(id="leer",name="leer",hexagon=hex,
             gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) }),hbf,3).sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
-        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER,verarbeiter)
+        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER,BauteilTyp.SCHREINER,verarbeiter)
         val anlagen=gebiet.take(typen.size).zip(typen).toMap()
         val frei=gebiet[typen.size]
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)),Spieler(mensch,"Mensch")),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)),Spieler(mensch,"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=3,id="rohstoffkette",name="Rohstoffkette",hexagon=hex,
                 gelaendefelder=hex.felder().map { GelaendeFeld(it,if(anlagen[it]==BauteilTyp.FOERSTER) GelaendeTyp.WALD else GelaendeTyp.EBENE) },

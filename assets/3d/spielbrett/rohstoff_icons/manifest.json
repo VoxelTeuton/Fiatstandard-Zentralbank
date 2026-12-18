@@ -12,8 +12,43 @@
     "transparent": true,
     "view_transform": "Standard"
   },
-  "config_sha256": "9a7cdc098fb9ef30df8e0a1a434d8f2ec05ebdbb70f8d619f29810460ea195f2",
+  "config_sha256": "98c87edf4f489deb3f911f4e6fb9bb80e513693d3663cd8703ec357a811847c1",
   "icons": {
+    "rohstoff_fleisch": {
+      "key": "696e0fccc4ac1693fe1a57e2e229002045fa0dca7cb9c27bd4798187880deeef",
+      "model_sha256": "c50f71f4d2dad8038e29e6b44a22bd20a33094a4f58a2a16148e59122c50c855",
+      "image_sha256": "e739bd594c1abc36a8defe54ebe76b74dbb718562b38183e1588c5e8237dec57",
+      "drawable_sha256": "8015393d40bd207bddb72b8679ba7d24e6a0744f4af38c863fbbcd3709bf982d",
+      "file": "rohstoff_fleisch.png"
+    },
+    "rohstoff_wolle": {
+      "key": "71173432094cf37fdf3b2996bdf1520a10b3d94994426e0ddaf0d0560cf0bbf7",
+      "model_sha256": "d9374470028ddb46355b478987681c6b542fb4a727022aa8e77f1df43179cd9f",
+      "image_sha256": "ae9d5016069376ed4052c3f2d8e4e9731388a2d32326b89f810cb17b48d3f958",
+      "drawable_sha256": "f553a3f577760da0da5c9047ea3f48bc72eddcbba1bda428834c30b366252367",
+      "file": "rohstoff_wolle.png"
+    },
+    "rohstoff_fisch": {
+      "key": "440f39e5bee58d27f118cbe5e9327465fbc7d77c9b8359cadc5f82f523690679",
+      "model_sha256": "5fd074394055d8b6dfda036bfa40893cae2c69cc0b90b5aa11626620be743dcd",
+      "image_sha256": "16b0125bb9742f092d88073bd920d28b2749a22b091a06b6ebfe60ca08ef5519",
+      "drawable_sha256": "5abae05990ae2113ba3c1171b7e2db091b31d01c9590073186535a2b2021a100",
+      "file": "rohstoff_fisch.png"
+    },
+    "rohstoff_weizen": {
+      "key": "2c02ccb0f291b6a4b3e23de4052863e6524b9f29168bcf5530f668bd08355562",
+      "model_sha256": "165d658d8f017be1519b692ed156b7513d3736c906910cc91b1cc16e0e861a11",
+      "image_sha256": "08f13b484cd95585c317847e91985476976361675a5c9365494f8321dc95099b",
+      "drawable_sha256": "b69c7523da524f7b140a35b35df42c75bf13403544d2412335ccfaa9f8021b2d",
+      "file": "rohstoff_weizen.png"
+    },
+    "rohstoff_mehl": {
+      "key": "c5056659e353cb7f7edff08b155976013904a91dd20ca18c3e5dd5ce2643d74d",
+      "model_sha256": "5068a5e149b7798f595b16ff71d0c02110497afe0ac31d3d5da012ddba6e3cbb",
+      "image_sha256": "4d8457ea93a74433e1d79e6a5a0f12eef656b572eee4990c10198b93e30b7ab6",
+      "drawable_sha256": "a00dc2fa77a25718e8bdd34be6f6f4f90e92321ae84ef2d82f62e6412904b82b",
+      "file": "rohstoff_mehl.png"
+    },
     "rohstoff_nahrung": {
       "key": "e9c651e0567850fd31351d0e12c898138175453ae4d53d522084e7457cbcea95",
       "model_sha256": "50e868231bc87c55c8bfdb38502d07ef3e9b04608404ba7b800f1b214f99304a",
@@ -35,12 +70,19 @@
       "drawable_sha256": "83d9638d635e9bbae180a1f81a293b7692dbe333aff6b54cbd26fd0c7b5e7412",
       "file": "rohstoff_ziegel.png"
     },
-    "rohstoff_holz": {
-      "key": "0f8b4d361c7a14b3259ebaa775df9d4492430b18265236680128bcee2432f3fa",
-      "model_sha256": "3dec070203f094fb6411cc590d15ceb923eb647960c0ff28031008fe34421c00",
-      "image_sha256": "f20cdf3d9f9e9d8142bf22de3b84b762c30c7cecfd8035aebde5e199d4c3ee49",
-      "drawable_sha256": "1a35b227477a06874277ab3bd1f67ffdab7598e216a22061a0fe2c02efe1a33b",
-      "file": "rohstoff_holz.png"
+    "rohstoff_stamm": {
+      "key": "e60ea92fabdf5c85497d756d4c0fdfac4583f3799253e1b45708408805b9e551",
+      "model_sha256": "a6e0c6587cf1c43a439fada2a65b74c9fd3d2f190ae5902a052541e609694b12",
+      "image_sha256": "458549fa896a0c25a4f395a6723ca98cea2d341f30c652f658934260c771efe0",
+      "drawable_sha256": "39125a62a57e387cd1886eac35a7db5af4fb54a961195e0f367eb38306be0d10",
+      "file": "rohstoff_stamm.png"
+    },
+    "rohstoff_bretter": {
+      "key": "fce2d05c63f686c1e2884a0b318f737226f844d8cb99352b914a0cd5920f27c3",
+      "model_sha256": "4f42d6fe3a13361d988e7481e846ae345f7c26427f2d8330991c0a1196a79da8",
+      "image_sha256": "b860407c8e6a1ef25fcadc74feb007a775dc7585076a1cd620e4b69866c32397",
+      "drawable_sha256": "f379d5c436614b6780017a6661bfd191f649d7a47e41ccdec8c37a4f9ea2ad92",
+      "file": "rohstoff_bretter.png"
     },
     "rohstoff_rohoel": {
       "key": "399b6d7205be02b124787d0a964e51e6140695b93b9741e358c26c9a507732b3",

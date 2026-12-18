@@ -44,7 +44,7 @@ class LagerwirtschaftTest {
 
     @Test
     fun gemischterUeberschussPasstNachLagerbauInDerselbenPhase() {
-        val start = stand(rohstoffe(Rohstoff.KOHLE to 50, Rohstoff.HOLZ to 37, Rohstoff.ZIEGEL to 3))
+        val start = stand(rohstoffe(Rohstoff.KOHLE to 50, Rohstoff.BRETTER to 37, Rohstoff.ZIEGEL to 3))
         val abschluss = SpielAktion.ProzugAbschliessen(1)
         assertFalse(engine.anwenden(start, abschluss).isSuccess)
 

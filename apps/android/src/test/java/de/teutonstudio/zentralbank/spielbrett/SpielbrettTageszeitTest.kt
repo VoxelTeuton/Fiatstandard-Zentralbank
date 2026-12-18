@@ -5,6 +5,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpielbrettTageszeitTest {
+    @Test fun innenlichtGehtInDerDaemmerungAnUndWirdNachtsAmHellsten() {
+        assertEquals(0f, HimmelsDarstellung.fuerUhrzeit(12f).fensterlicht(), .001f)
+        val abend = HimmelsDarstellung.fuerUhrzeit(18f).fensterlicht()
+        assertTrue(abend > 0f && abend < 1f)
+        assertEquals(abend, HimmelsDarstellung.fuerNachtFortschritt(0f).fensterlicht(), .001f)
+        assertEquals(1f, HimmelsDarstellung.fuerNachtFortschritt(.5f).fensterlicht(), .001f)
+    }
+
+    @Test fun zeigerUndSchattenFolgenDerAngezeigtenMinute() {
+        assertEquals(Zeigerwinkel(0f, 0f), zeigerwinkel(24f))
+        assertEquals(Zeigerwinkel(180f, 0f), zeigerwinkel(30f))
+        assertEquals(Zeigerwinkel(231.5f, 258f), zeigerwinkel(spielzugZeitfenster(1, 7).beginnStunde))
+        val morgens = HimmelsDarstellung.fuerUhrzeit(7f).lichtVektor()
+        val mittags = HimmelsDarstellung.fuerUhrzeit(12f).lichtVektor()
+        val abends = HimmelsDarstellung.fuerUhrzeit(17f).lichtVektor()
+        assertTrue(morgens.x > 0f && abends.x < 0f)
+        assertTrue(mittags.y > morgens.y && mittags.y > abends.y)
+    }
+
     @Test
     fun siebenSpielerTeilenDenSpieltagLueckenlosVonSechsBisAchtzehnUhr() {
         val fenster = (0 until 7).map { index -> spielzugZeitfenster(index, 7) }

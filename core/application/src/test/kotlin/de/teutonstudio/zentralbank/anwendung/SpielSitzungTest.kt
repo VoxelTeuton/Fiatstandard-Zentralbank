@@ -57,7 +57,7 @@ class SpielSitzungTest {
         pruefeRundenWieBisher(sitzung)
         assertEquals(vorUndo, sitzung.rundenZustaende())
         sitzung.rueckgaengig()
-        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to 2))).getOrThrow()
+        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to 2))).getOrThrow()
         pruefeRundenWieBisher(sitzung)
         assertTrue(sitzung.wiederholen().isFailure)
         val vorFehler = sitzung.rundenZustaende()
@@ -73,7 +73,7 @@ class SpielSitzungTest {
     @Test
     fun langeHistorieWirdBeiWiederholtenUiAbfragenNichtErneutRekonstruiert() {
         val ereignisse = List(50_000) { index ->
-            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to (index % 9 + 1)))
+            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to (index % 9 + 1)))
         }
         val sitzung = SpielSitzung(start, ereignisse)
         val snapshot = sitzung.rundenZustaende()
@@ -83,7 +83,7 @@ class SpielSitzungTest {
         pruefeRundenWieBisher(sitzung)
         sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(emptyMap())).getOrThrow()
         assertEquals(emptyMap<Rohstoff, Int>(), sitzung.rundenZustaende().last().warenkorb)
-        assertEquals(mapOf(Rohstoff.HOLZ to (49_999 % 9 + 1)), snapshot.last().warenkorb)
+        assertEquals(mapOf(Rohstoff.BRETTER to (49_999 % 9 + 1)), snapshot.last().warenkorb)
     }
 
     @Test

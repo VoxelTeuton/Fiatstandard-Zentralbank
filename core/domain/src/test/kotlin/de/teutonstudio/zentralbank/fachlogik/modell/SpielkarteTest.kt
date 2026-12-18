@@ -199,7 +199,7 @@ class SpielkarteTest {
     }
 
     @Test
-    fun schieneNebenWasserWirdAuchBeimLadenAbgelehnt() {
+    fun dreiKuestenschienenImDreieckWerdenAuchBeimLadenAbgelehnt() {
         val feld = KartenFeld(1, 1, DreieckHaelfte.UNTEN)
         assertThrows(IllegalArgumentException::class.java) {
             Spielkarte(
@@ -208,7 +208,7 @@ class SpielkarteTest {
                 hexagon = KartenHexagon(radius = 5),
                 gelaendefelder = listOf(GelaendeFeld(feld, GelaendeTyp.EBENE)),
                 belegung = KartenBelegung(
-                    kanten = listOf(KantenBelegung(feld.kanten().first())),
+                    kanten = feld.kanten().map(::KantenBelegung),
                 ),
             )
         }

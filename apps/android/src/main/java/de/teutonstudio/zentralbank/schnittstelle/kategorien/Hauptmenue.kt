@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -18,6 +19,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -58,8 +60,9 @@ fun Hauptmenü(
             val rand = maxWidth * .06f
             val schrift = (minOf(maxWidth - rand * 2, 374.dp).value / 6f / LocalDensity.current.fontScale)
                 .coerceAtMost(if (kompakt) 46f else 62f)
+            // Der Uhrturm liegt bei 72 % der Bildbreite, auch im Hochformat rechts der Tasten.
             Image(painterResource(R.drawable.kuestenland), null, Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop)
+                alignment = BiasAbsoluteAlignment(.44f, 0f), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(
                 Brush.horizontalGradient(0f to Tannengruen, .15f to Tannengruen.copy(alpha = .94f),
                     .45f to Tannengruen.copy(alpha = if (breit) .53f else .78f),
@@ -77,18 +80,15 @@ fun Hauptmenü(
                     HorizontalDivider(Modifier.weight(1f), color = Gold.copy(alpha = .55f))
                 }
                 Spacer(Modifier.height(if (kompakt) 8.dp else 15.dp))
-                Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                    Text("Der", color = Gold, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
-                        fontSize = (schrift * .52f).sp, lineHeight = (schrift * .62f).sp)
-                    Text("Fiatstandard", color = Elfenbein, fontFamily = FontFamily.Serif,
-                        fontSize = schrift.sp, lineHeight = (schrift * 1.18f).sp, letterSpacing = (-1).sp)
-                }
+                Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
+                    color = Elfenbein, fontFamily = FontFamily.Serif,
+                    fontSize = schrift.sp, lineHeight = (schrift * 1.18f).sp, letterSpacing = (-1).sp)
                 Spacer(Modifier.height(if (kompakt) 15.dp else 32.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (letzte != null) {
                         SpielTaste("Fortsetzen", Zeichen.Pfeil, Modifier.fillMaxWidth(), aktiv = aktiv,
                             rahmen = Gold, grund = Tannengruen.copy(alpha = .91f), menue = true,
-                            hinweis = "Runde ${letzte.runde}  ·  ${letzte.spielerNamen.joinToString()}") {
+                            hinweis = "Partie ${letzte.id}  ·  Runde ${letzte.runde}\n${letzte.spielerNamen.joinToString()}") {
                             beiFortsetzen(letzte.id)
                         }
                     }
@@ -143,7 +143,7 @@ fun Hauptmenü(
     }
 
     when (auswahl) {
-        Auswahl.GRUENDEN -> AlertDialog(
+        Auswahl.GRUENDEN -> SpielHinweis(
             onDismissRequest = { auswahl = null },
             title = { Text("Partie gründen") },
             text = {

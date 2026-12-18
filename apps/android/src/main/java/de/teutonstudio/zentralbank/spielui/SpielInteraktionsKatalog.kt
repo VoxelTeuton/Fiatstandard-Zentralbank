@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.spielui
 
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 
@@ -43,11 +44,20 @@ object SpielInteraktionsKatalog {
         is SpielAktion.AnlageErrichten -> ort(aktion, KartenOrt.Feld(aktion.feld), "Anlage errichten")
         is SpielAktion.BelegungAbreissen -> ort(aktion, aktion.ort, "Belegung entfernen")
         is SpielAktion.FrachtschiffBauen -> ort(aktion, KartenOrt.Ecke(aktion.hafen), "Frachtschiff bauen · 2 Stahl")
-        is SpielAktion.SeewegEinrichten -> ort(aktion, KartenOrt.Ecke(aktion.hafenA), "Seeweg einrichten")
+        is SpielAktion.SeewegEinrichten -> {
+            val pfeil = when (aktion.richtung) {
+                FrachtRichtung.BEIDE -> "↔"
+                FrachtRichtung.A_NACH_B -> "→"
+                FrachtRichtung.B_NACH_A -> "←"
+            }
+            val route = "(${aktion.hafenA.x}, ${aktion.hafenA.y}) $pfeil (${aktion.hafenB.x}, ${aktion.hafenB.y})"
+            ort(aktion, KartenOrt.Ecke(aktion.hafenA), listOfNotNull("Seeweg einrichten", route, aktion.frachter).joinToString(" · "))
+        }
         is SpielAktion.SeewegEntfernen -> SpielInteraktion(aktion, SpielInteraktionsBezug.Global, "Seeweg entfernen")
         is SpielAktion.Offshore -> ort(aktion, KartenOrt.Feld(aktion.feld), when (aktion) {
             is SpielAktion.Offshore.BohrinselBauen -> "Bohrinsel bauen"
-            is SpielAktion.Offshore.OelauftragSetzen -> "Ölauftrag einrichten"
+            is SpielAktion.Offshore.OelauftragSetzen -> listOfNotNull("Ölauftrag einrichten",
+                "Hafen (${aktion.hafen.x}, ${aktion.hafen.y})", aktion.vorhandenerFrachter).joinToString(" · ")
             is SpielAktion.Offshore.OelauftragEntfernen -> "Ölauftrag entfernen"
             is SpielAktion.Offshore.BohrinselUeberfallen -> "Bohrinsel überfallen"
         })
@@ -73,7 +83,8 @@ object SpielInteraktionsKatalog {
         is SpielAktion.AnleihenangebotAblehnen -> angebot(aktion, aktion.angebot.wert.toString(), "Anleihenangebot ablehnen")
         is SpielAktion.AnleihenangebotZurueckziehen -> angebot(aktion, aktion.angebot.wert.toString(), "Anleihenangebot zurückziehen")
         is SpielAktion.ProzugBeginnen -> global(aktion, "Prozug beginnen")
-        is SpielAktion.VerarbeitungAusfuehren -> ort(aktion, KartenOrt.Feld(aktion.feld), "Verarbeitung ausführen")
+        is SpielAktion.VerarbeitungAusfuehren -> ort(aktion, KartenOrt.Feld(aktion.feld),
+            aktion.zutat?.let { "${it.name.lowercase().replaceFirstChar(Char::uppercase)} zu Nahrung" } ?: "Verarbeitung ausführen")
         is SpielAktion.VerwaltungsstandortVersorgen -> ort(aktion, KartenOrt.Ecke(aktion.ecke), "Verwaltungsstandort versorgen")
         is SpielAktion.VerbindlichkeitBegleichen -> global(aktion, "Verbindlichkeit begleichen")
         is SpielAktion.ProzugVarianteAnwenden -> global(aktion, "Prozug-Variante anwenden")
@@ -91,6 +102,7 @@ object SpielInteraktionsKatalog {
         is SpielAktion.WaffenstillstandZurueckziehen -> spieler(aktion, aktion.an, "Waffenstillstandsangebot zurückziehen")
         is SpielAktion.KriegKapitulieren -> global(aktion, "Kapitulation erklären")
         is SpielAktion.FriedensvertragVorschlagen -> global(aktion, "Friedensvertrag vorschlagen")
+        is SpielAktion.KriegsurkundeBeantworten -> global(aktion, if (aktion.ablehnen) "Frieden ablehnen" else "Urkunde unterzeichnen")
         is SpielAktion.FriedensvertragAnnehmen -> global(aktion, "Friedensvertrag annehmen")
         is SpielAktion.UnabhaengigenFriedenSchliessen -> spieler(aktion, aktion.gegner, "Unabhängigen Frieden schließen")
         is SpielAktion.RessourcenUebertragen -> spieler(aktion, aktion.empfaenger, "Ressourcen übertragen")

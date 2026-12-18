@@ -105,9 +105,9 @@ fun KartenEditorDialog(
     var verlaufIndex by remember(ausgangsvorlage) { mutableIntStateOf(0) }
     val entwurf = verlauf[verlaufIndex]
     var name by remember(ausgangsvorlage) { mutableStateOf(ausgangsvorlage.name) }
-    var werkzeugeOffen by remember { mutableStateOf(true) }
+    var werkzeugeOffen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var polAuswahl by remember { mutableStateOf(false) }
-    var werkzeug by remember { mutableStateOf(KartenWerkzeug.EBENE) }
+    var werkzeug by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(KartenWerkzeug.EBENE) }
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
     var wirdGespeichert by remember { mutableStateOf(false) }
     var referenzWirdGeladen by remember(ausgangsvorlage) { mutableStateOf(true) }
@@ -205,7 +205,7 @@ fun KartenEditorDialog(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                    val breiteAnsicht = maxWidth >= 840.dp
+                    val breiteAnsicht = maxWidth > maxHeight && maxWidth >= 560.dp
                     val werkzeuge: @Composable (Modifier) -> Unit = { modifier ->
                         KartenWerkzeugleiste(
                             modifier = modifier,
@@ -283,7 +283,7 @@ fun KartenEditorDialog(
                             modifier = Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (werkzeugeOffen) werkzeuge(Modifier.widthIn(max = 360.dp).fillMaxSize())
+                            if (werkzeugeOffen) werkzeuge(Modifier.widthIn(max = minOf(360.dp, this@BoxWithConstraints.maxWidth * .42f)).fillMaxSize())
                             editor(Modifier.weight(1f).fillMaxSize())
                         }
                     } else {
@@ -291,8 +291,8 @@ fun KartenEditorDialog(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (werkzeugeOffen) werkzeuge(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .45f))
                             editor(Modifier.weight(1f).fillMaxWidth())
+                            if (werkzeugeOffen) werkzeuge(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .45f))
                         }
                     }
                 }

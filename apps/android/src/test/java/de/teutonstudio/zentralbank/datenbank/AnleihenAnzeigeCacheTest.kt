@@ -52,7 +52,7 @@ class AnleihenAnzeigeCacheTest {
         val spiel = Spiel(runden, listOf(anna, bernd), inflationsziel = Triple(2f, 1f, 3f), handel = register, konflikt = Kriegsregister())
         val zuerst = spiel.anleihen
         spiel.aktualisiereAktivenSpieler(bernd.name)
-        spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.HOLZ to 7))
+        spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.BRETTER to 7))
         assertSame(zuerst, spiel.anleihen)
         register.fuegeHandelZurAktuellenRundeHinzu(Anleihenhandel(Geschäftsbank, bernd, anleihe, 11.toZahlungsmittel()))
         val verkauft = spiel.anleihen

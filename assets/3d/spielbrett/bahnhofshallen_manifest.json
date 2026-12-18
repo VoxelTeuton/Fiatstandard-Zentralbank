@@ -1,0 +1,167 @@
+{
+  "assets": [
+    {
+      "id": "HALLE_01",
+      "file": "glb/halle_01.glb",
+      "dimensions_blender": [
+        1.069342851638794,
+        1.0099999904632568,
+        0.4860000014305115
+      ],
+      "triangles": 1096,
+      "maske": 1
+    },
+    {
+      "id": "HALLE_03",
+      "file": "glb/halle_03.glb",
+      "dimensions_blender": [
+        1.069342851638794,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1196,
+      "maske": 3
+    },
+    {
+      "id": "HALLE_05",
+      "file": "glb/halle_05.glb",
+      "dimensions_blender": [
+        1.154114007949829,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1196,
+      "maske": 5
+    },
+    {
+      "id": "HALLE_07",
+      "file": "glb/halle_07.glb",
+      "dimensions_blender": [
+        1.154114007949829,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1296,
+      "maske": 7
+    },
+    {
+      "id": "HALLE_09",
+      "file": "glb/halle_09.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.0099999904632568,
+        0.4860000014305115
+      ],
+      "triangles": 1196,
+      "maske": 9
+    },
+    {
+      "id": "HALLE_11",
+      "file": "glb/halle_11.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1296,
+      "maske": 11
+    },
+    {
+      "id": "HALLE_13",
+      "file": "glb/halle_13.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1296,
+      "maske": 13
+    },
+    {
+      "id": "HALLE_15",
+      "file": "glb/halle_15.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.171328067779541,
+        0.4860000014305115
+      ],
+      "triangles": 1396,
+      "maske": 15
+    },
+    {
+      "id": "HALLE_21",
+      "file": "glb/halle_21.glb",
+      "dimensions_blender": [
+        1.154114007949829,
+        1.3326561450958252,
+        0.4860000014305115
+      ],
+      "triangles": 1296,
+      "maske": 21
+    },
+    {
+      "id": "HALLE_23",
+      "file": "glb/halle_23.glb",
+      "dimensions_blender": [
+        1.154114007949829,
+        1.3326561450958252,
+        0.4860000014305115
+      ],
+      "triangles": 1396,
+      "maske": 23
+    },
+    {
+      "id": "HALLE_27",
+      "file": "glb/halle_27.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.3326561450958252,
+        0.4860000014305115
+      ],
+      "triangles": 1396,
+      "maske": 27
+    },
+    {
+      "id": "HALLE_31",
+      "file": "glb/halle_31.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.3326561450958252,
+        0.4860000014305115
+      ],
+      "triangles": 1496,
+      "maske": 31
+    },
+    {
+      "id": "HALLE_63",
+      "file": "glb/halle_63.glb",
+      "dimensions_blender": [
+        1.2640000581741333,
+        1.3326561450958252,
+        0.4860000014305115
+      ],
+      "triangles": 1596,
+      "maske": 63
+    },
+    {
+      "id": "HALLE_KUPPEL",
+      "file": "glb/halle_kuppel.glb",
+      "dimensions_blender": [
+        0.36000001430511475,
+        0.414000004529953,
+        0.1899999976158142
+      ],
+      "triangles": 132
+    },
+    {
+      "id": "HALLE_UHRTURM",
+      "file": "glb/halle_uhrturm.glb",
+      "dimensions_blender": [
+        0.29981327056884766,
+        0.29981327056884766,
+        0.421999990940094
+      ],
+      "triangles": 992
+    }
+  ]
+}

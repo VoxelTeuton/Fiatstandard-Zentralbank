@@ -27,7 +27,7 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
     val vorrat = 12 + zufall.naechsteGanzzahl(3) * 3
     val rohstoffe = mapOf(
         Rohstoff.NAHRUNG to vorrat, Rohstoff.KOHLE to vorrat,
-        Rohstoff.HOLZ to 8, Rohstoff.ZIEGEL to 8, Rohstoff.STAHL to 4,
+        Rohstoff.BRETTER to 8, Rohstoff.ZIEGEL to 8, Rohstoff.STAHL to 4,
         Rohstoff.EISEN to 4, Rohstoff.LEHM to 4, Rohstoff.ROHOEL to 3,
         Rohstoff.SCHWEROEL to 3, Rohstoff.DIESEL to 3,
     )
@@ -53,7 +53,7 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
         karte = vorlage.alsSpielkarte("schnellstart-$seed"),
         spielabschnitt = Spielabschnitt.RUNDE_NULL,
         rundeNullRestbestand = spieler.associate { it.id to startBauteile },
-        rundeNullFreieWirtschaftseinheiten = spieler.associate { it.id to 3 },
+        rundeNullFreieWirtschaftseinheiten = spieler.associate { it.id to SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN },
         warenkorb = Rohstoff.entries.associateWith { 1 },
         leitzins = Basispunkte.prozent(2),
     ).neuesRegelprofil()

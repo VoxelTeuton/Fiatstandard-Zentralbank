@@ -11,6 +11,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteEcken
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
+import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import kotlinx.serialization.json.Json
@@ -33,9 +34,15 @@ class KartenRessourcenTest {
             assertTrue("$datei: ${qualitaet.hinweise}", qualitaet.spielbar)
             assertTrue(
                 "$datei besitzt nicht alle Vorkommen",
-                VorkommensArt.entries.filterNot { it == VorkommensArt.WASSEROEL }
-                    .all { art -> vorlage.vorkommen.any { it.art == art } },
+                VorkommensArt.entries.all { art -> vorlage.vorkommen.any { it.art == art } },
             )
+            val wasser = vorlage.alsSpielkarte().gewaesser
+            for (ort in vorlage.vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map { it.position }) {
+                assertTrue("$datei: Bohrplatz $ort braucht eine Zufahrt im offenen Meer",
+                    !wasser.istBinnenmeer(ort) && ort.kanten().any { kante ->
+                        angrenzendeFelder(kante).all { vorlage.hexagon.enthaelt(it) && it !in vorlage.landNachPosition }
+                    })
+            }
             assertTrue("$datei: Lehm muss auch im Tiefland vorkommen", vorlage.vorkommen.any {
                 it.art == VorkommensArt.LEHM && vorlage.landNachPosition[it.position] == GelaendeTyp.EBENE
             })
@@ -107,9 +114,10 @@ class KartenRessourcenTest {
     }
 
     @Test
-    fun katalogEnthaeltDreiFamilienMitJeFuenfGeordnetenAufloesungen() {
-        assertEquals(listOf("globus", "amerika", "eurasien-afrika"), KartenKatalog.familien.map { it.id })
-        assertEquals(15, KartenRessourcen.vorlagenDateien.distinct().size)
+    fun katalogEnthaeltVierFamilienMitJeFuenfGeordnetenAufloesungen() {
+        assertEquals(listOf("globus", "amerika", "eurasien-afrika", "westeros"), KartenKatalog.familien.map { it.id })
+        assertEquals(20, KartenRessourcen.vorlagenDateien.distinct().size)
+        assertTrue(KartenKatalog.historischeDateien.none { it in KartenRessourcen.vorlagenDateien })
         KartenKatalog.familien.forEach { familie ->
             assertEquals(5, familie.aufloesungen.size)
             val karten = familie.aufloesungen.map { stufe ->
@@ -134,41 +142,43 @@ class KartenRessourcenTest {
                 val (x, y) = mittelpunkt(feld.position)
                 hypot(x, y) <= radius * sqrt(3.0) / 2 * .98
             })
-            fun projekt(lon: Double, lat: Double): Pair<Double, Double> {
-                val abstand = radius * sqrt(3.0) / 2 * .98 *
-                    sqrt((1 - sin(Math.toRadians(lat))) / (1 + sin(Math.toRadians(60.0))))
-                return abstand * sin(Math.toRadians(lon)) to abstand * cos(Math.toRadians(lon))
+            // Kontrollpunkte im angepassten Gradnetz, in Einheiten des ursprünglichen Radius.
+            val massstab = globusMassstab(karte)
+            fun ort(x: Double, y: Double) = naechstesFeld(karte, x * massstab, y * massstab)
+            val alaska = ort(-.087, -.178)
+            val sibirien = ort(.047, -.176)
+            val amerika = komponente(karte, alaska)
+            val eurasien = komponente(karte, sibirien)
+            assertFalse("${karte.name}: Beringstraße geschlossen", sibirien in amerika)
+            assertTrue("${karte.name}: Landweg bis Patagonien fehlt",
+                ort(-.590, .383) in amerika && ort(-.931, .397) in amerika)
+            assertTrue("${karte.name}: Landweg bis Südafrika fehlt",
+                ort(.124, .497) in eurasien && ort(.379, .814) in eurasien)
+            val australien = komponente(karte, ort(.604, -.552))
+            assertFalse("${karte.name}: Australien mit Asien verbunden", sibirien in australien)
+
+            // Kleine Inseln können beim Freihalten der Meerenge um ein Dreieck ausweichen.
+            fun inselBei(x: Double, y: Double, festland: Set<KartenFeld>) = karte.landfelder.any { feld ->
+                val (fx, fy) = mittelpunkt(feld.position)
+                feld.position !in festland && hypot(fx - x * massstab, fy - y * massstab) <= 1.0
             }
-            fun ort(lon: Double, lat: Double): KartenFeld {
-                val (x, y) = projekt(lon, lat)
-                return naechstesFeld(karte, x, y)
-            }
-            val alaska = ort(-154.0, 64.0)
-            val sibirien = ort(165.0, 66.0)
-            val amerikanischesFestland = komponente(karte, alaska)
-            assertTrue("${karte.name}: Sibirien fehlt", sibirien in karte.landNachPosition)
-            assertFalse("${karte.name}: Beringstraße geschlossen", sibirien in amerikanischesFestland)
-            val (feuerlandX, feuerlandY) = projekt(-68.6, -54.4)
-            assertTrue("${karte.name}: Feuerland fehlt oder ist mit dem Festland verbunden", karte.landfelder.any { feld ->
-                val (x, y) = mittelpunkt(feld.position)
-                feld.position !in amerikanischesFestland && hypot(x - feuerlandX, y - feuerlandY) <= 1.65
-            })
-            listOf(24.0 to -30.0, 135.0 to -24.0, 175.8 to -38.8).forEach { (lon, lat) ->
-                assertTrue("${karte.name}: südliches Land fehlt bei $lon/$lat", ort(lon, lat) in karte.landNachPosition)
-            }
-            assertFalse(ort(180.0, -89.0) in karte.landNachPosition)
+            assertTrue("${karte.name}: Feuerland fehlt oder ist mit dem Festland verbunden",
+                inselBei(-.994, .413, amerika))
+            assertTrue("${karte.name}: Neuseeland fehlt",
+                inselBei(.162, -.910, australien) && inselBei(.208, -.950, australien))
+            assertFalse(ort(0.0, -1.15) in karte.landNachPosition)
         }
     }
 
     @Test
     fun regionalkartenErhaltenLandengenUndBekannteRohstoffregionen() {
-        for (familie in KartenKatalog.familien.drop(1)) {
+        for (familie in KartenKatalog.familien.filter { it.id == "amerika" || it.id == "eurasien-afrika" }) {
             val amerika = familie.id == "amerika"
             val mitteX = if (amerika) -90.7 else 83.1
             val mitteY = if (amerika) 33.0 else 34.9
             val faktor = if (amerika) .94 else .82
             val orte = if (amerika) listOf(-100.0 to 40.0, -52.0 to -8.0, -69.0 to -48.0)
-                else listOf(14.0 to 20.0, 24.0 to -30.0, 107.0 to 37.0)
+                else listOf(-3.7 to 40.4, 2.4 to 48.9, 14.0 to 20.0, 24.0 to -30.0, 107.0 to 37.0)
             val regionen = if (amerika) listOf(
                 Triple(-50.2, -6.1, VorkommensArt.EISENERZ), Triple(-105.8, 44.5, VorkommensArt.KOHLE),
                 Triple(-102.8, 31.7, VorkommensArt.ROHOEL), Triple(-90.7, 34.0, VorkommensArt.LEHM),
@@ -194,6 +204,64 @@ class KartenRessourcenTest {
                     })
                 }
             }
+        }
+    }
+
+    @Test
+    fun pyrenaeenVerbindenIberienUndGibraltarOeffnetDasGanzeMittelmeer() {
+        val dateien = (KartenRessourcen.vorlagenDateien + KartenKatalog.historischeDateien)
+            .filter { it.startsWith("globus-") || it.startsWith("eurasien-afrika-") || it.startsWith("europa-") }
+        assertEquals(15, dateien.size)
+        for (datei in dateien) {
+            val karte = KartenRessourcen.vorlage(datei)
+            val radius = karte.hexagon.radius
+            fun ort(lon: Double, lat: Double): KartenFeld = when {
+                datei.startsWith("europa-") -> eurasienFeld(karte, lon, lat)
+                datei.startsWith("globus-") -> {
+                    // Das Mittelmeer behält die nördliche Lambert-Projektion.
+                    val r = globusMassstab(karte) * sqrt(3.0) / 2 * .98 *
+                        sqrt((1 - sin(Math.toRadians(lat))) / (1 + sin(Math.toRadians(60.0))))
+                    naechstesFeld(karte, r * sin(Math.toRadians(lon)), r * cos(Math.toRadians(lon)))
+                }
+                else -> naechstesFeld(karte, (lon - 83.1) * .82 * radius / 118, (34.9 - lat) * radius / 118)
+            }
+            val paris = ort(2.4, 48.9)
+            val madrid = ort(-3.7, 40.4)
+            // Nur lokale Wege zählen. Ein Umweg über Nordafrika würde die Prüfung verfälschen.
+            val land = karte.landNachPosition.keys
+            fun verbunden(start: KartenFeld, ziel: KartenFeld, ueberLand: Boolean): Boolean {
+                val (x, y) = mittelpunkt(start)
+                val (u, v) = mittelpunkt(ziel)
+                val offen = ArrayDeque<KartenFeld>().apply { add(start) }
+                val besucht = mutableSetOf<KartenFeld>()
+                while (offen.isNotEmpty()) {
+                    val feld = offen.removeFirst()
+                    if (!besucht.add(feld) || !karte.hexagon.enthaelt(feld) || (feld in land) != ueberLand) continue
+                    if (feld == ziel) return true
+                    val (fx, fy) = mittelpunkt(feld)
+                    if (fx !in minOf(x, u)-1..maxOf(x, u)+1 || fy !in minOf(y, v)-1..maxOf(y, v)+1) continue
+                    feld.kanten().forEach { offen.addAll(angrenzendeFelder(it)) }
+                }
+                return false
+            }
+            assertTrue("$datei: Landweg über die Pyrenäen fehlt", verbunden(madrid, paris, true))
+            val gibraltar = ort(-5.5, 35.9)
+            assertTrue("$datei: Straße von Gibraltar gesperrt",
+                verbunden(ort(-15.0, 36.0), gibraltar, false) && verbunden(gibraltar, ort(3.0, 38.0), false))
+            val spielkarte = karte.alsSpielkarte()
+            val wasser = spielkarte.gewaesser
+            for ((lon, lat) in listOf(-5.5 to 35.9, 3.0 to 38.0, 11.5 to 36.6, 18.0 to 35.0, 31.0 to 33.0)) {
+                val feld = ort(lon, lat)
+                assertTrue("$datei: Mittelmeer bei $lon/$lat abgeschnitten",
+                    feld !in karte.landNachPosition && !wasser.istBinnenmeer(feld))
+            }
+            // Im gröberen historischen Raster kann die Querung ein Dreieck versetzt liegen.
+            val querungen = if (datei.startsWith("europa-")) {
+                gibraltar.ecken().flatMap { ecke -> benachbarteEcken(ecke).map { KartenKante.zwischen(ecke, it) } }
+            } else gibraltar.kanten()
+            assertTrue("$datei: Keine mögliche Eisenbahnbrücke bei Gibraltar", querungen.any { kante ->
+                spielkarte.istSchienenkante(kante) && angrenzendeFelder(kante).none { it in land }
+            })
         }
     }
 
@@ -238,13 +306,24 @@ class KartenRessourcenTest {
         val norden = listOf(feld(-8, 4, true), feld(-10, 5, true), feld(-12, 7), feld(-14, 8), feld(-16, 10))
         val dorne = listOf(feld(10, -4), feld(13, -5, true), feld(17, -6), feld(20, -8, true), feld(23, -9, true))
         val baereninsel = listOf(feld(-5, 1), feld(-7, 1, true), feld(-8, 2), feld(-10, 2, true), feld(-12, 2, true))
-        KartenKatalog.historischeDateien.filter { it.startsWith("westeros-") }.forEachIndexed { i, datei ->
-            val karte = KartenRessourcen.vorlage(datei)
+        val buchtVorDorne = listOf(feld(9, -3), feld(12, -4), feld(14, -5, true), feld(17, -6, true), feld(20, -6))
+        val westeros = KartenKatalog.familien.single { it.id == "westeros" }
+        westeros.aufloesungen.forEachIndexed { i, stufe ->
+            val karte = KartenRessourcen.vorlage(stufe.dateiname)
+            assertEquals(13 + i * 4, karte.hexagon.radius)
+            assertEquals("Westeros – ${stufe.titel}", karte.name)
             val festland = komponente(karte, norden[i])
             assertTrue("${karte.name}: Dorne abgetrennt", dorne[i] in festland)
             assertTrue(baereninsel[i] in karte.landNachPosition)
             assertFalse("${karte.name}: Bäreninsel verbunden", baereninsel[i] in festland)
             assertTrue(norden[i].zeile < dorne[i].zeile)
+            val wasser = karte.alsSpielkarte().gewaesser
+            val bucht = buchtVorDorne[i]
+            assertTrue("${karte.name}: Bucht vor Dorne abgeschnitten",
+                bucht !in karte.landNachPosition && !wasser.istBinnenmeer(bucht))
+            val bohrstellen = karte.vorkommen.filter { it.art == VorkommensArt.WASSEROEL }
+            assertEquals(5, bohrstellen.size)
+            assertTrue(bohrstellen.all { it.position !in karte.landNachPosition && !wasser.istBinnenmeer(it.position) })
         }
     }
 
@@ -287,6 +366,9 @@ class KartenRessourcenTest {
         }
         return besucht
     }
+
+    // Nur der Globus erhält einen um 35 % vergrößerten, aufgerundeten Brettradius.
+    private fun globusMassstab(karte: KartenVorlage) = (karte.hexagon.radius / 1.35).toInt()
 
     private fun eurasienFeld(karte: KartenVorlage, laenge: Double, breite: Double): KartenFeld {
         val skalierung = (217.0 / 2 * .7660444431 + 95.0 / 2 / sqrt(3.0)) / .9

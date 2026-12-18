@@ -58,12 +58,12 @@ class WarenkorbLastTest {
         assertEquals(1000, vorher.last().size)
         compose.onNodeWithText("Vergleichskorb bearbeiten").performScrollTo().performClick()
         compose.onNodeWithContentDescription("nahrung aus dem Warenkorb entnehmen").performScrollTo().performClick()
-        repeat(2) { compose.onNodeWithContentDescription("holz dem Warenkorb hinzufügen").performScrollTo().performClick() }
+        repeat(2) { compose.onNodeWithContentDescription("bretter dem Warenkorb hinzufügen").performScrollTo().performClick() }
         val letzter = Rohstoffe.entries.last()
         val liste = compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
         liste.performScrollToIndex(letzter.ordinal)
         compose.onNodeWithContentDescription("${letzter.str} dem Warenkorb hinzufügen").performScrollTo().performClick()
-        val erwartet = referenzkorb.toMutableMap().apply { remove(Rohstoffe.NAHRUNG); this[Rohstoffe.HOLZ] = 3; this[letzter] = 2 }
+        val erwartet = referenzkorb.toMutableMap().apply { remove(Rohstoffe.NAHRUNG); this[Rohstoffe.BRETTER] = 3; this[letzter] = 2 }
         val start = SystemClock.elapsedRealtimeNanos()
         compose.onNodeWithText("Speichern").performClick()
         compose.waitForIdle()
@@ -79,7 +79,7 @@ class WarenkorbLastTest {
         assertEquals(spiel.marktpreise.map { preise -> erwartet.entries.sumOf { (r, n) -> requireNotNull(preise[r]?.toIntOderNull()) * n } }, nachher.last())
         compose.onNodeWithText("Vergleichskorb bearbeiten").performScrollTo().performClick()
         compose.onNodeWithContentDescription("nahrung aus dem Warenkorb entnehmen").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("holz aus dem Warenkorb entnehmen").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("bretter aus dem Warenkorb entnehmen").performScrollTo().performClick()
         compose.onNodeWithText("Abbrechen").performClick()
         compose.runOnIdle { assertEquals(1, speicherungen); assertEquals(erwartet, spiel.warenkorb) }
         assertEquals(nachher, kurven())

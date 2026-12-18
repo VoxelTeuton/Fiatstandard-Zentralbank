@@ -1,12 +1,13 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import de.teutonstudio.zentralbank.schnittstelle.theme.spielVollbild
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +39,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
-import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import de.teutonstudio.zentralbank.protokoll.zuDto
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
@@ -53,9 +53,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class WlanMehrspielerActivity : AppCompatActivity() {
+    companion object { const val SPIELSTAND = "wlan.spielstand" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        spielVollbild()
         WlanMehrspielerLaufzeit.initialisieren(applicationContext)
         setContent {
             CZBOracleRechnerTheme {
@@ -63,8 +65,11 @@ class WlanMehrspielerActivity : AppCompatActivity() {
                 val spielstaende by remember(applicationContext) {
                     WlanMehrspielerLaufzeit.spielstaende(applicationContext)
                 }.collectAsState(initial = emptyList())
-                RegelwerkRahmen(RegelwerkAbschnitt.SPIELZUG) {
-                    WlanMehrspielerBildschirm(zustand, spielstaende, ::finish)
+                val uebergangsScope = rememberCoroutineScope()
+                RegelwerkRahmen(RegelwerkAbschnitt.SPIELZUG, leiste = zustand.sitzung == null) {
+                    androidx.compose.runtime.key(zustand.sitzung?.sessionToken, zustand.sitzung?.spielerId) {
+                        WlanMehrspielerBildschirm(zustand, spielstaende, intent.getLongExtra(SPIELSTAND, -1), uebergangsScope, ::finish)
+                    }
                 }
             }
         }
@@ -80,12 +85,15 @@ class WlanMehrspielerActivity : AppCompatActivity() {
 private fun WlanMehrspielerBildschirm(
     zustand: WlanMehrspielerZustand,
     spielstaende: List<SpielstandUebersicht>,
+    vorauswahl: Long,
+    uebergangsScope: kotlinx.coroutines.CoroutineScope,
     beiZurueck: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spielUiSitzung = remember { WlanSpielUiSitzung(scope) }
-    val spielUiZustand by spielUiSitzung.zustand.collectAsReferenzState()
+    val ansicht by spielUiSitzung.ansicht.collectAsReferenzState()
+    val (spielUiZustand, projiziert) = ansicht
     var spielerName by remember { mutableStateOf("") }
     var passwort by remember { mutableStateOf("") }
     var manuellerHost by remember { mutableStateOf("") }
@@ -134,7 +142,7 @@ private fun WlanMehrspielerBildschirm(
         aktion: SpielAktion,
         ergebnis: ((Boolean) -> Unit)? = null,
     ) {
-        val beobachtung = zustand.beobachtung?.beobachtung
+        val beobachtung = spielUiZustand.beobachtung
         val beteiligte = if (aktion == SpielAktion.ZugBeenden && beobachtung != null) {
             val aktuellerIndex = beobachtung.spieler.indexOfFirst {
                 it.id == beobachtung.zug?.aktiverSpieler
@@ -156,7 +164,7 @@ private fun WlanMehrspielerBildschirm(
         }
         passwortSpieler = beteiligte
         passwortAktion = aktion
-        passwortRevision = spielUiZustand.revision.takeIf { aktion.istWaffenstillstandsAntwort() }
+        passwortRevision = spielUiZustand.revision
         passwortErgebnis = ergebnis
     }
 
@@ -171,32 +179,44 @@ private fun WlanMehrspielerBildschirm(
     // Die Partieansicht verwendet ausschließlich Beobachtung und die vom
     // Host konkret erlaubten Aktionen. Handel bleibt unabhängig vom Zug.
     if (zustand.sitzung != null) {
+        if (projiziert.sitzung?.sessionToken != zustand.sitzung.sessionToken ||
+            projiziert.sitzung?.spielerId != zustand.sitzung.spielerId
+        ) return
         WlanPartieHud(
             ui = spielUiZustand,
             beiAktion = { interaktion ->
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
                     passwortFreigabeStarten(interaktion.aktion)
-                } else if (interaktion.aktion.istWaffenstillstandsAntwort()) {
+                } else {
                     val revision = spielUiZustand.revision
                     scope.launch {
                         WlanMehrspielerLaufzeit.aktionAusfuehren(interaktion.aktion.zuDto(), erwarteteRevision = revision)
                     }
-                } else {
-                    scope.launch { spielUiSitzung.aktionAusfuehren(interaktion.aktion) }
                 }
             },
             beiVerlassen = WlanMehrspielerLaufzeit::verbindungVerlassen,
             modifier = Modifier.fillMaxSize(),
             geraeteSpieler = zustand.sitzung.spielerIds,
             betrachteterSpieler = zustand.sitzung.spielerId,
-            beiSpielerwechsel = { scope.launch { WlanMehrspielerLaufzeit.spielerWechseln(it) } },
-            arbeitsbereichAntwort = zustand.arbeitsbereich,
-            planAntwort = zustand.beobachtung,
-            beiPlanAendern = { id, ersatz -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, ersatz) } },
-            beiLegacyPreisAendern = { id, preis -> scope.launch { WlanMehrspielerLaufzeit.planAendern(id, legacyPreis = preis) } },
+            beiSpielerwechsel = { uebergangsScope.launch { WlanMehrspielerLaufzeit.spielerWechseln(it) } },
+            arbeitsbereichAntwort = projiziert.arbeitsbereich,
+            planAntwort = projiziert.beobachtung,
+            beiBereichsauftrag = { auftrag ->
+                val revision = spielUiZustand.revision
+                scope.launch { WlanMehrspielerLaufzeit.planAendern(null, bereich = auftrag, erwarteteRevision = revision) }
+            },
+            beiPlanAendern = { id, ersatz ->
+                val revision = spielUiZustand.revision
+                scope.launch { WlanMehrspielerLaufzeit.planAendern(id, ersatz, erwarteteRevision = revision) }
+            },
+            beiLegacyPreisAendern = { id, preis ->
+                val revision = spielUiZustand.revision
+                scope.launch { WlanMehrspielerLaufzeit.planAendern(id, legacyPreis = preis, erwarteteRevision = revision) }
+            },
             beiPlanAlternativen = { id, ergebnis -> scope.launch { ergebnis(WlanMehrspielerLaufzeit.planAlternativen(id)) } },
             beiLagerbericht = { aktion, revision -> WlanMehrspielerLaufzeit.lagerbericht(aktion, revision) },
-            beiBewegungsZiele = { ids, revision -> WlanMehrspielerLaufzeit.bewegungsZiele(ids, revision) },
+            beiBewegungskosten = WlanMehrspielerLaufzeit::bewegungskosten,
+            beiBewegungsZiele = { ids, revision -> WlanMehrspielerLaufzeit.bewegungsZiele(ids, revision, mitReichweite = true) },
             beiArbeitsbereichAenderung = { arbeitsbereich ->
                 scope.launch {
                     WlanMehrspielerLaufzeit.arbeitsbereichSpeichern(
@@ -209,10 +229,8 @@ private fun WlanMehrspielerBildschirm(
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
                     passwortFreigabeStarten(interaktion.aktion, ergebnis)
                 } else {
+                    val revision = spielUiZustand.revision
                     scope.launch {
-                        val revision = spielUiZustand.revision.takeIf {
-                            interaktion.aktion is SpielAktion.StartaufstellungBestaetigen
-                        }
                         ergebnis(WlanMehrspielerLaufzeit.aktionAusfuehren(
                             interaktion.aktion.zuDto(), erwarteteRevision = revision,
                         ))
@@ -262,7 +280,7 @@ private fun WlanMehrspielerBildschirm(
             Text("WLAN-Mehrspieler", style = MaterialTheme.typography.headlineMedium)
             TextButton(onClick = beiZurueck) { Text("Zurück") }
         }
-        Text("Ein Gerät hostet den autoritativen Spielstand; andere Geräte treten im selben WLAN als vorhandener Spieler bei.")
+        Text("Ein Gerät stellt die Partie bereit. Die übrigen Spieler treten im selben WLAN bei.")
 
         berechtigungsFehler?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         zustand.fehler?.let { meldung ->
@@ -290,21 +308,36 @@ private fun WlanMehrspielerBildschirm(
                 },
             )
         }
-        hostbareSpiele.forEach { spiel ->
+        var bestaetigen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+        if (vorauswahl >= 0 && spielstaende.isNotEmpty() && hostbareSpiele.none { it.id == vorauswahl }) {
+            Text("Der ausgewählte Spielstand ist nicht mehr verfügbar.", color = MaterialTheme.colorScheme.error)
+        }
+        hostbareSpiele.firstOrNull { it.id == bestaetigen }?.let { spiel ->
+            SpielHinweis(
+                onDismissRequest = { bestaetigen = null },
+                title = { Text("Spiel ${spiel.id} im WLAN bereitstellen?") },
+                text = { Text("Runde ${spiel.runde} · ${spiel.spielerNamen.size} Plätze\n${spiel.spielerNamen.joinToString()}") },
+                confirmButton = {
+                    Button(onClick = {
+                        bestaetigen = null
+                        mitWlanBerechtigung { scope.launch { WlanMehrspielerLaufzeit.hosten(spiel.id) } }
+                    }) { Text("Host starten") }
+                },
+                dismissButton = { TextButton(onClick = { bestaetigen = null }) { Text("Abbrechen") } },
+            )
+        }
+        hostbareSpiele.sortedByDescending { it.id == vorauswahl }.forEach { spiel ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f)) {
+                        if (spiel.id == vorauswahl) Text("✓ Ausgewählt", style = MaterialTheme.typography.labelLarge)
                         Text("Spiel ${spiel.id}")
                         Text("Runde ${spiel.runde} · ${spiel.spielerNamen.joinToString()}")
                     }
-                    Button(onClick = {
-                        mitWlanBerechtigung {
-                            scope.launch { WlanMehrspielerLaufzeit.hosten(spiel.id) }
-                        }
-                    }) { Text("Hosten") }
+                    Button(onClick = { bestaetigen = spiel.id }) { Text("Hosten") }
                 }
             }
         }
@@ -373,7 +406,7 @@ private fun WlanMehrspielerBildschirm(
                     }
                     Button(onClick = {
                         mitWlanBerechtigung {
-                            scope.launch {
+                            uebergangsScope.launch {
                                 WlanMehrspielerLaufzeit.beitreten(
                                     fund,
                                     anmeldungen(spielerName, passwort),
@@ -414,7 +447,7 @@ private fun WlanMehrspielerBildschirm(
             enabled = manuellerHost.isNotBlank() && portGueltig && manuelleSpielId.toLongOrNull() != null,
             onClick = {
                 mitWlanBerechtigung {
-                    scope.launch {
+                    uebergangsScope.launch {
                         WlanMehrspielerLaufzeit.beitreten(
                             WlanEndpunkt(
                                 host = manuellerHost.trim(),
@@ -429,46 +462,17 @@ private fun WlanMehrspielerBildschirm(
             },
         ) { Text("Manuell beitreten") }
 
-        zustand.sitzung?.let { sitzung ->
-            Text("Verbunden als ${sitzung.spielerId}", style = MaterialTheme.typography.titleLarge)
-            zustand.beobachtung?.let { antwort ->
-                val beobachtung = antwort.beobachtung
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Revision ${antwort.revision} · Runde ${beobachtung.runde}")
-                        Text("Am Zug: ${beobachtung.zug?.aktiverSpieler?.wert ?: "niemand"}")
-                        Text("Eigenes Geld: ${beobachtung.eigeneWirtschaft.geld}")
-                    }
-                }
-            }
-            Button(onClick = { scope.launch { WlanMehrspielerLaufzeit.aktualisieren() } }) {
-                Text("Stand aktualisieren")
-            }
-            Text("Aktuell erlaubte Aktionen", style = MaterialTheme.typography.titleMedium)
-            val aktionen = zustand.erlaubteAktionen?.aktionen.orEmpty()
-            if (aktionen.isEmpty()) {
-                Text("Für diesen Spieler ist im aktuellen Zustand keine Aktion freigegeben.")
-            }
-            aktionen.forEach { aktion ->
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { scope.launch { WlanMehrspielerLaufzeit.aktionAusfuehren(aktion) } },
-                ) { Text(aktion.bezeichnung()) }
-            }
-        }
     }
 }
 
 private fun SpielAktion.brauchtPasswort(): Boolean = when (this) {
+    is SpielAktion.KriegsurkundeBeantworten,
     SpielAktion.ZugBeenden,
     is SpielAktion.ProzugAbschliessen,
     is SpielAktion.HandelsangebotAnnehmen,
     is SpielAktion.AnleihenangebotAnnehmen -> true
     else -> istWaffenstillstandsAntwort()
 }
-
-private fun SpielAktionDto.bezeichnung(): String = javaClass.simpleName
-    .replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
 private fun anmeldungen(namenText: String, passwoerterText: String): List<SpielerAnmeldungDto> {
     val namen = namenText.lines().map(String::trim).filter(String::isNotBlank)

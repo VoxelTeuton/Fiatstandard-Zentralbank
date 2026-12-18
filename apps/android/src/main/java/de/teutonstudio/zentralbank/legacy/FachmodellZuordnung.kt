@@ -30,26 +30,38 @@ fun Rohstoffe.zuRohstoff(): Rohstoff = when (this) {
     Rohstoffe.NAHRUNG -> Rohstoff.NAHRUNG
     Rohstoffe.LEHM -> Rohstoff.LEHM
     Rohstoffe.ZIEGEL -> Rohstoff.ZIEGEL
-    Rohstoffe.HOLZ -> Rohstoff.HOLZ
+    Rohstoffe.BRETTER -> Rohstoff.BRETTER
+    Rohstoffe.STAMM -> Rohstoff.STAMM
     Rohstoffe.ROHÖL -> Rohstoff.ROHOEL
     Rohstoffe.SCHWERÖL -> Rohstoff.SCHWEROEL
     Rohstoffe.DIESEL -> Rohstoff.DIESEL
     Rohstoffe.KOHLE -> Rohstoff.KOHLE
     Rohstoffe.STAHL -> Rohstoff.STAHL
     Rohstoffe.EISEN -> Rohstoff.EISEN
+    Rohstoffe.FLEISCH -> Rohstoff.FLEISCH
+    Rohstoffe.WOLLE -> Rohstoff.WOLLE
+    Rohstoffe.FISCH -> Rohstoff.FISCH
+    Rohstoffe.GETREIDE -> Rohstoff.GETREIDE
+    Rohstoffe.MEHL -> Rohstoff.MEHL
 }
 
 fun Rohstoff.zuRohstoffe(): Rohstoffe = when (this) {
     Rohstoff.NAHRUNG -> Rohstoffe.NAHRUNG
     Rohstoff.LEHM -> Rohstoffe.LEHM
     Rohstoff.ZIEGEL -> Rohstoffe.ZIEGEL
-    Rohstoff.HOLZ -> Rohstoffe.HOLZ
+    Rohstoff.BRETTER -> Rohstoffe.BRETTER
+    Rohstoff.STAMM -> Rohstoffe.STAMM
     Rohstoff.ROHOEL -> Rohstoffe.ROHÖL
     Rohstoff.SCHWEROEL -> Rohstoffe.SCHWERÖL
     Rohstoff.DIESEL -> Rohstoffe.DIESEL
     Rohstoff.KOHLE -> Rohstoffe.KOHLE
     Rohstoff.STAHL -> Rohstoffe.STAHL
     Rohstoff.EISEN -> Rohstoffe.EISEN
+    Rohstoff.FLEISCH -> Rohstoffe.FLEISCH
+    Rohstoff.WOLLE -> Rohstoffe.WOLLE
+    Rohstoff.FISCH -> Rohstoffe.FISCH
+    Rohstoff.GETREIDE -> Rohstoffe.GETREIDE
+    Rohstoff.MEHL -> Rohstoffe.MEHL
 }
 
 fun Bauteil.zuBauteilTyp(): BauteilTyp = when (this) {
@@ -63,9 +75,14 @@ fun Bauteil.zuBauteilTyp(): BauteilTyp = when (this) {
     Wirtschaftsregionen.GESCHÄFTSBANK -> BauteilTyp.GESCHAEFTSBANK
     Wirtschaftsregionen.VIEHHOF -> BauteilTyp.VIEHHOF
     Wirtschaftsregionen.ANGLER -> BauteilTyp.ANGLER
+    Wirtschaftsregionen.METZGER -> BauteilTyp.METZGER
+    Wirtschaftsregionen.ACKERBAU -> BauteilTyp.ACKERBAU
+    Wirtschaftsregionen.WINDMUEHLE -> BauteilTyp.WINDMUEHLE
+    Wirtschaftsregionen.BAECKER -> BauteilTyp.BAECKER
     Wirtschaftsregionen.ZIEGELBRENNER -> BauteilTyp.ZIEGELBRENNER
     Wirtschaftsregionen.LEHMINE -> BauteilTyp.LEHMINE
     Wirtschaftsregionen.FÖRSTER -> BauteilTyp.FOERSTER
+    Wirtschaftsregionen.SCHREINER -> BauteilTyp.SCHREINER
     Wirtschaftsregionen.BOHRTURM -> BauteilTyp.BOHRTURM
     Wirtschaftsregionen.RAFFINERIE -> BauteilTyp.RAFFINERIE
     Wirtschaftsregionen.SRAFINNERIE -> BauteilTyp.SYNTHETIK_RAFFINERIE
@@ -189,6 +206,7 @@ fun Spiel.zuSpielZustand(): SpielZustand {
         geldpolitik = de.teutonstudio.zentralbank.fachlogik.modell.Geldpolitik(
             inflationsziel.first.zuBasispunkte(), inflationsziel.second.zuBasispunkte(),
             inflationsziel.third.zuBasispunkte(),
+            inflationsRunden = inflationsRunden,
         ),
         rundenzähler = (aktuelleRunde - 1).coerceAtLeast(0),
         aktiverSpieler = aktiverFachSpieler,

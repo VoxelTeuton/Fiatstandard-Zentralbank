@@ -62,7 +62,7 @@ class BotSzenarioPartienTest {
                     for(p in s.spieler.drop(1)) {
                         assertFalse(p.id in s.ausgeschiedeneSpieler)
                         val ertrag=de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung.abbauErtrag(s.karte!!,p.id,s.konflikte)
-                        for(r in listOf(Rohstoff.HOLZ,Rohstoff.NAHRUNG,Rohstoff.KOHLE))
+                        for(r in listOf(Rohstoff.STAMM,Rohstoff.NAHRUNG,Rohstoff.KOHLE))
                             assertTrue("${p.id}/$r: $ertrag",ertrag.getOrDefault(r,0)>=3)
                         val brenner=de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
                             .verarbeitungsStandorte(s.karte!!,p.id,s.konflikte).filter { it.typ==BauteilTyp.ZIEGELBRENNER }.map { it.feld }

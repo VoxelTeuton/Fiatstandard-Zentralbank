@@ -14,7 +14,7 @@ class StandardSpielStartTest {
 
         assertEquals(links, rechts)
         assertEquals(0, links.karte?.belegung?.ecken?.size)
-        assertEquals(3, links.rundeNullFreieWirtschaftseinheiten.size)
+        assertEquals(listOf(5, 5, 5), links.rundeNullFreieWirtschaftseinheiten.values.toList())
         assertTrue(ZustandsInvarianten.pruefe(links).isSuccess)
     }
 }

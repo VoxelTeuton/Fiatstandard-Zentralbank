@@ -32,7 +32,7 @@ fun SpielerPasswortDialog(
     val name = anzeigeName(id)
     var passwort by remember(namen, index) { mutableStateOf("") }
 
-    SpielVollbildDialog("Geräteübergabe", beiAbbruch, darstellung = Darstellung.DOKUMENT, rueckweg = "Abbrechen") {
+    SpielVollbildDialog("Geräteübergabe", beiAbbruch, mitNavigation = false, mitBestand = false, darstellung = Darstellung.DOKUMENT, rueckweg = "Abbrechen") {
         Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
             Leseblatt(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),

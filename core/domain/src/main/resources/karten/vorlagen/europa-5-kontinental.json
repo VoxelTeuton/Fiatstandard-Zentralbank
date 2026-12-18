@@ -9574,22 +9574,6 @@
       "position": {
         "zeile": -1,
         "spalte": -25,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -25,
-        "haelfte": "UNTEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": -1,
-        "spalte": -24,
         "haelfte": "UNTEN"
       },
       "gelaende": "EBENE"
@@ -10038,14 +10022,6 @@
       "position": {
         "zeile": -1,
         "spalte": 16,
-        "haelfte": "OBEN"
-      },
-      "gelaende": "EBENE"
-    },
-    {
-      "position": {
-        "zeile": 0,
-        "spalte": -26,
         "haelfte": "OBEN"
       },
       "gelaende": "EBENE"

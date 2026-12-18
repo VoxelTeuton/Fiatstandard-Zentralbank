@@ -22,7 +22,7 @@ class KartenBauFinanzierungTest {
                     id = anna,
                     name = "Anna",
                     rohstoffe = mapOf(
-                        Rohstoff.HOLZ to 1,
+                        Rohstoff.BRETTER to 1,
                         Rohstoff.ZIEGEL to 3,
                     ),
                 ),
@@ -31,7 +31,7 @@ class KartenBauFinanzierungTest {
 
         assertEquals(
             mapOf(
-                Rohstoff.HOLZ to 1,
+                Rohstoff.BRETTER to 1,
                 Rohstoff.STAHL to 1,
             ),
             fehlendeBauRohstoffe(zustand, BauteilTyp.BAHNHOF),
@@ -58,7 +58,7 @@ class KartenBauFinanzierungTest {
         assertEquals(
             mapOf(
                 Rohstoff.ZIEGEL to 2,
-                Rohstoff.HOLZ to 3,
+                Rohstoff.BRETTER to 3,
                 Rohstoff.STAHL to 2,
             ),
             bauRohstoffKosten(
@@ -75,7 +75,7 @@ class KartenBauFinanzierungTest {
                     id = anna,
                     name = "Anna",
                     rohstoffe = mapOf(
-                        Rohstoff.HOLZ to 1,
+                        Rohstoff.BRETTER to 1,
                         Rohstoff.ZIEGEL to 3,
                     ),
                 ),
@@ -87,7 +87,7 @@ class KartenBauFinanzierungTest {
 
         assertEquals(
             mapOf(
-                Rohstoff.HOLZ to 2,
+                Rohstoff.BRETTER to 2,
                 Rohstoff.STAHL to 2,
             ),
             fehlendeBauRohstoffe(zustand, kosten),
@@ -97,7 +97,7 @@ class KartenBauFinanzierungTest {
     @Test
     fun `marktpreis Summe bewertet alle Rohstoffkosten`() {
         val kosten = mapOf(
-            Rohstoff.HOLZ to 3,
+            Rohstoff.BRETTER to 3,
             Rohstoff.ZIEGEL to 2,
             Rohstoff.STAHL to 2,
         )
@@ -107,7 +107,7 @@ class KartenBauFinanzierungTest {
             marktpreisSumme(
                 kosten = kosten,
                 marktpreise = mapOf(
-                    Rohstoff.HOLZ to Geld.mark(2),
+                    Rohstoff.BRETTER to Geld.mark(2),
                     Rohstoff.ZIEGEL to Geld.cent(50),
                     Rohstoff.STAHL to Geld.mark(10),
                 ),
@@ -119,8 +119,8 @@ class KartenBauFinanzierungTest {
     fun `marktpreis Summe bleibt ohne vollstaendige Preise unbekannt`() {
         assertNull(
             marktpreisSumme(
-                kosten = mapOf(Rohstoff.HOLZ to 1, Rohstoff.STAHL to 1),
-                marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(2)),
+                kosten = mapOf(Rohstoff.BRETTER to 1, Rohstoff.STAHL to 1),
+                marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(2)),
             ),
         )
     }

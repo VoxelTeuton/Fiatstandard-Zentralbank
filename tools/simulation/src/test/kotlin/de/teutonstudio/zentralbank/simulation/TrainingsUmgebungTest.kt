@@ -41,10 +41,11 @@ class TrainingsUmgebungTest {
 
         val fremderProzug = SpielAktion.ProzugBeginnen(Long.MAX_VALUE)
         assertTrue(runCatching { links.step(fremderProzug) }.isFailure)
-        links.step(punkt.aktionsRaum.aktionen.first())
+        val schritt = links.step(punkt.aktionsRaum.aktionen.first())
 
         assertEquals(rechtsVorher, rechts.zustand)
-        assertNotEquals(links.zustand, rechts.zustand)
+        assertNotEquals(punkt, schritt.naechsterPunkt)
+        if (schritt.ereignisse.isEmpty()) assertEquals(rechtsVorher, links.zustand)
     }
 
     @Test

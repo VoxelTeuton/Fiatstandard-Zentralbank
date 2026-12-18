@@ -19,18 +19,18 @@ class SpielDatenTest {
     @Test
     fun warenkorbWirdStabilUndOhneNullmengenGespeichert() {
         val warenkorb = mapOf(
-            Rohstoffe.HOLZ to 3,
+            Rohstoffe.BRETTER to 3,
             Rohstoffe.NAHRUNG to 2,
             Rohstoffe.STAHL to 0,
         )
 
-        assertEquals("NAHRUNG#2/HOLZ#3", warenkorb.zuSpeicherWarenkorb())
+        assertEquals("NAHRUNG#2/BRETTER#3", warenkorb.zuSpeicherWarenkorb())
     }
 
     @Test
     fun negativeWarenkorbmengeWirdNichtGespeichert() {
         assertThrows(IllegalArgumentException::class.java) {
-            mapOf(Rohstoffe.HOLZ to -1).zuSpeicherWarenkorb()
+            mapOf(Rohstoffe.BRETTER to -1).zuSpeicherWarenkorb()
         }
     }
 }

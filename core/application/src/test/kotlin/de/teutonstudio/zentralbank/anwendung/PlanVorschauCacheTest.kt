@@ -12,12 +12,12 @@ class PlanVorschauCacheTest {
     private val anna = SpielerId("Anna")
     private val bert = SpielerId("Bert")
     private val basis = SpielZustand(
-        spieler = listOf(Spieler(anna, "Anna", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.HOLZ to 100000)),
-            Spieler(bert, "Bert", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.HOLZ to 100000))),
+        spieler = listOf(Spieler(anna, "Anna", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.BRETTER to 100000)),
+            Spieler(bert, "Bert", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.BRETTER to 100000))),
         zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)),
     )
     private val standard = StandardSpielEngine(automatischenProzugBeginnen = false)
-    private fun kaufen(menge: Int = 1) = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.HOLZ, menge, Geld.mark(1))
+    private fun kaufen(menge: Int = 1) = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.BRETTER, menge, Geld.mark(1))
 
     @Test
     fun zehntausendUiAbfragenWertenTausendSchritteNurEinmalAus() {
@@ -43,8 +43,8 @@ class PlanVorschauCacheTest {
         assertEquals(1000, anwendungen)
         sitzung.planungsAktionAnwenden(kaufen(3)).getOrThrow()
         assertEquals(2001, anwendungen) // Prüfung und Veröffentlichung nutzen dieselbe Auswertung.
-        assertEquals(100003, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.HOLZ])
-        assertEquals(100000, snapshot?.vorschau?.spieler?.first()?.rohstoffe?.get(Rohstoff.HOLZ))
+        assertEquals(100003, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.BRETTER])
+        assertEquals(100000, snapshot?.vorschau?.spieler?.first()?.rohstoffe?.get(Rohstoff.BRETTER))
     }
 
     @Test
@@ -61,13 +61,13 @@ class PlanVorschauCacheTest {
         val id = requireNotNull(sitzung.planFuer(anna)).eintraege.single().id
         sitzung.planEintragAendern(anna, id, kaufen(2)).getOrThrow()
         pruefe()
-        assertEquals(100003, alt.vorschau.spieler.first().rohstoffe[Rohstoff.HOLZ])
-        assertEquals(100002, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(100003, alt.vorschau.spieler.first().rohstoffe[Rohstoff.BRETTER])
+        assertEquals(100002, sitzung.vorschauZustand.spieler.first().rohstoffe[Rohstoff.BRETTER])
         assertTrue(sitzung.planungsAktionAnwenden(kaufen(Int.MAX_VALUE)).isFailure)
         pruefe()
-        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to 7))).getOrThrow()
+        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to 7))).getOrThrow()
         pruefe()
-        assertEquals(mapOf(Rohstoff.HOLZ to 7), sitzung.vorschauZustand.warenkorb)
+        assertEquals(mapOf(Rohstoff.BRETTER to 7), sitzung.vorschauZustand.warenkorb)
         sitzung.rueckgaengig()
         pruefe()
         assertEquals(basis.warenkorb, sitzung.vorschauZustand.warenkorb)

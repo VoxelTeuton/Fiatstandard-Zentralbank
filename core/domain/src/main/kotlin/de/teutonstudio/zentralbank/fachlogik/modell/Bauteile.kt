@@ -23,6 +23,8 @@ enum class BauteilTyp(
     val ertrag: Map<Rohstoff, Int> = emptyMap(),
     val verbrauch: Map<Rohstoff, Int> = emptyMap(),
     val produktionsArt: ProduktionsArt = ProduktionsArt.KEINE,
+    val grundlaeufe: Int = 1,
+    private val alternative: Map<Rohstoff, Int>? = null,
 ) {
     HAUPTBAHNHOF(
         art = BauteilArt.VERWALTUNGSSTANDORT,
@@ -31,7 +33,7 @@ enum class BauteilTyp(
     ),
     EISENBAHNLINIE(
         art = BauteilArt.HANDELSLINIE,
-        kosten = rohstoffe(Rohstoff.HOLZ to 1, Rohstoff.STAHL to 1),
+        kosten = rohstoffe(Rohstoff.BRETTER to 1, Rohstoff.STAHL to 1),
     ),
     FRACHTSCHIFF(
         art = BauteilArt.HANDELSLINIE,
@@ -39,23 +41,23 @@ enum class BauteilTyp(
     ),
     BAHNHOF(
         art = BauteilArt.VERWALTUNGSSTANDORT,
-        kosten = rohstoffe(Rohstoff.HOLZ to 2, Rohstoff.ZIEGEL to 2, Rohstoff.STAHL to 1),
+        kosten = rohstoffe(Rohstoff.BRETTER to 2, Rohstoff.ZIEGEL to 2, Rohstoff.STAHL to 1),
         verbrauch = rohstoffe(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1),
     ),
     GROSSBAHNHOF(
         art = BauteilArt.VERWALTUNGSSTANDORT,
-        kosten = rohstoffe(Rohstoff.HOLZ to 4, Rohstoff.ZIEGEL to 3, Rohstoff.STAHL to 2),
+        kosten = rohstoffe(Rohstoff.BRETTER to 4, Rohstoff.ZIEGEL to 3, Rohstoff.STAHL to 2),
         verbrauch = rohstoffe(Rohstoff.NAHRUNG to 2, Rohstoff.KOHLE to 2),
     ),
     HAFEN(
         art = BauteilArt.VERWALTUNGSSTANDORT,
-        kosten = rohstoffe(Rohstoff.HOLZ to 1, Rohstoff.ZIEGEL to 2, Rohstoff.STAHL to 2),
-        verbrauch = rohstoffe(Rohstoff.NAHRUNG to 1, Rohstoff.SCHWEROEL to 1),
+        kosten = rohstoffe(Rohstoff.BRETTER to 1, Rohstoff.ZIEGEL to 2, Rohstoff.STAHL to 2),
+        verbrauch = rohstoffe(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 1, Rohstoff.SCHWEROEL to 1),
     ),
     GROSSHAFEN(
         art = BauteilArt.VERWALTUNGSSTANDORT,
-        kosten = rohstoffe(Rohstoff.HOLZ to 2, Rohstoff.ZIEGEL to 3, Rohstoff.STAHL to 4),
-        verbrauch = rohstoffe(Rohstoff.NAHRUNG to 2, Rohstoff.SCHWEROEL to 2),
+        kosten = rohstoffe(Rohstoff.BRETTER to 2, Rohstoff.ZIEGEL to 3, Rohstoff.STAHL to 4),
+        verbrauch = rohstoffe(Rohstoff.NAHRUNG to 2, Rohstoff.KOHLE to 2, Rohstoff.SCHWEROEL to 2),
     ),
     GESCHAEFTSBANK(
         art = BauteilArt.WIRTSCHAFTSREGION,
@@ -64,14 +66,15 @@ enum class BauteilTyp(
     VIEHHOF(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
-        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
+        ertrag = rohstoffe(Rohstoff.FLEISCH to 1, Rohstoff.WOLLE to 1),
         produktionsArt = ProduktionsArt.ABBAU,
     ),
     ANGLER(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
-        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
-        produktionsArt = ProduktionsArt.ABBAU,
+        ertrag = rohstoffe(Rohstoff.FISCH to 1),
+        verbrauch = rohstoffe(Rohstoff.WOLLE to 1),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
     ),
     ZIEGELBRENNER(
         art = BauteilArt.WIRTSCHAFTSREGION,
@@ -89,7 +92,7 @@ enum class BauteilTyp(
     FOERSTER(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
-        ertrag = rohstoffe(Rohstoff.HOLZ to 1),
+        ertrag = rohstoffe(Rohstoff.STAMM to 1),
         produktionsArt = ProduktionsArt.ABBAU,
     ),
     BOHRTURM(
@@ -132,7 +135,72 @@ enum class BauteilTyp(
         produktionsArt = ProduktionsArt.ABBAU,
     ),
     LAGER(BauteilArt.WIRTSCHAFTSREGION, wirtschaftsstandortBaukosten()),
+    METZGER(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
+        verbrauch = rohstoffe(Rohstoff.FLEISCH to 1),
+        alternative = rohstoffe(Rohstoff.FISCH to 1),
+        grundlaeufe = 3,
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
+    ),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.json.JsonNames("FELD")
+    ACKERBAU(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        ertrag = rohstoffe(Rohstoff.GETREIDE to 1),
+        produktionsArt = ProduktionsArt.ABBAU,
+    ),
+    WINDMUEHLE(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        verbrauch = rohstoffe(Rohstoff.GETREIDE to 1),
+        ertrag = rohstoffe(Rohstoff.MEHL to 1),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
+    ),
+    BAECKER(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        verbrauch = rohstoffe(Rohstoff.MEHL to 1),
+        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
+    ),
+    SCHREINER(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        verbrauch = rohstoffe(Rohstoff.STAMM to 1),
+        ertrag = rohstoffe(Rohstoff.BRETTER to 2),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
+    );
+
+    val benoetigtNahrungskette: Boolean
+        get() = this == METZGER || this == ACKERBAU || this == WINDMUEHLE || this == BAECKER
+
+    /** Alle Rezepte eines Feldes teilen sich dasselbe Laufkontingent. */
+    val rezepte = listOfNotNull(verbrauch, alternative).map { einsatz ->
+        ProduktionsRezept(produktionsArt, ertrag, einsatz,
+            zutat = if (alternative != null) einsatz.keys.single() else null)
+    }
+    internal val grundrezept get() = rezepte.first()
+    fun maximaleLaeufe(faktor: Int) = grundlaeufe * faktor
 }
+
+data class ProduktionsRezept(
+    val produktionsArt: ProduktionsArt,
+    val ertrag: Map<Rohstoff, Int>,
+    val verbrauch: Map<Rohstoff, Int>,
+    val zutat: Rohstoff? = null,
+)
+
+private val direkteNahrung = ProduktionsRezept(ProduktionsArt.ABBAU, rohstoffe(Rohstoff.NAHRUNG to 1), emptyMap())
+
+/** Alte Ereignisfolgen setzen die direkte Nahrungslieferung weiterhin voraus. */
+fun BauteilTyp.rezeptFuer(nahrungskette: Boolean): ProduktionsRezept =
+    if (!nahrungskette && (this == BauteilTyp.VIEHHOF || this == BauteilTyp.ANGLER)) direkteNahrung
+    else grundrezept
+
+fun Spielkarte.rezept(typ: BauteilTyp): ProduktionsRezept = typ.rezeptFuer(nahrungskette)
 
 /** Bauteile, die in Runde 0 genau einer Ecke, Kante oder einem Dreieck zugeordnet werden. */
 val BauteilTyp.istInRundeNullPlatzierbar: Boolean
@@ -141,7 +209,7 @@ val BauteilTyp.istInRundeNullPlatzierbar: Boolean
         this != BauteilTyp.GROSSHAFEN && this != BauteilTyp.LAGER
 
 private fun wirtschaftsstandortBaukosten(): Map<Rohstoff, Int> =
-    rohstoffe(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2)
+    rohstoffe(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
 
 fun rohstoffe(vararg mengen: Pair<Rohstoff, Int>): Map<Rohstoff, Int> {
     return mengen.toMap().filterValues { it != 0 }

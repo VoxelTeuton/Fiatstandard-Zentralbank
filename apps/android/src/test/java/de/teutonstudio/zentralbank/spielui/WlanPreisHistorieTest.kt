@@ -32,7 +32,7 @@ class WlanPreisHistorieTest {
                 }
             }
         }
-        assertEquals(1330000, punkte)
+        assertEquals(2_130_000, punkte)
         var vorbereitet = emptyMap<Rohstoff, WlanDiagrammReihe>()
         val aufbau = measureNanoTime { vorbereitet = wlanPreisReihen(historie) }
         val auswahl = mutableListOf<List<WlanDiagrammReihe>>()
@@ -53,16 +53,16 @@ class WlanPreisHistorieTest {
     @Test fun lueckenDoppelteRohstoffeUndUnsortierteZeitpunkteBleibenWieUebermittelt() {
         val historie = listOf(
             PreisSnapshotBeobachtung(PreisZeitpunkt(3, 2, 7, 1), listOf(
-                RohstoffPreisBeobachtung(Rohstoff.HOLZ, Geld.mark(10)),
-                RohstoffPreisBeobachtung(Rohstoff.HOLZ, Geld.mark(999)),
+                RohstoffPreisBeobachtung(Rohstoff.BRETTER, Geld.mark(10)),
+                RohstoffPreisBeobachtung(Rohstoff.BRETTER, Geld.mark(999)),
                 RohstoffPreisBeobachtung(Rohstoff.KOHLE, Geld.mark(20)))),
             PreisSnapshotBeobachtung(PreisZeitpunkt(1, 0, 7, 2), emptyList()),
             PreisSnapshotBeobachtung(PreisZeitpunkt(1, 0, 7, 3), listOf(RohstoffPreisBeobachtung(Rohstoff.KOHLE, Geld.mark(30)))),
         )
         val reihen = wlanPreisReihen(historie)
         Rohstoff.entries.forEach { assertEquals(referenz(historie, it), reihen.getValue(it).let { r -> r.x to r.y }) }
-        assertEquals(listOf(24), reihen.getValue(Rohstoff.HOLZ).x)
-        assertEquals(listOf(10.0), reihen.getValue(Rohstoff.HOLZ).y)
+        assertEquals(listOf(24), reihen.getValue(Rohstoff.BRETTER).x)
+        assertEquals(listOf(10.0), reihen.getValue(Rohstoff.BRETTER).y)
         assertEquals(listOf(24, 8), reihen.getValue(Rohstoff.KOHLE).x)
         assertTrue(reihen.getValue(Rohstoff.STAHL).x.isEmpty())
         assertTrue(wlanPreisReihen(emptyList()).values.all { it.x.isEmpty() && it.y.isEmpty() })
@@ -72,19 +72,19 @@ class WlanPreisHistorieTest {
         val gross = BigInteger.TEN.pow(400)
         val werte = listOf(Geld(gross), Geld(gross.negate()), Geld(BigInteger.valueOf(123)), Geld.NULL)
         val historie = werte.mapIndexed { index, geld -> PreisSnapshotBeobachtung(
-            PreisZeitpunkt(index, 0, 7, index + 1L), listOf(RohstoffPreisBeobachtung(Rohstoff.HOLZ, geld))) }
-        val reihe = wlanPreisReihen(historie).getValue(Rohstoff.HOLZ)
+            PreisZeitpunkt(index, 0, 7, index + 1L), listOf(RohstoffPreisBeobachtung(Rohstoff.BRETTER, geld))) }
+        val reihe = wlanPreisReihen(historie).getValue(Rohstoff.BRETTER)
         assertEquals(listOf(Double.MAX_VALUE, -Double.MAX_VALUE, 1.23, 0.0), reihe.y)
-        assertEquals(referenz(historie, Rohstoff.HOLZ), reihe.x to reihe.y)
+        assertEquals(referenz(historie, Rohstoff.BRETTER), reihe.x to reihe.y)
     }
 
     @Test fun neueHistorieAendertKeineBereitsAusgegebenenReihen() {
-        val erster = PreisSnapshotBeobachtung(PreisZeitpunkt(1, 0, 7, 1), listOf(RohstoffPreisBeobachtung(Rohstoff.HOLZ, Geld.mark(3))))
+        val erster = PreisSnapshotBeobachtung(PreisZeitpunkt(1, 0, 7, 1), listOf(RohstoffPreisBeobachtung(Rohstoff.BRETTER, Geld.mark(3))))
         val alt = wlanPreisReihen(listOf(erster))
-        val neu = wlanPreisReihen(listOf(erster.copy(preise = listOf(RohstoffPreisBeobachtung(Rohstoff.HOLZ, Geld.mark(4)))),
+        val neu = wlanPreisReihen(listOf(erster.copy(preise = listOf(RohstoffPreisBeobachtung(Rohstoff.BRETTER, Geld.mark(4)))),
             erster.copy(zeitpunkt = PreisZeitpunkt(2, 0, 7, 2))))
-        assertEquals(listOf(3.0), alt.getValue(Rohstoff.HOLZ).y)
-        assertEquals(listOf(4.0, 3.0), neu.getValue(Rohstoff.HOLZ).y)
-        assertEquals(listOf(8, 15), neu.getValue(Rohstoff.HOLZ).x)
+        assertEquals(listOf(3.0), alt.getValue(Rohstoff.BRETTER).y)
+        assertEquals(listOf(4.0, 3.0), neu.getValue(Rohstoff.BRETTER).y)
+        assertEquals(listOf(8, 15), neu.getValue(Rohstoff.BRETTER).x)
     }
 }

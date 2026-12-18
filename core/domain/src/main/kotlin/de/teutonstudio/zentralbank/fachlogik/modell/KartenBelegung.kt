@@ -55,7 +55,7 @@ enum class EckGebaeudeTyp(
     BAHNHOF(einzugsRadius = 1, maximaleSchienenrichtungen = 3, frachterLiegeplaetze = 0, belagerungsRunden = 3),
     GROSSBAHNHOF(einzugsRadius = 2, maximaleSchienenrichtungen = 4, frachterLiegeplaetze = 0, belagerungsRunden = 5),
     HAFEN(einzugsRadius = 1, maximaleSchienenrichtungen = 2, frachterLiegeplaetze = 1, belagerungsRunden = 3),
-    GROSSHAFEN(einzugsRadius = 2, maximaleSchienenrichtungen = 2, frachterLiegeplaetze = 2, belagerungsRunden = 5),
+    GROSSHAFEN(einzugsRadius = 2, maximaleSchienenrichtungen = 3, frachterLiegeplaetze = 2, belagerungsRunden = 5),
 }
 
 @Serializable
@@ -149,6 +149,7 @@ data class FeldBelegung(
 enum class FrachtRichtung {
     A_NACH_B,
     B_NACH_A,
+    BEIDE,
 }
 
 @Serializable
@@ -224,6 +225,12 @@ data class KartenBelegung(
     val kriegseinheiten: List<KriegsEinheitBelegung> = emptyList(),
 ) {
     val eckenNachPosition: Map<KartenEcke, EckBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { ecken.associateBy(EckBelegung::position) }
+    /** Die neutrale Nutzbarkeit einer Schiene ändert ihren Erbauer nicht. */
+    val intakteSchienenJeErbauer: Map<SpielerId, Int> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        kanten.asSequence().filter { it.zustand == BauwerkZustand.INTAKT }
+            .mapNotNull { it.erbautVon }.groupingBy { it }.eachCount()
+    }
+
     val kantenNachPosition: Map<KartenKante, KantenBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { kanten.associateBy(KantenBelegung::position) }
     val felderNachPosition: Map<KartenFeld, FeldBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { felder.associateBy(FeldBelegung::position) }
     val kriegseinheitenNachId: Map<String, KriegsEinheitBelegung> by lazy(LazyThreadSafetyMode.PUBLICATION) { kriegseinheiten.associateBy(KriegsEinheitBelegung::id) }
@@ -268,8 +275,8 @@ data class KartenBelegung(
             ) {
                 "Am zweiten Frachtschiff-Endpunkt steht ein Verwaltungsstandort, aber kein Hafen."
             }
-            require(karte.kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB) != null) {
-                "Zwischen den Häfen existiert keine Route aus Wasser-Wasser-Kanten."
+            if (!karte.historischeWasserwege && karte.kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB) == null) {
+                throw FehlenderWasserweg()
             }
         }
         ecken.filter { it.typ in setOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN) }
@@ -289,7 +296,7 @@ data class KartenBelegung(
             require(karte.istBefahrbar(einheit.typ, einheit.position)) {
                 when (einheit.typ) {
                     KriegsEinheitTyp.PANZER ->
-                        "Ein Panzer muss auf einer an Gelände grenzenden Kartenkante stehen."
+                        "Ein Panzer braucht eine Kante mit Landkontakt oder eine intakte Schienenbrücke."
                     KriegsEinheitTyp.KRIEGSSCHIFF ->
                         "Ein Kriegsschiff muss auf einer an Wasser grenzenden Kartenkante stehen."
                 }
@@ -306,25 +313,21 @@ data class KartenBelegung(
                     "${belegung.position}."
             }
         }
-        val landKanten = if (kanten.isEmpty()) null else karte.landKantenFuerPruefung
         kanten.forEach { belegung ->
-            val beidseitigLand = landKanten?.contains(belegung.position)
-            // Jede indizierte Kante gehört zu zwei bereits als innerhalb des
-            // Hexagons geprüften Landdreiecken; damit liegen auch beide Ecken im Umfeld.
-            if (beidseitigLand != true) {
+            // Für indizierte Kanten ist die Lage im Hexagon bereits gesichert.
+            if (karte.schienenKantenFuerPruefung?.contains(belegung.position) != true) {
                 require(
                     karte.liegtImBearbeitungsUmfeld(belegung.position.anfang) &&
                         karte.liegtImBearbeitungsUmfeld(belegung.position.ende),
                 ) {
                     "Kantenbelegung liegt außerhalb der Karte: ${belegung.position}."
                 }
+                require(karte.istSchienenkante(belegung.position)) {
+                    "Eine Handelslinie braucht eine Landkante, eine Küstenkante oder eine Brücke zwischen zwei Ufern: ${belegung.position}."
+                }
             }
-            val gueltig = beidseitigLand ?: angrenzendeFelder(belegung.position).let { nachbarn ->
-                nachbarn.size == 2 && nachbarn.all { it in karte.landNachPosition }
-            }
-            require(gueltig) {
-                "Eine Handelslinie darf nur zwischen zwei Geländefeldern liegen: " +
-                    "${belegung.position}."
+            require(kanten.size < 3 || karte.kuestenfolgeErlaubt(belegung.position)) {
+                "Höchstens zwei Wasser-Land-Kanten in Folge sind für Schienen erlaubt."
             }
             require(!karte.istSpezialfeldInnenkante(belegung.position)) {
                 "Eine zur Teichmitte führende Kante darf nicht bebaut werden: " +

@@ -1,7 +1,11 @@
 package de.teutonstudio.zentralbank.datenbank
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -12,6 +16,12 @@ class TestSpielstandTest {
         val sitzung = spielstand.sitzung()
         val stand = sitzung.zustand
         val karte = requireNotNull(stand.karte)
+        val bernd = SpielerId("Bernd")
+        assertEquals(3, KartenAuswertung.abbauErtrag(karte, bernd)[Rohstoff.GETREIDE])
+        val kapazitaeten = KartenAuswertung.verarbeitungsStandorte(karte, bernd).associate { it.typ to it.maximaleLaeufe }
+        assertEquals(3, kapazitaeten[BauteilTyp.WINDMUEHLE])
+        assertEquals(3, kapazitaeten[BauteilTyp.BAECKER])
+        assertTrue(stand.mk3)
         assertEquals(TESTSPIEL_RUNDE, stand.rundenzähler)
         assertEquals(TESTSPIEL_RUNDE, tabelle.aktuelleRunde - 1)
         assertEquals((1..TESTSPIEL_RUNDE).toList(), sitzung.rundenZustaende().map { it.rundenzähler })

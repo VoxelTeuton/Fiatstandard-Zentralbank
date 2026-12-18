@@ -38,7 +38,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
-import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import kotlin.math.atan2
@@ -71,12 +70,6 @@ private val DraufsichtGelaendeFarben = mapOf(
     GelaendeTyp.GEBIRGE to Color(0xFF757575),
     GelaendeTyp.WUESTE to Color(0xFFD8B56A),
     GelaendeTyp.SUMPF to Color(0xFF607D3B),
-)
-private val DraufsichtVorkommensFarben = mapOf(
-    VorkommensArt.ROHOEL to Color(0xFF151515),
-    VorkommensArt.EISENERZ to Color(0xFFB65D3A),
-    VorkommensArt.KOHLE to Color(0xFF4C4C4C),
-    VorkommensArt.LEHM to Color(0xFFC98554),
 )
 
 @Immutable
@@ -411,7 +404,7 @@ internal fun KartenEditorDraufsicht(
                                 }
                                 vorkommensMarker.forEach { (art, zentrum) ->
                                     drawCircle(
-                                        color = DraufsichtVorkommensFarben.getValue(art),
+                                        color = VorkommensDarstellung.getValue(art),
                                         radius = VORKOMMENS_RADIUS,
                                         center = zentrum,
                                     )

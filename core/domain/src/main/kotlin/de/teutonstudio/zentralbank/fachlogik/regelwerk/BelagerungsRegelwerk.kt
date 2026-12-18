@@ -30,6 +30,7 @@ internal object BelagerungsRegelwerk {
             standort.position,
             verteidiger,
             zustand.konflikte,
+            nurBahnhofsverbindungen = ereignis.nurBahnhofsverbindungen,
         )
         val bisher = zustand.belagerungen.firstOrNull { it.standort == standort.position }
         if (beteiligte.isEmpty()) {
@@ -64,12 +65,12 @@ internal object BelagerungsRegelwerk {
                     },
                 ),
             )
-            val ertrag = if (zustand.zonenwirtschaftAktiv) {
+            val ertrag = (if (zustand.zonenwirtschaftAktiv) {
                 ZonenAuswertung.ermittle(zustand.copy(karte = theoretischeKarte, konflikte = emptySet()), verteidiger)
                     .firstOrNull { it.standort.position == standort.position }?.bruttoErtrag.orEmpty()
             } else KartenAuswertung.abbauErtragNachVerwaltungsstandort(
                 theoretischeKarte, verteidiger, emptySet(),
-            )[standort.position].orEmpty()
+            )[standort.position].orEmpty()).abbauFuerHolzkette(ereignis.holzkette)
             (alterBestand.keys + ertrag.keys).associateWith {
                 alterBestand.getOrDefault(it, 0) + ertrag.getOrDefault(it, 0)
             }.filterValues { it > 0 }
@@ -104,6 +105,30 @@ internal object BelagerungsRegelwerk {
                     belagerung,
             )
         }
+        val hauptbahnhof = standort.typ == EckGebaeudeTyp.HAUPTBAHNHOF && ereignis.siegMelden
+        val beute = if (hauptbahnhof || zustand.lagerwirtschaft == null) gespeichert else {
+            val lager = LagerAuswertung.lager(zustand, verteidiger).filter { it.standort == standort.position }
+            (listOf(gespeichert) + lager.map { it.bestand }).summeRohstoffe()
+        }
+        val siege = if (ereignis.siegMelden) {
+            val krieg = zustand.konflikte.filter { it.betrifft(fuehrer, verteidiger) &&
+                !it.hatWaffenstillstand(fuehrer, verteidiger) }.minBy { it.id.wert }
+            zustand.offeneSiege + de.teutonstudio.zentralbank.fachlogik.modell.Belagerungssieg(
+                krieg.id, standort.position, standort.typ, fuehrer, verteidiger, fortschritt, beute)
+        } else zustand.offeneSiege
+        if (hauptbahnhof) {
+            val frei = zustand.copy(
+                karte = karte.copy(belegung = karte.belegung.copy(ecken = karte.belegung.ecken.map {
+                    if (it.position == standort.position) it.copy(zustand = BauwerkZustand.INTAKT) else it
+                })),
+                belagerungen = zustand.belagerungen.filterNot { it.standort == standort.position },
+                offeneSiege = siege,
+            )
+            if (beute.isEmpty()) return frei
+            val lager = frei.lagerwirtschaft ?: return RohstoffRegelwerk.rohstoffeBuchen(frei, fuehrer, beute, 1)
+            val posten = Belagerungsbeute(fuehrer, standort.position, frei.rundenzähler, beute)
+            return frei.copy(lagerwirtschaft = lager.copy(offeneBeute = lager.offeneBeute + posten))
+        }
         val ruinenKarte = karte.copy(
             belegung = karte.belegung.copy(
                 ecken = karte.belegung.ecken.map {
@@ -115,13 +140,12 @@ internal object BelagerungsRegelwerk {
             ),
         )
         val mitRuine = zustand.copy(
+            offeneSiege = siege,
             karte = ruinenKarte,
             belagerungen = zustand.belagerungen.filterNot { it.standort == standort.position },
             zonenLager = zustand.zonenLager.filterNot { it.spieler == verteidiger && it.standort == standort.position },
         )
         zustand.lagerwirtschaft?.let { lager ->
-            val depotBeute = LagerAuswertung.lager(zustand, verteidiger).filter { it.standort == standort.position }
-            val beute = (listOf(gespeichert) + depotBeute.map { it.bestand }).summeRohstoffe()
             val post = Belagerungsbeute(fuehrer, standort.position, zustand.rundenzähler, beute)
             val zonenFelder = ZonenAuswertung.ermittle(zustand, verteidiger)
                 .firstOrNull { it.standort.position == standort.position }?.felder.orEmpty()

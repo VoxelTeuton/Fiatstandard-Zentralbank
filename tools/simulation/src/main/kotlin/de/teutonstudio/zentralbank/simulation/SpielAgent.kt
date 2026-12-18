@@ -44,6 +44,19 @@ class SicherheitsAgent : SpielAgent {
     ): SpielAktion {
         val aktionen = entscheidungspunkt.aktionsRaum.aktionen
         fun erste(predicate: (SpielAktion) -> Boolean) = aktionen.firstOrNull(predicate)
+        if (entscheidungspunkt.beobachtung.zug?.phase == ZugPhase.Zug) {
+            erste { it is SpielAktion.WaffenstillstandAnnehmen }?.let { return it }
+            erste { it == SpielAktion.ZugBeenden }?.let { return it }
+            erste { it is SpielAktion.ZahlungsunfaehigkeitFeststellen }?.let { return it }
+            erste { it is SpielAktion.LagerAktion.UeberschussBehandeln }?.let { return it }
+            val fehlt = entscheidungspunkt.beobachtung.eigeneWirtschaft.rohstoffe
+                .filter { it.menge < 0 }.map { it.rohstoff }
+            if (fehlt.isNotEmpty()) {
+                erste { it is SpielAktion.MitAuslandHandeln && it.art == AussenhandelsArt.IMPORT &&
+                    it.rohstoff in fehlt }?.let { return it }
+                erste { it is SpielAktion.KriegKapitulieren }?.let { return it }
+            }
+        }
         if (entscheidungspunkt.beobachtung.zug?.phase == ZugPhase.Epizug) {
             return erste { it is SpielAktion.WaffenstillstandAnnehmen }
                 ?: erste { it is SpielAktion.VerwaltungsruineReparieren }
@@ -96,6 +109,7 @@ class WirtschaftsAgent : SpielAgent {
     }
 
     private fun prioritaet(aktion: SpielAktion, punkt: Entscheidungspunkt): Int = when (aktion) {
+        SpielAktion.ZugBeenden -> 950
         is SpielAktion.VerbindlichkeitBegleichen -> 1_000
         is SpielAktion.VerwaltungsstandortVersorgen -> 950
         is SpielAktion.VerarbeitungAusfuehren -> 900
@@ -113,7 +127,6 @@ class WirtschaftsAgent : SpielAgent {
         is SpielAktion.SchieneBauen -> 500
         is SpielAktion.HandelsangebotErstellen ->
             if (punkt.beobachtung.angebote.isEmpty()) 350 else 50
-        SpielAktion.ZugBeenden -> 500
         else -> 0
     }
 
@@ -136,27 +149,26 @@ class AggressiverHeuristikAgent : SpielAgent {
         entscheidungspunkt: Entscheidungspunkt,
         zufall: Zufallsquelle,
     ): SpielAktion {
-        if (entscheidungspunkt.beobachtung.zug?.phase != ZugPhase.Epizug) {
-            return sicherheit.waehleAktion(entscheidungspunkt, zufall)
+        val aktionen = entscheidungspunkt.aktionsRaum.aktionen
+        if (SpielAktion.ZugBeenden !in aktionen) return sicherheit.waehleAktion(entscheidungspunkt, zufall)
+        val stand = entscheidungspunkt.zustand
+        val engine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(false)
+        // Ein freiwilliger Schritt darf die bereits gedeckten Fixkosten nicht gefährden.
+        return aktionen.sortedByDescending {
+            when (it) {
+                is SpielAktion.KriegsEinheitenBewegen -> 1_000
+                is SpielAktion.KriegsEinheitBewegen -> 950
+                is SpielAktion.KriegsEinheitBauen -> 900
+                is SpielAktion.KriegErklaeren -> 850
+                is SpielAktion.VerwaltungsruineReparieren -> 800
+                SpielAktion.ZugBeenden -> 700
+                else -> 200
+            }
+        }.first { aktion ->
+            if (aktion == SpielAktion.ZugBeenden || stand == null || stand.entwurf == null) return@first true
+            val nachher = engine.anwenden(stand, aktion).getOrNull()?.zustand ?: return@first false
+            nachher.ergebnis != null || de.teutonstudio.zentralbank.fachlogik.auswertung.ZugAuswertung.kannZugBeenden(nachher)
         }
-        return entscheidungspunkt.aktionsRaum.aktionen.maxBy { aktion ->
-        when (aktion) {
-            is SpielAktion.KriegsEinheitenBewegen -> 1_000
-            is SpielAktion.KriegsEinheitBewegen -> 950
-            is SpielAktion.KriegsEinheitBauen -> 900
-            is SpielAktion.KriegErklaeren -> 850
-            is SpielAktion.VerwaltungsruineReparieren -> 800
-            is SpielAktion.VerbindlichkeitBegleichen -> 780
-            is SpielAktion.VerwaltungsstandortVersorgen -> 770
-            is SpielAktion.ProzugAbschliessen -> 760
-            is SpielAktion.ZahlungsunfaehigkeitFeststellen -> 750
-            // Nach den tatsächlich militärischen Optionen muss der Heuristikagent die Phase
-            // beenden; dauerhaft verfügbare Diplomatie-/Transferkandidaten dürfen ihn nicht
-            // in einem technisch legalen, aber endlosen Epizug festhalten.
-            SpielAktion.ZugBeenden -> 700
-            else -> 200
-        }
-    }
     }
 }
 

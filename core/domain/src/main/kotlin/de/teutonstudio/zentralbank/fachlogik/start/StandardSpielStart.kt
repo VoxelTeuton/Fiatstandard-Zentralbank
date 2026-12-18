@@ -7,6 +7,11 @@ import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.RohstoffVorkommen
+import de.teutonstudio.zentralbank.fachlogik.modell.Spezialfeld
+import de.teutonstudio.zentralbank.fachlogik.modell.SpezialfeldTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
@@ -37,16 +42,22 @@ fun erstelleStandardSpiel(
         BauteilTyp.HAUPTBAHNHOF to 1,
         BauteilTyp.EISENBAHNLINIE to 9,
     )
+    // Die vollständig mit Land gefüllte Standardkarte hat keine natürliche Küste.
+    val teiche = listOf(KartenEcke(0, 0), KartenEcke(6, 0), KartenEcke(-6, 0),
+        KartenEcke(3, 6), KartenEcke(-3, 6), KartenEcke(3, -6), KartenEcke(-3, -6))
+        .map { Spezialfeld(SpezialfeldTyp.TEICH, it) }
+    val teichfelder = teiche.flatMap { it.positionen }.toSet()
+    val gelaende = felder.mapIndexed { index, feld ->
+        GelaendeFeld(feld, GelaendeTyp.entries[bodenModulo(seed + index, GelaendeTyp.entries.size)])
+    }
     val karte = Spielkarte(
         id = "standard-$seed",
-        name = "Fiatreich Standardkarte",
+        name = "Fiatstandard – Standardkarte",
         hexagon = hexagon,
-        gelaendefelder = felder.mapIndexed { index, feld ->
-            GelaendeFeld(
-                position = feld,
-                gelaende = GelaendeTyp.entries[bodenModulo(seed + index, GelaendeTyp.entries.size)],
-            )
-        },
+        gelaendefelder = gelaende,
+        spezialfelder = teiche,
+        vorkommen = gelaende.filter { it.gelaende == GelaendeTyp.GEBIRGE && it.position !in teichfelder }
+            .map { RohstoffVorkommen(it.position, VorkommensArt.KOHLE) },
         belegung = KartenBelegung(),
     )
 
@@ -68,7 +79,7 @@ fun erstelleStandardSpiel(
         karte = karte,
         spielabschnitt = Spielabschnitt.RUNDE_NULL,
         rundeNullRestbestand = ids.associateWith { startBauteile },
-        rundeNullFreieWirtschaftseinheiten = ids.associateWith { 3 },
+        rundeNullFreieWirtschaftseinheiten = ids.associateWith { SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN },
         bankkonto = Geld.NULL,
         auslandskonto = Geld.NULL,
         warenkorb = Rohstoff.entries.associateWith { 1 },

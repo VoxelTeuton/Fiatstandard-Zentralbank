@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import dev.romainguy.kotlin.math.Quaternion
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Transform
@@ -9,6 +11,17 @@ import org.junit.Test
 import kotlin.math.abs
 
 class WeltkartenDrehungTest {
+    @Test fun standorteBehaltenIhrePlaetzeBeiUmsortierungUndWiederverwendung() {
+        val (a, b, c, d) = (0..3).map { KartenOrt.Ecke(KartenEcke(2 * it, 0)) }
+        val voll = weltkartenPlaetze(emptyList(), setOf(a, b, c))
+        assertEquals(voll, weltkartenPlaetze(voll, setOf(c, a, b)))
+        val weniger = weltkartenPlaetze(voll, setOf(c, b))
+        assertEquals(listOf(null, b, c), weniger)
+        assertEquals(listOf(d, b, c), weltkartenPlaetze(weniger, setOf(b, c, d)))
+        assertEquals(listOf(null, null, null), weltkartenPlaetze(voll, emptySet()))
+        assertEquals(listOf(a, b, c, d), weltkartenPlaetze(voll, setOf(d, c, b, a)))
+    }
+
     @Test
     fun kamerarollAendertDieBlickachseDerTafelNicht() {
         val kamerawinkel = listOf(

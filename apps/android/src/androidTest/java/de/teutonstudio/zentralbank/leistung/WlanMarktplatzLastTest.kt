@@ -28,7 +28,7 @@ class WlanMarktplatzLastTest {
             preisHistorie = List(1000) { runde -> PreisSnapshotBeobachtung(PreisZeitpunkt(runde, 0, 7, runde + 1L),
                 preise.map { it.copy(preis = it.preis + Geld.mark(runde.toLong())) }) })
         val handel = List(10000) { nummer -> SpielAktion.HandelsangebotErstellen(spieler[0].id, spieler[1].id,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to nummer + 1), geforderterGeldbetrag = Geld.mark(nummer + 1L)) }
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to nummer + 1), geforderterGeldbetrag = Geld.mark(nummer + 1L)) }
         val bau = KartenHexagon(radius = 32).felder().map { SpielAktion.AnlageErrichten(spieler[0].id, it, FeldAnlage.Geschaeftsbank) }
         var aktionen: List<SpielAktion> by mutableStateOf(handel + bau)
         val uebergeben = mutableListOf<SpielInteraktion>()
@@ -38,14 +38,14 @@ class WlanMarktplatzLastTest {
         } }
         val liste = compose.onNodeWithContentDescription("WLAN-Marktplatz")
         liste.performScrollToIndex(1)
-        compose.onNode(hasText("Holz") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Bretter") and hasClickAction()).performScrollTo().performClick()
         val chart = compose.onNodeWithTag("wlan-preisdiagramm")
-        assertFalse("wlan-preis:HOLZ" in chart.fetchSemanticsNode().config[WlanPreisReihen])
+        assertFalse("wlan-preis:BRETTER" in chart.fetchSemanticsNode().config[WlanPreisReihen])
         compose.onNodeWithText("Wertetabelle ·", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("Preisverlauf").assertIsDisplayed()
-        compose.onNode(hasText("Holz") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        compose.onNode(hasText("Bretter") and hasAnyAncestor(isDialog())).assertDoesNotExist()
         compose.onNodeWithText("Zum Diagramm").performClick()
-        assertFalse("wlan-preis:HOLZ" in chart.fetchSemanticsNode().config[WlanPreisReihen])
+        assertFalse("wlan-preis:BRETTER" in chart.fetchSemanticsNode().config[WlanPreisReihen])
         liste.performScrollToIndex(1)
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithTag("wlan-preisplot").fetchSemanticsNodes().isNotEmpty() }
         val plot = compose.onNodeWithTag("wlan-preisplot")

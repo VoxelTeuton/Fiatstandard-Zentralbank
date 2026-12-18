@@ -31,7 +31,7 @@ import org.junit.Test
 
 class RohstoffKostenGrafikTest {
     @get:Rule val compose = createComposeRule()
-    private val kosten = mapOf(Rohstoff.HOLZ to 3, Rohstoff.ZIEGEL to 2)
+    private val kosten = mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
 
     @Test
     fun fuenfModelleBrechenBeiSchmalerBreiteInZweiReihenUm() {
@@ -39,7 +39,7 @@ class RohstoffKostenGrafikTest {
             RohstoffKostenGrafik(kosten, Modifier.width(90.dp).testTag("kosten"))
         }
         compose.onNodeWithTag("kosten").assertHeightIsEqualTo(58.dp)
-        compose.onNodeWithContentDescription("Rohstoffkosten: 2 × Ziegel, 3 × Holz").assertExists()
+        compose.onNodeWithContentDescription("Rohstoffkosten: 2 × Ziegel, 3 × Bretter").assertExists()
     }
 
     @Test
@@ -61,12 +61,12 @@ class RohstoffKostenGrafikTest {
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text("Baukosten")
-                                    Text("3 Holz, 2 Ziegel")
+                                    Text("3 Bretter, 2 Ziegel")
                                     RohstoffKostenGrafik(kosten)
                                     Text("Alle Rohstoffe")
                                     RohstoffKostenGrafik(Rohstoff.entries.associateWith { 1 })
                                     Text("Große Menge")
-                                    RohstoffKostenGrafik(mapOf(Rohstoff.HOLZ to 19))
+                                    RohstoffKostenGrafik(mapOf(Rohstoff.BRETTER to 19))
                                 }
                             }
                         }

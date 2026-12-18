@@ -25,7 +25,7 @@ class SpielDienst(
     ): GespeichertesSpiel = mitSpielsperre(id) {
         require(id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         require(spielAblage.spielLaden(id) == null) { "Spielstand $id existiert bereits." }
-        GespeichertesSpiel(id = id, startzustand = startzustand.copy(dualzugRegelnAktiv = true), seed = seed).also {
+        GespeichertesSpiel(id = id, startzustand = de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.aktivieren(startzustand), seed = seed).also {
             spielAblage.spielSpeichern(it)
         }
     }
@@ -79,11 +79,15 @@ class SpielDienst(
         eintragId: String?,
         ersatz: SpielAktion? = null,
         legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null,
+        bereich: de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag? = null,
     ): Result<Unit> = mitSpielsperre(id) {
         runCatching {
             val gespeichert = requireNotNull(spielLaden(id)) { "Spielstand nicht gefunden." }
             val sitzung = gespeichert.sitzung(engine)
-            if (legacyPreis != null) {
+            if (bereich != null) {
+                require(eintragId == null && ersatz == null && legacyPreis == null)
+                sitzung.bereichAendern(spieler, bereich).getOrThrow()
+            } else if (legacyPreis != null) {
                 require(ersatz == null && eintragId != null)
                 sitzung.planLegacyPreisAendern(spieler, eintragId, legacyPreis).getOrThrow()
             } else if (eintragId == null) sitzung.planZuruecksetzen(spieler).getOrThrow()

@@ -2,6 +2,9 @@ package de.teutonstudio.zentralbank.anwendung
 
 import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
 import de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
+import de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_EINZELZUG
+import de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_GLEITENDE_INFLATION
+import de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MENGENGEWICHTET
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.planung.PhasenPlan
@@ -40,6 +43,8 @@ data class SpielstandUebersicht(
      * oder als WLAN-Spiel gehostet werden.
      */
     val ladeFehler: String? = null,
+    val alleinspiel: Boolean = false,
+    val hatRundeNull: Boolean = true,
 ) {
     val istLadbar: Boolean
         get() = ladeFehler == null
@@ -74,7 +79,7 @@ data class SpielPlanungsDatensatz(
 @Serializable
 data class GespeichertesSpiel(
     val id: Long,
-    val startzustand: SpielZustand,
+    @Serializable(with = SpielstandStart::class) val startzustand: SpielZustand,
     val ereignisse: List<SpielEreignis> = emptyList(),
     val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val schemaVersion: Int = AKTUELLE_SPIELSTAND_SCHEMA_VERSION,
@@ -88,14 +93,18 @@ data class GespeichertesSpiel(
 ) {
     val revision: Long get() = ereignisse.size.toLong() + planungsRevision
 
+    internal val mitGeprueftenSeewegen by lazy { pruefeArchivSeewege() }
+
     fun sitzung(engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(automatischenProzugBeginnen = false)): SpielSitzung =
-        SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision, auftraege, herkunft).also { sitzung ->
+        mitGeprueftenSeewegen.run {
+            SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision, auftraege, herkunft)
+        }.also { sitzung ->
             arbeitsbereiche["__bot_laufzeit_v1"]?.let {
                 sitzung.botFortschritt = kotlinx.serialization.json.Json.decodeFromJsonElement(BotFortschritt.serializer(), it.inhalt)
             }
         }
 
-    fun aktuellerZustand(): SpielZustand = SpielAblauf(startzustand, ereignisse).zustand
+    fun aktuellerZustand(): SpielZustand = mitGeprueftenSeewegen.run { SpielAblauf(startzustand, ereignisse).zustand }
 
     /** Die abgeschlossenen Züge werden nach ihrem ursprünglichen Ereignisverlauf rekonstruiert. */
     fun fuerAktuelleWaffenstillstandsregeln(): GespeichertesSpiel {
@@ -127,7 +136,37 @@ data class GespeichertesSpiel(
         )
     }
 
+    // Abgeschlossene Runden enthalten die festgestellten Preise, Raten und Zinsen als Ereignisse.
+    private fun hatFruehereEinzelzugregeln() =
+        (engineVersion == REGEL_VERSION_EINZELZUG || engineVersion == REGEL_VERSION_MENGENGEWICHTET ||
+            engineVersion == REGEL_VERSION_GLEITENDE_INFLATION) &&
+            (startzustand.einzelzug || SpielEreignis.EinzelzugAktiviert in ereignisse)
+
+    /** Erst die unveränderte Historie lesen, dann einmalig auf den gemeinsamen Zug umstellen. */
     fun fuerAktuelleRegeln(): GespeichertesSpiel {
+        if (mitGeprueftenSeewegen !== this) return mitGeprueftenSeewegen.fuerAktuelleRegeln()
+        if (hatFruehereEinzelzugregeln()) return copy(engineVersion = AKTUELLE_ENGINE_VERSION)
+        if (startzustand.einzelzug || SpielEreignis.EinzelzugAktiviert in ereignisse) return this
+        val alt = alteRegelnUebernehmen()
+        if (alt.kompatibilitaetsFehler() != null) return alt
+        val stand = runCatching { alt.aktuellerZustand() }.getOrNull() ?: return alt
+        if (stand.ergebnis != null) return alt
+        val phase = de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase.Zug
+        return alt.copy(engineVersion = AKTUELLE_ENGINE_VERSION,
+            ereignisse = alt.ereignisse + SpielEreignis.EinzelzugAktiviert,
+            planungen = alt.planungen.mapValues { (_, plan) ->
+                plan.copy(phase = phase, basisRevision = alt.revision + 1, eintraege = plan.eintraege.filterNot {
+                    it.aktion is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerwaltungsstandortVersorgen ||
+                        it.aktion is de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.VerbindlichkeitBegleichen
+                })
+            },
+            einigungen = alt.einigungen.map {
+                if (it.status == de.teutonstudio.zentralbank.fachlogik.planung.EinigungsStatus.AUSSTEHEND)
+                    it.copy(phase = phase) else it
+            })
+    }
+
+    private fun alteRegelnUebernehmen(): GespeichertesSpiel {
         val aktuell = fuerAktuelleWaffenstillstandsregeln()
         if (engineVersion == startzustand.regelVersion || engineVersion == AKTUELLE_ENGINE_VERSION || aktuell.kompatibilitaetsFehler() != null) return aktuell
         val umstellungen = buildList {
@@ -154,13 +193,16 @@ data class GespeichertesSpiel(
                     else -> startzustand.rundenzähler
                 }
             } ?: startzustand.rundenzähler
-            return SpielstandUebersicht(id, startzustand.spieler.map { it.name }, runde, fehler)
+            return SpielstandUebersicht(id, startzustand.spieler.map { it.name }, runde, fehler,
+                hatRundeNull = runCatching { neustart() }.isSuccess)
         }
         val zustand = aktuellerZustand()
         return SpielstandUebersicht(
             id = id,
             spielerNamen = zustand.spieler.map { spieler -> spieler.name },
             runde = zustand.rundenzähler,
+            alleinspiel = zustand.alleinspiel,
+            hatRundeNull = startzustand.istNeustartbasis,
         )
     }
 
@@ -168,7 +210,8 @@ data class GespeichertesSpiel(
         schemaVersion != AKTUELLE_SPIELSTAND_SCHEMA_VERSION ->
             "Spielstand $id verwendet Schema $schemaVersion; mk2 benötigt " +
                 "$AKTUELLE_SPIELSTAND_SCHEMA_VERSION. Der alte Spielstand bleibt unverändert erhalten."
-        engineVersion != AKTUELLE_ENGINE_VERSION && engineVersion != startzustand.regelVersion ->
+        engineVersion != AKTUELLE_ENGINE_VERSION && engineVersion != startzustand.regelVersion &&
+            !hatFruehereEinzelzugregeln() ->
             "Spielstand $id verwendet $engineVersion; mk2 benötigt " +
                 "$AKTUELLE_ENGINE_VERSION. Der alte Spielstand bleibt unverändert erhalten."
         startzustand.karte?.gitterringe?.let { it != startzustand.mk3 } == true ->
@@ -183,6 +226,9 @@ interface SpielAblage {
     fun spielstaendeBeobachten(): Flow<List<SpielstandUebersicht>>
 
     suspend fun spielLaden(id: Long): GespeichertesSpiel?
+
+    /** Die Ausgangslage ist unabhängig von der Lesbarkeit des späteren Spielverlaufs. */
+    suspend fun neustartLaden(id: Long): GespeichertesSpiel? = spielLaden(id)?.neustart()
 
     suspend fun spielSpeichern(spiel: GespeichertesSpiel)
 

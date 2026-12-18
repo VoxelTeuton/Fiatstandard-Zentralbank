@@ -15,11 +15,11 @@ class BotEinsatzStandortTest {
         val leer=Spielkarte(formatVersion=4,id="einsatzstandort",name="Einsatzstandort",hexagon=hex,
             gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
         val gebiet=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(0,0),3).sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
-        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER)
-        val gesetzt=gebiet.zip(typen).toMap(); val lehm=gebiet[5]; val alternativ=gebiet[6]
+        val typen=listOf(BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE,BauteilTyp.FOERSTER,BauteilTyp.SCHREINER)
+        val gesetzt=gebiet.zip(typen).toMap(); val lehm=gebiet[typen.size]; val alternativ=gebiet[typen.size+1]
         val kohle=gesetzt.filterValues { it==BauteilTyp.KOHLEMINE }.keys
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to 3,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
                 Rohstoff.SCHWEROEL to 6,Rohstoff.DIESEL to 6,Rohstoff.STAHL to 6,Rohstoff.ROHOEL to 6)),Spieler(mensch,"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,when {

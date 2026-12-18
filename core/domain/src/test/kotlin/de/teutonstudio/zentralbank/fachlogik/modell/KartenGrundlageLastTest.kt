@@ -58,6 +58,11 @@ class KartenGrundlageLastTest {
         val geladen = Json.decodeFromString<Spielkarte>(json)
         assertEquals(karte, geladen)
         assertSame(karte.landNachPosition, geladen.landNachPosition)
+        val plan = geladen.fuerPlanung()
+        assertEquals(json, Json.encodeToString(plan))
+        assertSame(plan, plan.fuerPlanung())
+        assertSame(plan.gelaendefelder, karte.fuerPlanung().gelaendefelder)
+        assertSame(plan.vorkommen, karte.fuerPlanung().vorkommen)
         val vorlageJson = Json.encodeToString(vorlage)
         assertEquals(vorlage, Json.decodeFromString<KartenVorlage>(vorlageJson))
         assertFalse(vorlageJson.contains("\"grundlage\""))
@@ -82,6 +87,7 @@ class KartenGrundlageLastTest {
             FeldBelegung(land.first().position, FeldAnlage.Wirtschaftsregion(BauteilTyp.LEHMINE))))) }
         land.add(land.first())
         fehler("höchstens ein Geländefeld") { karte.copy() }
+        fehler("höchstens ein Geländefeld") { karte.fuerPlanung() }
         land.removeAt(land.lastIndex)
         land[1] = feld(100, 100)
         fehler("außerhalb") { karte.copy() }

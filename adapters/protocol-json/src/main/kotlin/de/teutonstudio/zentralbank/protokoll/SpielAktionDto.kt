@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.protokoll
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -12,6 +14,9 @@ sealed interface SpielAktionDto {
         val zugId: Long,
         val feld: KartenFeldDto,
         val laeufe: Int = 1,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val zutat: String? = null,
     ) : SpielAktionDto
 
     @Serializable
@@ -53,7 +58,12 @@ sealed interface ProzugVariantenSchrittDto {
     data class Versorgen(val ecke: KartenEckeDto) : ProzugVariantenSchrittDto
 
     @Serializable
-    data class Verarbeiten(val feld: KartenFeldDto) : ProzugVariantenSchrittDto
+    data class Verarbeiten(
+        val feld: KartenFeldDto,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val zutat: String? = null,
+    ) : ProzugVariantenSchrittDto
 }
 
 @Serializable

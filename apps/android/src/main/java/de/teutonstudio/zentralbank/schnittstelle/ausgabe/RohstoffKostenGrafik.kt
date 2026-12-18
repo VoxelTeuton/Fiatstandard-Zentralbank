@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
@@ -26,11 +27,7 @@ internal fun rohstoffKostenModelle(kosten: Map<Rohstoff, Int>): List<Rohstoff> =
     }
 }
 
-private fun Rohstoff.kostenName(): String = when (this) {
-    Rohstoff.ROHOEL -> "Rohöl"
-    Rohstoff.SCHWEROEL -> "Schweröl"
-    else -> name.lowercase().replaceFirstChar { it.uppercase() }
-}
+private fun Rohstoff.kostenName(): String = zuRohstoffe().str.replaceFirstChar(Char::uppercase)
 
 /** One rendered model per unit; rows wrap instead of hiding quantities. */
 @Composable

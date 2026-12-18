@@ -15,16 +15,16 @@ class PlanAlternativenCacheTest {
     private val bert = SpielerId("Bert")
     private val standard = StandardSpielEngine(automatischenProzugBeginnen = false)
     private val basis = SpielZustand(spieler = listOf(
-        Spieler(anna, "Anna", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.HOLZ to 100000)),
-        Spieler(bert, "Bert", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.HOLZ to 100000))),
-        marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(1)),
+        Spieler(anna, "Anna", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.BRETTER to 100000)),
+        Spieler(bert, "Bert", geldkonto = Geld.mark(100000), rohstoffe = mapOf(Rohstoff.BRETTER to 100000))),
+        marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(1)),
         zugStatus = ZugStatus(1, anna, ZugPhase.Epizug, ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true)))
-    private fun kaufen(menge: Int = 1) = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.HOLZ, menge, Geld.mark(1))
+    private fun kaufen(menge: Int = 1) = SpielAktion.RohstoffHandeln(anna, bert, Rohstoff.BRETTER, menge, Geld.mark(1))
     private fun plan() = PhasenPlan(anna, 1, ZugPhase.Epizug, 0, List(1000) { index ->
         PlanEintrag("p$index", if (index % 2 == 0) kaufen() else kaufen().copy(kaeufer = bert, verkaeufer = anna))
     })
     private fun kandidaten(zustand: SpielZustand): List<SpielAktion> = List(2000) { index ->
-        kaufen(zustand.spieler.first().rohstoffe.getValue(Rohstoff.HOLZ) + index)
+        kaufen(zustand.spieler.first().rohstoffe.getValue(Rohstoff.BRETTER) + index)
     }
 
     private inner class ZaehlEngine : SpielEngine by standard {
@@ -78,7 +78,7 @@ class PlanAlternativenCacheTest {
         val alt = pruefen()
         sitzung.planEintragAendern(anna, "p0", kaufen(3)).getOrThrow()
         assertNotSame(alt, pruefen())
-        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to 7))).getOrThrow()
+        sitzung.ereignisAnwenden(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to 7))).getOrThrow()
         pruefen()
         sitzung.rueckgaengig(); pruefen()
         sitzung.wiederholen().getOrThrow(); pruefen()

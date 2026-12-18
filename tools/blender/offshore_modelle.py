@@ -12,6 +12,8 @@ OUTPUT = Path(__file__).resolve().parents[2] / "assets/3d/spielbrett/glb"
 def material(name, color):
     result = bpy.data.materials.new(name)
     result.diffuse_color = (*color, 1)
+    result.use_nodes = True
+    result.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*color, 1)
     return result
 
 

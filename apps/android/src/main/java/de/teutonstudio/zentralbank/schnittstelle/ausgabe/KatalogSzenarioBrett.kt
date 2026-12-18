@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.spielbrett.*
@@ -36,13 +34,12 @@ internal fun KatalogSzenarioBrett(
 ) {
     val modell = remember(szenario, beispiel, schritt, index) { katalogBrettModell(szenario, beispiel, schritt, index) }
     val beschreibung = "3D-Szene. ${schritt.titel}. ${schritt.erklaerung}"
+    val kamera = rememberBetrachtungsTransformationsStatus(BetrachtungsTransformation(zoom = 1.06f, neigungGrad = 53f))
     Spielbrett3D(
         modell,
         modifier = Modifier.fillMaxWidth().aspectRatio(1.48f).clip(RoundedCornerShape(8.dp))
-            .testTag("katalog-3d-szene").clearAndSetSemantics { contentDescription = beschreibung },
-        betrachtungsStatus = rememberBetrachtungsTransformationsStatus(
-            BetrachtungsTransformation(zoom = 1.06f, neigungGrad = 53f),
-        ),
+            .testTag("katalog-3d-szene").drehbareKatalogSzene(kamera, beschreibung),
+        betrachtungsStatus = kamera,
         eingabeAktiv = false,
         eingebetteteVorschau = true,
     )
@@ -84,10 +81,13 @@ private fun schienenBrett(schritt: KatalogSzenarioSchritt, amBahnhof: Boolean): 
         if (!amBahnhof) {
             add(anlage(KartenFeld(0, -3, DreieckHaelfte.OBEN), "Kohlemine", SpielbrettModellAsset.KOHLEMINE))
             add(anlage(KartenFeld(-1, -2, DreieckHaelfte.UNTEN), "Viehhof", SpielbrettModellAsset.VIEHHOF))
+            add(anlage(KartenFeld(-1, -3, DreieckHaelfte.OBEN), "Fischer", SpielbrettModellAsset.ANGLER))
+            add(anlage(KartenFeld(-1, -2, DreieckHaelfte.OBEN), "Metzger", SpielbrettModellAsset.METZGER))
         }
     }
     return Spielbrett3DModell(
-        hexagon = brett, auflagen = land, zeigeWasserFlaeche = false,
+        hexagon = brett, zeigeWasserFlaeche = !amBahnhof,
+        auflagen = if (amBahnhof) land else land - DreieckAuflage(KartenFeld(0, -3, DreieckHaelfte.UNTEN).zu3DPosition(), ebene),
         eckObjekte = listOf(
             standort(bahnhof, if (schritt.status == KatalogStandortStatus.RUINE) "Neutrale Ruine" else "Bahnhof",
                 SpielObjektForm.BAHNHOF, zustand),
@@ -119,7 +119,7 @@ private fun hafenBrett(blockiert: Boolean, verbunden: Boolean, zumHauptbahnhof: 
         kantenObjekte = buildList {
             add(schiene(KartenKante.zwischen(linkesReich, linkerHafen), frei))
             if (verbunden) {
-                addAll(seeRoute("hafen", route, frachtStart, blockiert))
+                add(seeRoute("hafen", route, frachtStart, blockiert))
                 if (blockiert) add(KantenObjektAuflage(hafenzufahrt,
                     objekt("Feindliches Kriegsschiff", SpielObjektForm.KRIEGSSCHIFF, feind)))
             }
@@ -146,8 +146,8 @@ private fun bohrinselBrett(index: Int): Spielbrett3DModell {
             .map { anlage(it, "Bohrinsel", SpielbrettModellAsset.BOHRINSEL) },
         kantenObjekte = buildList {
             add(schiene(KartenKante.zwischen(haupt, hafen), frei))
-            if (index >= 1) addAll(seeRoute("gruppe-1", abholungA, KartenEcke(2, 0)))
-            if (index >= 2) addAll(seeRoute("gruppe-2", abholungB, KartenEcke(3, -2)))
+            if (index >= 1) add(seeRoute("gruppe-1", abholungA, KartenEcke(2, 0)))
+            if (index >= 2) add(seeRoute("gruppe-2", abholungB, KartenEcke(3, -2)))
         },
     )
 }
@@ -157,12 +157,12 @@ private fun seeRoute(
     route: List<KartenKante>,
     start: KartenEcke,
     blockiert: Boolean = false,
-): List<KantenObjektAuflage> = route.map {
-    KantenObjektAuflage(it, SpielObjektTyp("Seeweg $id", if (blockiert) feind else frei,
-        SpielObjektForm.MARKIERUNG, modellAsset = null))
-} + KantenObjektAuflage(
-    route.first(), objekt("Frachter $id", SpielObjektForm.FRACHTSCHIFF, reich),
-    objektId = id, bewegungsRoute = if (blockiert) emptyList() else route, routenStart = start,
+): KantenObjektAuflage = KantenObjektAuflage(
+    route.first(), objekt("Frachter $id", SpielObjektForm.FRACHTSCHIFF, reich).copy(
+        zustand = if (blockiert) ObjektDarstellungsZustand.VERLASSEN else ObjektDarstellungsZustand.INTAKT,
+    ),
+    objektId = id, bewegungsRoute = route, routenStart = start,
+    seewegMarkierung = SeewegMarkierung(if (blockiert) feind else frei),
 )
 
 private fun strecke(vararg ecken: KartenEcke): List<KartenKante> =
@@ -192,3 +192,65 @@ private fun anlage(feld: KartenFeld, name: String, asset: SpielbrettModellAsset)
 
 private fun objekt(name: String, form: SpielObjektForm, farbe: Color) =
     SpielObjektTyp(name, farbe, form, spieler = setOf(if (farbe == feind) "Gegner" else "Reich"))
+
+internal val kuestenGleis = Color(0xFFFFB528)
+internal val landGleis = Color(0xFF0D7F68)
+internal val unzulaessig = Color(0xFFFF1018)
+internal val hafenRoute = Color(0xFF06D49C)
+internal val inselRoute = Color(0xFFFFBB36)
+
+/** Ein durchgehender Gleiszug vom Bahnhof über die Bucht zur Küste. */
+internal fun katalogSchienen(): Spielbrett3DModell {
+    val hex = KartenHexagon(radius = 4)
+    val boden = hex.felder().filter { feld ->
+        val ecken = feld.ecken()
+        val bucht = ecken.all { it.x in -1..1 } && ecken.all { it.y <= 0 } ||
+            ecken.all { it.y <= -4 } && ecken.any { it.x in -1..1 }
+        ecken.all { it.y <= 2 } && !bucht
+    }
+    val karte = Spielkarte(id = "gleis", name = "Schienen", hexagon = hex,
+        gelaendefelder = boden.map { GelaendeFeld(it, GelaendeTyp.EBENE) })
+    val start = KartenEcke(-6, 0)
+    val pfad = strecke(start, KartenEcke(-4, 0), KartenEcke(-3, -2), KartenEcke(-1, -2),
+        KartenEcke(1, -2), KartenEcke(3, -2), KartenEcke(4, 0), KartenEcke(3, 2),
+        KartenEcke(1, 2), KartenEcke(-1, 2), KartenEcke(-3, 2), KartenEcke(-4, 4))
+    val gebaut = mutableListOf<KartenKante>()
+    val gleise = pfad.map { kante ->
+        val erlaubt = karte.istSchienenkante(kante) && karte.kuestenfolgeErlaubt(kante, gebaut)
+        if (erlaubt) gebaut.add(kante)
+        val farbe = when {
+            !erlaubt -> unzulaessig
+            karte.istKuestenkante(kante) -> kuestenGleis
+            else -> landGleis
+        }
+        schiene(kante, farbe).copy(einfarbigesGleis = !erlaubt)
+    }
+    return Spielbrett3DModell(hex, boden.map { DreieckAuflage(it.zu3DPosition(), ebene) },
+        eckObjekte = listOf(standort(start, "Bahnhof", SpielObjektForm.BAHNHOF)), kantenObjekte = gleise)
+}
+
+/** Beide Frachter benutzen unterschiedliche Zufahrten desselben Großhafens. */
+internal fun katalogHandelsschiffe(): Spielbrett3DModell {
+    val gross = linkerHafen
+    val klein = KartenEcke(3, -2)
+    val insel = KartenFeld(1, 0, DreieckHaelfte.UNTEN)
+    val boden = brett.felder().filter { feld ->
+        feld.ecken().all { it.x <= gross.x } || feld.ecken().all { it.x >= klein.x }
+    }
+    val karte = Spielkarte(id = "fracht", name = "Handelsschiffe", hexagon = brett,
+        gelaendefelder = boden.map { GelaendeFeld(it, GelaendeTyp.EBENE) })
+    val zumHafen = requireNotNull(karte.kuerzesterWasserweg(gross, klein))
+    val zurInsel = insel.ecken().sorted().mapNotNull { karte.kuerzesterWasserweg(gross, it) }.minBy { it.size }
+    return Spielbrett3DModell(brett, boden.map { DreieckAuflage(it.zu3DPosition(), ebene) },
+        eckObjekte = listOf(standort(gross, "Großhafen", SpielObjektForm.GROSSHAFEN),
+            standort(klein, "Hafen", SpielObjektForm.HAFEN)),
+        feldObjekte = listOf(anlage(insel, "Bohrinsel", SpielbrettModellAsset.BOHRINSEL)),
+        kantenObjekte = listOf(
+            KantenObjektAuflage(zumHafen.first(), objekt("Hafenroute", SpielObjektForm.FRACHTSCHIFF, reich),
+                objektId = "Hafen", bewegungsRoute = zumHafen, routenStart = gross,
+                seewegMarkierung = SeewegMarkierung(hafenRoute)),
+            KantenObjektAuflage(zurInsel.first(), objekt("Ölabholung", SpielObjektForm.FRACHTSCHIFF, reich),
+                objektId = "Bohrinsel", bewegungsRoute = zurInsel, routenStart = gross,
+                seewegMarkierung = SeewegMarkierung(inselRoute, insel.zu3DPosition())),
+        ))
+}

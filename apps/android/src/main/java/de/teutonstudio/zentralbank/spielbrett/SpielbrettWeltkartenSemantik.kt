@@ -128,7 +128,7 @@ private fun WeltkarteSemantikKnoten(inhalt: WeltkartenInhalt, beiKarte: (() -> B
                     role = Role.Button
                     val aktion = when {
                         inhalt.abrechnung -> "Abrechnung öffnen"
-                        bank != null -> "Anleihenregister öffnen"
+                        bank != null -> "Geschäftsbank öffnen"
                         else -> "Gebäude auswählen"
                     }
                     onClick(label = aktion, action = beiKarte)

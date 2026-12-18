@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.fachlogik.aktion
 
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheZeichnung
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine
@@ -24,6 +26,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KriegsSeite
 import de.teutonstudio.zentralbank.fachlogik.modell.Friedensvertrag
 import de.teutonstudio.zentralbank.fachlogik.modell.FriedensvertragId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 
@@ -131,7 +135,7 @@ sealed interface SpielAktion {
         val spieler: SpielerId,
         val hafenA: KartenEcke,
         val hafenB: KartenEcke,
-        val richtung: FrachtRichtung,
+        val richtung: FrachtRichtung = FrachtRichtung.BEIDE,
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
         val frachter: String? = null,
@@ -226,6 +230,9 @@ sealed interface SpielAktion {
         val zinsbetrag: Geld? = null,
         val erwerber: KontoId = KontoId.Bank,
         val erloes: Geld = nennwert,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val zeichnung: AnleiheZeichnung? = null,
     ) : SpielAktion
 
     @Serializable
@@ -233,6 +240,9 @@ sealed interface SpielAktion {
         val spieler: SpielerId,
         val anleihe: AnleiheId,
         val preis: Geld,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val unterschriften: AnleiheUnterschriften? = null,
     ) : SpielAktion
 
     /** Ersetzt [alteAnleihe] vollständig; nur die Nennwertdifferenz wird ausgezahlt. */
@@ -243,6 +253,12 @@ sealed interface SpielAktion {
         val neuerNennwert: Geld,
         val zinsBasispunkte: Int,
         val laufzeitRunden: Int,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val zeichnung: AnleiheZeichnung? = null,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val zinsbetrag: Geld? = null,
     ) : SpielAktion
 
     @Serializable
@@ -269,6 +285,9 @@ sealed interface SpielAktion {
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
         val kuerzel: String = "",
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val bereich: KartenEcke? = null,
     ) : SpielAktion
 
     @Serializable
@@ -301,12 +320,18 @@ sealed interface SpielAktion {
         val empfaenger: SpielerId? = null,
         val anleihe: AnleiheId,
         val preis: Geld,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val verkaeuferZeichen: String = "",
     ) : SpielAktion
 
     @Serializable
     data class AnleihenangebotAnnehmen(
         val spieler: SpielerId,
         val angebot: AnleihenAngebotId,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val kaeuferZeichen: String = "",
     ) : SpielAktion
 
     @Serializable
@@ -329,6 +354,9 @@ sealed interface SpielAktion {
         val zugId: Long,
         val feld: KartenFeld,
         val laeufe: Int = 1,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val zutat: Rohstoff? = null,
     ) : SpielAktion
 
     @Serializable
@@ -356,7 +384,12 @@ sealed interface SpielAktion {
         data class Versorgen(val ecke: KartenEcke) : ProzugVariantenSchritt
 
         @Serializable
-        data class Verarbeiten(val feld: KartenFeld) : ProzugVariantenSchritt
+        data class Verarbeiten(
+            val feld: KartenFeld,
+            @OptIn(ExperimentalSerializationApi::class)
+            @EncodeDefault(EncodeDefault.Mode.NEVER)
+            val zutat: Rohstoff? = null,
+        ) : ProzugVariantenSchritt
     }
 
     @Serializable
@@ -438,6 +471,12 @@ sealed interface SpielAktion {
     data class KriegKapitulieren(
         val spieler: SpielerId,
         val krieg: KriegId,
+    ) : SpielAktion
+
+    @Serializable
+    data class KriegsurkundeBeantworten(
+        val spieler: SpielerId, val vertrag: FriedensvertragId, val fassung: Int,
+        val ablehnen: Boolean = false, val zeichen: String = "",
     ) : SpielAktion
 
     @Serializable

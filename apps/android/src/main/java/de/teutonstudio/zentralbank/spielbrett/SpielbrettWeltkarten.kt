@@ -5,7 +5,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -32,15 +32,28 @@ internal fun SceneScope.WeltkartenNodes(
     karten: Map<KartenOrt, Weltkarte>,
     drehung: State<Quaternion>,
 ) {
-    val belegt = remember(karten) { karten.values.toList() }
-    var hoechststand by remember(engine) { mutableIntStateOf(0) }
-    // Karten können bei der Auswahl wechseln. Die belegten GPU-Plätze bleiben bis Szenenende erhalten.
-    SideEffect { hoechststand = maxOf(hoechststand, belegt.size) }
-    repeat(maxOf(hoechststand, belegt.size)) { index ->
+    var bisher by remember(engine, materialLoader) { mutableStateOf(emptyList<KartenOrt?>()) }
+    val plaetze = remember(bisher, karten) { weltkartenPlaetze(bisher, karten.keys) }
+    SideEffect { bisher = plaetze }
+    plaetze.forEachIndexed { index, ort ->
         key(index) {
-            WeltkartenNode(belegt.getOrNull(index), drehung)
+            WeltkartenNode(ort?.let(karten::get), drehung)
         }
     }
+}
+
+/** Ein sichtbarer Standort behält seine Textur auch wenn andere Karten verschwinden
+ * oder die Reihenfolge wechselt. Nur freie Plätze werden neu vergeben. */
+internal fun weltkartenPlaetze(bisher: List<KartenOrt?>, sichtbar: Set<KartenOrt>): List<KartenOrt?> {
+    val neu = sichtbar.toMutableSet()
+    val plaetze = bisher.mapTo(mutableListOf()) { ort -> ort?.takeIf(neu::remove) }
+    val frei = neu.iterator()
+    for (i in plaetze.indices) {
+        if (!frei.hasNext()) break
+        if (plaetze[i] == null) plaetze[i] = frei.next()
+    }
+    while (frei.hasNext()) plaetze.add(frei.next())
+    return plaetze
 }
 
 /** Bildrechtecke werden ausschließlich für Eingabe und Barrierefreiheit berechnet. */

@@ -171,6 +171,7 @@ object BeobachtungsKodierung {
         is SpielAktion.WaffenstillstandZurueckziehen -> 48
         is SpielAktion.KriegKapitulieren -> 40
         is SpielAktion.FriedensvertragVorschlagen -> 41
+        is SpielAktion.KriegsurkundeBeantworten -> 58
         is SpielAktion.FriedensvertragAnnehmen -> 42
         is SpielAktion.UnabhaengigenFriedenSchliessen -> 43
         is SpielAktion.RessourcenUebertragen -> 44

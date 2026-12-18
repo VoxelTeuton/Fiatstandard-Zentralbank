@@ -25,6 +25,7 @@ fun SpielZustand.zuZugAnzeige(): ZugAnzeige {
             } ?: 0
             "$spielerName: Prozug · $offen Pflichtposten offen"
         }
+        ZugPhase.Zug -> "Zug von $spielerName"
         ZugPhase.Epizug -> "Epizug von $spielerName · Spielzug beenden"
     }
     return ZugAnzeige("$kopf\n$aktion")

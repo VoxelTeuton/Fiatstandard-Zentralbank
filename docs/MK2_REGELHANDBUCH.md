@@ -47,6 +47,6 @@ Der Regelwerksdialog ersetzt den darunterliegenden Spielinhalt nicht.
 ## Kartenherkunft
 
 Globus, der amerikanische Doppelkontinent und der eurasisch-afrikanische
-Doppelkontinent beruhen auf Natural Earth. Die historischen Westeros-Daten
+Doppelkontinent beruhen auf Natural Earth. Die Westeros-Kartendaten
 unterliegen CC BY-NC-SA 3.0. Das Quellenverzeichnis beschreibt Projektionen,
 Rohstoffregionen und Herstellung. [Kartenquellen](../tools/karten/quellen/README.md)

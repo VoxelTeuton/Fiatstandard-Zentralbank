@@ -17,7 +17,7 @@ class SpielstandSicherungTest {
     fun grosseHistorieUndUebersichtBleibenAnDerGesichertenRevision() {
         val sitzung = SpielSitzung(SpielZustand(
             spieler = listOf(FachSpieler(SpielerId("Anna"), "Anna")), rundenzähler = 999),
-            List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to (it % 9 + 1))) })
+            List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to (it % 9 + 1))) })
         val stand = sitzung.zustand
         val sicherung = sitzung.sicherungsSnapshot(42, emptyMap())
         assertEquals(50000, sicherung.spielstand.ereignisse.size)

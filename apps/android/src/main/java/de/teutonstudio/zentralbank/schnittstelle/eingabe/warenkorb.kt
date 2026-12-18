@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
@@ -114,7 +114,7 @@ fun WarenkorbBearbeitenDialog(
         }
     }
 
-    AlertDialog(
+    SpielHinweis(
         onDismissRequest = beiAbbruch,
         title = { RegelwerkDialogTitel(titel, RegelwerkAbschnitt.PREISE_UND_LEITZINS) },
         text = {
@@ -196,6 +196,6 @@ fun WarenkorbBearbeitenDialog(
 @Preview
 @Composable
 private fun WarenkorbPreview() {
-    val inhalt = remember { mutableStateMapOf(Rohstoffe.HOLZ to 5, Rohstoffe.ZIEGEL to 1) }
+    val inhalt = remember { mutableStateMapOf(Rohstoffe.BRETTER to 5, Rohstoffe.ZIEGEL to 1) }
     definiereWarenkorb(inhalt)
 }

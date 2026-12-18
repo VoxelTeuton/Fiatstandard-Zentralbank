@@ -16,7 +16,7 @@ class BotBahnhofAnschlussTest {
         val hex=KartenHexagon(radius=6)
         val feld=angrenzendeFelder(bahnhof).first { it.ecken().any { e -> e.x>8 } }
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 2,Rohstoff.STAHL to 2,Rohstoff.NAHRUNG to 20,Rohstoff.KOHLE to 20)),Spieler(mensch,"Mensch")),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 2,Rohstoff.STAHL to 2,Rohstoff.NAHRUNG to 20,Rohstoff.KOHLE to 20)),Spieler(mensch,"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=3,id="bahnhofanschluss",name="Bahnhofanschluss",hexagon=hex,
                 gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) },
@@ -35,17 +35,33 @@ class BotBahnhofAnschlussTest {
         val zweite=requireNotNull(projekt(probe))
         probe=engine.anwenden(probe,zweite.first).getOrThrow().zustand
         assertEquals(1,KartenAuswertung.abbauErtrag(probe.karte!!,bot)[Rohstoff.KOHLE])
-        assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.HOLZ,0))
+        assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.BRETTER,0))
         assertEquals(0,probe.spieler.first().rohstoffe.getOrDefault(Rohstoff.STAHL,0))
         assertEquals(2,probe.karte!!.belegung.ecken.size)
         assertEquals(2,s.karte!!.belegung.kanten.size)
         assertNull(projekt(probe))
     }
+    @Test fun botPlantDieBrueckeMitZufahrtUndBehaeltSieBeimLaden() {
+        val stand = start()
+        val karte = requireNotNull(stand.karte)
+        val bruecke = KartenKante.zwischen(KartenEcke(4, 0), KartenEcke(6, 0))
+        val wasser = angrenzendeFelder(bruecke)
+        val bucht = stand.copy(karte = karte.copy(gelaendefelder = karte.gelaendefelder.filterNot { it.position in wasser }))
+        val sitzung = SpielSitzung(bucht)
+        repeat(2) {
+            val plan = requireNotNull(projekt(sitzung.zustand))
+            sitzung.aktionAnwenden(plan.first).getOrThrow()
+        }
+        val geladen = requireNotNull(sitzung.alsGespeichertesSpiel(1).sitzung().zustand.karte)
+        assertTrue(bruecke in geladen.belegung.kantenNachPosition)
+        assertEquals(1, KartenAuswertung.abbauErtrag(geladen, bot)[Rohstoff.KOHLE])
+    }
+
     @Test fun unvollstaendigesBudgetFehlenderErtragOderOffeneVersorgungVerhindernDasProjekt() {
         val s=start()
-        for((holz,stahl,nahrung) in listOf(Triple(1,2,20),Triple(2,1,20),Triple(2,2,0))) {
+        for((bretter,stahl,nahrung) in listOf(Triple(1,2,20),Triple(2,1,20),Triple(2,2,0))) {
             val knapp=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+
-                mapOf(Rohstoff.HOLZ to holz,Rohstoff.STAHL to stahl,Rohstoff.NAHRUNG to nahrung)) else it })
+                mapOf(Rohstoff.BRETTER to bretter,Rohstoff.STAHL to stahl,Rohstoff.NAHRUNG to nahrung)) else it })
             assertNull(projekt(knapp))
         }
         val k=s.karte!!

@@ -10,13 +10,14 @@ internal fun SpielZustand.alsSchnellstartSpiel(): Spiel = Spiel(
     spieler = spieler.associate { fach ->
         Spieler(
             name = fach.name,
+            passwortHash = fach.passwortHash,
             runde0gebaut = fach.bauteile.mapKeys { (typ, _) ->
                 Bauteil.entries.single { it.zuBauteilTyp() == typ }
             },
             botProfil = fach.botProfil.takeIf { fach.steuerung == SpielerSteuerung.BOT },
         ) to (fach.geldkonto.cent / 100).toInt().toZahlungsmittel()
     },
-    warenkorb = warenkorb.mapKeys { it.key.zuRohstoffe() },
+    warenkorb = inflationsWarenkorb.mapKeys { it.key.zuRohstoffe() },
     inflationsziel = geldpolitik.inflationsziel.wert / 100f,
     normaleAbweichung = geldpolitik.normaleAbweichung.wert / 100f,
     starkeAbweichung = geldpolitik.starkeAbweichung.wert / 100f,
@@ -24,4 +25,6 @@ internal fun SpielZustand.alsSchnellstartSpiel(): Spiel = Spiel(
     startRohstoffe = spieler.associate { fach ->
         fach.name to fach.rohstoffe.mapKeys { it.key.zuRohstoffe() }
     },
-)
+).also { spiel ->
+    if (warenkorb != inflationsWarenkorb) spiel.aktualisiereWarenkorb(warenkorb.mapKeys { it.key.zuRohstoffe() })
+}

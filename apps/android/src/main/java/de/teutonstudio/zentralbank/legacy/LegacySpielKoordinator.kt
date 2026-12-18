@@ -1,6 +1,15 @@
 /* LEGACY-KOORDINATOR: Nur Übergangsbrücke zur SpielSitzung; keine neuen Regeln ergänzen. */
 package de.teutonstudio.zentralbank.datenbank
 
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheZeichnung
+import de.teutonstudio.zentralbank.anwendung.BotHandelsergebnis
+import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotId
+import de.teutonstudio.zentralbank.anwendung.botHandel
+import de.teutonstudio.zentralbank.anwendung.botAngeboteEinholen
+import de.teutonstudio.zentralbank.anwendung.bauangeboteEinholen
+import de.teutonstudio.zentralbank.anwendung.BotKoordinator
+import de.teutonstudio.zentralbank.anwendung.BotStatus
+import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import android.app.Application
 import android.util.Log
 import de.teutonstudio.zentralbank.BuildConfig
@@ -14,7 +23,13 @@ import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
 import de.teutonstudio.zentralbank.daten.zuordnung.alsSchnellstartSpiel
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
+import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
+import de.teutonstudio.zentralbank.anwendung.alleinspielKopie
+import de.teutonstudio.zentralbank.anwendung.Vertragszeichen
+import de.teutonstudio.zentralbank.fachlogik.engine.SpielSchrittErgebnis
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
@@ -70,8 +85,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
-private const val STANDARD_AUSLANDS_IMPORTFAKTOR = 4f / 3f
-
+internal fun SpielSitzung.marktangebotAnwenden(
+    angebot: SpielAktion.HandelsangebotErstellen,
+    gegenzeichnung: String?,
+): Result<SpielSchrittErgebnis> = runCatching {
+    val stand = zustand
+    require(stand.mk3 && stand.aktiverSpieler == angebot.spieler && planFuer(angebot.spieler) != null) {
+        "Der Handelsentwurf passt nicht mehr zum laufenden Zug."
+    }
+    val partner = stand.spieler.single { it.id == angebot.empfaenger }
+    require(Vertragszeichen.gueltig(angebot.kuerzel)) { "Die Freigabe des Angebots fehlt." }
+    if (partner.steuerung == SpielerSteuerung.MENSCH) {
+        require(gegenzeichnung != null && Vertragszeichen.gueltig(gegenzeichnung)) { "Die Gegenzeichnung fehlt." }
+        lokalerVertrag(angebot, gegenzeichnung).getOrThrow()
+    } else {
+        require(gegenzeichnung == null) { "Ein Bot entscheidet selbst über das Angebot." }
+        planungsAktionAnwenden(angebot).getOrThrow()
+    }
+}
 
 class LegacySpielKoordinator(
     private val application: Application,
@@ -120,12 +151,69 @@ class LegacySpielKoordinator(
     private val _botStatus = MutableStateFlow(de.teutonstudio.zentralbank.anwendung.BotStatus())
     val botStatus = _botStatus.asStateFlow()
 
+    private fun botAnzeige(sitzung: SpielSitzung, aktiv: Boolean = false) {
+        _botStatus.value = BotKoordinator(sitzung).status(aktiv)
+    }
+
+    fun botVertragOeffnen(id: HandelsAngebotId) {
+        val sitzung = spielAblauf ?: return
+        BotKoordinator(sitzung).vertragOeffnen(id)
+        botAnzeige(sitzung)
+        speichereAktuellenFachSpielstand()
+    }
+
+    fun botSpaeter(id: HandelsAngebotId, verfallen: Boolean) {
+        val sitzung = spielAblauf ?: return
+        BotKoordinator(sitzung).zurueckstellen(id, verfallen)
+        botAnzeige(sitzung)
+        speichereAktuellenFachSpielstand()
+        starteBotSteuerung(sitzung)
+    }
+
+    private var verhandlung: Job? = null
+
+    fun bauangeboteEinholen(ich: SpielerId, fehlende: Map<Rohstoff, Int>) =
+        spielAblauf?.bauangeboteEinholen(ich, fehlende).orEmpty()
+
+    fun botAngeboteEinholen(ich: SpielerId, ware: Rohstoff, menge: Int, kauf: Boolean) =
+        spielAblauf?.botAngeboteEinholen(ich, ware, menge, kauf).orEmpty()
+
+    fun botVerhandeln(aktion: SpielAktion, fertig: (BotHandelsergebnis?) -> Unit) {
+        val sitzung = spielAblauf ?: return fertig(null)
+        if (verhandlung?.isActive == true) return fertig(null)
+        val revision = sitzung.revision
+        val vorher = sitzung.zustand
+        botJob?.cancel()
+        verhandlung = scope.launch {
+            val ergebnis = withContext(Dispatchers.Default) { sitzung.botHandel(aktion, revision) }
+            if (sitzung !== spielAblauf) return@launch
+            ergebnis.onSuccess {
+                uebernehmeEreignisErgebnis(vorher, sitzung.vorschauZustand)
+            }.onFailure { _spielFehler.tryEmit(it.message ?: "Vertrag nicht mehr verfügbar.") }
+            botAnzeige(sitzung)
+            fertig(ergebnis.getOrNull())
+            starteBotSteuerung(sitzung)
+        }
+    }
+
     fun botPause(pausiert: Boolean) {
         val sitzung = spielAblauf ?: return
-        de.teutonstudio.zentralbank.anwendung.BotKoordinator(sitzung).pause(pausiert)
-        _botStatus.value = de.teutonstudio.zentralbank.anwendung.BotStatus(false, pausiert, sitzung.botFortschritt.meldung)
+        BotKoordinator(sitzung).pause(pausiert)
+        botAnzeige(sitzung)
         speichereAktuellenFachSpielstand()
         if (!pausiert) starteBotSteuerung(sitzung)
+    }
+
+    fun pausiertenZugBeenden(spieler: SpielerId, zugId: Long) {
+        val sitzung = spielAblauf ?: return
+        val vorher = sitzung.zustand
+        val ergebnis = BotKoordinator(sitzung).pausiertenZugBeenden(spieler, zugId)
+        botAnzeige(sitzung)
+        if (_botStatus.value.handelsblatt != null) {
+            speichereAktuellenFachSpielstand()
+            return
+        }
+        if (uebernehmeAktion(vorher, ergebnis)) starteBotSteuerung(sitzung)
     }
 
     private fun starteBotSteuerung(sitzung: SpielSitzung) {
@@ -134,10 +222,10 @@ class LegacySpielKoordinator(
             val bots = de.teutonstudio.zentralbank.anwendung.BotKoordinator(sitzung)
             sitzung.zustandsFluss.collect {
                 while (spielAblauf === sitzung && _rundenwechselAnzeige.value == null) {
-                    _botStatus.value = de.teutonstudio.zentralbank.anwendung.BotStatus(true, sitzung.botFortschritt.pausiert, sitzung.botFortschritt.meldung)
+                    botAnzeige(sitzung, aktiv = true)
                     val vorher = sitzung.zustand
-                    val fortgesetzt = withContext(Dispatchers.Default) { bots.schritt() }
-                    _botStatus.value = de.teutonstudio.zentralbank.anwendung.BotStatus(false, sitzung.botFortschritt.pausiert, sitzung.botFortschritt.meldung)
+                    val fortgesetzt = withContext(Dispatchers.Default) { bots.schritt(interaktiv = true) }
+                    botAnzeige(sitzung)
                     if (!fortgesetzt) { speichereAktuellenFachSpielstand(); break }
                     uebernehmeEreignisErgebnis(vorher, sitzung.vorschauZustand)
                     kotlinx.coroutines.delay(120)
@@ -176,31 +264,48 @@ class LegacySpielKoordinator(
         daten: Pair<SpielDaten, List<SpeicherDaten>>,
         gespeichertesSpiel: GespeichertesSpiel? = null,
         neuesSpiel: Boolean = false,
+        vorbereiteteSitzung: SpielSitzung? = null,
     ) {
         botJob?.cancel()
         aktuellesSpiel = spiel
         spielSeed = gespeichertesSpiel?.seed
         aktuelleDaten = daten
         arbeitsbereiche = gespeichertesSpiel?.arbeitsbereiche.orEmpty()
-        val ablauf = gespeichertesSpiel?.let { gespeichert ->
+        val ablauf = vorbereiteteSitzung ?: gespeichertesSpiel?.let { gespeichert ->
             gespeichert.sitzung()
         } ?: SpielSitzung(spiel.zuSpielZustand().copy(
             dualzugRegelnAktiv = neuesSpiel,
             zonenwirtschaftAktiv = neuesSpiel,
             bankUndOffshoreRegelnAktiv = neuesSpiel,
             lagerwirtschaft = if (neuesSpiel) de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft() else null,
-        ).let { if (neuesSpiel) it.neuesRegelprofil().copy(geldpolitik = it.geldpolitik) else it })
+        ).let { start ->
+            if (!neuesSpiel) start else start.neuesRegelprofil().copy(
+                geldpolitik = start.geldpolitik,
+                rundeNullFreieWirtschaftseinheiten = start.rundeNullRestbestand.orEmpty()
+                    .filterValues { bauteile -> bauteile.keys.none { it.art == BauteilArt.WIRTSCHAFTSREGION } }
+                    .mapValues { SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN },
+            )
+        })
         spielAblauf = ablauf
         _rundenwechselAnzeige.value = null
         arbeitsbereichSpieler = null
+        _eventArbeitsbereich.value = SpielEventArbeitsbereich()
+        _eventArbeitsbereichFehler.value = null
         aktualisiereSpielZustand(ablauf.vorschauZustand)
         starteProzugFallsNoetig()
         starteBotSteuerung(ablauf)
     }
 
+    fun bankzinsen() = spielAblauf?.bankzinsen().orEmpty()
     fun bestaetigterProzug() = spielAblauf?.zustand?.zugStatus?.prozug
 
     fun aktionAnwenden(aktion: SpielAktion) = wendeAktionAn(aktion)
+
+    fun erfasseMarktangebot(angebot: SpielAktion.HandelsangebotErstellen, gegenzeichnung: String?): Boolean {
+        val sitzung = spielAblauf ?: return false
+        if (!menschAmZug()) return false
+        return uebernehmeAktion(sitzung.zustand, sitzung.marktangebotAnwenden(angebot, gegenzeichnung))
+    }
 
     /**
      * Übergang für die noch ereignisbasierten Karten-Callbacks. Das von der Darstellung
@@ -221,6 +326,11 @@ class LegacySpielKoordinator(
     }
 
     fun eventArbeitsbereichSpeichern(arbeitsbereich: SpielEventArbeitsbereich) {
+        // Nach dem Abschluss gibt es keinen aktiven Sitz. Navigation bleibt rein lokal.
+        if (spielAblauf?.zustand?.ergebnis != null) {
+            _eventArbeitsbereich.value = arbeitsbereich.nurDatenseiten()
+            return
+        }
         val spieler = arbeitsbereichSpieler ?: return
         val vorher = arbeitsbereiche[spieler]
         val datensatz = SpielerArbeitsbereichDatensatz(
@@ -286,10 +396,10 @@ class LegacySpielKoordinator(
     fun baueMitAuslandseinkauf(
         bauEreignis: SpielEreignis,
         fehlendeRohstoffe: Map<Rohstoff, Int>,
-    ): Boolean = baueBauplanMitAuslandseinkauf(listOf(bauEreignis), fehlendeRohstoffe)
+    ): Boolean = baueBauplanMitAuslandseinkauf(listOf(listOf(bauEreignis)), fehlendeRohstoffe)
 
     fun baueBauplanMitAuslandseinkauf(
-        bauEreignisse: List<SpielEreignis>,
+        bauEreignisse: List<List<SpielEreignis>>,
         fehlendeRohstoffe: Map<Rohstoff, Int>,
     ): Boolean {
         if (!menschAmZug()) return false
@@ -301,69 +411,20 @@ class LegacySpielKoordinator(
             _spielFehler.tryEmit("Kein Spiel geladen.")
             return false
         }
-        val aktiverSpielerId = ausgangszustand.aktiverSpieler ?: run {
-            _spielFehler.tryEmit("Es ist kein Spieler aktiv.")
+        val importe = runCatching {
+            de.teutonstudio.zentralbank.daten.zuordnung.bauimporte(ausgangszustand, fehlendeRohstoffe)
+        }.getOrElse {
+            _spielFehler.tryEmit(it.message ?: "Auslandseinkauf konnte nicht vorbereitet werden.")
             return false
         }
-        val aktiverSpieler = aktuellesSpiel.spielerListe.firstOrNull { spieler ->
-            spieler.name == aktiverSpielerId.wert
-        } ?: run {
-            _spielFehler.tryEmit("Der aktive Spieler konnte nicht zugeordnet werden.")
-            return false
-        }
-        val handelsvorgaenge = fehlendeRohstoffe
-            .filterValues { menge -> menge > 0 }
-            .map { (rohstoff, menge) ->
-                val legacyRohstoff = rohstoff.zuRohstoffe()
-                val marktpreis = aktuellesSpiel.aktuelleMarktpreise[legacyRohstoff]
-                    ?: Zahlungsmittel()
-                val gesamtpreis = marktpreis * STANDARD_AUSLANDS_IMPORTFAKTOR * menge
-                if (gesamtpreis <= Zahlungsmittel()) {
-                    _spielFehler.tryEmit(
-                        "Für ${legacyRohstoff.str} ist kein positiver Auslandspreis vorhanden."
-                    )
-                    return false
-                }
-                RohstoffHandel(
-                    besitzer = Ausland,
-                    erwerber = aktiverSpieler,
-                    betrag = gesamtpreis,
-                    anzahl = menge,
-                    rohstoff = legacyRohstoff,
-                )
-            }
-
-        val fachEreignisse = runCatching {
-            handelsvorgaenge.map { handel -> handel.zuFachEreignis() } + bauEreignisse
-        }.getOrElse { fehler ->
-            _spielFehler.tryEmit(fehler.message ?: "Auslandseinkauf konnte nicht vorbereitet werden.")
-            return false
-        }
-        val fachAktionen = runCatching {
-            fachEreignisse.map { ereignis -> ereignis.alsSpielerAktion() }
-        }.getOrElse { fehler ->
-            _spielFehler.tryEmit(
-                fehler.message ?: "Bau und Auslandseinkauf enthalten keine Spieleraktion.",
-            )
-            return false
-        }
-        SpielSitzung(ausgangszustand)
-            .aktionenAtomarAnwenden(fachAktionen)
-            .exceptionOrNull()
-            ?.let { fehler ->
-                _spielFehler.tryEmit(
-                    fehler.message ?: "Bau und Auslandseinkauf wurden fachlich abgelehnt."
-                )
-                return false
-            }
-
-        handelsvorgaenge.forEach { handel ->
-            if (!erfasseRohstoffhandel(handel)) return false
-        }
-        return bauplanAnwenden(bauEreignisse)
+        // SpielSitzung rollt bei Ablehnung den kompletten Stapel einschließlich aller Importe zurück.
+        return bauplanAnwenden(bauEreignisse, importe)
     }
 
-    fun bauplanAnwenden(bauEreignisse: List<SpielEreignis>): Boolean {
+    fun bauplanAnwenden(
+        bauEreignisse: List<List<SpielEreignis>>,
+        importe: List<SpielEreignis> = emptyList(),
+    ): Boolean {
         if (!menschAmZug()) return false
         if (bauEreignisse.isEmpty()) {
             _spielFehler.tryEmit("Der Plan enthält keine Vorhaben.")
@@ -374,14 +435,16 @@ class LegacySpielKoordinator(
             return false
         }
         val vorher = ablauf.zustand
-        val aktionen = runCatching { bauEreignisse.map { it.alsSpielerAktion() } }
+        val (aktionen, einkauf) = runCatching {
+            bauEreignisse.map { vorhaben -> vorhaben.map { it.alsSpielerAktion() } } to importe.map { it.alsSpielerAktion() }
+        }
             .getOrElse { fehler ->
                 _spielFehler.tryEmit(fehler.message ?: "Der Bauplan enthält keine Spieleraktion.")
                 return false
             }
         val ergebnis = if (vorher.spielabschnitt == de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.RUNDE_NULL) {
-            ablauf.planungsAktionAnwenden(SpielAktion.StartaufstellungBestaetigen(requireNotNull(vorher.aktiverSpieler), aktionen))
-        } else ablauf.planungsAktionenAnwenden(aktionen)
+            ablauf.planungsAktionAnwenden(SpielAktion.StartaufstellungBestaetigen(requireNotNull(vorher.aktiverSpieler), aktionen.flatten()))
+        } else ablauf.bauplanAnwenden(aktionen, einkauf)
         if (ergebnis.isFailure) {
             _spielFehler.tryEmit(
                 ergebnis.exceptionOrNull()?.message ?: "Der Bauplan wurde fachlich abgelehnt."
@@ -440,9 +503,9 @@ class LegacySpielKoordinator(
         wendeAktionAn(SpielAktion.ProzugVarianteAnwenden(zugId, schritte))
     }
 
-    fun verarbeitungAusfuehren(feld: KartenFeld, laeufe: Int) {
+    fun verarbeitungAusfuehren(feld: KartenFeld, laeufe: Int, zutat: Rohstoff? = null) {
         val zugId = spielAblauf?.vorschauZustand?.zugStatus?.zugId ?: return
-        wendeAktionAn(SpielAktion.VerarbeitungAusfuehren(zugId, feld, laeufe))
+        wendeAktionAn(SpielAktion.VerarbeitungAusfuehren(zugId, feld, laeufe, zutat))
     }
 
     fun verwaltungsstandortVersorgen(ecke: KartenEcke) {
@@ -460,7 +523,7 @@ class LegacySpielKoordinator(
     }
 
     fun planEintragAendern(id: String, ersatz: SpielAktion? = null) {
-        if (!menschAmZug()) return
+        if (!darfZugplanBearbeiten()) return
         val sitzung = spielAblauf ?: return
         val spieler = sitzung.zustand.aktiverSpieler ?: return
         sitzung.planEintragAendern(spieler, id, ersatz).fold(
@@ -470,7 +533,7 @@ class LegacySpielKoordinator(
     }
 
     fun planLegacyPreisAendern(id: String, preis: de.teutonstudio.zentralbank.fachlogik.modell.Geld) {
-        if (!menschAmZug()) return
+        if (!darfZugplanBearbeiten()) return
         val sitzung = spielAblauf ?: return
         val spieler = sitzung.zustand.aktiverSpieler ?: return
         sitzung.planLegacyPreisAendern(spieler, id, preis).fold(
@@ -479,8 +542,21 @@ class LegacySpielKoordinator(
         )
     }
 
+    fun bereichAendern(auftrag: de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag) {
+        if (!darfZugplanBearbeiten()) return
+        val sitzung = spielAblauf ?: return
+        val aktiv = sitzung.zustand.aktiverSpieler ?: return
+        val spieler = if (auftrag.art == de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag.Art.GEGENZEICHNEN)
+            sitzung.planFuer(aktiv)?.rueckabwicklungen?.singleOrNull { it.schritt in auftrag.schritte }?.gegenpartei ?: return
+        else aktiv
+        sitzung.bereichAendern(spieler, auftrag).fold(
+            onSuccess = { aktualisiereSpielZustand(sitzung.vorschauZustand); speichereAktuellenFachSpielstand() },
+            onFailure = { _spielFehler.tryEmit(it.message ?: "Bereich konnte nicht geändert werden.") },
+        )
+    }
+
     fun planZuruecksetzen() {
-        if (!menschAmZug()) return
+        if (!darfZugplanBearbeiten()) return
         val sitzung = spielAblauf ?: return
         val spieler = sitzung.zustand.aktiverSpieler ?: return
         sitzung.planZuruecksetzen(spieler).onSuccess {
@@ -494,6 +570,9 @@ class LegacySpielKoordinator(
         val spieler = sitzung.zustand.aktiverSpieler ?: return emptyList()
         return withContext(Dispatchers.Default) { sitzung.planAlternativen(spieler, id) }
     }
+
+    private fun darfZugplanBearbeiten(): Boolean =
+        spielAblauf?.let { BotKoordinator(it).status().manuellerZug } != null || menschAmZug()
 
     private fun menschAmZug(): Boolean {
         val s = spielAblauf?.zustand ?: return false
@@ -515,6 +594,7 @@ class LegacySpielKoordinator(
             is SpielAktion.WaffenstillstandAnnehmen -> aktion.spieler
             is SpielAktion.WaffenstillstandAblehnen -> aktion.spieler
             is SpielAktion.WaffenstillstandZurueckziehen -> aktion.spieler
+            is SpielAktion.KriegsurkundeBeantworten -> aktion.spieler
             is SpielAktion.FriedensvertragAnnehmen -> aktion.spieler
             else -> null
         }
@@ -523,7 +603,9 @@ class LegacySpielKoordinator(
             if (sitzung.zustand.spieler.find { it.id == antwortender }?.steuerung != de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.MENSCH) return false
             if (sitzung.zustand.aktiverSpieler != antwortender) {
                 val vorher = sitzung.zustand
-                return sitzung.aktionAnwenden(aktion).fold(
+                val ergebnis = if (aktion is SpielAktion.KriegsurkundeBeantworten)
+                    sitzung.planungsAktionAnwenden(aktion) else sitzung.aktionAnwenden(aktion)
+                return ergebnis.fold(
                     onSuccess = {
                         uebernehmeEreignisErgebnis(vorher, sitzung.vorschauZustand)
                         if (sitzung.botFortschritt.wartetAufMenschen) botPause(false)
@@ -533,7 +615,11 @@ class LegacySpielKoordinator(
                 )
             }
         }
-        if (!menschAmZug()) return false
+        val versorgung = aktion is SpielAktion.MitAuslandHandeln ||
+            aktion is SpielAktion.LagerAktion.UeberschussBehandeln || aktion is SpielAktion.LagerAktion.Verlagern
+        if (versorgung) {
+            if (!darfZugplanBearbeiten()) return false
+        } else if (!menschAmZug()) return false
         val sitzung = spielAblauf
         if (sitzung == null) {
             _spielFehler.tryEmit("Kein Spiel geladen.")
@@ -552,8 +638,8 @@ class LegacySpielKoordinator(
                 angebotenerGeldbetrag = if (kauft) aktion.preis else Geld.NULL,
                 geforderterGeldbetrag = if (kauft) Geld.NULL else aktion.preis)
         } else aktion
-        if (aktion is SpielAktion.AnleiheEmittieren && (istBot(aktion.spieler) ||
-            (aktion.erwerber as? KontoId.Spieler)?.id?.let(::istBot) == true) ||
+        // Bot-Käufer prüft die Sitzung erneut am aktuellen Zugplan.
+        if (aktion is SpielAktion.AnleiheEmittieren && istBot(aktion.spieler) ||
             aktion is SpielAktion.AnleiheAufstocken && (istBot(aktion.spieler) ||
                 (de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung.besitzer(vorschau, aktion.alteAnleihe) as? KontoId.Spieler)?.id?.let(::istBot) == true)) {
             _spielFehler.tryEmit("Eine freiwillige Bot-Finanzierung benötigt eine eigene Bot-Entscheidung.")
@@ -564,6 +650,10 @@ class LegacySpielKoordinator(
             fun zeichen(id: SpielerId?) = zeichnungen[vorher.spieler.firstOrNull { it.id == id }?.name].orEmpty()
             sitzung.lokalerVertrag(absicht.copy(kuerzel = zeichen(absicht.spieler)), zeichen(absicht.empfaenger))
         } else sitzung.planungsAktionAnwenden(absicht)
+        return uebernehmeAktion(vorher, ergebnis)
+    }
+
+    private fun uebernehmeAktion(vorher: SpielZustand, ergebnis: Result<SpielSchrittErgebnis>): Boolean {
         return ergebnis.fold(
             onSuccess = { ergebnis ->
                 uebernehmeEreignisErgebnis(vorher, ergebnis.zustand)
@@ -666,6 +756,46 @@ class LegacySpielKoordinator(
         )
     }
 
+    fun anleiheUebertragen(ereignis: SpielEreignis): Boolean {
+        val stand = spielAblauf?.vorschauZustand ?: return false
+        if (stand.spielabschnitt != de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.REGULAER) return false
+        when (ereignis) {
+            is SpielEreignis.AnleiheVerkauft ->
+                if (ereignis.verkaeufer != stand.aktiverSpieler || ereignis.unterschriften == null) return false
+            is SpielEreignis.AnleiheFreiwilligZurueckgekauft ->
+                if (ereignis.emittent != stand.aktiverSpieler || ereignis.unterschriften == null) return false
+            else -> return false
+        }
+        return fachhandelPlanen(ereignis)
+    }
+
+    private fun fachhandelPlanen(fachEreignis: SpielEreignis): Boolean {
+        val aktion = when (fachEreignis) {
+            is SpielEreignis.AuslandsHandel -> fachEreignis.alsSpielerAktion()
+            is SpielEreignis.RohstoffHandel -> SpielAktion.RohstoffHandeln(fachEreignis.kaeufer, fachEreignis.verkaeufer, fachEreignis.rohstoff, fachEreignis.menge, fachEreignis.preis)
+            is SpielEreignis.AnleiheEmittiert -> SpielAktion.AnleiheEmittieren(fachEreignis.anleihe.emittent, fachEreignis.anleihe.nennwert, fachEreignis.anleihe.zinsBasispunkte, fachEreignis.anleihe.laufzeitRunden, fachEreignis.anleihe.zinsbetrag, fachEreignis.erwerber, fachEreignis.erloes,
+                fachEreignis.unterschriften?.let { AnleiheZeichnung(fachEreignis.anleihe.emittentenZeichen, it) })
+            is SpielEreignis.AnleiheFreiwilligZurueckgekauft -> SpielAktion.AnleiheFreiwilligZurueckkaufen(fachEreignis.emittent, fachEreignis.anleihe, fachEreignis.preis, fachEreignis.unterschriften)
+            else -> null
+        }
+        if (aktion != null) return wendeAktionAn(aktion)
+        val sitzung = spielAblauf ?: return false
+        val botIds = sitzung.zustand.spieler.filter { it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT }.map { it.id }.toSet()
+        val betrifftBot = when (fachEreignis) {
+            is SpielEreignis.AnleiheGekauft -> fachEreignis.kaeufer in botIds || (fachEreignis.verkaeufer as? KontoId.Spieler)?.id in botIds
+            is SpielEreignis.AnleiheVerkauft -> fachEreignis.verkaeufer in botIds
+            else -> false
+        }
+        if (betrifftBot || !menschAmZug()) {
+            _spielFehler.tryEmit("Für dieses Geschäft ist eine eigene Bot-Zustimmung erforderlich.")
+            return false
+        }
+        return sitzung.legacyEreignisPlanen(fachEreignis).fold(
+            onSuccess = { aktualisiereSpielZustand(it.zustand); speichereAktuellenFachSpielstand(); true },
+            onFailure = { _spielFehler.tryEmit(it.message ?: "Geschäft konnte nicht geplant werden."); false },
+        )
+    }
+
     fun erfasseAnleihenhandel(handel: Anleihenhandel): Boolean {
         val bestehendeAnleihe = aktuellesSpiel.anleihen
             .firstOrNull { anzeige -> anzeige.anleihe === handel.anleihe }
@@ -681,29 +811,7 @@ class LegacySpielKoordinator(
             return false
         }
         if (spielAblauf?.zustand?.spielabschnitt == de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.REGULAER) {
-            val aktion = when (fachEreignis) {
-                is SpielEreignis.AuslandsHandel -> fachEreignis.alsSpielerAktion()
-                is SpielEreignis.RohstoffHandel -> SpielAktion.RohstoffHandeln(fachEreignis.kaeufer, fachEreignis.verkaeufer, fachEreignis.rohstoff, fachEreignis.menge, fachEreignis.preis)
-                is SpielEreignis.AnleiheEmittiert -> SpielAktion.AnleiheEmittieren(fachEreignis.anleihe.emittent, fachEreignis.anleihe.nennwert, fachEreignis.anleihe.zinsBasispunkte, fachEreignis.anleihe.laufzeitRunden, fachEreignis.anleihe.zinsbetrag, fachEreignis.erwerber, fachEreignis.erloes)
-                is SpielEreignis.AnleiheFreiwilligZurueckgekauft -> SpielAktion.AnleiheFreiwilligZurueckkaufen(fachEreignis.emittent, fachEreignis.anleihe, fachEreignis.preis)
-                else -> null
-            }
-            if (aktion != null) return wendeAktionAn(aktion)
-            val sitzung = requireNotNull(spielAblauf)
-            val botIds = sitzung.zustand.spieler.filter { it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT }.map { it.id }.toSet()
-            val betrifftBot = when (fachEreignis) {
-                is SpielEreignis.AnleiheGekauft -> fachEreignis.kaeufer in botIds || (fachEreignis.verkaeufer as? KontoId.Spieler)?.id in botIds
-                is SpielEreignis.AnleiheVerkauft -> fachEreignis.verkaeufer in botIds || (fachEreignis.kaeufer as? KontoId.Spieler)?.id in botIds
-                else -> false
-            }
-            if (betrifftBot || !menschAmZug()) {
-                _spielFehler.tryEmit("Für dieses Geschäft ist eine eigene Bot-Zustimmung erforderlich.")
-                return false
-            }
-            return sitzung.legacyEreignisPlanen(fachEreignis).fold(
-                onSuccess = { aktualisiereSpielZustand(it.zustand); speichereAktuellenFachSpielstand(); true },
-                onFailure = { _spielFehler.tryEmit(it.message ?: "Geschäft konnte nicht geplant werden."); false },
-            )
+            return fachhandelPlanen(fachEreignis)
         }
         if (!pruefeFachEreignis(fachEreignis)) return false
 
@@ -757,6 +865,7 @@ class LegacySpielKoordinator(
         val kaeufer = erwerber
         return when {
             verkaeufer == Ausland -> SpielEreignis.AuslandsHandel(
+                mengenpreis = true,
                 spieler = kaeufer.zuSpielerId(),
                 rohstoff = rohstoff.zuRohstoff(),
                 menge = anzahl,
@@ -764,6 +873,7 @@ class LegacySpielKoordinator(
                 art = AussenhandelsArt.IMPORT,
             )
             kaeufer == Ausland -> SpielEreignis.AuslandsHandel(
+                mengenpreis = true,
                 spieler = verkaeufer.zuSpielerId(),
                 rohstoff = rohstoff.zuRohstoff(),
                 menge = anzahl,
@@ -804,9 +914,12 @@ class LegacySpielKoordinator(
                 zinsbetrag = anleihe.unvermögen.zuGeld(),
                 emissionsRunde = runde,
                 faelligkeitsRunde = anleihe.faelligkeitsrunde(runde),
+                emittentenZeichen = emittentenZeichen,
             ),
             erwerber = erwerber.zuKontoId(),
             erloes = preis.zuGeld(),
+            mitStandortbonus = erwerber == Geschäftsbank,
+            unterschriften = unterschriften,
         )
     }
 
@@ -826,7 +939,7 @@ class LegacySpielKoordinator(
             SpielEreignis.AnleiheFreiwilligZurueckgekauft(
                 anleihe = id,
                 emittent = anzeige.schuldiger.zuSpielerId(),
-                preis = preis.zuGeld(),
+                preis = preis.zuGeld(), unterschriften = unterschriften,
             )
         } else {
             when (val kaeufer = erwerber.zuKontoId()) {
@@ -834,13 +947,13 @@ class LegacySpielKoordinator(
                     anleihe = id,
                     kaeufer = kaeufer.id,
                     verkaeufer = besitzer.zuKontoId(),
-                    preis = preis.zuGeld(),
+                    preis = preis.zuGeld(), unterschriften = unterschriften,
                 )
                 KontoId.Bank -> SpielEreignis.AnleiheVerkauft(
                     anleihe = id,
                     verkaeufer = besitzer.zuSpielerId(),
-                    kaeufer = KontoId.Bank,
-                    preis = preis.zuGeld(),
+                    kaeufer = KontoId.Bank, mitStandortbonus = true,
+                    preis = preis.zuGeld(), unterschriften = unterschriften,
                 )
                 KontoId.Ausland -> error("Das Ausland handelt keine Anleihen.")
             }
@@ -875,29 +988,7 @@ class LegacySpielKoordinator(
         fehlermeldung: String,
     ): Boolean {
         if (spielAblauf?.zustand?.spielabschnitt == de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt.REGULAER) {
-            val aktion = when (fachEreignis) {
-                is SpielEreignis.AuslandsHandel -> fachEreignis.alsSpielerAktion()
-                is SpielEreignis.RohstoffHandel -> SpielAktion.RohstoffHandeln(fachEreignis.kaeufer, fachEreignis.verkaeufer, fachEreignis.rohstoff, fachEreignis.menge, fachEreignis.preis)
-                is SpielEreignis.AnleiheEmittiert -> SpielAktion.AnleiheEmittieren(fachEreignis.anleihe.emittent, fachEreignis.anleihe.nennwert, fachEreignis.anleihe.zinsBasispunkte, fachEreignis.anleihe.laufzeitRunden, fachEreignis.anleihe.zinsbetrag, fachEreignis.erwerber, fachEreignis.erloes)
-                is SpielEreignis.AnleiheFreiwilligZurueckgekauft -> SpielAktion.AnleiheFreiwilligZurueckkaufen(fachEreignis.emittent, fachEreignis.anleihe, fachEreignis.preis)
-                else -> null
-            }
-            if (aktion != null) return wendeAktionAn(aktion)
-            val sitzung = requireNotNull(spielAblauf)
-            val botIds = sitzung.zustand.spieler.filter { it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT }.map { it.id }.toSet()
-            val betrifftBot = when (fachEreignis) {
-                is SpielEreignis.AnleiheGekauft -> fachEreignis.kaeufer in botIds || (fachEreignis.verkaeufer as? KontoId.Spieler)?.id in botIds
-                is SpielEreignis.AnleiheVerkauft -> fachEreignis.verkaeufer in botIds || (fachEreignis.kaeufer as? KontoId.Spieler)?.id in botIds
-                else -> false
-            }
-            if (betrifftBot || !menschAmZug()) {
-                _spielFehler.tryEmit("Für dieses Geschäft ist eine eigene Bot-Zustimmung erforderlich.")
-                return false
-            }
-            return sitzung.legacyEreignisPlanen(fachEreignis).fold(
-                onSuccess = { aktualisiereSpielZustand(it.zustand); speichereAktuellenFachSpielstand(); true },
-                onFailure = { _spielFehler.tryEmit(it.message ?: "Geschäft konnte nicht geplant werden."); false },
-            )
+            return fachhandelPlanen(fachEreignis)
         }
         if (!pruefeFachEreignis(fachEreignis)) return false
         val datum = try {
@@ -1075,6 +1166,7 @@ class LegacySpielKoordinator(
         is SpielEreignis.EckGebaeudeAufgewertet ->
             SpielAktion.EckGebaeudeAufwerten(spieler, ecke, zu)
         is SpielEreignis.SchieneGebaut -> SpielAktion.SchieneBauen(spieler, kante)
+        is SpielEreignis.OffshoreAusgefuehrt -> aktion
         is SpielEreignis.NeutraleAnlageErrichtet ->
             SpielAktion.AnlageErrichten(errichter, feld, anlage)
         is SpielEreignis.KartenBelegungEntfernt ->
@@ -1086,10 +1178,8 @@ class LegacySpielKoordinator(
             SpielAktion.KriegsEinheitBauen(spieler, typ, kante)
         is SpielEreignis.KriegsEinheitEingesetzt ->
             SpielAktion.KriegsEinheitEinsetzen(spieler, gegner, typ, ort)
-        is SpielEreignis.KriegsEinheitBewegt -> {
-            require(weg.size == 1) { "Die UI übergibt Bewegungen schrittweise." }
-            SpielAktion.KriegsEinheitBewegen(spieler, id, weg.single())
-        }
+        is SpielEreignis.KriegsEinheitBewegt -> SpielAktion.KriegsEinheitBewegen(spieler, id, weg.last())
+        is SpielEreignis.KriegsEinheitenBewegt -> SpielAktion.KriegsEinheitenBewegen(spieler, ids, weg.last())
         else -> error(
             "${this::class.simpleName} ist keine direkt auswählbare Bau- oder Handelsaktion.",
         )
@@ -1190,6 +1280,49 @@ class LegacySpielKoordinator(
     private val _spielstartLaeuft = MutableStateFlow(false)
     val spielstartLaeuft: StateFlow<Boolean> = _spielstartLaeuft.asStateFlow()
 
+    fun alleinWeiterspielen() {
+        val original = spielAblauf ?: return
+        if (original.zustand.ergebnis?.gewinner == null || !_spielstartLaeuft.compareAndSet(false, true)) return
+        val id = aktuelleDaten.first.spielID
+        val seed = spielSeed
+        scope.launch {
+            try {
+                aktuellerSpielstandSpeicherauftrag()?.let { speichereSpielstand(it) }
+                val (kopie, sitzung) = withContext(Dispatchers.Default) {
+                    val kopie = original.alleinspielKopie(id, seed)
+                    kopie to kopie.sitzung()
+                }
+                if (original !== spielAblauf) return@launch
+                legeSpielAn(aktuellesSpiel, {}, kopie, sitzung)
+            } catch (abbruch: CancellationException) {
+                throw abbruch
+            } catch (fehler: Exception) {
+                _spielFehler.emit("Fortsetzung konnte nicht angelegt werden: ${fehler.message}")
+            } finally {
+                _spielstartLaeuft.value = false
+            }
+        }
+    }
+
+    fun spielNeuStarten(id: Long, nachErstellen: () -> Unit) {
+        if (id < 0 || !_spielstartLaeuft.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                datenbankBereit.await()
+                val neu = withContext(Dispatchers.IO) { spielAblage.neustartLaden(id) }
+                    ?: error("Spielstand $id wurde nicht gefunden.")
+                val spiel = withContext(Dispatchers.Default) { neu.startzustand.alsSchnellstartSpiel() }
+                legeSpielAn(spiel, nachErstellen, neu)
+            } catch (abbruch: CancellationException) {
+                throw abbruch
+            } catch (fehler: Exception) {
+                _spielFehler.emit("Neustart fehlgeschlagen: ${fehler.message}")
+            } finally {
+                _spielstartLaeuft.value = false
+            }
+        }
+    }
+
     fun erstelleSchnellspiel(nachErstellen: () -> Unit) {
         if (!_spielstartLaeuft.compareAndSet(false, true)) return
         scope.launch {
@@ -1232,6 +1365,7 @@ class LegacySpielKoordinator(
         spiel: Spiel,
         nachErstellen: () -> Unit,
         vorbereitet: GespeichertesSpiel? = null,
+        sitzung: SpielSitzung? = null,
     ) {
         require(spiel.preisinflationswarenkorb.isNotEmpty()) {
             "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
@@ -1241,7 +1375,7 @@ class LegacySpielKoordinator(
         val gameID = withContext(Dispatchers.IO) { tabellenSpeicher.insertSpielSatz(daten) }
         check(gameID > 0) { "Spielstand konnte nicht angelegt werden." }
         val gespeicherteDaten = daten.first.copy(spielID = gameID) to daten.second
-        setzeAktuellesSpiel(spiel, gespeicherteDaten, vorbereitet?.copy(id = gameID), neuesSpiel = true)
+        setzeAktuellesSpiel(spiel, gespeicherteDaten, vorbereitet?.copy(id = gameID), neuesSpiel = true, vorbereiteteSitzung = sitzung)
         aktuellerSpielstandSpeicherauftrag()?.let { speichereSpielstand(it) }
         nachErstellen()
     }
@@ -1532,14 +1666,7 @@ class LegacySpielKoordinator(
         _aktionsMenueZustand.value = _aktionsMenueZustand.value?.copy(wirdGeladen = true, fehler = null)
         aktionsMenueJob = scope.launch(Dispatchers.Default) {
             runCatching {
-                AktionsMenueAuswertung.legaleBewegungen(zustand, spieler, stapel.einheitenIds.toSet(),
-                    abbruchPruefen = { ensureActive() }).map { bewegung ->
-                    when (bewegung) {
-                        is SpielAktion.KriegsEinheitBewegen -> bewegung.naechsteKante
-                        is SpielAktion.KriegsEinheitenBewegen -> bewegung.naechsteKante
-                        else -> error("Keine Bewegungsaktion.")
-                    }
-                }
+                TruppenWege.erreichbareZiele(zustand, spieler, stapel.einheitenIds) { ensureActive() }
             }
                 .onSuccess { ziele ->
                     if (generation == aktionsMenueGeneration && _spielZustand.value === anzeige) {

@@ -12,11 +12,11 @@ MODELLE = ROOT / "assets/3d/spielbrett/glb"
 AUSGABE = ROOT / "apps/android/src/main/res/drawable"
 GRUPPEN = {
     "wirtschaftseinheit": ("bohrinsel", "bohrturm", "eisenmine", "foerster", "geschaeftsbank", "kohlemine",
-                           "lehmmine", "raffinerie", "stahlfabrik", "synthetik_raffinerie",
+                           "lehmmine", "raffinerie", "schreiner", "stahlfabrik", "synthetik_raffinerie",
                            "viehhof", "ziegelbrenner", "angler", "lager"),
     "verwaltungsstandort": ("bahnhof", "grossbahnhof", "hafen", "grosshafen", "hauptbahnhof"),
     "handelslinie": ("eisenbahnlinie", "frachtschiff"),
-    "katalog": ("mark",),
+    "katalog": ("mark", "panzer", "kriegsschiff", "zentralbank"),
 }
 
 

@@ -61,6 +61,18 @@ data class WaffenstillstandsAngebot(
     }
 }
 
+@Serializable
+data class Landschlacht(
+    val krieg: KriegId,
+    val paar: SpielerPaar,
+    val kante: KartenKante,
+    val runde: Int,
+    val sieger: SpielerId?,
+) {
+    fun nachwirkung(aktuelleRunde: Int): Int =
+        (aktuelleRunde - runde).let { alter -> if (alter in 0..2) 3 - alter else 0 }
+}
+
 /**
  * Der bestehende Konflikttyp ist der eine formale Kriegs-Aggregatzustand. Seine beiden
  * historischen Felder bleiben zwecks lesbarer Replays erhalten; die tatsächlichen Seiten
@@ -78,6 +90,9 @@ data class Konflikt(
     val kapitulationen: Set<SpielerId> = emptySet(),
     val status: KriegsStatus = KriegsStatus.AKTIV,
     val begonnenInRunde: Int = 0,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sperren: List<Beitrittssperre> = emptyList(),
 ) {
     init {
         require(spielerA != spielerB) { "Konfliktparteien müssen verschieden sein." }
@@ -91,6 +106,12 @@ data class Konflikt(
     }
 
     val teilnehmer: Set<SpielerId> get() = aggressoren + verteidiger
+
+    fun hauptpartei(seite: KriegsSeite) = if (seite == KriegsSeite.AGGRESSOREN) spielerA else spielerB
+    fun istAlliierter(id: SpielerId) = seiteVon(id)?.let { hauptpartei(it) != id } == true
+    fun gesperrtBis(id: SpielerId, seite: KriegsSeite, runde: Int): Int? =
+        sperren.firstOrNull { it.spieler == id && it.seite == seite && runde < it.freiAb }?.freiAb
+
 
     fun betrifft(a: SpielerId, b: SpielerId): Boolean =
         a != b && a in teilnehmer && b in teilnehmer && aufVerschiedenenSeiten(a, b)
@@ -194,3 +215,40 @@ data class ZentralbankGeldschoepfung(
 
 private fun kanonischeKriegId(a: SpielerId, b: SpielerId): String =
     listOf(a.wert, b.wert).sorted().joinToString(prefix = "krieg-", separator = "-")
+
+@Serializable
+data class Beitrittssperre(val spieler: SpielerId, val seite: KriegsSeite, val freiAb: Int)
+
+@Serializable
+data class Belagerungssieg(
+    val krieg: KriegId, val standort: KartenEcke, val typ: EckGebaeudeTyp,
+    val sieger: SpielerId, val verteidiger: SpielerId, val dauer: Int,
+    val beute: Map<Rohstoff, Int>,
+)
+
+@Serializable
+enum class Friedensart { ANGEBOT, MILITAERSIEG, AUSTRITT, UNENTSCHIEDEN }
+
+@Serializable
+enum class Friedensstand { ENTWURF, ANGEBOTEN, ABGELEHNT, VOLLZOGEN, GEGENSTANDSLOS }
+
+@Serializable
+data class Friedensforderung(val anleihe: Anleihe, val glaeubiger: KontoId)
+
+@Serializable
+data class Kriegsurkunde(
+    val runde: Int,
+    val art: Friedensart,
+    val siege: List<Belagerungssieg>,
+    val vertrag: Friedensvertrag,
+    val forderungen: List<Friedensforderung> = emptyList(),
+    val stand: Friedensstand = Friedensstand.ENTWURF,
+    val fassung: Int = 1,
+    val unterschriften: Map<SpielerId, String> = emptyMap(),
+    val abgelehntVon: SpielerId? = null,
+) {
+    val offen get() = stand == Friedensstand.ENTWURF || stand == Friedensstand.ANGEBOTEN
+    fun darfZeichnen(id: SpielerId): Boolean = id in vertrag.beteiligteSpieler && id !in unterschriften &&
+        (if (art == Friedensart.ANGEBOT) offen && (stand == Friedensstand.ANGEBOTEN ||
+            id == siege.first().sieger) else stand == Friedensstand.VOLLZOGEN)
+}

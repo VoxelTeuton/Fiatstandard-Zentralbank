@@ -53,7 +53,7 @@ class SpielFinanzdatenTest {
                     erwerber = bernd,
                     betrag = 10.toZahlungsmittel(),
                     anzahl = 1,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             )
         }
@@ -64,7 +64,7 @@ class SpielFinanzdatenTest {
                     erwerber = Geschäftsbank,
                     betrag = 10.toZahlungsmittel(),
                     anzahl = 1,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             )
         }
@@ -233,7 +233,7 @@ class SpielFinanzdatenTest {
                     erwerber = annaMitBahn,
                     betrag = 10.toZahlungsmittel(),
                     anzahl = 1,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 ),
                 RohstoffHandel(
                     besitzer = bernd,
@@ -283,17 +283,17 @@ class SpielFinanzdatenTest {
                 erwerber = bernd,
                 betrag = 20.toZahlungsmittel(),
                 anzahl = 2,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
             )
         )
 
         assertEquals(120, spiel.spielerSaldo[1].getValue(anna).toIntOderNull())
         assertEquals(30, spiel.spielerSaldo[1].getValue(bernd).toIntOderNull())
-        assertEquals(0, spiel.marktpreise[1].getValue(Rohstoffe.HOLZ).toIntOderNull())
+        assertEquals(0, spiel.marktpreise[1].getValue(Rohstoffe.BRETTER).toIntOderNull())
 
         spiel.fügeLeereRundeHinzu()
 
-        assertEquals(10, spiel.marktpreise[2].getValue(Rohstoffe.HOLZ).toIntOderNull())
+        assertEquals(10, spiel.marktpreise[2].getValue(Rohstoffe.BRETTER).toIntOderNull())
     }
 
     @Test
@@ -576,7 +576,7 @@ class SpielFinanzdatenTest {
             RohstoffHandel(
                 besitzer = clara,
                 erwerber = anna,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
                 anzahl = 1,
                 betrag = 5.toZahlungsmittel(),
             )
@@ -640,7 +640,7 @@ class SpielFinanzdatenTest {
                     erwerber = bernd,
                     betrag = 12.toZahlungsmittel(),
                     anzahl = 3,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             ),
             konfliktDaten = emptySet(),
@@ -653,7 +653,7 @@ class SpielFinanzdatenTest {
                     erwerber = anna,
                     betrag = 5.toZahlungsmittel(),
                     anzahl = 1,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             ),
             konfliktDaten = emptySet(),
@@ -662,12 +662,12 @@ class SpielFinanzdatenTest {
         assertEquals(
             listOf(0, 3, 2),
             spiel.erhalteRohstoffHandelsstueckDifferenz(anna)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
         assertEquals(
             listOf(0, -3, -2),
             spiel.erhalteRohstoffHandelsstueckDifferenz(bernd)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
     }
 
@@ -682,7 +682,7 @@ class SpielFinanzdatenTest {
                     erwerber = Ausland,
                     betrag = 12.toZahlungsmittel(),
                     anzahl = 3,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             ),
             konfliktDaten = emptySet(),
@@ -695,7 +695,7 @@ class SpielFinanzdatenTest {
                     erwerber = anna,
                     betrag = 5.toZahlungsmittel(),
                     anzahl = 1,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             ),
             konfliktDaten = emptySet(),
@@ -704,22 +704,22 @@ class SpielFinanzdatenTest {
         assertEquals(
             listOf(0, 3, 2),
             spiel.erhalteRohstoffHandelsstueckDifferenz(anna)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
         assertEquals(
             listOf(0, -3, -2),
             spiel.erhalteRohstoffHandelsstueckDifferenz(Ausland)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
         assertEquals(
             listOf(0, 12, 7),
             spiel.erhalteRohstoffHandelsmarkDifferenz(anna)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
         assertEquals(
             listOf(0, -12, -7),
             spiel.erhalteRohstoffHandelsmarkDifferenz(Ausland)
-                .map { differenz -> differenz.getValue(Rohstoffe.HOLZ) },
+                .map { differenz -> differenz.getValue(Rohstoffe.BRETTER) },
         )
     }
 
@@ -729,7 +729,7 @@ class SpielFinanzdatenTest {
         spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 4))
         val vorher = spiel.warenkorb
         repeat(100) {
-            spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 4, Rohstoffe.HOLZ to 0))
+            spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 4, Rohstoffe.BRETTER to 0))
         }
         assertSame(vorher, spiel.warenkorb)
         spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 5))
@@ -865,7 +865,7 @@ class SpielFinanzdatenTest {
                     erwerber = Ausland,
                     betrag = 20.toZahlungsmittel(),
                     anzahl = 2,
-                    rohstoff = Rohstoffe.HOLZ,
+                    rohstoff = Rohstoffe.BRETTER,
                 )
             ),
             konfliktDaten = emptySet(),
@@ -876,14 +876,14 @@ class SpielFinanzdatenTest {
         assertEquals(
             20,
             spiel.aussenhandelsbilanzNachRohstoff[1]
-                .getValue(Rohstoffe.HOLZ)
+                .getValue(Rohstoffe.BRETTER)
                 .toIntOderNull(),
         )
         assertEquals(20, spiel.aussenhandelsbilanzGesamt[1].toIntOderNull())
         assertEquals(
             2,
             spiel.aussenhandelsbilanzStueckNachRohstoff[1]
-                .getValue(Rohstoffe.HOLZ),
+                .getValue(Rohstoffe.BRETTER),
         )
         assertEquals(2, spiel.aussenhandelsbilanzStueckGesamt[1])
 
@@ -906,7 +906,7 @@ class SpielFinanzdatenTest {
         assertEquals(
             20,
             spiel.aussenhandelsbilanzNachRohstoff[2]
-                .getValue(Rohstoffe.HOLZ)
+                .getValue(Rohstoffe.BRETTER)
                 .toIntOderNull(),
         )
         assertEquals(
@@ -919,7 +919,7 @@ class SpielFinanzdatenTest {
         assertEquals(
             2,
             spiel.aussenhandelsbilanzStueckNachRohstoff[2]
-                .getValue(Rohstoffe.HOLZ),
+                .getValue(Rohstoffe.BRETTER),
         )
         assertEquals(
             -1,
@@ -938,7 +938,7 @@ class SpielFinanzdatenTest {
                 erwerber = bernd,
                 betrag = 110.toZahlungsmittel(),
                 anzahl = 1,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
             )
         )
 
@@ -953,12 +953,12 @@ class SpielFinanzdatenTest {
         val spiel = inflationsSpielMitReferenzpreis()
         spiel.aktualisiereWarenkorb(mapOf(Rohstoffe.STAHL to 99))
         spiel.fuegeHandelZurAktuellenRundeHinzu(
-            RohstoffHandel(anna, bernd, 110.toZahlungsmittel(), 1, Rohstoffe.HOLZ)
+            RohstoffHandel(anna, bernd, 110.toZahlungsmittel(), 1, Rohstoffe.BRETTER)
         )
         spiel.beginneNaechsteRunde()
         assertEquals(4f, spiel.aktuellerLeitzinssatz, 0.001f)
         assertEquals(mapOf(Rohstoffe.STAHL to 99), spiel.warenkorb)
-        assertEquals(mapOf(Rohstoffe.HOLZ to 1), spiel.preisinflationswarenkorb)
+        assertEquals(mapOf(Rohstoffe.BRETTER to 1), spiel.preisinflationswarenkorb)
     }
 
     @Test
@@ -970,7 +970,7 @@ class SpielFinanzdatenTest {
                 erwerber = bernd,
                 betrag = 90.toZahlungsmittel(),
                 anzahl = 1,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
             )
         )
 
@@ -988,7 +988,7 @@ class SpielFinanzdatenTest {
                 erwerber = bernd,
                 betrag = 102.toZahlungsmittel(),
                 anzahl = 1,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
             )
         )
 
@@ -1004,7 +1004,7 @@ class SpielFinanzdatenTest {
                 anna to 1_000.toZahlungsmittel(),
                 bernd to 1_000.toZahlungsmittel(),
             ),
-            warenkorb = mapOf(Rohstoffe.HOLZ to 1),
+            warenkorb = mapOf(Rohstoffe.BRETTER to 1),
             inflationsziel = 2f,
             normaleAbweichung = 1f,
             starkeAbweichung = 3f,
@@ -1015,7 +1015,7 @@ class SpielFinanzdatenTest {
                 erwerber = bernd,
                 betrag = 100.toZahlungsmittel(),
                 anzahl = 1,
-                rohstoff = Rohstoffe.HOLZ,
+                rohstoff = Rohstoffe.BRETTER,
             )
         )
         spiel.beginneNaechsteRunde()

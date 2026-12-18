@@ -1,6 +1,9 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
 import de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 import de.teutonstudio.zentralbank.fachlogik.ereignis.KartenAenderungsGrund
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
@@ -29,6 +32,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KantenBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import de.teutonstudio.zentralbank.fachlogik.modell.rezept
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.Spieler
@@ -183,6 +187,37 @@ class KartenRegelwerkTest {
     }
 
     @Test
+    fun brueckeNutztEineSchieneInBeidenBauphasenUndLaesstDenSeewegOffen() {
+        val west = KartenEcke(4, 4)
+        val ost = KartenEcke(6, 4)
+        val kante = KartenKante.zwischen(west, ost)
+        val wasser = angrenzendeFelder(kante)
+        val bau = SpielEreignis.SchieneGebaut(anna, kante)
+        val typ = BauteilTyp.EISENBAHNLINIE
+        for (startphase in listOf(false, true)) {
+            val stand = zustand(rundeNull = startphase)
+            val karte = requireNotNull(stand.karte)
+            val ufer = karte.copy(gelaendefelder = karte.gelaendefelder.filterNot { it.position in wasser })
+            assertTrue(SpielRegelwerk.wendeAn(stand.copy(karte = ufer), bau).isFailure)
+            val start = stand.copy(
+                karte = ufer.copy(belegung = KartenBelegung(ecken = listOf(EckBelegung(west, EckGebaeudeTyp.HAFEN, anna)))),
+                rundeNullRestbestand = if (startphase) mapOf(anna to mapOf(typ to 2)) else null,
+            )
+            val aktionen = AktionsAuswertung.erlaubteAktionenVomTyp(start, anna, SpielAktion.SchieneBauen::class)
+            assertTrue(SpielAktion.SchieneBauen(anna, kante) in aktionen.aktionen)
+            val danach = SpielRegelwerk.wendeAn(start, bau).getOrThrow()
+            val gebaut = requireNotNull(danach.karte)
+            assertEquals(anna, gebaut.belegung.kanten.single().erbautVon)
+            assertEquals(listOf(kante), gebaut.kuerzesterWasserweg(west, ost))
+            assertTrue(SpielRegelwerk.wendeAn(danach, bau).isFailure)
+            if (startphase) assertEquals(1, danach.rundeNullRestbestand?.get(anna)?.get(typ))
+            for ((stoff, kosten) in typ.kosten) {
+                assertEquals(10 - (if (startphase) 0 else kosten), danach.spieler.first().rohstoffe[stoff])
+            }
+        }
+    }
+
+    @Test
     fun kantenZurTeichmitteSindNichtMitHandelslinienBebaubar() {
         val mitte = KartenFeld(2, 2, DreieckHaelfte.UNTEN).ecken().first()
         val spezialfeld = Spezialfeld(SpezialfeldTyp.TEICH, mitte)
@@ -210,7 +245,7 @@ class KartenRegelwerkTest {
 
         val spieler = danach.spieler.first { it.id == anna }
         assertEquals(1, spieler.bauteile[BauteilTyp.BAHNHOF])
-        assertEquals(8, spieler.rohstoffe[Rohstoff.HOLZ])
+        assertEquals(8, spieler.rohstoffe[Rohstoff.BRETTER])
         assertEquals(8, spieler.rohstoffe[Rohstoff.ZIEGEL])
         assertEquals(9, spieler.rohstoffe[Rohstoff.STAHL])
         assertEquals(EckGebaeudeTyp.BAHNHOF, danach.karte?.belegung?.ecken?.single()?.typ)
@@ -327,25 +362,17 @@ class KartenRegelwerkTest {
     }
 
     @Test
-    fun schieneIstNurZwischenZweiGelaendefeldernErlaubt() {
-        val feld = KartenFeld(2, 2, DreieckHaelfte.UNTEN)
-        val kante = feld.kanten().first()
-        val nurEinLandfeld = zustand().copy(
-            karte = Spielkarte(
-                id = "kueste",
-                name = "Küste",
-                hexagon = KartenHexagon(radius = 12),
-                gelaendefelder = listOf(GelaendeFeld(feld, GelaendeTyp.EBENE)),
-            ),
-        )
-
-        val ergebnis = SpielRegelwerk.wendeAn(
-            nurEinLandfeld,
-            SpielEreignis.SchieneGebaut(anna, kante),
-        )
-
-        assertTrue(ergebnis.isFailure)
-        assertTrue(ergebnis.exceptionOrNull()?.message.orEmpty().contains("zwei Geländefeldern"))
+    fun zweiKuestenschienenSindErlaubtDieDritteIstGesperrt() {
+        val ecken = (0..3).map { KartenEcke(it * 2, 0) }
+        val kanten = ecken.zipWithNext { a, b -> KartenKante.zwischen(a, b) }
+        var stand = zustand().copy(karte = Spielkarte(
+            id = "kueste", name = "Küste", hexagon = KartenHexagon(radius = 12),
+            gelaendefelder = kanten.map { GelaendeFeld(angrenzendeFelder(it).first(), GelaendeTyp.EBENE) },
+            belegung = KartenBelegung(ecken = listOf(EckBelegung(ecken.first(), EckGebaeudeTyp.HAUPTBAHNHOF, anna))),
+        ))
+        for (kante in kanten.take(2)) stand = SpielRegelwerk.wendeAn(stand, SpielEreignis.SchieneGebaut(anna, kante)).getOrThrow()
+        val ergebnis = SpielRegelwerk.wendeAn(stand, SpielEreignis.SchieneGebaut(anna, kanten.last()))
+        assertTrue(ergebnis.exceptionOrNull()?.message.orEmpty().contains("zwei Wasser-Land-Kanten"))
     }
 
     @Test
@@ -355,7 +382,7 @@ class KartenRegelwerkTest {
             EckGebaeudeTyp.BAHNHOF to 3,
             EckGebaeudeTyp.GROSSBAHNHOF to 4,
             EckGebaeudeTyp.HAFEN to 2,
-            EckGebaeudeTyp.GROSSHAFEN to 2,
+            EckGebaeudeTyp.GROSSHAFEN to 3,
         ).forEach { (typ, maximal) ->
             val start = zustand().mitEckBauwerk(ecke, typ, anna)
             val richtungen = start.schienenrichtungen(ecke)
@@ -449,7 +476,7 @@ class KartenRegelwerkTest {
             KartenAuswertung.abrissberechtigteSpieler(requireNotNull(danach.karte), kante),
         )
         assertNull(danach.spieler.first { it.id == anna }.bauteile[BauteilTyp.EISENBAHNLINIE])
-        assertEquals(9, danach.spieler.first { it.id == anna }.rohstoffe[Rohstoff.HOLZ])
+        assertEquals(9, danach.spieler.first { it.id == anna }.rohstoffe[Rohstoff.BRETTER])
         assertEquals(9, danach.spieler.first { it.id == anna }.rohstoffe[Rohstoff.STAHL])
     }
 
@@ -527,19 +554,63 @@ class KartenRegelwerkTest {
         assertTrue(durchBert.exceptionOrNull()?.message.orEmpty().contains("Besitzer"))
     }
 
+    // Vom Feld rechts unten im Uhrzeigersinn, unabhängig von der Sortierung der Kartenfelder.
+    private val kuestenring = listOf(
+        KartenFeld(0, 0, DreieckHaelfte.UNTEN), KartenFeld(0, -1, DreieckHaelfte.OBEN),
+        KartenFeld(0, -1, DreieckHaelfte.UNTEN), KartenFeld(-1, -1, DreieckHaelfte.OBEN),
+        KartenFeld(-1, 0, DreieckHaelfte.UNTEN), KartenFeld(-1, 0, DreieckHaelfte.OBEN),
+    )
+
+    @Test
+    fun hafenstandortPrueftDenGesamtenRingEinschliesslichDerNaht() {
+        val ecke = KartenEcke(0, 0)
+        var anzahl = 0
+        for (maske in 0..63) {
+            fun land(i: Int) = (maske and (1 shl i.mod(6))) != 0
+            val karte = Spielkarte(id = "ring", name = "Küste",
+                gelaendefelder = kuestenring.mapIndexedNotNull { i, feld ->
+                    if (land(i)) GelaendeFeld(feld, if (i % 2 == 0) GelaendeTyp.WALD else GelaendeTyp.EBENE)
+                    else null
+                })
+            val erlaubt = maske !in listOf(0, 63) && kuestenring.indices.all { i ->
+                land(i) == land(i - 1) || land(i) == land(i + 1)
+            }
+            val standort = KartenAuswertung.istHafenstandort(karte, ecke)
+            assertEquals("Landmaske ${maske.toString(2)}", erlaubt, standort)
+            if (standort) anzahl++
+        }
+        assertEquals(18, anzahl)
+    }
+
+    @Test
+    fun zweiGetrennteWasserfelderErlaubenWederStartbauNochNeubauOderAufwertung() {
+        val ecke = KartenEcke(0, 0)
+        val land = kuestenring.filterIndexed { i, _ -> i !in listOf(1, 4) }
+        val kante = KartenKante.zwischen(ecke, KartenEcke(2, 0))
+        val karte = Spielkarte(id = "getrennt", name = "Getrenntes Wasser",
+            gelaendefelder = land.map { GelaendeFeld(it, GelaendeTyp.EBENE) },
+            belegung = KartenBelegung(kanten = listOf(KantenBelegung(kante))))
+        val bau = SpielEreignis.EckGebaeudeGebaut(anna, ecke, EckGebaeudeTyp.HAFEN)
+        val regulaer = zustand().copy(karte = karte)
+        val start = zustand(rundeNull = true).copy(karte = karte,
+            rundeNullRestbestand = mapOf(anna to mapOf(BauteilTyp.HAFEN to 1)))
+        val alt = regulaer.copy(karte = karte.copy(belegung = karte.belegung.copy(
+            ecken = listOf(EckBelegung(ecke, EckGebaeudeTyp.HAFEN, anna)))))
+        val ausbau = SpielEreignis.EckGebaeudeAufgewertet(anna, ecke, EckGebaeudeTyp.GROSSHAFEN)
+        for ((zustand, aktion) in listOf(start to bau, regulaer to bau, alt to ausbau)) {
+            val fehler = SpielRegelwerk.wendeAn(zustand, aktion).exceptionOrNull()
+            assertTrue(fehler.toString(), fehler?.message.orEmpty().contains("zusammenhängen"))
+        }
+    }
+
     @Test
     fun hafenUndGrosshafenErlaubenZweiZuVierBisVierZuZwei() {
-        val ecke = KartenFeld(2, 2, DreieckHaelfte.UNTEN).ecken().first()
-        val hafenKante = benachbarteEcken(ecke)
-            .map { nachbar -> KartenKante.zwischen(ecke, nachbar) }
-            .first()
-        val alleNachbarn = angrenzendeFelder(ecke)
-        val linienNachbarn = angrenzendeFelder(hafenKante)
+        val ecke = KartenEcke(0, 0)
+        val hafenKante = KartenKante.zwischen(ecke, KartenEcke(2, 0))
         listOf(EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN).forEach { typ ->
             (2..4).forEach { landAnzahl ->
-                val kuestenLand = (linienNachbarn + alleNachbarn)
-                    .distinct()
-                    .take(landAnzahl)
+                // Land liegt auf beiden Seiten der Schiene über die Ringgrenze hinweg.
+                val kuestenLand = (listOf(kuestenring.last()) + kuestenring.take(landAnzahl - 1))
                     .map { feld -> GelaendeFeld(feld, GelaendeTyp.EBENE) }
                 val start = zustand().copy(
                     karte = Spielkarte(
@@ -620,7 +691,7 @@ class KartenRegelwerkTest {
     }
 
     @Test
-    fun wirtschaftsstandortBuchtBeimBauDreiHolzUndZweiZiegel() {
+    fun wirtschaftsstandortBuchtBeimBauDreiBretterUndZweiZiegel() {
         val feld = KartenFeld(2, 2, DreieckHaelfte.UNTEN)
         val anlagen = listOf(
             FeldAnlage.Geschaeftsbank,
@@ -634,14 +705,14 @@ class KartenRegelwerkTest {
             ).getOrThrow()
 
             val rohstoffe = danach.spieler.first { it.id == anna }.rohstoffe
-            assertEquals(7, rohstoffe[Rohstoff.HOLZ])
+            assertEquals(7, rohstoffe[Rohstoff.BRETTER])
             assertEquals(8, rohstoffe[Rohstoff.ZIEGEL])
             assertEquals(10, rohstoffe[Rohstoff.STAHL])
         }
     }
 
     @Test
-    fun anglerProduziertNahrungUndKannNurAufTeichfeldernGebautWerden() {
+    fun alterSpielstandBehaeltDirekteNahrungUndTeichpflichtDesFischers() {
         val mitte = KartenFeld(2, 2, DreieckHaelfte.UNTEN).ecken().first()
         val teich = Spezialfeld(SpezialfeldTyp.TEICH, mitte)
         val teichfeld = teich.positionen.first()
@@ -655,7 +726,7 @@ class KartenRegelwerkTest {
         ).getOrThrow()
 
         assertEquals(BauteilTyp.ANGLER, (danach.karte?.belegung?.felder?.single()?.anlage as FeldAnlage.Wirtschaftsregion).bauteil)
-        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), BauteilTyp.ANGLER.ertrag)
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 1), danach.karte!!.rezept(BauteilTyp.ANGLER).ertrag)
         assertTrue(
             SpielRegelwerk.wendeAn(
                 start,
@@ -742,7 +813,7 @@ class KartenRegelwerkTest {
         assertEquals(null, bauteile[BauteilTyp.BAHNHOF])
         assertEquals(1, bauteile[BauteilTyp.GROSSBAHNHOF])
         val rohstoffe = danach.spieler.first { it.id == anna }.rohstoffe
-        assertEquals(6, rohstoffe[Rohstoff.HOLZ])
+        assertEquals(6, rohstoffe[Rohstoff.BRETTER])
         assertEquals(7, rohstoffe[Rohstoff.ZIEGEL])
         assertEquals(8, rohstoffe[Rohstoff.STAHL])
     }

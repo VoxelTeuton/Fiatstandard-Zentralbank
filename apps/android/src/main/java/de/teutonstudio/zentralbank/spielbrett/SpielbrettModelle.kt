@@ -30,9 +30,11 @@ internal class SpielbrettModelle(
     private val loader: ModelLoader,
     private val materialLoader: MaterialLoader,
 ) {
+    val licht = Gebaeudelicht(materialLoader)
     private val modelle = mutableStateMapOf<SpielbrettModellAsset, FilamentAsset?>()
     private val instanzen = mutableListOf<ModellNode>()
     private val frei = mutableMapOf<SpielbrettModellAsset, MutableList<ModellNode>>()
+    private var freigegeben = false
     private val gemeinsameMaterialien = mutableMapOf<SpielbrettModellAsset,
         List<List<MaterialInstance>>>()
     private val bodenPaletten = mutableMapOf<Pair<SpielbrettModellAsset, Color>, List<List<MaterialInstance>>>()
@@ -58,26 +60,30 @@ internal class SpielbrettModelle(
         }
     }
 
-    fun verfuegbar(asset: SpielbrettModellAsset?) = asset != null && modelle[asset] != null
+    fun verfuegbar(asset: SpielbrettModellAsset?) = !freigegeben && asset != null && modelle[asset] != null
 
     fun verarbeitet(asset: SpielbrettModellAsset?) = asset == null || modelle.containsKey(asset)
 
+    fun anzahlAktiverVorkommen() = instanzen.count {
+        it.modellAsset.istVorkommen && it.verwendbar && it.materialienGesetzt
+    }
+
     fun vorAssetFreigabeAufraeumen() {
+        if (freigegeben) return
+        freigegeben = true
         if (modelle.values.none { it != null }) return
         val renderables = loader.engine.renderableManager
-        // Every GLB primitive releases its asset-owned binding before the first asset is destroyed.
-        // This neutral material belongs to the separate loader, which outlives the model loader.
-        val ersatz = materialLoader.createColorInstance(Color.White)
+        // Die Szene ist bereits ausgehängt. Geteilte Bindungen vor der ersten
+        // Asset-Freigabe lösen, ohne den GLBs ein fremdes Material zuzuweisen.
         val entities = buildSet {
             instanzen.forEach { node -> node.renderableNodes.forEach { add(it.entity) } }
             modelle.values.filterNotNull().forEach { asset -> asset.renderableEntities.forEach { add(it) } }
         }
         entities.forEach { entity ->
-            if (renderables.hasComponent(entity)) {
-                val instanz = renderables.getInstance(entity)
-                repeat(renderables.getPrimitiveCount(instanz)) { primitive ->
-                    renderables.setMaterialInstanceAt(instanz, primitive, ersatz)
-                }
+            val instanz = renderables.getInstance(entity)
+            if (instanz == 0) return@forEach
+            repeat(renderables.getPrimitiveCount(instanz)) { primitive ->
+                renderables.clearMaterialInstanceAt(instanz, primitive)
             }
         }
         instanzen.clear()
@@ -97,6 +103,7 @@ internal class SpielbrettModelle(
                 modelle[asset] = null
                 continue
             }
+            if (freigegeben) return@withContext
             modelle[asset] = try {
                 loader.createModel(ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }, releaseSourceData = false)
             } catch (exception: Exception) {
@@ -107,6 +114,7 @@ internal class SpielbrettModelle(
     }
 
     fun nehmen(asset: SpielbrettModellAsset): ModellNode? {
+        if (freigegeben) return null
         frei[asset]?.removeLastOrNull()?.let { return it }
         val model = modelle[asset] ?: return null
         val instance = loader.createInstance(model) ?: return null
@@ -114,25 +122,29 @@ internal class SpielbrettModelle(
             if (asset == SpielbrettModellAsset.GELAENDE_EBENE || asset == SpielbrettModellAsset.SPIEL_GELAENDE_EBENE) {
                 { farbe -> bodenMaterialien(asset, farbe) }
             } else null
-        return ModellNode(instance, { loader.progress >= 1f }, bodenPalette,
+        return ModellNode(asset, instance, { freigegeben }, { loader.progress >= 1f }, bodenPalette,
             { farbe -> spielerMaterialien(asset, farbe) }).apply {
             // gltfio erzeugt je Instanz eigene Materialien, auch für unveränderte
             // Flächen. Geteilte feste Materialien ermöglichen natives Instancing.
             // Asset/Instanzen bleiben bis zum Abbau dieses Loaders am Leben.
-            festeMaterialien = gemeinsameMaterialien.getOrPut(asset) { originalMaterialien }
+            festeMaterialien = gemeinsameMaterialien.getOrPut(asset) {
+                originalMaterialien.map { gruppe -> gruppe.map(licht::material) }
+            }
             instanzen.add(this)
             // aktualisieren() bindet beim ersten Aufruf direkt die benötigte Matrix.
             // Keine zusätzliche Zwischenbindung der Originale je neuem Knoten.
         }
     }
 
-    fun zurueck(asset: SpielbrettModellAsset, node: ModellNode) {
+    fun zurueck(node: ModellNode) {
         node.originalMaterialienWiederherstellen()
-        frei.getOrPut(asset) { mutableListOf() }.add(node)
+        if (node.verwendbar) frei.getOrPut(node.modellAsset) { mutableListOf() }.add(node)
     }
 
     internal class ModellNode(
+        val modellAsset: SpielbrettModellAsset,
         instance: com.google.android.filament.gltfio.FilamentInstance,
+        private val freigegeben: () -> Boolean,
         private val ressourcenBereit: () -> Boolean,
         private val bodenPalette: ((Color) -> List<List<MaterialInstance>>)?,
         private val spielerPalette: (Color) -> List<List<MaterialInstance>>,
@@ -143,6 +155,8 @@ internal class SpielbrettModelle(
             // SceneView würde sonst vor jeder Bewegung zusätzlich alle GLB-Bounding-
             // Boxen transformieren und prüfen, obwohl der Treffer ungenutzt bleibt.
             collisionShape = null
+            isShadowCaster = true
+            isShadowReceiver = true
         }
         private val hatAnimationen = animator.animationCount > 0
         private var statischesModellAktualisiert = false
@@ -150,27 +164,76 @@ internal class SpielbrettModelle(
         var festeMaterialien: List<List<MaterialInstance>> = emptyList()
         private var letzteFarbe: Color? = null
         private var letzteBodenFarbe: Color? = null
-        private var materialienGesetzt = false
+        var materialienGesetzt = false
+            private set
+        private val turm = if (modellAsset == SpielbrettModellAsset.PANZER)
+            renderableNodes.firstOrNull { it.name == "Panzerturm" } else null
+        private var letzteTurmdrehung = 0f
+        private var letzteDrehung: Rotation? = null
+        private var ungueltig by mutableStateOf(false)
+        val verwendbar get() = !freigegeben() && !ungueltig
+
+        private fun binden(materialien: List<List<MaterialInstance>>): Boolean {
+            fun verwerfen(grund: String): Boolean {
+                Log.w("SpielbrettModelle", "${modellAsset.assetPfad}: $grund. Modell wird aus dem Pool genommen.")
+                ungueltig = true
+                return false
+            }
+
+            if (materialien.size != renderableNodes.size) return verwerfen("Unpassende Anzahl Materialgruppen")
+            val manager = engine.renderableManager
+            // Filament verdichtet seine Komponenten beim Löschen anderer Objekte.
+            // Alle Nummern für genau diesen synchronen Schreibvorgang neu ermitteln
+            // und die gesamte Zuordnung vor der ersten Änderung prüfen.
+            val nummern = IntArray(renderableNodes.size)
+            for (index in renderableNodes.indices) {
+                val entity = renderableNodes[index].entity
+                val nummer = manager.getInstance(entity)
+                if (nummer == 0) return verwerfen("Fehlende Renderkomponente für Entity $entity")
+                if (manager.getPrimitiveCount(nummer) != materialien[index].size) {
+                    return verwerfen("Unpassende Anzahl Teilflächen für Entity $entity")
+                }
+                nummern[index] = nummer
+            }
+            for (index in nummern.indices) {
+                materialien[index].forEachIndexed { primitive, material ->
+                    manager.setMaterialInstanceAt(nummern[index], primitive, material)
+                }
+            }
+            return true
+        }
 
         override fun onFrame(frameTimeNanos: Long) {
             // Position und Materialien werden unmittelbar in aktualisieren() gesetzt.
             // Nach dem asynchronen Laden brauchen unbewegte GLBs keine Animation,
             // Bone-Matrizen oder PopRenderable-Abfragen für jeden Geländeplatz.
-            if (hatAnimationen || !statischesModellAktualisiert) {
+            if ((hatAnimationen || !statischesModellAktualisiert) && verwendbar) {
                 super.onFrame(frameTimeNanos)
                 if (!hatAnimationen && ressourcenBereit()) statischesModellAktualisiert = true
             }
         }
 
-        fun aktualisieren(position: Position, rotation: Rotation, scale: Scale, farbe: Color, bodenFarbe: Color?) {
-            // Die SceneView-Setter schreiben auch bei identischen Werten in Filament und
-            // invalidieren die Welttransformationen aller Kindknoten.
-            if (this.position != position) this.position = position
-            if (this.rotation != rotation) this.rotation = rotation
-            if (this.scale != scale) this.scale = scale
+        fun aktualisieren(
+            position: Position, rotation: Rotation, scale: Scale, farbe: Color, bodenFarbe: Color?,
+            turmdrehung: Float = 0f,
+        ) {
+            if (!verwendbar) return
+            // Kein Vergleich mit rückgerechneten Eulerwinkeln. Nach dem Ausleihen
+            // die gesamte Transformation vor dem ersten Bild neu setzen.
+            if (!materialienGesetzt || this.position != position || letzteDrehung != rotation || this.scale != scale) {
+                transform(position, rotation, scale, smooth = false)
+                letzteDrehung = rotation
+            }
+            if (turm != null && (!materialienGesetzt || letzteTurmdrehung != turmdrehung)) {
+                // SceneView initialisiert den Positionscache des GLB-Kindknotens mit Null.
+                // Eine isolierte Rotation würde den Turm in das Fahrgestell versetzen.
+                turm.transform(Position(TURM_X, TURM_Y, 0f), Rotation(y = turmdrehung), Scale(1f), smooth = false)
+                letzteTurmdrehung = turmdrehung
+            }
             if (!materialienGesetzt || letzteFarbe != farbe || letzteBodenFarbe != bodenFarbe) {
-                materialInstances = if (bodenPalette == null) spielerPalette(farbe)
+                val materialien = if (bodenPalette == null) spielerPalette(farbe)
                     else if (bodenFarbe == null) festeMaterialien else bodenPalette(bodenFarbe)
+                if (!binden(materialien)) return
                 letzteFarbe = farbe
                 letzteBodenFarbe = bodenFarbe
                 materialienGesetzt = true
@@ -178,8 +241,8 @@ internal class SpielbrettModelle(
         }
 
         fun originalMaterialienWiederherstellen() {
-            if (!materialienGesetzt) return
-            materialInstances = originalMaterialien
+            if (!verwendbar || !materialienGesetzt) return
+            if (!binden(originalMaterialien)) return
             materialienGesetzt = false
         }
 
@@ -198,14 +261,16 @@ internal fun SceneScope.SpielbrettModellNode(
     scale: Scale = Scale(1f),
     farbe: Color = Color.White,
     bodenFarbe: Color? = null,
+    turmdrehung: Float = 0f,
 ): Boolean {
     if (asset == null || !modelle.verfuegbar(asset)) return false
     val node = remember(modelle, asset) { modelle.nehmen(asset) } ?: return false
+    if (!node.verwendbar) return false
     DisposableEffect(modelle, asset, node) {
-        onDispose { modelle.zurueck(asset, node) }
+        onDispose { modelle.zurueck(node) }
     }
     SideEffect {
-        node.aktualisieren(position, rotation, scale, farbe, bodenFarbe)
+        node.aktualisieren(position, rotation, scale, farbe, bodenFarbe, turmdrehung)
     }
     NodeLifecycle(node, content = null)
     return true

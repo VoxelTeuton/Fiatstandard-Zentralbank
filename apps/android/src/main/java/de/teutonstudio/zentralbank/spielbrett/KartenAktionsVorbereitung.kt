@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
+import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import androidx.compose.runtime.*
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.*
@@ -36,6 +38,7 @@ internal class GepruefteKartenAktion(
     val finanziert: Result<SpielEreignis>?,
     val hinweis: String,
     val ausbau: SpielZustand? = null,
+    val bewegung: BewegungsKosten? = null,
 )
 
 private inline fun <T> aktionsPruefung(block: () -> T): Result<T> = runCatching(block).onFailure {
@@ -85,10 +88,8 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
             "Hafen über See · ${it.frachter} zum Gegenhafen (${it.gegenhafen.x}, ${it.gegenhafen.y})"
         } ?: "Das Gebäude wird am gewählten Ort errichtet."
         is SpielEreignis.SeewegEingerichtet -> "Seeweg mit ${ereignis.id}"
-        is SpielEreignis.KriegsEinheitGebaut -> "Die Truppe wird ohne zusätzliche Herstellungskosten gebaut."
-        is SpielEreignis.KriegsEinheitBewegt -> treibstoffHinweis(zustand, ereignis.id, ereignis.weg.size)
-        is SpielEreignis.KriegsEinheitenBewegt -> treibstoffHinweis(zustand, ereignis.ids.first(),
-            ereignis.ids.size * ereignis.weg.size)
+        is SpielEreignis.KriegsEinheitGebaut -> "Baukosten · ${ereignis.typ.bauKosten().alsKostenText()}"
+        is SpielEreignis.KriegsEinheitBewegt, is SpielEreignis.KriegsEinheitenBewegt -> ""
         is SpielEreignis.KriegsEinheitEntfernt -> "Die Truppe wird von der Karte entfernt."
         else -> if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL) {
             "Das Startbauwerk wird ohne zusätzliche Kosten platziert."
@@ -97,12 +98,8 @@ internal suspend fun bereiteKartenAktionVor(quelle: KartenAktionsQuelle): Geprue
         }
     } else ""
     ensureActive()
-    GepruefteKartenAktion(quelle, lager, bauteil, fehlende, finanziert, hinweis, ausbau)
-}
-
-private fun treibstoffHinweis(zustand: SpielZustand, id: String, menge: Int): String {
-    val typ = zustand.karte?.belegung?.kriegseinheiten.orEmpty().first { it.id == id }.typ
-    return "Treibstoff: $menge × " + typ.bewegungsRohstoff.name.lowercase().replace('_', ' ')
+    val bewegung = entwurf.getOrNull()?.let { TruppenWege.kostenaufstellung(zustand, it) }
+    GepruefteKartenAktion(quelle, lager, bauteil, fehlende, finanziert, hinweis, ausbau, bewegung)
 }
 
 @Composable

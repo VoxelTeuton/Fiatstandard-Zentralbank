@@ -1,0 +1,84 @@
+material {
+    name : Brandung,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    culling : none,
+    requires : [ uv0 ],
+    flipUV : false,
+    variables : [ brett ],
+    parameters : [
+        { type : float, name : phase },
+        { type : float, name : nacht }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.brett.xy = getPosition().xz;
+    }
+}
+
+fragment {
+    // Glatt interpoliertes Rauschen von -1 bis 1. Die vier Eckwerte werden
+    // gemeinsam berechnet, auch für negative Brettkoordinaten.
+    highp float rauschen(highp vec2 p) {
+        highp uvec2 zelle = uvec2(ivec2(floor(p)));
+        highp uvec4 h = (zelle.x + uvec4(0, 1, 0, 1)) * 1597334677u
+                      + (zelle.y + uvec4(0, 0, 1, 1)) * 3812015801u;
+        h = (h ^ (h >> 16u)) * 2246822519u;
+        highp vec4 ecken = vec4(h) * (2.0 / 4294967296.0) - 1.0;
+        highp vec2 f = smoothstep(0.0, 1.0, fract(p));
+        highp vec2 reihen = mix(ecken.xy, ecken.zw, f.y);
+        return mix(reihen.x, reihen.y, f.x);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec2 p = variable_brett.xy;
+        highp float t = materialParams.phase;
+        // U läuft von der Wasserlinie zur See, V von Sand zu Fels.
+        float d = getUV0().x;
+        // Negative V-Werte kennzeichnen den separaten Schiffsrand.
+        float fels = abs(getUV0().y);
+        float detail = 1.0 - smoothstep(0.035, 0.13, max(fwidth(p.x), fwidth(p.y)));
+        float bucht = sin(dot(p, vec2(2.4, -1.6)) + 2.0*t);
+        float wind = sin(dot(p, vec2(4.5, 6.7)) - 3.0*t + bucht);
+        float spritzer = sin(dot(p, vec2(17.2, -11.9)) + 6.0*t + 2.4*wind)
+                        * cos(dot(p, vec2(9.3, 21.7)) - 7.0*t);
+        // Die Front läuft zum Strand. Am Fels zerfällt sie beim Aufprall in Gischt.
+        float phase = 12.0*t + 2.0*bucht + 0.65*wind;
+        float welle = sin(phase + 10.0*d + 0.48*spritzer);
+        float aufprall = smoothstep(-0.45, 0.95, sin(phase - 0.5));
+        float saum = 1.0 - smoothstep(0.0, 0.20 + 0.08*wind + 0.09*welle, d);
+        float front = smoothstep(0.60, 1.0, welle) * (1.0 - smoothstep(0.0, 0.60, d));
+        float gischt = smoothstep(-0.4, 0.75, spritzer + 0.6*aufprall)
+                     * (1.0 - smoothstep(0.09, 0.36 + 0.34*aufprall, d));
+        float schaum = clamp(saum * 0.83 + front * (0.50 + 0.28*wind)
+                      + fels * (gischt + 0.45*front), 0.0, 1.0);
+        if (getUV0().y > 0.0) {
+            // Ortsfeste Vorsprünge wechseln mit geschützten Abschnitten.
+            // Die bewegte Gischt löst sich beim Zurücklaufen in kleine Inseln auf.
+            float klippe = rauschen(mat2(1.7, -0.8, 0.8, 1.7) * p);
+            highp vec2 drift = vec2(cos(3.0*t), sin(3.0*t));
+            float wirbel = rauschen(4.5*p + 1.3*drift + vec2(bucht, wind)*0.4);
+            float flocken = rauschen(15.0*p - 2.2*drift.yx + vec2(wirbel, bucht)) * detail;
+            float stoss = smoothstep(-0.65, 0.95, sin(phase + 2.6*klippe + wirbel));
+            float kraft = smoothstep(-0.85, 0.75, klippe + 0.55*wirbel + 0.42*stoss);
+            float breite = 0.12 + kraft*(0.26 + 0.42*stoss);
+            float rand = d - 0.16*wirbel - 0.11*flocken;
+            float decke = 1.0 - smoothstep(0.08*breite, breite, rand);
+            float luecken = smoothstep(-0.64, 0.24, flocken + 0.55*wirbel + 0.30*stoss);
+            float spruehnebel = smoothstep(0.32, 0.88, flocken + 0.42*wirbel)
+                              * (1.0 - smoothstep(breite, breite + 0.19, d));
+            float felsSchaum = 0.24*saum + (0.32 + 0.78*kraft)*decke*luecken
+                             + stoss*spruehnebel + front*(0.16 + 0.42*kraft);
+            schaum = mix(schaum, min(1.0, felsSchaum), fels);
+        }
+        float seicht = (1.0 - fels) * (1.0 - smoothstep(0.0, 1.0, d)) * 0.62;
+        vec3 flach = vec3(0.045, 0.62, 0.57) * (1.0 + 0.10*wind);
+        vec3 farbe = mix(flach*seicht, vec3(0.86, 0.98, 1.0), schaum);
+        farbe *= mix(vec3(1.0), vec3(0.08, 0.15, 0.23), materialParams.nacht);
+        material.baseColor = vec4(farbe, schaum + seicht*(1.0-schaum));
+    }
+}

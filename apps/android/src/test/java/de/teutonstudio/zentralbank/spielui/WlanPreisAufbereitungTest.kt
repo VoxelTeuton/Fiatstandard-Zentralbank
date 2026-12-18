@@ -34,7 +34,7 @@ class WlanPreisAufbereitungTest {
         }
         val composition = Composition(LeererApplier(), recomposer)
         val ausgaben = Channel<Ausgabe>(Channel.UNLIMITED)
-        val input = mutableStateOf(Eingabe(0, GezaehlteListe(historie(0), historieHashes), Rohstoff.HOLZ, 0))
+        val input = mutableStateOf(Eingabe(0, GezaehlteListe(historie(0), historieHashes), Rohstoff.BRETTER, 0))
         try {
             composition.setContent {
                 val eingabe = input.value
@@ -50,8 +50,8 @@ class WlanPreisAufbereitungTest {
                 while (true) {
                     val ausgabe = ausgaben.receive()
                     ausgabe.reihen?.let {
-                        assertEquals(10000, it.getValue(Rohstoff.HOLZ).x.size)
-                        assertEquals(ausgabe.eingabe.basis + Rohstoff.HOLZ.ordinal.toDouble(), it.getValue(Rohstoff.HOLZ).y.first(), 0.0)
+                        assertEquals(10000, it.getValue(Rohstoff.BRETTER).x.size)
+                        assertEquals(ausgabe.eingabe.basis + Rohstoff.BRETTER.ordinal.toDouble(), it.getValue(Rohstoff.BRETTER).y.first(), 0.0)
                     }
                     ausgabe.modell?.let {
                         val linien = it.models.single() as LineCartesianLayerModel
@@ -76,7 +76,7 @@ class WlanPreisAufbereitungTest {
             assertNotSame(erste.reihen, neu.reihen)
             repeat(10) { index ->
                 val basis = 200000L + index * 10000
-                input.value = Eingabe(index + 3, historie(basis), Rohstoff.HOLZ, basis)
+                input.value = Eingabe(index + 3, historie(basis), Rohstoff.BRETTER, basis)
                 Snapshot.sendApplyNotifications()
                 clock.sendFrame(System.nanoTime())
                 yield()
@@ -114,8 +114,8 @@ class WlanPreisAufbereitungTest {
                 SideEffect { reihen?.let { ergebnisse.trySend(it) } }
             }
             val fertig = withTimeout(10000) { ergebnisse.receive() }
-            assertEquals(10000, fertig.geld.getValue(Rohstoff.HOLZ).x.size)
-            assertEquals(10000, fertig.mengen.getValue(Rohstoff.HOLZ).y.size)
+            assertEquals(10000, fertig.geld.getValue(Rohstoff.BRETTER).x.size)
+            assertEquals(10000, fertig.mengen.getValue(Rohstoff.BRETTER).y.size)
             println("COMPOSE_DATEN_HASHES bilanzHistorie=${hashes.get()}")
             assertEquals(0, hashes.get())
         } finally {

@@ -1,0 +1,22 @@
+material {
+    name : Fensterglas,
+    shadingModel : lit,
+    parameters : [
+        { type : float, name : dunkelheit },
+        { type : float, name : leuchtfeuer },
+        { type : float3, name : glasfarbe }
+    ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float turm = materialParams.leuchtfeuer;
+        float licht = materialParams.dunkelheit;
+        float blick = abs(dot(getWorldNormalVector(), getWorldViewVector()));
+        float innen = 0.55 + 0.45 * blick;
+        material.baseColor = vec4(materialParams.glasfarbe, 1.0);
+        material.roughness = 0.32;
+        material.emissive = vec4(vec3(1.0, 0.54, 0.16) * innen *
+            mix(2.3*licht, 1.4 + 5.0*licht, turm), 0.0);
+    }
+}

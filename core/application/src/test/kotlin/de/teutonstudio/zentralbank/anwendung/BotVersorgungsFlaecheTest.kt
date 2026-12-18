@@ -16,7 +16,7 @@ class BotVersorgungsFlaecheTest {
     private fun start(): SpielZustand {
         val hex=KartenHexagon(radius=4)
         return SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 6,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to 3))),
+            rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 6,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to 3))),
             rundenzähler=1,aktiverSpieler=bot,
             zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=4,id="letzte-versorgung",name="Letzte Versorgung",hexagon=hex,
@@ -69,8 +69,8 @@ class BotVersorgungsFlaecheTest {
         val s=start(); val k=s.karte!!
         val mitImport=s.copy(marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             spieler=s.spieler.map { it.copy(geldkonto=Geld.mark(100),rohstoffe=it.rohstoffe+(Rohstoff.SCHWEROEL to 30)) },
-            karte=k.copy(belegung=k.belegung.copy(ecken=k.belegung.ecken+EckBelegung(KartenEcke(6,0),EckGebaeudeTyp.HAFEN,bot),
-                kanten=(0..2).map { KantenBelegung(KartenKante.zwischen(KartenEcke(it*2,0),KartenEcke((it+1)*2,0))) })))
+            karte=k.copy(belegung=k.belegung.copy(ecken=k.belegung.ecken+EckBelegung(KartenEcke(8,0),EckGebaeudeTyp.HAFEN,bot),
+                kanten=(0..3).map { KantenBelegung(KartenKante.zwischen(KartenEcke(it*2,0),KartenEcke((it+1)*2,0))) })))
         assertTrue(KartenAuswertung.kannAussenhandelBetreiben(mitImport.karte!!,bot))
         assertNotNull(BotBauPlaner(mitImport,mitImport.spieler.first()).bewerten(brenner(nahrung)))
         for(stand in listOf(mitImport.copy(marktpreise=mitImport.marktpreise-Rohstoff.KOHLE),

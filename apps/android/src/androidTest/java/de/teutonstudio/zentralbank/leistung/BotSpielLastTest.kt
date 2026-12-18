@@ -39,7 +39,7 @@ class BotSpielLastTest {
         val spieler = List(7) { index -> Spieler(SpielerId("p$index"), if (index == 0) "Bot" else "Mensch $index",
             steuerung = if (index == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH) }
         fun angebot(id: Long, menge: Int) = HandelsAngebot(HandelsAngebotId(id), spieler[0].id, spieler[1].id,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to menge), geforderterGeldbetrag = Geld.mark(1),
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to menge), geforderterGeldbetrag = Geld.mark(1),
             erstelltInZug = 1, erstelltInRunde = 1)
         val begonnen = CountDownLatch(1)
         val weiter = CountDownLatch(1)
@@ -74,15 +74,15 @@ class BotSpielLastTest {
                 val neu = angebot(100001, 9000)
                 compose.runOnIdle { stand = basis.copy(handelsAngebote = listOf(neu)) }
                 antwortenBereit()
-                compose.onNodeWithText("An Mensch 1: 9000 holz gegen 1,00 ℳ").assertIsDisplayed()
+                compose.onNodeWithText("An Mensch 1: 9000 bretter gegen 1,00 ℳ").assertIsDisplayed()
                 assertEquals(1L, fertigGelesen.count)
                 compose.onNodeWithText("Annehmen").performClick()
                 compose.runOnIdle { assertEquals(listOf(SpielAktion.HandelsangebotAnnehmen(spieler[1].id, neu.id)), antworten) }
                 weiter.countDown()
                 assertTrue(fertigGelesen.await(10, TimeUnit.SECONDS))
                 compose.waitForIdle()
-                compose.onNodeWithText("An Mensch 1: 9000 holz gegen 1,00 ℳ").assertIsDisplayed()
-                compose.onAllNodesWithText("An Mensch 1: 7 holz gegen 1,00 ℳ").assertCountEquals(0)
+                compose.onNodeWithText("An Mensch 1: 9000 bretter gegen 1,00 ℳ").assertIsDisplayed()
+                compose.onAllNodesWithText("An Mensch 1: 7 bretter gegen 1,00 ℳ").assertCountEquals(0)
                 assertEquals(1, gelesen.get())
                 bilder.protokolliere("bot_100000_angebote_worker_pause_snapshotwechsel")
             }
@@ -95,14 +95,14 @@ class BotSpielLastTest {
         check(context.packageName.endsWith(".uitest"))
         val spieler = List(7) { index -> Spieler(SpielerId("p$index"), if (index == 0) "Bot" else "Mensch $index",
             steuerung = if (index == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH,
-            geldkonto = Geld.mark(10000), rohstoffe = mapOf(Rohstoff.HOLZ to 2000000,
+            geldkonto = Geld.mark(10000), rohstoffe = mapOf(Rohstoff.BRETTER to 2000000,
                 Rohstoff.NAHRUNG to if (index == 0) 0 else 10000)) }
         val bot = spieler.first().id
         val hex = KartenHexagon(radius = 3)
         val felder = hex.felder()
         val ecke = felder.first().ecken().first()
         val angebote = List(1000) { index -> HandelsAngebot(HandelsAngebotId(index + 1L), bot,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to index + 1), geforderterGeldbetrag = Geld.mark(1),
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to index + 1), geforderterGeldbetrag = Geld.mark(1),
             erstelltInZug = 1, erstelltInRunde = 1) }
         val anBot = List(30) { index -> HandelsAngebot(HandelsAngebotId(1001L + index), spieler[1].id, bot,
             angeboteneRohstoffe = mapOf(Rohstoff.NAHRUNG to 2), geforderterGeldbetrag = Geld.mark(3),
@@ -134,7 +134,7 @@ class BotSpielLastTest {
         val liste = compose.onNodeWithContentDescription("Handelsangebote der Bots")
         antwortenBereit()
         liste.performScrollToIndex(5999)
-        val letztes = "An Mensch 6: 1000 holz gegen 1,00 ℳ"
+        val letztes = "An Mensch 6: 1000 bretter gegen 1,00 ℳ"
         compose.onNodeWithText(letztes).assertIsDisplayed()
         compose.onNodeWithText("Pausieren").performClick()
         compose.onNodeWithText("Fortsetzen").assertIsDisplayed()
@@ -144,12 +144,12 @@ class BotSpielLastTest {
         compose.runOnIdle {
             assertEquals(spieler[6].id to SpielAktion.HandelsangebotAnnehmen(spieler[6].id, HandelsAngebotId(1000)), antworten.single())
             assertEquals(HandelsAngebotStatus.ANGENOMMEN, sitzung.zustand.handelsAngebote[999].status)
-            assertEquals(2001000, sitzung.zustand.spieler[6].rohstoffe[Rohstoff.HOLZ])
+            assertEquals(2001000, sitzung.zustand.spieler[6].rohstoffe[Rohstoff.BRETTER])
             assertEquals(Geld.mark(9999), sitzung.zustand.spieler[6].geldkonto)
         }
         antwortenBereit()
         liste.performScrollToIndex(5994)
-        val vorletztes = "An Mensch 6: 999 holz gegen 1,00 ℳ"
+        val vorletztes = "An Mensch 6: 999 bretter gegen 1,00 ℳ"
         compose.onNodeWithText(vorletztes).assertIsDisplayed()
         compose.onNode(hasText("Ablehnen") and hasAnyAncestor(hasText(vorletztes))).performClick()
         compose.runOnIdle {
@@ -167,7 +167,7 @@ class BotSpielLastTest {
         compose.onNodeWithText("Fortsetzen").assertIsDisplayed()
         antwortenBereit()
         liste.performScrollToIndex(5988)
-        compose.onNodeWithText("An Mensch 6: 998 holz gegen 1,00 ℳ").assertIsDisplayed()
+        compose.onNodeWithText("An Mensch 6: 998 bretter gegen 1,00 ℳ").assertIsDisplayed()
         compose.onNodeWithText("Fortsetzen").performClick()
         compose.runOnIdle { assertFalse(geladen.botFortschritt.pausiert); status = BotStatus(aktiv = true) }
         val bots = BotKoordinator(geladen)
@@ -206,7 +206,7 @@ class BotSpielLastTest {
             SystemClock.sleep(300)
             assertFalse(bots.schritt())
             assertEquals(revision, geladen.revision)
-            compose.onNodeWithText("An Mensch 6: 998 holz gegen 1,00 ℳ").assertIsDisplayed()
+            compose.onNodeWithText("An Mensch 6: 998 bretter gegen 1,00 ℳ").assertIsDisplayed()
             datei.writeText(Json.encodeToString(geladen.alsGespeichertesSpiel(987654321)))
             val wiederaufgenommen = Json.decodeFromString<GespeichertesSpiel>(datei.readText()).sitzung()
             assertEquals(geladen.zustand, wiederaufgenommen.zustand)
@@ -237,7 +237,7 @@ class BotSpielLastTest {
             steuerung = if (index == 0) SpielerSteuerung.BOT else SpielerSteuerung.MENSCH) }
         val stand = SpielZustand(spieler = spieler, handelsAngebote = List(1000) { index ->
             HandelsAngebot(HandelsAngebotId(index + 1L), spieler[0].id,
-                angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to index + 1), geforderterGeldbetrag = Geld.mark(1),
+                angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to index + 1), geforderterGeldbetrag = Geld.mark(1),
                 erstelltInZug = 1, erstelltInRunde = 1)
         })
         var status by mutableStateOf(BotStatus(meldung = "Lange Meldung zum aktuellen Bot-Fortschritt. ".repeat(40)))
@@ -257,7 +257,7 @@ class BotSpielLastTest {
         val liste = compose.onNodeWithContentDescription("Handelsangebote der Bots")
         antwortenBereit()
         liste.performScrollToIndex(6000)
-        val text = "An Mensch 6: 1000 holz gegen 1,00 ℳ"
+        val text = "An Mensch 6: 1000 bretter gegen 1,00 ℳ"
         compose.onNodeWithText(text).assertIsDisplayed()
         compose.onNodeWithText("Pausieren").performClick()
         compose.onNodeWithText("Fortsetzen").assertIsDisplayed()

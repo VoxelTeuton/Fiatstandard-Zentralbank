@@ -14,7 +14,7 @@ class FeldAnlagenAuswertungTest {
         assertEquals(karte.belegung.felder.map { it.position }, ergebnis.keys.toList())
         val preise = listOf(
             Rohstoff.entries.associateWith { Geld.cent(101L + it.ordinal * 2) },
-            mapOf(Rohstoff.HOLZ to Geld.mark(7), Rohstoff.ZIEGEL to Geld.NULL, Rohstoff.STAHL to Geld.cent(-1)),
+            mapOf(Rohstoff.BRETTER to Geld.mark(7), Rohstoff.ZIEGEL to Geld.NULL, Rohstoff.STAHL to Geld.cent(-1)),
         )
         for (spieler in listOf(anna, bernd)) {
             val staerken = KartenAuswertung.anschlussStaerkenFuerSpieler(karte, spieler, konflikte)
@@ -61,7 +61,7 @@ class FeldAnlagenAuswertungTest {
             .filter { angrenzendeFelder(it).all { feld -> feld in positionen } }
         val ecken = kanten.flatMap { listOf(it.anfang, it.ende) }.distinct()
         val anlagenTypen = listOf(FeldAnlage.Geschaeftsbank, FeldAnlage.Abbaueinheit(Rohstoff.NAHRUNG)) +
-            BauteilTyp.entries.filter { it.produktionsArt == ProduktionsArt.VERARBEITUNG || it in setOf(BauteilTyp.VIEHHOF, BauteilTyp.GESCHAEFTSBANK) }
+            BauteilTyp.entries.filter { it != BauteilTyp.ANGLER && it.produktionsArt == ProduktionsArt.VERARBEITUNG || it in setOf(BauteilTyp.VIEHHOF, BauteilTyp.GESCHAEFTSBANK) }
                 .map { FeldAnlage.Wirtschaftsregion(it) }
         repeat(16) { variante ->
             val gebaeude = ecken.filterIndexed { i, _ -> i < 2 || zufall.nextInt(100) < 20 }
@@ -76,7 +76,7 @@ class FeldAnlagenAuswertungTest {
                     erbautVon = if (i % 2 == 0) anna else bernd) }
             val truppen = kanten.take(8).mapIndexed { i, k -> KriegsEinheitBelegung("p$i", KriegsEinheitTyp.PANZER,
                 if (i % 2 == 0) anna else bernd, ort = KartenOrt.Kante(k)) }
-            val karte = Spielkarte(id = "anlagen", name = "Anlagen", hexagon = hexagon, gelaendefelder = land,
+            val karte = Spielkarte(id = "anlagen", name = "Anlagen", nahrungskette = true, hexagon = hexagon, gelaendefelder = land,
                 belegung = KartenBelegung(ecken = gebaeude, kanten = schienen,
                     felder = land.mapIndexed { i, f -> FeldBelegung(f.position, anlagenTypen[i % anlagenTypen.size], AnlagenZustand.entries[i % 3]) },
                     kriegseinheiten = truppen))

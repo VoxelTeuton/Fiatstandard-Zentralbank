@@ -18,12 +18,14 @@ import de.teutonstudio.zentralbank.MainActivity
 import de.teutonstudio.zentralbank.anwendung.BotKoordinator
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
 import de.teutonstudio.zentralbank.daten.RaumSpielAblage
+import de.teutonstudio.zentralbank.daten.zuordnung.alsSchnellstartSpiel
 import de.teutonstudio.zentralbank.daten.zuordnung.zuSpielZustand
 import de.teutonstudio.zentralbank.datenbank.AppDatabase
 import de.teutonstudio.zentralbank.datenbank.GameViewModel
 import de.teutonstudio.zentralbank.datenbank.ZentralbankSpeicher
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.*
+import de.teutonstudio.zentralbank.testdaten.Kuestenprobe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -33,6 +35,45 @@ import org.junit.Test
 class KoordinatorSpeicherLastTest {
     private lateinit var activity: ActivityScenario<MainActivity>
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+
+    @Test
+    fun pausiertenBotZugNachLadenManuellAbschliessen() {
+        val context = instrumentation.targetContext
+        check(context.packageName.endsWith(".uitest"))
+        val db = AppDatabase.oeffnen(context)
+        val ablage = RaumSpielAblage(db)
+        val basis = Kuestenprobe.start()
+        val start = basis.copy(warenkorb = basis.inflationsWarenkorb, spieler = basis.spieler.map {
+            if (it.id == Kuestenprobe.bruno) it.copy(steuerung = SpielerSteuerung.BOT) else it
+        })
+        val sitzung = SpielSitzung(start)
+        sitzung.planungsAktionAnwenden(Kuestenprobe.angebot).getOrThrow()
+        sitzung.planungsAktionAnwenden(Kuestenprobe.annahme).getOrThrow()
+        BotKoordinator(sitzung).pause(true)
+        val id = runBlocking(Dispatchers.IO) {
+            ZentralbankSpeicher(db).insertSpielSatz(start.alsSchnellstartSpiel().zuSpeicherDaten()).also {
+                ablage.spielSpeichern(sitzung.alsGespeichertesSpiel(it))
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                activity = scenario
+                laden(id)
+                tippe("Zugplan öffnen")
+                tippe("Abschluss prüfen")
+                warte { sichtbar("Zug abschließen?") }
+                tippe("Zug beenden")
+                warte {
+                    val neu = runBlocking(Dispatchers.IO) { ablage.spielLaden(id)!!.sitzung() }
+                    neu.zustand.aktiverSpieler == Kuestenprobe.clara && !neu.botFortschritt.pausiert &&
+                        neu.zustand.handelsbelege.size == 1
+                }
+            }
+        } finally {
+            runBlocking(Dispatchers.IO) { ablage.spielLoeschen(id) }
+            db.close()
+        }
+    }
 
     @Test
     fun grosseHistorieLaesstSichMitBotPauseBeendenUndUeberDieNavigationWiederLaden() {
@@ -55,7 +96,7 @@ class KoordinatorSpeicherLastTest {
                 angebotenerGeldbetrag = Geld.mark(1), geforderteRohstoffe = mapOf(Rohstoff.NAHRUNG to 2),
                 erstelltInZug = 1, erstelltInRunde = basis.rundenzähler) }, naechsteAngebotsNummer = 31)
         val ereignisse = List(50000) { index ->
-            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to (index % 9 + 1)))
+            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to (index % 9 + 1)))
         }
         val sitzung = SpielSitzung(start, ereignisse)
         BotKoordinator(sitzung).pause(true)
@@ -147,6 +188,7 @@ class KoordinatorSpeicherLastTest {
         tippe("Spielstände")
         warte { sichtbar("Spielnummer: $id") }
         tippe("Spielnummer: $id")
+        warte { sichtbar("Im WLAN fortsetzen") }
         tippe("Weiter")
         tippe("Bots")
     }
@@ -183,7 +225,7 @@ class KoordinatorSpeicherLastTest {
         warte { sichtbar(text) }
         var geklickt = false
         mitKnoten { nodes ->
-            val passend = nodes.firstOrNull { passend(it, text) }
+            val passend = nodes.lastOrNull { passend(it, text) }
             val klick = generateSequence(passend) { it.parent }
                 .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
             geklickt = klick?.invoke() == true

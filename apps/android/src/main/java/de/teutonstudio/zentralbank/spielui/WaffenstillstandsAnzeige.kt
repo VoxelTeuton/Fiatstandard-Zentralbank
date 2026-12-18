@@ -32,8 +32,10 @@ internal fun WaffenstillstandsAnzeige(
             Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Text("Diplomatie · ${offene.size} offen", style = MaterialTheme.typography.labelLarge)
             Text("Zugende wartet auf Waffenstillstandsangebote", style = MaterialTheme.typography.titleSmall)
             offene.sortedWith(compareBy({ namen[it.an] ?: it.an.wert }, { namen[it.von] ?: it.von.wert })).forEach { angebot ->
+                androidx.compose.material3.HorizontalDivider()
                 Text("${namen[angebot.von] ?: angebot.von.wert} an ${namen[angebot.an] ?: angebot.an.wert}")
                 Text("Antwort von ${namen[angebot.an] ?: angebot.an.wert} ausstehend", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

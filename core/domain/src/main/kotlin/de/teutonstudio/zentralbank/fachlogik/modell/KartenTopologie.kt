@@ -122,11 +122,16 @@ fun angrenzendeFelder(kante: KartenKante): List<KartenFeld> =
         .toList()
         .sortedMitKartenPosition()
 
-/** Prüft, ob eine Einheit die Kante entsprechend ihrem Gelände benutzen darf. */
+internal fun Spielkarte.istSchienenbruecke(kante: KartenKante): Boolean =
+    belegung.kantenNachPosition[kante]?.zustand == BauwerkZustand.INTAKT &&
+        angrenzendeFelder(kante).none { it in landNachPosition }
+
+/** Jede belegte Schienenkante wird beim Kartenaufbau geprüft. Über Wasser trägt nur eine intakte Brücke. */
 fun Spielkarte.istBefahrbar(
     typ: KriegsEinheitTyp,
     kante: KartenKante,
 ): Boolean {
+    if (typ == KriegsEinheitTyp.PANZER && belegung.kantenNachPosition[kante]?.zustand == BauwerkZustand.INTAKT) return true
     val nachbarnAufKarte = angrenzendeFelder(kante).filter(::enthaeltFeld)
     return when (typ) {
         KriegsEinheitTyp.PANZER -> nachbarnAufKarte.any { feld -> feld in landNachPosition }
@@ -149,6 +154,55 @@ internal fun Spielkarte.benachbarteKartenkanten(start: KartenKante): List<Karten
                 .filter { it != start && (it.anfang == ecke || it.ende == ecke) }
         }
         .distinct().sortedWith(kartenKantenVergleich).toList()
+
+/** Eine Brücke überspannt genau eine Wasser-Wasser-Kante. An beiden Ufern
+ * müssen zwei Landdreiecke eine von der Uferstelle ausgehende Kante teilen. */
+fun KartenKante.istBrueckenkante(
+    aufKarte: (KartenFeld) -> Boolean,
+    istLand: (KartenFeld) -> Boolean,
+): Boolean {
+    val nachbarn = angrenzendeFelder(this)
+    if (nachbarn.size != 2 || nachbarn.any { !aufKarte(it) || istLand(it) }) return false
+    fun hatLandkante(ecke: KartenEcke): Boolean {
+        val ziele = mutableSetOf<KartenEcke>()
+        for (feld in angrenzendeFelder(ecke)) {
+            if (!istLand(feld)) continue
+            for (ziel in feld.ecken()) if (ziel != ecke && !ziele.add(ziel)) return true
+        }
+        return false
+    }
+    return hatLandkante(anfang) && hatLandkante(ende)
+}
+
+internal class SchienenGeometrie(val kanten: Set<KartenKante>, val kueste: Set<KartenKante>)
+
+/** Küstenkanten brauchen zwei Kartenfelder. Ein Kartenrand zählt nicht als Wasser. */
+internal fun schienenKanten(hexagon: KartenHexagon, land: Set<KartenFeld>): SchienenGeometrie {
+    val anzahl = mutableMapOf<KartenKante, Int>()
+    for (feld in land) for (kante in feld.kanten()) {
+        anzahl[kante] = anzahl.getOrDefault(kante, 0) + 1
+    }
+    val kueste = linkedSetOf<KartenEcke>()
+    val ufer = hashSetOf<KartenKante>()
+    val kanten = buildSet {
+        for ((kante, zahl) in anzahl) {
+            if (zahl == 2) add(kante) else {
+                if (angrenzendeFelder(kante).all(hexagon::enthaelt)) {
+                    ufer.add(kante)
+                    add(kante)
+                }
+                kueste.add(kante.anfang)
+                kueste.add(kante.ende)
+            }
+        }
+        for (ecke in kueste) for (ziel in benachbarteEcken(ecke)) {
+            if (ecke >= ziel || ziel !in kueste) continue
+            val kante = KartenKante(ecke, ziel)
+            if (kante !in anzahl && kante.istBrueckenkante(hexagon::enthaelt, land::contains)) add(kante)
+        }
+    }
+    return SchienenGeometrie(kanten, ufer)
+}
 
 /** Kanten, die auf beiden Seiten an ein Wasserfeld innerhalb der Karte grenzen. */
 fun Spielkarte.wasserKanten(): Set<KartenKante> = hexagon.felder()
@@ -184,6 +238,7 @@ internal fun wasserwegGeometrieFuer(hexagon: KartenHexagon, land: List<GelaendeF
 
 private data class WasserwegSchluessel(
     val geometrie: WasserwegGeometrie,
+    val historisch: Boolean,
     val start: KartenEcke,
     val ziel: KartenEcke,
 )
@@ -218,18 +273,20 @@ private fun Spielkarte.wassernetz(): Map<KartenEcke, List<KartenKante>> {
 fun Spielkarte.kuerzesterWasserweg(
     start: KartenEcke,
     ziel: KartenEcke,
-): List<KartenKante>? {
+): List<KartenKante>? = wasserweg(start, ziel, historischeWasserwege)
+
+internal fun Spielkarte.wasserweg(start: KartenEcke, ziel: KartenEcke, historisch: Boolean): List<KartenKante>? {
     if (start == ziel) return emptyList()
-    val schluessel = WasserwegSchluessel(wasserwegGeometrie, start, ziel)
+    val schluessel = WasserwegSchluessel(wasserwegGeometrie, historisch, start, ziel)
     synchronized(wasserwegCache) {
         if (wasserwegCache.containsKey(schluessel)) return wasserwegCache[schluessel]
     }
-    val weg = berechneWasserweg(start, ziel)
+    val weg = berechneWasserweg(start, ziel, historisch)
     synchronized(wasserwegCache) { wasserwegCache[schluessel] = weg }
     return weg
 }
 
-private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke): List<KartenKante>? {
+private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke, historisch: Boolean): List<KartenKante>? {
     val kantenNachEcke = wassernetz()
     val besucht = mutableSetOf(start)
     val offen = ArrayDeque<KartenEcke>()
@@ -237,25 +294,33 @@ private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke): L
     offen.add(start)
     while (offen.isNotEmpty()) {
         val aktuell = offen.removeFirst()
-        kantenNachEcke[aktuell]
-            .orEmpty()
-            .forEach { kante ->
-                val nachbar = if (kante.anfang == aktuell) kante.ende else kante.anfang
-                if (besucht.add(nachbar)) {
-                    vorgaenger[nachbar] = aktuell to kante
-                    if (nachbar == ziel) {
-                        return buildList {
-                            var rueckweg = ziel
-                            while (rueckweg != start) {
-                                val (vorher, schritt) = requireNotNull(vorgaenger[rueckweg])
-                                add(schritt)
-                                rueckweg = vorher
-                            }
-                        }.asReversed()
-                    }
-                    offen.add(nachbar)
+        val ausgaenge = kantenNachEcke[aktuell].orEmpty()
+        // Zwei getrennte Wasserabschnitte mit je zwei Dreiecken an derselben Spitze
+        // erzeugen genau zwei gegenüberliegende Seekanten. Dort darf kein Frachter
+        // von einem Gewässer in das andere springen.
+        if (!historisch && aktuell != start && ausgaenge.size == 2) {
+            val (a, b) = ausgaenge
+            if (a.ende == aktuell && b.anfang == aktuell &&
+                aktuell.x - a.anfang.x == b.ende.x - aktuell.x &&
+                aktuell.y - a.anfang.y == b.ende.y - aktuell.y) continue
+        }
+        ausgaenge.forEach { kante ->
+            val nachbar = if (kante.anfang == aktuell) kante.ende else kante.anfang
+            if (besucht.add(nachbar)) {
+                vorgaenger[nachbar] = aktuell to kante
+                if (nachbar == ziel) {
+                    return buildList {
+                        var rueckweg = ziel
+                        while (rueckweg != start) {
+                            val (vorher, schritt) = requireNotNull(vorgaenger[rueckweg])
+                            add(schritt)
+                            rueckweg = vorher
+                        }
+                    }.asReversed()
                 }
+                offen.add(nachbar)
             }
+        }
     }
     return null
 }

@@ -39,7 +39,7 @@ internal fun SceneScope.WeltkartenNode(
     drehung: State<Quaternion>,
 ) {
     val inhalt = karte?.inhalt
-    val platz = remember(engine, materialLoader) { WeltkartenPlatz() }
+    val platz = remember(engine, materialLoader, drehung) { WeltkartenPlatz() }
     // Ein belegter Platz behält seine Textur, bis die Szene den Platz freigibt.
     if (inhalt == null && !platz.hatTextur) return
 
@@ -83,11 +83,8 @@ internal fun SceneScope.WeltkartenNode(
                 // Die belegten Texel beginnen am unteren Rand der unveränderlichen GPU-Textur.
                 node.updateGeometry(size = Size(x = 1f, y = hoehe), uvScale = UvScale(1f, karte.inhalt.texturHoehe.toFloat() / bitmap.height))
             }
-            val bisher = node.position
-            if (bisher.x != position.x || bisher.y != position.y || bisher.z != position.z) {
-                node.position = position
-            }
-            if (node.scale.x != breite) node.scale = Scale(breite)
+            // Schon das erste Bild nach einer Neubelegung muss zum aktuellen Kamerablick passen.
+            node.transform(position, drehung.value, Scale(breite), smooth = false)
             node.isVisible = true
         }
     }

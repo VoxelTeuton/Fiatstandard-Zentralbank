@@ -76,7 +76,7 @@ def check_solid(mesh, identifier):
 
 source = (ROOT/"core/domain/src/main/kotlin/de/teutonstudio/zentralbank/fachlogik/modell/SpielZustand.kt").read_text()
 body = re.search(r"enum class Rohstoff\s*\{([^}]+)", source).group(1)
-expected_resources = {"ROHSTOFF_"+name for name in re.findall(r"^    ([A-Z][A-Z_]+),", body, re.M)}
+expected_resources = {"ROHSTOFF_"+("WEIZEN" if name == "GETREIDE" else name) for name in re.findall(r"^    ([A-Z][A-Z_]+),", body, re.M)}
 actual_resources = {a["id"] for a in manifest["assets"] if a["category"] == "Rohstoff"}
 assert actual_resources == expected_resources
 bank_varianten = {asset["id"] for asset in manifest["assets"] if asset["category"] == "BankDarstellung"}
@@ -84,7 +84,9 @@ assert bank_varianten == {
     "GESCHAEFTSBANK_EINE_ANLEIHE", "GESCHAEFTSBANK_ZWEI_ANLEIHEN",
     "GESCHAEFTSBANK_VIELE_ANLEIHEN", "ZENTRALBANK",
 }
-assert len(manifest["assets"]) == 34 + len(expected_resources) + len(bank_varianten)
+assert len(manifest["assets"]) == 39 + len(expected_resources) + len(bank_varianten)
+positions = {tuple(round(v, 2) for v in bpy.data.objects[a["id"]].location) for a in manifest["assets"]}
+assert len(positions) == len(manifest["assets"]), "Mehrere Katalogmodelle am selben Platz"
 for asset in manifest["assets"]:
     identifier = asset["id"]
     obj = bpy.data.objects[identifier]

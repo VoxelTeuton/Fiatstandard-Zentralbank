@@ -23,7 +23,7 @@ object ZustandsInvarianten {
         }
         val bekannteSpieler = spielerIds.toSet()
         require(zustand.spieler.all { spieler ->
-            spieler.rohstoffe.values.all { menge -> menge >= 0 } &&
+            (zustand.entwurf?.spieler == spieler.id || spieler.rohstoffe.values.all { menge -> menge >= 0 }) &&
                 spieler.bauteile.values.all { menge -> menge >= 0 }
         }) {
             "Rohstoff- und Bauteilbestände dürfen nicht negativ sein."
@@ -55,6 +55,7 @@ object ZustandsInvarianten {
         require(zustand.konflikte.all { konflikt ->
             konflikt.teilnehmer.all { it in bekannteSpieler } &&
                 konflikt.teilnehmer.none { it in zustand.ausgeschiedeneSpieler } &&
+                konflikt.sperren.all { it.spieler in bekannteSpieler && it.freiAb > 0 } &&
                 konflikt.waffenstillstaende.all { paar ->
                     paar.erster in konflikt.teilnehmer && paar.zweiter in konflikt.teilnehmer &&
                         konflikt.aufVerschiedenenSeiten(paar.erster, paar.zweiter)
@@ -66,6 +67,13 @@ object ZustandsInvarianten {
         require(zustand.friedensvertraege.map { it.id }.distinct().size ==
             zustand.friedensvertraege.size
         ) { "Friedensvertrag-IDs müssen eindeutig sein." }
+        require(zustand.kriegsurkunden.distinctBy { it.vertrag.id }.size == zustand.kriegsurkunden.size &&
+            zustand.kriegsurkunden.all { u ->
+                u.fassung > 0 && u.vertrag.beteiligteSpieler.all { it in bekannteSpieler } &&
+                    u.unterschriften.keys.all { it in u.vertrag.beteiligteSpieler } &&
+                    u.siege.all { it.krieg == u.vertrag.krieg && it.dauer > 0 } &&
+                    (!u.offen || u.siege.isNotEmpty())
+            }) { "Kriegsurkunde mit doppelter ID, ungültigen Beteiligten oder Siegesdaten." }
         require(zustand.belagerungen.map { it.standort }.distinct().size ==
             zustand.belagerungen.size
         ) { "Je Verwaltungsstandort darf höchstens eine Belagerung laufen." }
@@ -180,9 +188,12 @@ object ZustandsInvarianten {
         require(alleBestandsIds.all { it in zustand.anleihen }) {
             "Ein Anleihebestand verweist auf eine unbekannte Anleihe."
         }
-        require(zustand.anleiheBankstandorte.keys.all { it in zustand.bankAnleihen } &&
-            zustand.anleiheBankstandorte.values.toSet().size == zustand.anleiheBankstandorte.size) {
-            "Ein Geschäftsbankplatz darf höchstens einer Bankanleihe zugeordnet sein."
+        require(zustand.anleiheBankstandorte.keys.all { it in zustand.bankAnleihen }) {
+            "Nur bankgehaltene Anleihen dürfen einem Geschäftsbankstandort zugeordnet sein."
+        }
+        // Bei Belagerung darf der Bestand den aktuellen Bonus übersteigen.
+        require(zustand.anleiheBankstandorte.values.groupingBy { it }.eachCount().values.all { it <= 3 }) {
+            "Eine Geschäftsbank kann höchstens drei Anleihen halten."
         }
         require(alleBestandsIds.size == alleBestandsIds.toSet().size) {
             "Jede Anleihe darf höchstens einen Gläubiger besitzen."
@@ -211,7 +222,7 @@ object ZustandsInvarianten {
             require(angebot.anbieter in bekannteSpieler &&
                 (angebot.empfaenger == null || angebot.empfaenger in bekannteSpieler)
             ) { "Ein Anleihenangebot verweist auf einen unbekannten Spieler." }
-            require(angebot.anleihe in zustand.anleihen) {
+            require(angebot.status != HandelsAngebotStatus.OFFEN || angebot.anleihe in zustand.anleihen) {
                 "Ein Anleihenangebot verweist auf eine unbekannte Anleihe."
             }
             require(angebot.preis >= Geld.NULL) { "Ein Angebotspreis darf nicht negativ sein." }

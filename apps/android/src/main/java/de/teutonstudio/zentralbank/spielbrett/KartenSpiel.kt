@@ -1,6 +1,13 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.planung.geplanteBewegung
+import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss
+import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import androidx.activity.compose.BackHandler
+import de.teutonstudio.zentralbank.spielui.SpielUiReferenz
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.LinearProgressIndicator
@@ -15,23 +22,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -53,7 +54,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.ereignis.KartenAenderungsGrund
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
@@ -77,7 +77,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
-import de.teutonstudio.zentralbank.fachlogik.modell.kuerzesterWasserweg
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.SpielRegelwerk
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.bauteilIconPfadOderNull
 import kotlinx.serialization.json.Json
@@ -127,6 +126,10 @@ internal enum class SpielKartenWerkzeug(
     GESCHAEFTSBANK("Geschäftsbank", KartenZielModus.FELD, BauteilTyp.GESCHAEFTSBANK),
     VIEHHOF("Viehhof", KartenZielModus.FELD, BauteilTyp.VIEHHOF),
     ANGLER("Fischer", KartenZielModus.FELD, BauteilTyp.ANGLER),
+    METZGER("Metzger", KartenZielModus.FELD, BauteilTyp.METZGER),
+    ACKERBAU("Ackerbau", KartenZielModus.FELD, BauteilTyp.ACKERBAU),
+    WINDMUEHLE("Windmühle", KartenZielModus.FELD, BauteilTyp.WINDMUEHLE),
+    BAECKER("Bäcker", KartenZielModus.FELD, BauteilTyp.BAECKER),
     ZIEGELBRENNER(
         "Ziegelbrenner",
         KartenZielModus.FELD,
@@ -134,6 +137,7 @@ internal enum class SpielKartenWerkzeug(
     ),
     LEHMINE("Lehmmine", KartenZielModus.FELD, BauteilTyp.LEHMINE),
     FOERSTER("Förster", KartenZielModus.FELD, BauteilTyp.FOERSTER),
+    SCHREINER("Schreiner", KartenZielModus.FELD, BauteilTyp.SCHREINER),
     BOHRTURM("Bohrturm", KartenZielModus.FELD, BauteilTyp.BOHRTURM),
     RAFFINERIE("Raffinerie", KartenZielModus.FELD, BauteilTyp.RAFFINERIE),
     SYNTHETIK_RAFFINERIE(
@@ -152,7 +156,7 @@ internal enum class SpielKartenWerkzeug(
 
 private val planbareWerkzeuge: List<SpielKartenWerkzeug> =
     SpielKartenWerkzeug.entries.filter { eintrag ->
-        (eintrag.startBauteil != null || eintrag.startKriegsEinheit != null) &&
+        eintrag.startBauteil != null &&
             eintrag != SpielKartenWerkzeug.HAUPTBAHNHOF
     }
 
@@ -186,22 +190,7 @@ internal fun direkteKartenAuswahlAktiv(
         planungsmodus || !kompakteZentrale || bauteilVorgewaehlt ||
         seewegWirdBearbeitet || truppenWerdenBewegt
 
-private val SpielKartenWerkzeug.planungsKosten: Map<Rohstoff, Int>?
-    get() = when {
-        this == SpielKartenWerkzeug.FRACHTER_BAUEN -> BauteilTyp.FRACHTSCHIFF.kosten
-        startBauteil != null -> startBauteil.kosten
-        startKriegsEinheit != null -> emptyMap()
-        else -> null
-    }
-
 private val KompakteKopfleistenHoehe = 146.dp
-
-private data class GeplanterBauauftrag(
-    val werkzeug: SpielKartenWerkzeug,
-    override val kosten: Map<Rohstoff, Int>,
-    val ziel: KartenOrt,
-    override val ereignis: SpielEreignis,
-) : BauplanAuftrag
 
 @Composable
 fun KartenSpielBildschirm(
@@ -214,8 +203,8 @@ fun KartenSpielBildschirm(
     vorgewaehltesBauteil: BauteilTyp? = null,
     beiBauauftragBeendet: () -> Unit = {},
     beiBauAusFinanzmitteln: ((SpielEreignis, Map<Rohstoff, Int>) -> Boolean)? = null,
-    beiBauplanAusLager: ((List<SpielEreignis>) -> Boolean)? = null,
-    beiBauplanAusFinanzmitteln: ((List<SpielEreignis>, Map<Rohstoff, Int>) -> Boolean)? = null,
+    beiBauplanAusLager: ((List<List<SpielEreignis>>) -> Boolean)? = null,
+    beiBauplanAusFinanzmitteln: ((List<List<SpielEreignis>>, Map<Rohstoff, Int>) -> Boolean)? = null,
     vorgewaehltesWerkzeug: String? = null,
     entwurfErsterOrt: String? = null,
     entwurfZielOrt: String? = null,
@@ -233,6 +222,9 @@ fun KartenSpielBildschirm(
     startleisteOffen: Boolean = true,
     startaufstellungFehler: String? = null,
     beiBeschaffung: ((Rohstoff, Int) -> Unit)? = null,
+    bauhandel: Bauhandel? = null,
+    geplanteBewegungen: List<GeplanteBewegung> = emptyList(),
+    bau: Bauzustand = remember(zustand.aktiverSpieler, zustand.zugStatus?.zugId, zustand.zugStatus?.phase) { Bauzustand() },
 ) {
     val karte = zustand.karte
     if (karte == null) {
@@ -273,10 +265,11 @@ fun KartenSpielBildschirm(
         spielerAnzahl = zustand.spieler.size.coerceAtLeast(1),
     )
     val himmel = HimmelsDarstellung.fuerSpielzug(zeitfenster)
-    val betrachtungsStatus = rememberBetrachtungsTransformationsStatus()
+    val betrachtungsStatus = LocalPartieKamera.current ?: rememberBetrachtungsTransformationsStatus()
     val nachtAnsicht = rememberBetrachtungsTransformationsStatus()
-    if (nachtFortschritt != null) {
-        val nacht = nachtFortschritt.value
+    val nachtFlug = nachtFortschritt?.takeUnless { betrachtungsStatus.istDraufsicht }
+    if (nachtFlug != null) {
+        val nacht = nachtFlug.value
         val blick = betrachtungsStatus.transformation
         val uebergang = (minOf(nacht, 1f - nacht) * 5f).coerceIn(0f, 1f)
         SideEffect {
@@ -310,7 +303,9 @@ fun KartenSpielBildschirm(
     val freieWirtschaft = if (rundeNull) startbestandZustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(aktiverSpieler, 0) else 0
     val rundeNullWerkzeuge = SpielKartenWerkzeug.entries.filter { eintrag ->
         val bauteil = eintrag.startBauteil
-        bauteil != null && bauteil != BauteilTyp.LAGER && (rundeNullRestbestand.getOrDefault(bauteil, 0) > 0 ||
+        bauteil != null && bauteil != BauteilTyp.LAGER &&
+            (!bauteil.benoetigtNahrungskette || startbestandZustand.karte?.nahrungskette == true) &&
+            (rundeNullRestbestand.getOrDefault(bauteil, 0) > 0 ||
             (freieWirtschaft > 0 && bauteil.art == BauteilArt.WIRTSCHAFTSREGION))
     }
     var werkzeug by remember(
@@ -346,28 +341,20 @@ fun KartenSpielBildschirm(
     var ausgewaehlteTruppenIds by remember { mutableStateOf(emptyList<String>()) }
     var werkzeugVorTruppenbewegung by remember { mutableStateOf<SpielKartenWerkzeug?>(null) }
     var werkzeugVorHoverAufwertung by remember { mutableStateOf<SpielKartenWerkzeug?>(null) }
-    var planungsmodus by remember(zustand.spielabschnitt, aktiverSpieler) {
-        mutableStateOf(false)
-    }
-    var planungsOrt by remember(planungsmodus) { mutableStateOf<KartenOrt?>(null) }
-    var bauauswahlOffen by remember(planungsOrt) { mutableStateOf(false) }
-    var geplanteBauten by remember(zustand.spielabschnitt, aktiverSpieler) {
-        mutableStateOf(emptyList<GeplanterBauauftrag>())
-    }
-    var planungsFehler by remember(zustand.spielabschnitt, aktiverSpieler) {
-        mutableStateOf<String?>(null)
-    }
+    val planungsmodus = bau.offen && !rundeNull && zustand.ergebnis == null
+    val geplanteBauten = bau.auftraege
+    val kartenleiste = LocalKartenleiste.current
+    val militaerAnsicht = kartenleiste?.steuerung?.ansicht == KartenAnsicht.MILITAERISCH
+    val einheitenAktiv = militaerAnsicht && !planungsmodus && !rundeNull &&
+        zustand.zugStatus?.phase in listOf(ZugPhase.Zug, ZugPhase.Epizug) && zustand.ergebnis == null
+    var einheit by remember(einheitenAktiv) { mutableStateOf<SpielKartenWerkzeug?>(null) }
 
     val bauplanQuelle = BauplanQuelle(zustand, geplanteBauten)
     val bauplanPruefung = rememberBauplanPruefung(bauplanQuelle)
     val bauplanAktuell = bauplanPruefung?.istAktuell(bauplanQuelle) == true
     val planungsErgebnis = bauplanPruefung?.projektion ?: Result.success(zustand)
     val planungsZustand = planungsErgebnis.getOrElse { zustand }
-    val geplanteRohstoffkosten = bauplanPruefung?.kosten.orEmpty()
-    val fehlendePlanRohstoffe = bauplanPruefung?.fehlende.orEmpty()
-    val lagerPruefung = bauplanPruefung?.lager
-    val finanziertePlanPruefung = bauplanPruefung?.finanziert
-
+    val aktuell = bauplanPruefung?.takeIf { bauplanAktuell }
     val angezeigteKarte = when {
         rundeNull -> startbestandZustand.karte ?: karte
         planungsmodus -> planungsZustand.karte ?: karte
@@ -384,10 +371,18 @@ fun KartenSpielBildschirm(
     val modellQuelle = KartenModellQuelle(angezeigteKarte, zustand.spieler.map { it.id },
         if (planungsmodus) null else ausgewaehltesZiel ?: seewegStart ?: truppenStart,
         hervorgehobeneRoute, zustand.konflikte,
-        bankZinsenJeAnleihe, festeBankBestaende)
+        bankZinsenJeAnleihe, festeBankBestaende,
+        zustand.spieler.mapNotNull { s -> s.farbe?.let { s.id to it } }.toMap())
+    val militaer = remember(SpielUiReferenz(angezeigteKarte), zustand.konflikte, zustand.belagerungen, zustand.rundenzähler,
+        zustand.letzteLandschlachten, zustand.spieler.map { it.id to it.farbe }, zustand.zugStatus?.prozug?.oelabholungen) {
+        MilitaerLage.lokal(zustand, angezeigteKarte)
+    }
     val vorbereitet by rememberKartenSpielModell(modellQuelle)
     val brettModell = vorbereitet?.modell
     val kartenDatenAktuell = (!planungsmodus || bauplanAktuell) && vorbereitet?.eingabenAktuell(modellQuelle) == true
+    val bauAktiv = planungsmodus && kartenDatenAktuell && szeneAktiv && nachtFortschritt == null
+    val pruefung = pruefeBauort(aktuell?.projektion?.getOrNull()?.takeIf { bauAktiv && !bau.details }, bau)
+    val ebene = if (planungsmodus) BauEbene(bau, pruefung, bauAktiv, spielrandFreiraum) else null
     LaunchedEffect(vorbereitet) {
         if (vorbereitet?.neuBerechnet == true) Spielbrett3DInstrumentierung.modellErzeugt()
     }
@@ -399,67 +394,14 @@ fun KartenSpielBildschirm(
         werkzeugVorTruppenbewegung = null
     }
 
-    val setzePlanungsmodus: (Boolean) -> Unit = { aktiv ->
-        beendeTruppenbewegung()
-        planungsmodus = aktiv && zustand.spielabschnitt == Spielabschnitt.REGULAER
-        ausgewaehltesZiel = null
-        seewegStart = null
-        seewegBearbeitungId = null
-        planungsFehler = null
-        bauauswahlOffen = false
-        if (!planungsmodus) {
-            geplanteBauten = emptyList()
+    LaunchedEffect(planungsmodus) {
+        if (planungsmodus) {
+            beendeTruppenbewegung()
+            ausgewaehltesZiel = null
+            seewegStart = null
+            seewegBearbeitungId = null
+            werkzeugVorHoverAufwertung = null
         }
-    }
-
-    val bauwerkPlanen: (SpielKartenWerkzeug, KartenOrt, KartenOrt.Ecke?) -> Boolean = planen@ { typ, ziel, hafen ->
-        val ereignis = runCatching {
-            typ.erstelleEreignis(
-                zustand = planungsZustand,
-                ziel = ziel,
-                seewegStart = hafen,
-                seewegBearbeitungId = null,
-                truppenStart = null,
-                truppenIds = emptyList(),
-            )
-        }.getOrElse { fehler ->
-            planungsFehler = fehler.message ?: "Das Vorhaben konnte nicht erstellt werden."
-            return@planen false
-        }
-        val kosten = when (ereignis) {
-            is SpielEreignis.EckGebaeudeAufgewertet -> when (ereignis.zu) {
-                EckGebaeudeTyp.GROSSBAHNHOF -> BauteilTyp.GROSSBAHNHOF.kosten
-                EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN.kosten
-                else -> null
-            }
-            is SpielEreignis.SeewegEingerichtet -> if (planungsZustand.mk3) emptyMap() else typ.planungsKosten
-            is SpielEreignis.EckGebaeudeGebaut -> BauteilTyp.valueOf(ereignis.typ.name).kosten
-            else -> typ.planungsKosten
-        } ?: run {
-            planungsFehler = "Für dieses Vorhaben ist kein Rohstoffbedarf definiert."
-            return@planen false
-        }
-        val pruefzustand = planungsZustand.mitZusaetzlichenRohstoffen(
-            fehlendeBauRohstoffe(planungsZustand, kosten),
-        )
-        SpielRegelwerk.wendeAn(pruefzustand, ereignis).fold(
-            onSuccess = {
-                geplanteBauten = geplanteBauten + GeplanterBauauftrag(
-                    werkzeug = typ,
-                    kosten = kosten,
-                    ziel = ziel,
-                    ereignis = ereignis,
-                )
-                planungsFehler = null
-                planungsOrt = null
-                seewegStart = null
-                true
-            },
-            onFailure = { fehler ->
-                planungsFehler = fehler.message ?: "Das Vorhaben kann dort nicht geplant werden."
-                false
-            },
-        )
     }
 
     LaunchedEffect(
@@ -477,7 +419,7 @@ fun KartenSpielBildschirm(
                 SpielKartenWerkzeug.entries.firstOrNull { eintrag -> eintrag.startBauteil == bauteil }
             }
         externesWerkzeug?.let {
-            setzePlanungsmodus(false)
+            bau.minimieren()
             werkzeug = it
             werkzeugVorHoverAufwertung = null
             ausgewaehltesZiel = entwurfOrt(entwurfZielOrt)
@@ -498,7 +440,7 @@ fun KartenSpielBildschirm(
     }
 
     LaunchedEffect(rundeNull, ausgewaehltesZiel, seewegStart, truppenStart, ausgewaehlteTruppenIds) {
-        if (rundeNull || planungsmodus) return@LaunchedEffect
+        if (rundeNull || planungsmodus || einheit != null) return@LaunchedEffect
         beiKartenTeilzustandAenderung(
             (seewegStart ?: truppenStart).alsEntwurfText(),
             ausgewaehltesZiel.alsEntwurfText(),
@@ -508,12 +450,16 @@ fun KartenSpielBildschirm(
 
     val aufwertungAusHover: (KartenEcke) -> Unit = aufwerten@ { ecke ->
         val ort = KartenOrt.Ecke(ecke)
-        if (planungsmodus) {
-            bauwerkPlanen(SpielKartenWerkzeug.AUFWERTEN, ort, null)
+        val ausbau = when (angezeigteKarte.belegung.eckenNachPosition[ecke]?.typ) {
+            EckGebaeudeTyp.BAHNHOF -> BauteilTyp.GROSSBAHNHOF
+            EckGebaeudeTyp.HAFEN -> BauteilTyp.GROSSHAFEN
+            else -> return@aufwerten
+        }
+        if (planungsmodus || kompakteZentrale && !rundeNull && beiBauplanAusLager != null) {
+            bau.oeffnen(ausbau)
+            bau.tippen(ort)
             return@aufwerten
         }
-        val bisher = zustand.karte?.belegung?.eckenNachPosition?.get(ecke) ?: return@aufwerten
-        if (bisher.typ != EckGebaeudeTyp.BAHNHOF && bisher.typ != EckGebaeudeTyp.HAFEN) return@aufwerten
         werkzeugVorHoverAufwertung = werkzeug
         werkzeug = SpielKartenWerkzeug.AUFWERTEN
         ausgewaehltesZiel = ort
@@ -522,22 +468,24 @@ fun KartenSpielBildschirm(
         werkzeugVorHoverAufwertung?.let { vorher -> werkzeug = vorher }
         werkzeugVorHoverAufwertung = null
     }
-    val aktionsZiel = ausgewaehltesZiel.takeIf { !rundeNull && nachtFortschritt == null && szeneAktiv && zustand.ergebnis == null }
+    val aktionsZiel = ausgewaehltesZiel.takeIf { !planungsmodus && !rundeNull && nachtFortschritt == null && szeneAktiv && zustand.ergebnis == null }
     val aktionsPruefung = if (aktionsZiel != null) rememberKartenAktionsPruefung(
         KartenAktionsQuelle(zustand, werkzeug, aktionsZiel,
             seewegStart, seewegBearbeitungId, truppenStart, ausgewaehlteTruppenIds),
     ) else null
-    val baukostenVorschau = remember(planungsmodus, geplanteBauten, aktionsZiel, aktionsPruefung) {
+    val bewegungen = remember(geplanteBewegungen, aktionsPruefung) {
+        val entwurf = aktionsPruefung?.lager?.getOrNull()?.let { zustand.geplanteBewegung(it) }
+        if (entwurf == null) geplanteBewegungen else geplanteBewegungen + entwurf
+    }
+    val baukostenVorschau = remember(aktionsZiel, aktionsPruefung) {
         buildMap {
-            if (planungsmodus) geplanteBauten.groupBy(GeplanterBauauftrag::ziel).forEach { (ort, auftraege) ->
-                put(ort, summiereRohstoffKosten(auftraege.map(GeplanterBauauftrag::kosten)))
-            }
             if (aktionsZiel != null && aktionsPruefung?.bauteil != null) {
                 put(aktionsZiel, aktionsPruefung.bauteil.kosten)
             }
         }
     }
     val aktionSchliesst: () -> Unit = {
+        einheit = null
         ausgewaehltesZiel = null
         seewegStart = null
         seewegBearbeitungId = null
@@ -600,12 +548,12 @@ fun KartenSpielBildschirm(
                         selected = planungsmodus,
                         enabled = zustand.spielabschnitt == Spielabschnitt.REGULAER &&
                             vorgewaehltesBauteil == null,
-                        onClick = { setzePlanungsmodus(true) },
+                        onClick = { bau.oeffnen() },
                         label = { Text("Planen") },
                     )
                     FilterChip(
                         selected = !planungsmodus,
-                        onClick = { setzePlanungsmodus(false) },
+                        onClick = { bau.minimieren() },
                         label = { Text("Spielen") },
                     )
                 }
@@ -615,16 +563,9 @@ fun KartenSpielBildschirm(
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val breiteAnsicht = maxWidth >= 840.dp
             var auswahlOffen by rememberSaveable(aktiverSpieler.wert) { mutableStateOf(true) }
-            var unten by rememberSaveable { mutableStateOf(false) }
-            val wahl = kompakteZentrale && maxWidth >= 720.dp && maxHeight >= 500.dp
-            val startUnten = maxWidth < 540.dp && maxHeight >= 500.dp
-            val planAmUnterenRand = kompakteZentrale && planungsmodus && (startUnten || wahl && unten)
+            val startUnten = maxWidth <= maxHeight
             val startBreite = minOf(320.dp, maxWidth * .46f)
-            val planHoehe = maxHeight * 0.44f
-            val planBreite = if (kompakteZentrale && !planAmUnterenRand) minOf(340.dp, maxWidth * 0.45f) else 340.dp
             val planRandUnten = spielrandFreiraum.calculateBottomPadding() + 8.dp
-            val warenkorbEingebettet = !kompakteZentrale &&
-                planungsmodus && maxWidth >= 1180.dp
             val werkzeugleiste: @Composable (Modifier) -> Unit = { leistenModifier ->
                 if (rundeNull) StartbauLeiste(
                     offen = auswahlOffen,
@@ -640,7 +581,7 @@ fun KartenSpielBildschirm(
                     bestaetigenAktiv = startaufstellungFertig && nachtFortschritt == null &&
                         szeneAktiv && startaufstellungAktiv && beiBauplanAusLager != null,
                     beiBestaetigen = {
-                        if (beiBauplanAusLager?.invoke(startaufstellung.platzierungen.map { it.ereignis }) == true) {
+                        if (beiBauplanAusLager?.invoke(startaufstellung.platzierungen.map { listOf(it.ereignis) }) == true) {
                             startaufstellung = Startaufstellung(zustand)
                             beiBauauftragBeendet()
                         }
@@ -648,7 +589,7 @@ fun KartenSpielBildschirm(
                 ) else SpielWerkzeugleiste(
                     modifier = leistenModifier,
                     werkzeug = werkzeug,
-                    militaerAktiv = zustand.zugStatus?.phase == ZugPhase.Epizug,
+                    militaerAktiv = einheitenAktiv,
                     beiWerkzeug = { neu ->
                         beendeTruppenbewegung()
                         werkzeug = neu
@@ -661,71 +602,8 @@ fun KartenSpielBildschirm(
                     beiWiederholen = beiWiederholen,
                 )
             }
-            val warenkorb: @Composable (Modifier) -> Unit = { warenkorbModifier ->
-                BauwerkWarenkorb(
-                    modifier = warenkorbModifier,
-                    bauort = planungsOrt,
-                    vorschau = planungsErgebnis.getOrNull()?.takeIf { bauplanAktuell },
-                    positionWechseln = if (wahl) ({ unten = !unten }) else null,
-                    unten = planAmUnterenRand,
-                    zweiterHafenGesucht = seewegStart != null,
-                    bauauswahlAktiv = kartenDatenAktuell,
-                    beiBauauswahl = {
-                        planungsFehler = null
-                        bauauswahlOffen = true
-                    },
-                    beiHafenAuswahlAbbrechen = {
-                        seewegStart = null
-                        planungsFehler = null
-                    },
-                    geplanteBauten = geplanteBauten,
-                    marktpreise = zustand.marktpreise,
-                    rohstoffkosten = geplanteRohstoffkosten,
-                    fehlendeRohstoffe = fehlendePlanRohstoffe,
-                    beiBeschaffung = beiBeschaffung,
-                    wirdGeprueft = !bauplanAktuell,
-                    fehlermeldung = planungsFehler
-                        ?: planungsErgebnis.exceptionOrNull()?.message,
-                    lagerBauMoeglich = kartenDatenAktuell && geplanteBauten.isNotEmpty() && lagerPruefung?.isSuccess == true,
-                    finanzierterBauMoeglich = kartenDatenAktuell && geplanteBauten.isNotEmpty() &&
-                        finanziertePlanPruefung?.isSuccess == true,
-                    beiEntfernen = { index ->
-                        val gekuerzt = geplanteBauten.filterIndexed { aktuellerIndex, _ ->
-                            aktuellerIndex != index
-                        }
-                        projiziereBauplan(zustand, gekuerzt).fold(
-                            onSuccess = {
-                                geplanteBauten = gekuerzt
-                                planungsFehler = null
-                                seewegStart = null
-                                seewegBearbeitungId = null
-                            },
-                            onFailure = { fehler ->
-                                planungsFehler = fehler.message
-                                    ?: "Der Bauauftrag wird von späteren Planungen benötigt."
-                            },
-                        )
-                    },
-                    beiAusLagerBauen = {
-                        val gebaut = kartenDatenAktuell && beiBauplanAusLager?.invoke(
-                            geplanteBauten.map { auftrag -> auftrag.ereignis },
-                        ) == true
-                        if (gebaut) setzePlanungsmodus(false)
-                    },
-                    beiAusFinanzmittelnBauen = {
-                        val gebaut = kartenDatenAktuell && beiBauplanAusFinanzmitteln?.invoke(
-                            geplanteBauten.map { auftrag -> auftrag.ereignis },
-                            fehlendePlanRohstoffe,
-                        ) == true
-                        if (gebaut) setzePlanungsmodus(false)
-                    },
-                    lagerAktionVorhanden = beiBauplanAusLager != null,
-                    finanzAktionVorhanden = beiBauplanAusFinanzmitteln != null,
-                    beiSchliessen = { setzePlanungsmodus(false) },
-                )
-            }
             val brett: @Composable (Modifier) -> Unit = { brettModifier ->
-                val epizugAktiv = zustand.zugStatus?.phase == ZugPhase.Epizug
+                val epizugAktiv = zustand.zugStatus?.phase in listOf(ZugPhase.Zug, ZugPhase.Epizug)
                 val berechtigungen = rememberKartenDetailBerechtigungen(angezeigteKarte.belegung,
                     aktiverSpieler, planungsmodus, epizugAktiv, ausgewaehlteTruppenIds.isNotEmpty())
                 val aufwertbareEcken = berechtigungen.aufwertbareEcken
@@ -735,17 +613,21 @@ fun KartenSpielBildschirm(
                     spielabschnitt = zustand.spielabschnitt,
                     kompakteZentrale = kompakteZentrale,
                     planungsmodus = planungsmodus,
-                    bauteilVorgewaehlt = vorgewaehltesBauteil != null,
+                    bauteilVorgewaehlt = vorgewaehltesBauteil != null || einheit != null,
                     seewegWirdBearbeitet = seewegBearbeitungId != null,
                     truppenWerdenBewegt = ausgewaehlteTruppenIds.isNotEmpty(),
                 )
-                val offshoreBrett = remember(brettModell, wirtschaft?.bohrinseln,
-                    wirtschaft?.handelswege) {
-                    brettModell?.mitOffshore(wirtschaft)
+                val inseln = if (planungsmodus) planungsZustand.bohrinseln else zustand.bohrinseln
+                val offshoreBrett = remember(brettModell, inseln, wirtschaft?.handelswege) {
+                    brettModell?.mitOffshore(wirtschaft, inseln)
                 }
                 Box(modifier = brettModifier) {
                     if (offshoreBrett != null) Spielbrett3D(
                         modell = offshoreBrett,
+                        spielernamen = zustand.spieler.associate { it.id.wert to it.name },
+                        letzterZug = aktiverSpielerIndex == zustand.spieler.lastIndex,
+                        militaer = militaer.takeIf { kartenDatenAktuell },
+                        geplanteBewegungen = bewegungen,
                         wirtschaft = wirtschaft.takeUnless { direkteAuswahlAktiv },
                         wirtschaftsSpieler = aktiverSpieler,
                         wirtschaftsAktionen = wirtschaftsAktionen,
@@ -756,19 +638,21 @@ fun KartenSpielBildschirm(
                         zeigeAnsichtsmodi = true,
                         vorgemerkteBaukosten = baukostenVorschau,
                         beiAnleihenregisterOeffnen = beiAnleihenregisterOeffnen.takeUnless { direkteAuswahlAktiv },
+                        beiBankOeffnen = if (zustand.bankUndOffshoreRegelnAktiv && !direkteAuswahlAktiv)
+                            rememberBankauswahl(zustand, beiAnleihenregisterOeffnen, zustand::bankdetails) else null,
                         modifier = Modifier.fillMaxSize(),
-                        betrachtungsStatus = if (nachtFortschritt == null) betrachtungsStatus else nachtAnsicht,
+                        betrachtungsStatus = if (nachtFlug == null) betrachtungsStatus else nachtAnsicht,
                         himmel = nachtFortschritt?.value?.let { HimmelsDarstellung.fuerNachtFortschritt(it) } ?: himmel,
                         eingabeAktiv = nachtFortschritt == null && zustand.ergebnis == null &&
                             (!rundeNull || startaufstellungAktiv),
                         szeneAktiv = szeneAktiv,
+                        kameraRandUnten = if (kompakteZentrale) spielrandFreiraum.calculateBottomPadding() else 56.dp,
                         bauwerkInfoFreiraum = if (kompakteZentrale) {
                             PaddingValues(
                                 start = seitenleistenFreiraum,
                                 top = kopfleistenFreiraum,
                                 end = 0.dp,
                                 bottom = spielrandFreiraum.calculateBottomPadding() + when {
-                                    planAmUnterenRand -> 8.dp
                                     planungsmodus || vorgewaehltesBauteil != null -> 56.dp
                                     else -> 0.dp
                                 },
@@ -786,7 +670,6 @@ fun KartenSpielBildschirm(
                             seewegBearbeitungId = id
                             seewegStart = null
                             ausgewaehltesZiel = null
-                            planungsFehler = null
                         },
                         beiAktivemSeeweg = { id -> if (kartenDatenAktuell) aktiverSeewegId = id },
                         beiTruppenBewegen = truppen@ { ids ->
@@ -802,19 +685,9 @@ fun KartenSpielBildschirm(
                         beiBauwerkBeruehrt = if (rundeNull && startleisteOffen) {
                             { ort -> kartenDatenAktuell && startbauEntfernen(ort) }
                         } else null,
-                        gewaehlterPlanungsOrt = planungsOrt.takeIf { planungsmodus },
+                        bauEbene = ebene,
                         beiPlanungsOrt = if (planungsmodus) { ort ->
-                            if (kartenDatenAktuell) {
-                                val hafen = seewegStart
-                                if (hafen == null) {
-                                    planungsOrt = ort
-                                    planungsFehler = null
-                                } else if (ort is KartenOrt.Ecke && ort != hafen) {
-                                    bauwerkPlanen(SpielKartenWerkzeug.FRACHTSCHIFF, ort, hafen)
-                                } else {
-                                    planungsFehler = "Wähle die Ecke eines anderen Hafens."
-                                }
-                            }
+                            if (bauAktiv) bau.tippen(ort, ebene?.ringOffen == true)
                         } else null,
                         onDreieckBeruehrt = beruehrung@ { treffer ->
                             if (!kartenDatenAktuell) return@beruehrung
@@ -836,9 +709,11 @@ fun KartenSpielBildschirm(
                                     ?: return@beruehrung
                                 if (werkzeug == SpielKartenWerkzeug.FRACHTSCHIFF) {
                                     val hafen = ziel as KartenOrt.Ecke
-                                    if (seewegStart == null) {
+                                    val freieEcke = zustand.mk3 && seewegBearbeitungId == null &&
+                                        zustand.karte?.belegung?.eckenNachPosition?.get(hafen.position) == null
+                                    if (seewegStart == null && !freieEcke) {
+                                        ausgewaehltesZiel = null
                                         seewegStart = hafen
-                                        planungsFehler = null
                                     } else {
                                         ausgewaehltesZiel = hafen
                                     }
@@ -864,7 +739,9 @@ fun KartenSpielBildschirm(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                         ) {
-                            if (vorgewaehltesBauteil != null) {
+                            if (einheit != null) {
+                                TextButton(onClick = aktionSchliesst) { Text("Kante wählen · Abbrechen") }
+                            } else if (vorgewaehltesBauteil != null) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -872,7 +749,7 @@ fun KartenSpielBildschirm(
                                     Text(
                                         if (werkzeug == SpielKartenWerkzeug.FRACHTSCHIFF) {
                                             if (zustand.mk3 && seewegBearbeitungId == null)
-                                                "Hafen zweimal antippen zum Bauen oder Gegenhafen für die Route wählen"
+                                                "Freie Küste für einen neuen Hafen, eigenen Hafen für eine Route oder denselben Hafen zum Schiffbau wählen"
                                             else "Frachtschiff: ${if (seewegStart == null) "ersten" else "zweiten"} Hafen wählen"
                                         } else {
                                             "${werkzeug.beschriftung}: ${werkzeug.ziel.name.lowercase()} auf der Karte wählen"
@@ -914,7 +791,7 @@ fun KartenSpielBildschirm(
                                     ) {
                                         Text(
                                             "${ausgewaehlteTruppenIds.size} Truppen bewegen: " +
-                                                "benachbarte Zielkante wählen",
+                                                "Zielkante wählen · günstigste Route wird berechnet",
                                             modifier = Modifier.padding(
                                                 start = 10.dp,
                                                 top = 6.dp,
@@ -947,12 +824,10 @@ fun KartenSpielBildschirm(
                 // Die freie Fläche ist der 3D-Viewport. Den vom Spieler gesetzten Zoom und Fokus nie überschreiben.
                 val rechts = when {
                     rundeNull && startleisteOffen && auswahlOffen && !startUnten -> startBreite + 12.dp
-                    planungsmodus && !planAmUnterenRand -> planBreite + 12.dp
                     else -> 0.dp
                 }
                 val untenFrei = when {
                     rundeNull && startleisteOffen && auswahlOffen && startUnten -> maxHeight * .35f
-                    planAmUnterenRand -> planHoehe
                     else -> 0.dp
                 }
                 brett(Modifier.fillMaxSize().background(blattFarben.grund).padding(end = rechts, bottom = untenFrei))
@@ -963,9 +838,6 @@ fun KartenSpielBildschirm(
                 ) {
                     if (!planungsmodus) werkzeugleiste(Modifier.widthIn(max = 360.dp).fillMaxSize())
                     brett(Modifier.weight(1f).fillMaxSize())
-                    if (warenkorbEingebettet) {
-                        warenkorb(Modifier.widthIn(min = 280.dp, max = 340.dp).fillMaxHeight())
-                    }
                 }
             } else {
                 Column(
@@ -977,89 +849,44 @@ fun KartenSpielBildschirm(
                 }
             }
             if (kompakteZentrale && rundeNull && startleisteOffen) {
+                val startRand = Modifier
+                    .align(if (startUnten) Alignment.BottomCenter else Alignment.TopEnd)
+                    .padding(top = kopfleistenFreiraum, end = 8.dp, bottom = planRandUnten)
                 Surface(
-                    modifier = Modifier
-                        .align(if (maxWidth < 540.dp && maxHeight >= 500.dp) Alignment.BottomCenter else Alignment.CenterEnd)
-                        .padding(top = kopfleistenFreiraum, end = 8.dp, start = 8.dp, bottom = planRandUnten)
-                        .then(if (maxWidth < 540.dp && maxHeight >= 500.dp) Modifier.heightIn(max = maxHeight * .35f)
-                            else Modifier.widthIn(max = minOf(320.dp, maxWidth * 0.46f)))
-                        .fillMaxWidth(),
+                    modifier = if (startUnten) {
+                        startRand.padding(start = 8.dp).widthIn(max = 640.dp)
+                            .heightIn(max = maxHeight * .45f).fillMaxWidth()
+                    } else {
+                        startRand.widthIn(max = startBreite).fillMaxWidth()
+                    },
                     shape = MaterialTheme.shapes.large,
                     tonalElevation = 6.dp,
                 ) {
                     werkzeugleiste(Modifier.padding(10.dp))
                 }
             }
-            if (zustand.spielabschnitt == Spielabschnitt.REGULAER &&
-                vorgewaehltesBauteil == null && !planungsmodus && kompakteZentrale && !wirtschaftOffen
-            ) {
-                OutlinedButton(
-                    onClick = { setzePlanungsmodus(true) },
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                ) {
-                    Text("Bau planen")
+            val rand = Modifier.align(Alignment.BottomCenter).padding(bottom = planRandUnten, start = 8.dp, end = 8.dp)
+            if (ebene != null) {
+                Bauleiste(ebene, aktuell, zustand,
+                    beiBeschaffung, bauhandel, beiBauplanAusLager, beiBauplanAusFinanzmitteln, rand,
+                    schmal = maxWidth < 700.dp, kamera = betrachtungsStatus)
+            } else if (kompakteZentrale && !rundeNull && kartenleiste == null && !wirtschaftOffen) {
+                Button(onClick = { bau.oeffnen() }, modifier = rand) { Text("Bauen") }
+            } else if (einheitenAktiv && einheit == null && aktionsZiel == null &&
+                ausgewaehlteTruppenIds.isEmpty() && vorgewaehltesBauteil == null) {
+                EinheitenAuswahl(rand) { neu ->
+                    werkzeug = neu
+                    einheit = neu
                 }
-            }
-            if (planungsmodus && !warenkorbEingebettet) {
-                warenkorb(
-                    if (planAmUnterenRand) Modifier.align(Alignment.BottomCenter)
-                        .padding(start = 8.dp, end = 8.dp, bottom = planRandUnten)
-                        .height(planHoehe).widthIn(max = 940.dp).fillMaxWidth()
-                    else Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(
-                            top = maxOf(8.dp, spielrandFreiraum.calculateTopPadding()),
-                            end = 8.dp,
-                            bottom = planRandUnten,
-                        )
-                        .fillMaxHeight()
-                        .widthIn(max = planBreite)
-                        .fillMaxWidth(),
-                )
             }
         }
     }
 
-    val bauort = planungsOrt
-    if (planungsmodus && bauauswahlOffen && bauort != null) {
-        val eckgebaeude = (bauort as? KartenOrt.Ecke)?.let {
-            planungsZustand.karte?.belegung?.eckenNachPosition?.get(it.position)
-        }
-        val werkzeuge = when {
-            eckgebaeude == null -> planbareWerkzeugeAmOrt(bauort).filterNot { it == SpielKartenWerkzeug.FRACHTSCHIFF }
-            eckgebaeude.besitzer != aktiverSpieler || eckgebaeude.zustand != BauwerkZustand.INTAKT -> emptyList()
-            else -> when (eckgebaeude.typ) {
-                EckGebaeudeTyp.BAHNHOF -> listOf(SpielKartenWerkzeug.AUFWERTEN)
-                EckGebaeudeTyp.HAFEN -> listOf(SpielKartenWerkzeug.AUFWERTEN, SpielKartenWerkzeug.FRACHTSCHIFF)
-                EckGebaeudeTyp.GROSSHAFEN -> listOf(SpielKartenWerkzeug.FRACHTSCHIFF)
-                else -> emptyList()
-            }
-        }
-        BauobjektAuswahl(
-            ort = bauort,
-            werkzeuge = (if (zustand.zugStatus?.phase == ZugPhase.Epizug) werkzeuge else werkzeuge - militaerWerkzeuge) +
-                if (zustand.mk3 && SpielKartenWerkzeug.FRACHTSCHIFF in werkzeuge)
-                    listOf(SpielKartenWerkzeug.FRACHTER_BAUEN) else emptyList(),
-            flotteAktiv = zustand.mk3,
-            fehlermeldung = planungsFehler,
-            auswahlAktiv = kartenDatenAktuell,
-            beiSchliessen = { bauauswahlOffen = false; planungsFehler = null },
-            beiAuswahl = { typ ->
-                if (typ == SpielKartenWerkzeug.FRACHTSCHIFF) {
-                    seewegStart = bauort as KartenOrt.Ecke
-                    planungsFehler = null
-                    bauauswahlOffen = false
-                } else if (bauwerkPlanen(typ, bauort, null)) {
-                    bauauswahlOffen = false
-                }
-            },
-        )
-    }
     if (aktionsZiel != null && !baubestaetigung) bestaetigen(Modifier)
 }
 
 @Composable
-private fun Bauvorschau(
+internal fun Bauvorschau(
     ort: KartenOrt,
     ereignis: SpielEreignis?,
     kosten: Map<Rohstoff, Int>,
@@ -1067,6 +894,13 @@ private fun Bauvorschau(
     vorschau: SpielZustand?,
 ) {
     Text(ort.anzeigeText(), style = MaterialTheme.typography.bodySmall)
+    if (ereignis.istBinnenhafenbau(vorschau?.karte)) Text(BINNENHAFEN_WARNUNG, color = blattFarben.warnung)
+    if (ereignis is SpielEreignis.SeewegEingerichtet) {
+        Text("${ereignis.id} · (${ereignis.hafenA.x}, ${ereignis.hafenA.y}) ↔ (${ereignis.hafenB.x}, ${ereignis.hafenB.y})")
+    }
+    val oel = (ereignis as? SpielEreignis.OffshoreAusgefuehrt)?.aktion
+    if (oel is SpielAktion.Offshore.OelauftragSetzen)
+        Text("${oel.vorhandenerFrachter} · Rohöl ab dem nächsten Zug abholen")
     if (ereignis is SpielEreignis.EckGebaeudeGebaut && ereignis.typ == EckGebaeudeTyp.HAFEN) {
         Text(ereignis.seeanschluss?.let {
             "Anschluss über See · ${it.frachter} · Gegenhafen (${it.gegenhafen.x}, ${it.gegenhafen.y})"
@@ -1083,7 +917,7 @@ private fun Bauvorschau(
 }
 
 @Composable
-private fun AusbauErtraege(stand: SpielZustand, ausbau: SpielEreignis.EckGebaeudeAufgewertet) {
+internal fun AusbauErtraege(stand: SpielZustand, ausbau: SpielEreignis.EckGebaeudeAufgewertet) {
     val zone by androidx.compose.runtime.produceState<de.teutonstudio.zentralbank.fachlogik.beobachtung.ZonenBeobachtung?>(
         null, stand, ausbau,
     ) {
@@ -1122,6 +956,15 @@ private fun KartenAktionBestaetigung(
 ) {
     val lagerEreignis = pruefung?.lager?.getOrNull()
     val finanziertesEreignis = pruefung?.finanziert?.getOrNull()
+    val bewegung = pruefung?.bewegung
+    if (bewegung != null) {
+        BewegungsDialog(bewegung, if (bewegung.anzahl == 1) titel else "Truppen bewegen", "Bestätigen",
+            aktiv = kartenDatenAktuell && lagerEreignis != null,
+            fehler = pruefung.lager.exceptionOrNull()?.message,
+            beiAbbrechen = beiAbbrechen,
+            beiBestaetigen = { lagerEreignis?.let(beiBestaetigen) })
+        return
+    }
     val statusText: @Composable () -> Unit = {
         val hinweis = when {
             pruefung == null -> "Aktion wird geprüft …"
@@ -1138,7 +981,8 @@ private fun KartenAktionBestaetigung(
             Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(titel, style = MaterialTheme.typography.titleMedium)
                 val ereignis = lagerEreignis ?: finanziertesEreignis
-                Bauvorschau(ziel, ereignis, pruefung?.bauteil?.kosten.orEmpty(), pruefung?.fehlende.orEmpty(), pruefung?.ausbau)
+                Bauvorschau(ziel, ereignis, pruefung?.bauteil?.kosten.orEmpty(), pruefung?.fehlende.orEmpty(),
+                    pruefung?.ausbau ?: pruefung?.quelle?.zustand)
                 if (ereignis !is SpielEreignis.EckGebaeudeGebaut || lagerEreignis == null) statusText()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = beiAbbrechen) { Text("Abbrechen") }
@@ -1158,12 +1002,14 @@ private fun KartenAktionBestaetigung(
             }
         }
     } else {
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = beiAbbrechen,
             title = { Text(titel) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(ziel.anzeigeText())
+                    if (lagerEreignis.istBinnenhafenbau(pruefung?.quelle?.zustand?.karte))
+                        Text(BINNENHAFEN_WARNUNG, color = blattFarben.warnung)
                     statusText()
                 }
             },
@@ -1218,14 +1064,10 @@ internal fun marktpreisSumme(
     }
 }
 
-private fun projiziereBauplan(
-    ausgangszustand: SpielZustand,
-    auftraege: List<GeplanterBauauftrag>,
-): Result<SpielZustand> = projiziereBauauftraege(ausgangszustand, auftraege)
-
 internal fun SpielZustand.mitZusaetzlichenRohstoffen(
     mengen: Map<Rohstoff, Int>,
 ): SpielZustand {
+    if (mengen.isEmpty()) return this
     val aktiver = aktiverSpieler ?: return this
     return copy(
         spieler = spieler.map { bestand ->
@@ -1242,248 +1084,15 @@ internal fun SpielZustand.mitZusaetzlichenRohstoffen(
     )
 }
 
-private fun Rohstoff.anzeigeName(): String = name.lowercase().replace('_', ' ')
-    .replaceFirstChar(Char::uppercase)
+internal fun Rohstoff.bauName(): String = kartenName()
 
-@Composable
-private fun BauwerkWarenkorb(
-    vorschau: SpielZustand?,
-    modifier: Modifier,
-    bauort: KartenOrt?,
-    positionWechseln: (() -> Unit)?,
-    unten: Boolean,
-    zweiterHafenGesucht: Boolean,
-    bauauswahlAktiv: Boolean,
-    beiBauauswahl: () -> Unit,
-    beiHafenAuswahlAbbrechen: () -> Unit,
-    geplanteBauten: List<GeplanterBauauftrag>,
-    marktpreise: Map<Rohstoff, Geld>,
-    rohstoffkosten: Map<Rohstoff, Int>,
-    fehlendeRohstoffe: Map<Rohstoff, Int>,
-    beiBeschaffung: ((Rohstoff, Int) -> Unit)?,
-    fehlermeldung: String?,
-    wirdGeprueft: Boolean,
-    lagerBauMoeglich: Boolean,
-    finanzierterBauMoeglich: Boolean,
-    beiEntfernen: (Int) -> Unit,
-    beiAusLagerBauen: () -> Unit,
-    beiAusFinanzmittelnBauen: () -> Unit,
-    lagerAktionVorhanden: Boolean,
-    finanzAktionVorhanden: Boolean,
-    beiSchliessen: () -> Unit,
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            item {
-                Text(
-                    when {
-                        zweiterHafenGesucht -> "Zweiten Hafen auf der Karte wählen."
-                        bauort != null -> bauort.anzeigeText()
-                        else -> "Eine Kante, Ecke oder Fläche auf der Karte wählen."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (zweiterHafenGesucht) {
-                    TextButton(onClick = beiHafenAuswahlAbbrechen) { Text("Hafenauswahl abbrechen") }
-                } else {
-                    Button(
-                        onClick = beiBauauswahl,
-                        enabled = bauort != null && bauauswahlAktiv,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Bauen") }
-                }
-                fehlermeldung?.let { meldung ->
-                    Text(meldung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Bau- und Einsatzplan", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (geplanteBauten.size == 1) {
-                                "1 Vorhaben geplant"
-                            } else {
-                                "${geplanteBauten.size} Vorhaben geplant"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    if (positionWechseln != null) TextButton(onClick = positionWechseln) {
-                        Text(if (unten) "Rechts" else "Unten")
-                    }
-                    TextButton(onClick = beiSchliessen) { Text("Verwerfen") }
-                }
-            }
-
-            if (geplanteBauten.isEmpty()) {
-                item {
-                    Text(
-                        "Noch keine Vorhaben im Plan.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-
-            itemsIndexed(geplanteBauten) { index, auftrag ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 2.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "${index + 1}. ${auftrag.werkzeug.beschriftung}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            TextButton(onClick = { beiEntfernen(index) }) {
-                                Text("Entfernen")
-                            }
-                        }
-                        Bauvorschau(auftrag.ziel, auftrag.ereignis, auftrag.kosten, emptyMap(), vorschau)
-                        auftrag.werkzeug.startKriegsEinheit?.let { einheit ->
-                            Text(
-                                "Bewegung: 1 × ${einheit.bewegungsRohstoff.anzeigeName()} je Kante",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                if (wirdGeprueft) {
-                    Text("Bauplan wird geprüft …", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HorizontalDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("Marktpreis (Summe)", fontWeight = FontWeight.Bold)
-                            Text(
-                                marktpreisSumme(rohstoffkosten, marktpreise).alsPreisText(),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        if (fehlendeRohstoffe.isNotEmpty()) {
-                            Text(
-                                "Fehlt im Lager: ${fehlendeRohstoffe.alsKostenText()}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            if (beiBeschaffung != null) fehlendeRohstoffe.forEach { (art, menge) ->
-                                OutlinedButton(onClick = { beiBeschaffung(art, menge) }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("$menge ${art.anzeigeName()} beschaffen")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                OutlinedButton(
-                    onClick = beiAusLagerBauen,
-                    enabled = lagerBauMoeglich && lagerAktionVorhanden,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Plan aus Lager ausführen")
-                }
-            }
-            item {
-                Button(
-                    onClick = beiAusFinanzmittelnBauen,
-                    enabled = finanzierterBauMoeglich && finanzAktionVorhanden,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Plan mit Finanzmitteln ausführen")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BauobjektAuswahl(
-    flotteAktiv: Boolean,
-    ort: KartenOrt,
-    werkzeuge: List<SpielKartenWerkzeug>,
-    fehlermeldung: String?,
-    auswahlAktiv: Boolean,
-    beiSchliessen: () -> Unit,
-    beiAuswahl: (SpielKartenWerkzeug) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = beiSchliessen,
-        title = { Text("Bauobjekt auswählen") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ort.anzeigeText())
-                if (werkzeuge.isEmpty()) Text("Hier ist kein Bauvorhaben verfügbar.")
-                fehlermeldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(werkzeuge, key = { it.name }) { eintrag ->
-                        OutlinedButton(
-                            onClick = { beiAuswahl(eintrag) },
-                            enabled = auswahlAktiv,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                eintrag.startBauteil?.bauteilIconPfadOderNull()?.let { icon ->
-                                    Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp))
-                                }
-                                Column {
-                                    val seeweg = flotteAktiv && eintrag == SpielKartenWerkzeug.FRACHTSCHIFF
-                                    Text(if (seeweg) "Freien Frachter zuweisen" else eintrag.beschriftung)
-                                    if (!seeweg) eintrag.planungsKosten?.takeIf { it.isNotEmpty() }?.let { kosten ->
-                                        Text(kosten.alsKostenText(), style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = beiSchliessen) { Text("Schließen") } },
-    )
-}
-
-private fun Map<Rohstoff, Int>.alsKostenText(): String = if (isEmpty()) {
+internal fun Map<Rohstoff, Int>.alsKostenText(): String = if (isEmpty()) {
     "keine"
 } else {
-    entries.joinToString { (rohstoff, menge) -> "$menge × ${rohstoff.anzeigeName()}" }
+    entries.joinToString { (rohstoff, menge) -> "$menge × ${rohstoff.bauName()}" }
 }
 
-private fun Geld?.alsPreisText(): String = this?.zuMarkString() ?: "nicht verfügbar"
+internal fun Geld?.alsPreisText(): String = this?.zuMarkString() ?: "nicht verfügbar"
 
 @Composable
 private fun StartbauLeiste(
@@ -1649,8 +1258,11 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
         }
         SpielKartenWerkzeug.FRACHTER_BAUEN -> SpielEreignis.FrachtschiffGebaut(spieler, (ziel as KartenOrt.Ecke).position)
         SpielKartenWerkzeug.FRACHTSCHIFF -> {
-            val hafenA = requireNotNull(seewegStart) { "Bitte zuerst den ersten Hafen wählen." }
             val hafenB = ziel as KartenOrt.Ecke
+            if (zustand.mk3 && seewegBearbeitungId == null && seewegStart == null) {
+                return hafenUeberSee(zustand, hafenB.position, null)
+            }
+            val hafenA = requireNotNull(seewegStart) { "Bitte zuerst den Starthafen wählen." }
             if (seewegBearbeitungId != null) {
                 return SpielEreignis.SeewegRouteGeaendert(
                     spieler = spieler,
@@ -1663,9 +1275,11 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
                 if (hafenA == hafenB) return SpielEreignis.FrachtschiffGebaut(spieler, hafenA.position)
                 if (zustand.karte?.belegung?.eckenNachPosition?.get(hafenB.position) == null)
                     return hafenUeberSee(zustand, hafenB.position, hafenA.position)
-                val frachter = requireNotNull(de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
-                    .freieFrachter(zustand, spieler).firstOrNull()) { "Zuerst einen freien Frachter bereitstellen." }
-                return SpielEreignis.SeewegEingerichtet(frachter.id, spieler, hafenA.position, hafenB.position, FrachtRichtung.A_NACH_B)
+                val frei = FlottenAuswertung.freieFrachter(zustand, spieler)
+                val frachter = frei.firstOrNull { it.heimathafen == hafenA.position }
+                    ?: frei.firstOrNull { it.heimathafen == hafenB.position }
+                    ?: error("An einem der beiden Häfen wird ein freier Frachter benötigt.")
+                return SpielEreignis.SeewegEingerichtet(frachter.id, spieler, hafenA.position, hafenB.position, FrachtRichtung.BEIDE)
             }
             val vorhandeneIds = zustand.karte?.belegung?.seewege.orEmpty().mapTo(mutableSetOf()) {
                 it.id
@@ -1678,7 +1292,7 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
                 spieler = spieler,
                 hafenA = hafenA.position,
                 hafenB = hafenB.position,
-                richtung = FrachtRichtung.A_NACH_B,
+                richtung = FrachtRichtung.BEIDE,
             )
         }
         SpielKartenWerkzeug.AUFWERTEN -> {
@@ -1708,7 +1322,7 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
             bauwerkZustand(spieler, ziel, BauwerkZustand.INTAKT, KartenAenderungsGrund.SPIELERAKTION)
         SpielKartenWerkzeug.ECKE_ENTFERNEN,
         SpielKartenWerkzeug.KANTE_ENTFERNEN,
-        SpielKartenWerkzeug.FELD_ENTFERNEN -> SpielEreignis.KartenBelegungEntfernt(spieler, ziel)
+        SpielKartenWerkzeug.FELD_ENTFERNEN -> SpielEreignis.KartenBelegungEntfernt(spieler, ziel, schienenerstattung = ziel is KartenOrt.Kante)
         SpielKartenWerkzeug.SCHIENE -> SpielEreignis.SchieneGebaut(
             spieler,
             (ziel as KartenOrt.Kante).position,
@@ -1738,9 +1352,7 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
             require(truppenIds.isNotEmpty()) {
                 "Die zu bewegenden Truppen müssen im Hoverfenster gewählt werden."
             }
-            val einheitenNachId = zustand.karte?.belegung?.kriegseinheiten
-                .orEmpty()
-                .associateBy { einheit -> einheit.id }
+            val einheitenNachId = zustand.karte?.belegung?.kriegseinheitenNachId.orEmpty()
             val einheiten = truppenIds.map { id ->
                 einheitenNachId[id] ?: error("Die gewählte Truppe $id wurde nicht gefunden.")
             }
@@ -1750,11 +1362,8 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
             require(einheiten.all { einheit -> einheit.besitzer == spieler }) {
                 "Nur eigene Truppen dürfen bewegt werden."
             }
-            SpielEreignis.KriegsEinheitenBewegt(
-                spieler = spieler,
-                ids = truppenIds,
-                weg = listOf((ziel as KartenOrt.Kante).position),
-            )
+            TruppenWege.bewegung(zustand, spieler, truppenIds, (ziel as KartenOrt.Kante).position,
+                nurKostenvorschau = true)
         }
         SpielKartenWerkzeug.TRUPPE_ENTFERNEN -> {
             val kante = (ziel as KartenOrt.Kante).position
@@ -1773,9 +1382,14 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
         )
         SpielKartenWerkzeug.VIEHHOF,
         SpielKartenWerkzeug.ANGLER,
+        SpielKartenWerkzeug.METZGER,
+        SpielKartenWerkzeug.ACKERBAU,
+        SpielKartenWerkzeug.WINDMUEHLE,
+        SpielKartenWerkzeug.BAECKER,
         SpielKartenWerkzeug.ZIEGELBRENNER,
         SpielKartenWerkzeug.LEHMINE,
         SpielKartenWerkzeug.FOERSTER,
+        SpielKartenWerkzeug.SCHREINER,
         SpielKartenWerkzeug.BOHRTURM,
         SpielKartenWerkzeug.RAFFINERIE,
         SpielKartenWerkzeug.SYNTHETIK_RAFFINERIE,
@@ -1802,18 +1416,29 @@ internal fun SpielKartenWerkzeug.erstelleEreignis(
     }
 }
 
-private fun hafenUeberSee(zustand: SpielZustand, ort: KartenEcke, ziel: KartenEcke?): SpielEreignis.EckGebaeudeGebaut {
+private fun hafenUeberSee(
+    zustand: SpielZustand,
+    ort: KartenEcke,
+    starthafen: KartenEcke?,
+): SpielEreignis.EckGebaeudeGebaut {
     val spieler = requireNotNull(zustand.aktiverSpieler)
-    val flotte = de.teutonstudio.zentralbank.fachlogik.auswertung.FlottenAuswertung
-    val frei = flotte.freieFrachter(zustand, spieler)
-    require(frei.isNotEmpty()) { "Ohne Gleis braucht der Hafen einen freien Frachter." }
-    val haefen = flotte.angeschlosseneHaefen(zustand, spieler).filter { ziel == null || ziel == it }.sorted()
-    require(haefen.isNotEmpty()) { "Ein angebundener eigener Gegenhafen fehlt." }
-    val probe = zustand.mitZusaetzlichenRohstoffen(fehlendeBauRohstoffe(zustand, BauteilTyp.HAFEN))
-    val optionen = haefen.map { gegenhafen ->
-        SpielEreignis.EckGebaeudeGebaut(spieler, ort, EckGebaeudeTyp.HAFEN,
-            de.teutonstudio.zentralbank.fachlogik.modell.Seeanschluss(gegenhafen, frei.first().id))
+    require(KartenAuswertung.istHafenstandort(requireNotNull(zustand.karte), ort)) {
+        "Eine freie Küstenecke mit je zwei zusammenhängenden Land- und Wasserfeldern wählen."
     }
+    val optionen = FlottenAuswertung.freieFrachter(zustand, spieler)
+        .filter { starthafen == null || it.heimathafen == starthafen }
+        .distinctBy { it.heimathafen }
+        .map { schiff ->
+            SpielEreignis.EckGebaeudeGebaut(spieler, ort, EckGebaeudeTyp.HAFEN,
+                Seeanschluss(schiff.heimathafen, schiff.id))
+        }
+    require(optionen.isNotEmpty()) {
+        if (starthafen == null) "Für den Hafenbau über See zuerst an einem eigenen Hafen einen freien Frachter bereitstellen."
+        else "Am gewählten Starthafen fehlt ein freier Frachter."
+    }
+    if (optionen.size == 1) return optionen.single()
+    // Bei direkter Küstenwahl müssen Wasserweg und Liegeplatz zum selben Heimathafen passen.
+    val probe = zustand.mitZusaetzlichenRohstoffen(fehlendeBauRohstoffe(zustand, BauteilTyp.HAFEN))
     return optionen.firstOrNull { SpielRegelwerk.wendeAn(probe, it).isSuccess } ?: optionen.first()
 }
 
@@ -1839,7 +1464,7 @@ private fun bauwerkZustand(
     grund = grund,
 )
 
-private fun KartenOrt.anzeigeText(): String = when (this) {
+internal fun KartenOrt.anzeigeText(): String = when (this) {
     is KartenOrt.Ecke -> "Ecke (${position.x}, ${position.y})"
     is KartenOrt.Kante ->
         "Kante (${position.anfang.x}, ${position.anfang.y}) – " +

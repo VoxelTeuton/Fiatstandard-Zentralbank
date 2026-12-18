@@ -20,6 +20,7 @@ data class VorlagenKarte(
     val produktionsFaktor: Int? = null,
     val maximaleRezeptlaeufe: Int? = null,
     val hinweis: String,
+    val weitereEinsaetze: List<Map<Rohstoff, Int>> = emptyList(),
 )
 
 object VorlagenKarten {
@@ -40,16 +41,21 @@ object VorlagenKarten {
             produktionsArt = typ.produktionsArt,
             einzugRadius = radius,
             produktionsFaktor = faktor,
-            maximaleRezeptlaeufe = faktor,
+            maximaleRezeptlaeufe = if (typ == BauteilTyp.METZGER) typ.grundlaeufe else faktor,
+            weitereEinsaetze = typ.rezepte.drop(1).map { it.verbrauch },
             hinweis = typ.hinweis(),
         )
     }
 
     fun fuer(typ: BauteilTyp): VorlagenKarte = alle.single { it.id == typ.name.lowercase().replace('_', '-') }
 
-    private fun BauteilTyp.anzeigename(): String = name.lowercase()
-        .split('_')
-        .joinToString(" ") { wort -> wort.replaceFirstChar(Char::uppercase) }
+    private fun BauteilTyp.anzeigename(): String = when (this) {
+        BauteilTyp.FOERSTER -> "Förster"
+        BauteilTyp.ANGLER -> "Fischer"
+        BauteilTyp.WINDMUEHLE -> "Windmühle"
+        BauteilTyp.BAECKER -> "Bäcker"
+        else -> name.lowercase().split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+    }
 
     private fun BauteilTyp.hinweis(): String = when (this) {
         BauteilTyp.HAUPTBAHNHOF -> "Kostenloser Startbau; Kern jedes Transportnetzes."
@@ -57,6 +63,13 @@ object VorlagenKarten {
             "Ertrag nur über einen intakten Weg zum eigenen Hauptbahnhof."
         BauteilTyp.HAFEN, BauteilTyp.GROSSHAFEN ->
             "Ertrag und Außenhandel nur über einen intakten Weg zum eigenen Hauptbahnhof."
+        BauteilTyp.ANGLER -> "Benötigt Wolle für die Netze und einen Teich oder eine Küste."
+        BauteilTyp.FOERSTER -> "Liefert im Wald je Standortfaktor einen Stamm."
+        BauteilTyp.SCHREINER -> "Verarbeitet je Lauf einen Stamm zu zwei Brettern für Gebäude und Schienen."
+        BauteilTyp.ACKERBAU -> "Liefert auf einer Ebene je Standortfaktor eine Einheit Getreide."
+        BauteilTyp.WINDMUEHLE -> "Mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl."
+        BauteilTyp.BAECKER -> "Backt je Lauf aus einem Mehl ein Brot. Das zählt als eine Nahrung."
+        BauteilTyp.METZGER -> "Verarbeitet je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Drei Läufe je Faktor."
         BauteilTyp.GESCHAEFTSBANK ->
             "Gewährt jedem angeschlossenen Spieler einen Platz für eine Bankanleihe."
         else -> when (produktionsArt) {

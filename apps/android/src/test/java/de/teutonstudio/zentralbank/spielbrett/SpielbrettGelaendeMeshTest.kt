@@ -149,43 +149,24 @@ class SpielbrettGelaendeMeshTest {
     }
 
     @Test
-    fun `Wasser-Rand verbindet tiefe Aussenflaeche mit dem Hexagon`() {
-        val innenKontur = geometrie.aussenKontur()
-        val rand = erstelleAbgeschraegtenWasserRand(geometrie)
+    fun `Aussenmeer und offene Felder sind eine ebene nach oben gerichtete Flaeche`() {
+        val mesh = erstelleWasserMeshes(geometrie, emptyList())
+        assertEquals(null, mesh.binnen)
+        assertEquals(geometrie.dreiecke.size * 3 + geometrie.aussenKontur().size * 6, mesh.meer.indizes.size)
+        assertTrue(mesh.meer.ecken.all { it.position.y == WASSER_DREIECK_HOEHE && it.normale.y == 1f })
+        mesh.meer.indizes.chunked(3).forEach { dreieck ->
+            val (a, b, c) = dreieck.map { mesh.meer.ecken[it].position }
+            assertTrue(b.minus(a).kreuz(c.minus(a)).y > 0f)
+        }
+    }
 
-        assertEquals(innenKontur.size, rand.aussenKontur.size)
-        assertEquals(innenKontur.size * 4, rand.mesh.ecken.size)
-        assertEquals(innenKontur.size * 6, rand.mesh.indizes.size)
-        rand.mesh.ecken.chunked(4).forEachIndexed { index, ecken ->
-            assertEquals(WASSER_AUSSEN_HOEHE, ecken[0].position.y, 0.0001f)
-            assertEquals(WASSER_AUSSEN_HOEHE, ecken[1].position.y, 0.0001f)
-            assertEquals(
-                WASSER_DREIECK_HOEHE,
-                ecken[2].position.y,
-                0.0001f,
-            )
-            assertEquals(
-                WASSER_DREIECK_HOEHE,
-                ecken[3].position.y,
-                0.0001f,
-            )
-            assertEquals(innenKontur[index].x, ecken[3].position.x, 0.0001f)
-            assertEquals(innenKontur[index].z, ecken[3].position.z, 0.0001f)
-            val punkte = ecken.map { it.position }
-            val aussenMitte = BrettPunkt((punkte[0].x + punkte[1].x) / 2f, (punkte[0].z + punkte[1].z) / 2f)
-            val innenMitte = BrettPunkt((punkte[2].x + punkte[3].x) / 2f, (punkte[2].z + punkte[3].z) / 2f)
-            assertEquals(WASSER_BEVEL_BREITE, abstand(aussenMitte, innenMitte), 0.0001f)
-            assertEquals(WASSER_BEVEL_HOEHE, punkte[2].y - punkte[0].y, 0.0001f)
-            assertTrue(ecken.all { ecke -> ecke.normale.y > 0f })
-        }
-        rand.mesh.indizes.chunked(3).forEach { dreieck ->
-            val a = rand.mesh.ecken[dreieck[0]]
-            val b = rand.mesh.ecken[dreieck[1]]
-            val c = rand.mesh.ecken[dreieck[2]]
-            val flaechenNormale = b.position.minus(a.position)
-                .kreuz(c.position.minus(a.position))
-            assertTrue(flaechenNormale.skalarprodukt(a.normale) > 0f)
-        }
+    @Test fun `Binnenmeer bekommt nur die eingeschlossenen Wasserfelder`() {
+        val innen = berechneSpielbrettGeometrie(KartenHexagon(radius = 1)).dreiecke.map { it.position }.toSet()
+        val land = geometrie.dreiecke.filterNot { it.position in innen }.map { DreieckAuflage(it.position, typ) }
+        val wasser = erstelleWasserMeshes(geometrie, land)
+        assertEquals(innen.size * 3, wasser.binnen?.indizes?.size)
+        assertEquals(geometrie.aussenKontur().size * 6, wasser.meer.indizes.size)
+        assertEquals(innen, binnenmeerDreiecke(geometrie, land))
     }
 
     @Test

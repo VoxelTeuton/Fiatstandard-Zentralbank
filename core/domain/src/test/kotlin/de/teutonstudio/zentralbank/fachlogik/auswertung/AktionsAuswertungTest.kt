@@ -24,12 +24,12 @@ class AktionsAuswertungTest {
                 Spieler(
                     anna,
                     "Anna",
-                    rohstoffe = mapOf(Rohstoff.HOLZ to 2, Rohstoff.KOHLE to 1),
+                    rohstoffe = mapOf(Rohstoff.BRETTER to 2, Rohstoff.KOHLE to 1),
                     geldkonto = Geld.mark(100),
                 ),
                 Spieler(bert, "Bert", geldkonto = Geld.mark(100)),
             ),
-            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(4), Rohstoff.KOHLE to Geld.mark(3)),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(4), Rohstoff.KOHLE to Geld.mark(3)),
         )
         val begonnen = engine.anwenden(start, SpielAktion.ProzugBeginnen(1L)).getOrThrow().zustand
 
@@ -51,10 +51,10 @@ class AktionsAuswertungTest {
     fun nichtAktiveSpielerErhaltenNurHandelsaktionen() {
         val start = SpielZustand(
             spieler = listOf(
-                Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
-                Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
+                Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.BRETTER to 1)),
+                Spieler(bert, "Bert", rohstoffe = mapOf(Rohstoff.BRETTER to 1)),
             ),
-            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(2)),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(2)),
         )
 
         val bertAktionen = AktionsAuswertung.erlaubteAktionen(start, bert).aktionen

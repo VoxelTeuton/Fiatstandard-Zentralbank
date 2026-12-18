@@ -16,7 +16,37 @@ class BotStrategie {
         if (spieler.botStrategieVersion != 1) return null
         val abgelehnt=zustand.handelsAngebote.filter { it.anbieter==id && it.status==HandelsAngebotStatus.ABGELEHNT && it.erstelltInZug==zustand.zugStatus?.zugId }
             .map { SpielAktion.HandelsangebotErstellen(it.anbieter,it.empfaenger,it.angeboteneRohstoffe,it.geforderteRohstoffe,it.angebotenerGeldbetrag,it.geforderterGeldbetrag) }.toSet()
-        val kandidaten = aktionen.filter { AktionsAuswertung.aktionsSchluessel(it) !in ausgeschlossen && it !in abgelehnt }
+        val vorgelegt = if (zustand.einzelzug) zustand.handelsAngebote.filter { angebot ->
+            angebot.anbieter == id && angebot.erstelltInZug == zustand.zugStatus?.zugId &&
+                zustand.spieler.any { it.id == angebot.empfaenger && it.steuerung == SpielerSteuerung.MENSCH }
+        } else emptyList()
+        val geldReserve = lazy(LazyThreadSafetyMode.NONE) { freiwilligeGeldReserve(zustand,id) }
+        // Nach der ersten Direktanfrage weitere unbepreiste Waren ohne Dialog anbieten.
+        val oeffentlich = if (zustand.mk3 && zustand.aktiverSpieler == id &&
+            vorgelegt.any { it.angeboteneRohstoffe.isNotEmpty() && it.geforderteRohstoffe.isEmpty() }) {
+            val engine = StandardSpielEngine(false)
+            aktionen.filterIsInstance<SpielAktion.HandelsangebotErstellen>().mapNotNull { a ->
+                val r = a.angeboteneRohstoffe.keys.singleOrNull() ?: return@mapNotNull null
+                if (a.angeboteneRohstoffe[r] != 1 || a.geforderteRohstoffe.isNotEmpty() ||
+                    a.geforderterGeldbetrag <= Geld.NULL || !zustand.ohnePreis(r) ||
+                    vorgelegt.none { it.empfaenger == a.empfaenger } ||
+                    zustand.handelsAngebote.any { it.anbieter == id && it.erstelltInRunde == zustand.rundenzähler &&
+                        r in it.angeboteneRohstoffe }) return@mapNotNull null
+                a.copy(empfaenger = null)
+            }.distinct().filter { engine.pruefe(zustand, it).isSuccess }
+        } else emptyList()
+        val kandidaten = (aktionen + oeffentlich).filter { a ->
+            AktionsAuswertung.aktionsSchluessel(a) !in ausgeschlossen && a !in abgelehnt &&
+                (a !is SpielAktion.HandelsangebotErstellen || a.gegenangebotZu != null || vorgelegt.none {
+                    it.empfaenger == a.empfaenger && (
+                        // Keine Mengen- oder Preisvarianten im selben Zug nachschieben.
+                        it.angeboteneRohstoffe.keys == a.angeboteneRohstoffe.keys &&
+                            it.geforderteRohstoffe.keys == a.geforderteRohstoffe.keys ||
+                        // Nur für fällige Zahlungen weitere Verkäufe anstoßen.
+                        a.geforderteRohstoffe.isEmpty() && it.geforderteRohstoffe.isEmpty() &&
+                            spieler.geldkonto >= geldReserve.value)
+                })
+        }
         if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL && zustand.karte != null) {
             return BotStartPlaner().planen(zustand, spieler, kandidaten)
         }
@@ -35,16 +65,24 @@ class BotStrategie {
         val beschaffung by lazy(LazyThreadSafetyMode.NONE) {
             if (projekt==null) BotBauBeschaffung().planen(zustand,id,kandidaten) else null
         }
-        val grundReserve = lazy(LazyThreadSafetyMode.NONE) { grundReserve(zustand, id) }
+        val expansion by lazy(LazyThreadSafetyMode.NONE) { expansionsziel(zustand, spieler) }
+        val grundReserve = lazy(LazyThreadSafetyMode.NONE) { planReserve(zustand, id, expansion) }
         val rohstoffReserve = lazy(LazyThreadSafetyMode.NONE) { mitProduktionsBedarf(zustand, id, grundReserve.value) }
         val produktionsDeckung = lazy(LazyThreadSafetyMode.NONE) { bevorrateterProduktionsErtrag(zustand,id,grundReserve.value) }
         val prozugPlan = lazy(LazyThreadSafetyMode.NONE) { ProzugAuswertung.plan(zustand, false) }
-        val geldReserve = lazy(LazyThreadSafetyMode.NONE) { freiwilligeGeldReserve(zustand,id) }
         val importPuffer = lazy(LazyThreadSafetyMode.NONE) { bauImportGeldPuffer(zustand,id) }
         val holzNachschub = lazy(LazyThreadSafetyMode.NONE) { bau?.sichererHolzNachschub() ?: 0 }
         val militaerSuchen = mutableMapOf<Set<SpielerId>, BotMilitaerPlaner.Suche>()
         val handelsBedarf = mutableMapOf<SpielerId,Map<Rohstoff,Int>>()
-        val industrie by lazy(LazyThreadSafetyMode.NONE) { BotIndustrieStartPlaner().planen(zustand,id,kandidaten) }
+        // Die mehrphasige Vorschau des Industrieplaners benötigt separate Prozüge.
+        val industrie by lazy(LazyThreadSafetyMode.NONE) {
+            BotIndustrieStartPlaner().planen(zustand,id,kandidaten)
+        }
+        val ziel = if (zustand.aktiverSpieler == id && SpielAktion.ZugBeenden in kandidaten) expansion else null
+        val frei = zustand.frei(id)
+        val baureif = ziel != null && ziel.reserve.all { (r, q) -> frei.rohstoffe.getOrDefault(r, 0) >= q }
+        val kredit = if (!baureif && kandidaten.any { it is SpielAktion.AnleiheEmittieren })
+            ziel?.kredit(zustand, spieler, kandidaten, geldReserve.value + importPuffer.value, rohstoffReserve.value) else null
         val bewertet = kandidaten.mapNotNull { a ->
             val normal=(if (a is SpielAktion.SchieneBauen) projekt?.takeIf { it.first == a }?.second
                 else if (a is SpielAktion.AnlageErrichten || a is SpielAktion.EckGebaeudeBauen ||
@@ -60,17 +98,53 @@ class BotStrategie {
                         beschaffung?.takeIf { it.first==a }?.second else null
                     listOfNotNull(normal,projektKauf).maxByOrNull { it.first }
                 })
-            listOfNotNull(normal,industrie?.takeIf { it.first==a }?.second).maxByOrNull { it.first }
+            val ausbau = when {
+                baureif && a == ziel.ersteAktion -> 6950 to "Weiteren Standort gegen Belagerung sichern. Strecke, Baustoffe und Versorgung sind gedeckt."
+                a == kredit -> 6900 to "Ausbauimporte finanzieren. Die Inflation liegt deutlich über dem Kreditzins."
+                else -> null
+            }
+            listOfNotNull(normal,ausbau,industrie?.takeIf { it.first==a }?.second).maxByOrNull { it.first }
                 ?.let { (punkte, grund) -> Triple(a, punkte, grund) }
         }.sortedWith(compareByDescending<Triple<SpielAktion, Int, String>> { it.second }
             .thenBy { AktionsAuswertung.aktionsSchluessel(it.first) })
+        // Eine abgelehnte Direktanfrage darf einmal auf dem offenen Markt erscheinen.
+        // Andere passende direkte Partner haben weiterhin Vorrang.
+        val markt = if (zustand.mk3 && zustand.aktiverSpieler == id && abgelehnt.isNotEmpty())
+            abgelehnt.asSequence().filter { it.empfaenger != null }
+                .map { it.copy(empfaenger = null) }.distinct()
+                .filter { a -> !a.angebotenerGeldbetrag.istNull() || !a.geforderterGeldbetrag.istNull() }
+                .filter { a -> zustand.handelsAngebote.none {
+                    it.anbieter == id && it.erstelltInRunde == zustand.rundenzähler &&
+                        (it.empfaenger == null || it.status == HandelsAngebotStatus.ANGENOMMEN ||
+                            it.status == HandelsAngebotStatus.OFFEN) &&
+                        it.angeboteneRohstoffe == a.angeboteneRohstoffe && it.geforderteRohstoffe == a.geforderteRohstoffe
+                } }
+                .firstOrNull { a -> StandardSpielEngine(false).pruefe(zustand, a).isSuccess &&
+                    (a.angebotenerGeldbetrag.istNull() || zustand.frei(id).geld - a.angebotenerGeldbetrag >= geldReserve.value) &&
+                    a.angeboteneRohstoffe.all { (r, q) ->
+                        zustand.frei(id).rohstoffe.getOrDefault(r, 0) - q >= rohstoffReserve.value.getOrDefault(r, 0) } &&
+                    a.geforderteRohstoffe.all { (r, q) ->
+                        val fehlt = rohstoffReserve.value.getOrDefault(r, 0) - zustand.frei(id).rohstoffe.getOrDefault(r, 0)
+                        fehlt > 0 && (!zustand.einzelzug || q <= fehlt)
+                    }
+                } else null
         for((aktion,_,grund) in bewertet) {
+            if (aktion == SpielAktion.ZugBeenden && markt != null)
+                return BotEntscheidung(markt, "Nach der Direktanfrage am Marktplatz anbieten.")
+            // Freie Entwürfe erlauben ungedeckte Zwischenschritte. Einen zu teuren Bau
+            // überspringen, damit ein bezahlbarer Kauf oder ein anderer Bau zum Zug kommt.
+            if (zustand.entwurf?.spieler == id && (aktion is SpielAktion.AnlageErrichten ||
+                aktion is SpielAktion.SchieneBauen || aktion is SpielAktion.EckGebaeudeBauen ||
+                aktion is SpielAktion.EckGebaeudeAufwerten)) {
+                val danach = StandardSpielEngine(false).anwenden(zustand, aktion).getOrNull()?.zustand?.frei(id) ?: continue
+                if (danach.geld.istNegativ() || danach.rohstoffe.values.any { it < 0 }) continue
+            }
             if(aktion is SpielAktion.HandelsangebotErstellen && !BotHandelsVorschau.wirdAngenommen(zustand,aktion,this)) continue
             // Die Prioritaet bestimmt, ob jetzt beschafft wird. Fuer denselben
             // nachgewiesenen Bau entscheidet danach der reale Geldvorsprung,
             // nicht der Aktionstyp (Annahme, Anfrage oder Auslandsimport).
-            if(zustand.aktiverSpieler==id && zustand.zugStatus?.phase==ZugPhase.Epizug &&
-                spieler.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)==BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.HOLZ)-1 &&
+            if(zustand.aktiverSpieler==id && zustand.zugStatus?.phase!=ZugPhase.Prozug &&
+                spieler.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)==BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.BRETTER)-1 &&
                 (aktion is SpielAktion.HandelsangebotAnnehmen || aktion is SpielAktion.HandelsangebotErstellen ||
                     aktion is SpielAktion.MitAuslandHandeln)) {
                 val nachweis=bau?.holzKaufVorziehen(aktion)
@@ -90,11 +164,15 @@ class BotStrategie {
         return null
     }
 
-    fun reserve(s: SpielZustand, id: SpielerId): Map<Rohstoff, Int> = mitProduktionsBedarf(s,id,grundReserve(s,id))
+    fun reserve(s: SpielZustand, id: SpielerId): Map<Rohstoff, Int> = mitProduktionsBedarf(s,id,planReserve(s,id))
 
-    internal fun grundReserve(s: SpielZustand, id: SpielerId): Map<Rohstoff, Int> {
+    internal fun grundReserve(s: SpielZustand, id: SpielerId) = planReserve(s, id, null)
+
+    internal fun planReserve(s: SpielZustand, id: SpielerId,
+        ziel: BotExpansion? = expansionsziel(s, s.spieler.single { it.id == id })): Map<Rohstoff, Int> {
         val standorte = s.karte?.let { KartenAuswertung.verwaltungsStandorte(it, id) }.orEmpty()
-        val eigen = s.karte?.let { KartenAuswertung.abbauErtragNachVerwaltungsstandort(it,id,s.konflikte) }.orEmpty()
+        val eigen = if (s.einzelzug) WirtschaftsAuswertung.versorgungsErtragNachStandort(s, id)
+            else s.karte?.let { KartenAuswertung.abbauErtragNachVerwaltungsstandort(it,id,s.konflikte) }.orEmpty()
         // Die Engine verrechnet nur die Eigenversorgung desselben Standorts sofort.
         // Überschüsse anderer Standorte werden erst nach deren Versorgung frei.
         val naechste = standorte.flatMap { ort -> ort.bedarf.map { (r,q) ->
@@ -108,7 +186,7 @@ class BotStrategie {
         // offenen aktuellen Pflichten bleiben dabei vollstaendig geschuetzt.
         val spieler=s.spieler.single { it.id==id }
         val importFehlt=jetzt.mapValues { (r,q) -> (q-spieler.rohstoffe.getOrDefault(r,0)).coerceAtLeast(0) }.filterValues { it>0 }
-        if(importFehlt.isNotEmpty() && s.karte?.let { KartenAuswertung.kannAussenhandelBetreiben(it,id,s.konflikte) }==true &&
+        if(importFehlt.isNotEmpty() && AussenhandelsAuswertung.hafenpunkte(s,id) > 0 &&
             importFehlt.keys.all { s.marktpreise[it]?.let { preis -> preis>Geld.NULL }==true }) {
             val importGeld=importFehlt.entries.fold(pflichtGeld(s,id)) { summe,(r,q) ->
                 summe+AussenhandelsAuswertung.gesamtpreis(s,id,r,q,AussenhandelsArt.IMPORT) }
@@ -119,7 +197,7 @@ class BotStrategie {
         if(s.spieler.single { it.id==id }.geldkonto<freiwilligeGeldReserve(s,id))
             return (naechste.keys+jetzt.keys).associateWith { naechste.getOrDefault(it,0)+jetzt.getOrDefault(it,0) }
         val bau=s.karte?.let { BotBauPlaner(s,s.spieler.single { it.id==id }) }
-        val baukosten=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)
+        val baukosten=BauteilTyp.VIEHHOF.kosten
         val einzelAufbau = if (bau?.hatVersorgungsBauplatz()==true || bau?.hatBewertbarenAufbau()==true) baukosten
             // Bestehendes Material bei Versorgungsluecken als Ausbaupuffer
             // behalten. Ohne Bauziel aber keinen neuen Kaufbedarf erzeugen.
@@ -130,9 +208,15 @@ class BotStrategie {
         val aufbau = (einzelAufbau.keys + folgeAufbau.keys + holzAufbau.keys).associateWith {
             maxOf(einzelAufbau.getOrDefault(it,0),folgeAufbau.getOrDefault(it,0),holzAufbau.getOrDefault(it,0))
         }
-        val industrieVorrat=BotIndustrieStartPlaner().versorgungsReserve(s,id)
-        return (naechste.keys + jetzt.keys + aufbau.keys + industrieVorrat.keys).associateWith {
-            maxOf(industrieVorrat.getOrDefault(it,0),
+        // Im Einzelzug sind die laufenden Fixkosten schon in der Vorschau gebucht.
+        // Bis zu drei weitere ungedeckte Zyklen vor Verkauf und Verbrauch schützen.
+        // Nur vorhandene Vorräte binden, keinen spekulativen Kaufbedarf erzeugen.
+        val industrieVorrat = if (s.einzelzug) naechste.mapValues { (r, q) ->
+            minOf(spieler.rohstoffe.getOrDefault(r, 0).coerceAtLeast(0), 3 * q)
+        } else BotIndustrieStartPlaner().versorgungsReserve(s,id)
+        val ausbau = ziel?.reserve.orEmpty()
+        return (naechste.keys + jetzt.keys + aufbau.keys + industrieVorrat.keys + ausbau.keys).associateWith {
+            maxOf(ausbau.getOrDefault(it, 0), industrieVorrat.getOrDefault(it,0),
             naechste.getOrDefault(it, 0) + jetzt.getOrDefault(it, 0) + aufbau.getOrDefault(it, 0)
             )
         }
@@ -152,17 +236,22 @@ class BotStrategie {
         fun kaufGrund(grund: String)=grund+(zeitwert?.let { " Gepruefter frueher Abbaubau: ${it.vorteil} Geldvorsprung bei gleichem Endbestand (Vorschau)." } ?: "")
         fun vorrat(r: Rohstoff) = p.rohstoffe.getOrDefault(r, 0)
         fun baustoffKaufBezahlbar(ware: Map<Rohstoff,Int>,kosten: Geld): Boolean {
-            if(kosten<=Geld.NULL || ware.isEmpty() || ware.keys.any { it !in setOf(Rohstoff.HOLZ,Rohstoff.ZIEGEL,Rohstoff.STAHL) }) return true
+            if(kosten<=Geld.NULL || ware.isEmpty() || ware.keys.any { it !in setOf(Rohstoff.BRETTER,Rohstoff.ZIEGEL,Rohstoff.STAHL) }) return true
             val puffer=importPuffer.value
             if(puffer==Geld.NULL) return true
             var rest=Geld.NULL
-            for(r in listOf(Rohstoff.HOLZ,Rohstoff.ZIEGEL,Rohstoff.STAHL)) {
-                val nachschub=produktionsDeckung.value.getOrDefault(r,0)+(if(r==Rohstoff.HOLZ) holzNachschub.value else 0)
+            for(r in listOf(Rohstoff.BRETTER,Rohstoff.ZIEGEL,Rohstoff.STAHL)) {
+                val nachschub=produktionsDeckung.value.getOrDefault(r,0)+(if(r==Rohstoff.BRETTER) holzNachschub.value else 0)
                 val fehlt=(reserve.getOrDefault(r,0)-vorrat(r)-ware.getOrDefault(r,0)-nachschub).coerceAtLeast(0)
                 if(fehlt==0) continue
                 if(MarktAuswertung.aktuellerPreis(s,r)==null)
                     return p.geldkonto-kosten>=geldReserve.value+puffer
-                rest+=AussenhandelsAuswertung.gesamtpreis(s,p.id,r,1,AussenhandelsArt.IMPORT)*fehlt
+                // Der gerade bewertete Import erhöht bereits den Preis des Restbedarfs.
+                val kauf = (a as? SpielAktion.MitAuslandHandeln)?.takeIf {
+                    it.art == AussenhandelsArt.IMPORT && it.rohstoff == r
+                }
+                rest += AussenhandelsAuswertung.gesamtpreis(s, p.id, r,
+                    Math.addExact(fehlt, kauf?.menge ?: 0), AussenhandelsArt.IMPORT) - (kauf?.preis ?: Geld.NULL)
             }
             if(p.geldkonto-kosten>=geldReserve.value+puffer+rest) return true
             // Der bereits durchgespielte fruehe Rohstoffbau kann seine eigenen
@@ -170,14 +259,13 @@ class BotStrategie {
             val frueher=holzKaufVorziehen(a) ?: return false
             return p.geldkonto-kosten>=geldReserve.value+frueher.importPufferNachBau
         }
-        fun vorgezogenerHolzkauf(ware: Map<Rohstoff,Int>,zahlung: Geld): Boolean {
-            val karte=s.karte ?: return false
-            if(ware.keys!=setOf(Rohstoff.HOLZ) || zahlung<=Geld.NULL ||
-                s.marktpreise[Rohstoff.HOLZ]?.let { it>Geld.NULL }!=true ||
-                !KartenAuswertung.kannAussenhandelBetreiben(karte,p.id,s.konflikte)) return false
-            val fehlt=(reserve.getOrDefault(Rohstoff.HOLZ,0)-vorrat(Rohstoff.HOLZ)).coerceAtLeast(0)
+        fun vorgezogenerBretterkauf(ware: Map<Rohstoff,Int>,zahlung: Geld): Boolean {
+            if(ware.keys!=setOf(Rohstoff.BRETTER) || zahlung<=Geld.NULL ||
+                s.marktpreise[Rohstoff.BRETTER]?.let { it>Geld.NULL }!=true ||
+                AussenhandelsAuswertung.hafenpunkte(s,p.id) == 0) return false
+            val fehlt=(reserve.getOrDefault(Rohstoff.BRETTER,0)-vorrat(Rohstoff.BRETTER)).coerceAtLeast(0)
             val aufschieben=fehlt>0 && holzNachschub.value>=fehlt && zahlung>AussenhandelsAuswertung.gesamtpreis(
-                s,p.id,Rohstoff.HOLZ,ware.getValue(Rohstoff.HOLZ),AussenhandelsArt.EXPORT)
+                s,p.id,Rohstoff.BRETTER,ware.getValue(Rohstoff.BRETTER),AussenhandelsArt.EXPORT)
             if(aufschieben) zeitwert=holzKaufVorziehen(a)
             return aufschieben && zeitwert==null
         }
@@ -201,6 +289,9 @@ class BotStrategie {
                 ?: zahlenderPartner?.let { BotPreisAuswertung.fairerGesamtpreis(s,it,r,q) }
         fun sicher(a: SpielAktion, rohstoffTausch: Boolean = false): Boolean {
             val neu = StandardSpielEngine(automatischenProzugBeginnen = false).anwenden(s, a).getOrNull()?.zustand ?: return false
+            if (s.entwurf?.spieler == p.id && (a is SpielAktion.MitAuslandHandeln ||
+                    a is SpielAktion.VerarbeitungAusfuehren) && LagerAuswertung.ueberschuesse(neu, p.id).isNotEmpty())
+                return false
             val nachher = neu.spieler.single { it.id == p.id }
             val geschuetzt = when {
                 a is SpielAktion.VerarbeitungAusfuehren -> grundReserve.value
@@ -210,7 +301,8 @@ class BotStrategie {
             val akut=prozug && a is SpielAktion.HandelsangebotAnnehmen && s.handelsAngebote.single { it.id==a.angebot }
                 .angeboteneRohstoffe.keys.any { plan?.fehlendeRohstoffe?.getOrDefault(it,0)?.let { q -> q>0 }==true }
             val mindest=if(nachher.geldkonto<p.geldkonto && !akut) geldReserve.value else minOf(p.geldkonto,pflichtGeld(s,p.id))
-            return geschuetzt.all { (r, q) -> nachher.rohstoffe.getOrDefault(r, 0) >= minOf(q, vorrat(r)) } &&
+            val frei = if (s.einzelzug) neu.frei(p.id).rohstoffe else nachher.rohstoffe
+            return geschuetzt.all { (r, q) -> frei.getOrDefault(r, 0) >= minOf(q, vorrat(r)) } &&
                 nachher.geldkonto >= mindest
         }
         when (a) {
@@ -236,12 +328,30 @@ class BotStrategie {
             }
             is SpielAktion.HandelsangebotAnnehmen -> {
                 val angebot = s.handelsAngebote.single { it.id == a.angebot }
-                if(angebot.geforderteRohstoffe.isEmpty() && vorgezogenerHolzkauf(angebot.angeboteneRohstoffe,
+                // Das eigene, gerade ersetzte Angebot ist eine verbindliche Preisreferenz.
+                // Eine private Neuschätzung darf eine reine Verbesserung nicht entwerten.
+                val alt = angebot.gegenangebotZu?.let { bezug -> s.handelsAngebote.find { it.id == bezug } }
+                if (alt != null && alt.anbieter == p.id && alt.empfaenger == angebot.anbieter &&
+                    alt.erstelltInZug == angebot.erstelltInZug && alt.status == HandelsAngebotStatus.ABGELEHNT &&
+                    alt.angeboteneRohstoffe == angebot.geforderteRohstoffe &&
+                    alt.geforderteRohstoffe == angebot.angeboteneRohstoffe &&
+                    angebot.angebotenerGeldbetrag >= alt.geforderterGeldbetrag &&
+                    angebot.geforderterGeldbetrag <= alt.angebotenerGeldbetrag && sicher(a))
+                    return 8300 to "Gleiche Waren zu mindestens den eigenen Konditionen."
+                if(angebot.geforderteRohstoffe.isEmpty() && vorgezogenerBretterkauf(angebot.angeboteneRohstoffe,
                     angebot.geforderterGeldbetrag-angebot.angebotenerGeldbetrag)) return null
                 if (!sicher(a, angebot.angeboteneRohstoffe.isNotEmpty() && angebot.geforderteRohstoffe.isNotEmpty())) return null
                 val gekauft = angebot.angeboteneRohstoffe
                 val verkauft = angebot.geforderteRohstoffe
                 if(!baustoffKaufBezahlbar(gekauft,angebot.geforderterGeldbetrag-angebot.angebotenerGeldbetrag)) return null
+                val probeWare = gekauft.keys.singleOrNull()
+                if (probeWare != null && gekauft[probeWare] == 1 && verkauft.isEmpty() &&
+                    angebot.angebotenerGeldbetrag.istNull() && angebot.geforderterGeldbetrag > Geld.NULL &&
+                    s.spieler.any { it.id == angebot.anbieter && it.steuerung == SpielerSteuerung.BOT } &&
+                    s.ohnePreis(probeWare) && vorrat(probeWare) == 0 &&
+                    angebot.geforderterGeldbetrag <= (s.frei(p.id).geld - geldReserve.value - importPuffer.value).geteiltDurch(20) &&
+                    preis(probeWare, 1)?.let { angebot.geforderterGeldbetrag * 10 <= it * 11 } == true)
+                    return 750 to "Eine günstige Einheit als Vorrat kaufen und den ersten Marktpreis ermöglichen."
                 var wert = Geld.NULL
                 for ((r, q) in gekauft) {
                     // Ein günstiger Preis ist ohne vorgesehenen Einsatz kein Nutzen.
@@ -253,10 +363,6 @@ class BotStrategie {
                     val bewertet = if (akutBenoetigt) q else minOf(q, (reserve.getOrDefault(r, 0) - vorrat(r)).coerceAtLeast(0))
                     if (bewertet == 0) continue
                     var limit = preis(r, bewertet) ?: return null
-                    val karte = s.karte
-                    if (karte != null && KartenAuswertung.kannAussenhandelBetreiben(karte, p.id, s.konflikte) && r in s.marktpreise) {
-                        limit = AussenhandelsAuswertung.gesamtpreis(s, p.id, r, bewertet, AussenhandelsArt.IMPORT)
-                    }
                     if (eigen && zug?.phase == ZugPhase.Prozug) {
                         plan?.produktionsStandorte.orEmpty().filter {
                             it.ertragJeLauf.getOrDefault(r, 0) * it.mitBestandMoeglicheLaeufe >= bewertet
@@ -292,8 +398,11 @@ class BotStrategie {
             is SpielAktion.AnleihenangebotAnnehmen -> {
                 val angebot = s.anleihenAngebote.single { it.id == a.angebot }
                 val anleihe = s.anleihen[angebot.anleihe] ?: return null
-                if (anleihe.emittent in s.ausgeschiedeneSpieler || anleihe.emittent == p.id || angebot.preis > anleihe.nennwert || !sicher(a)) return null
-                if (p.geldkonto - angebot.preis < geldReserve.value + Geld.mark(10)) return null
+                if (s.mk3 && !Vertragszeichen.gueltig(angebot.verkaeuferZeichen)) return null
+                val annahme = if (angebot.verkaeuferZeichen.isBlank()) a else a.copy(kaeuferZeichen = p.botZeichen())
+                if (anleihe.emittent in s.ausgeschiedeneSpieler || anleihe.emittent == p.id ||
+                    angebot.preis > anleihe.nennwert || !sicher(annahme)) return null
+                if (angebot.preis > anleiheBudget(s, p)) return null
                 return 510 to "Eine gedeckte Forderung unter ihrem Nennwert erwerben und Liquidität erhalten."
             }
             is SpielAktion.AnleihenangebotAblehnen -> return 40 to "Die Forderung passt nicht zu meiner Liquiditätsreserve."
@@ -304,8 +413,10 @@ class BotStrategie {
             is SpielAktion.HandelsangebotAblehnen -> return 50 to "Das Angebot erfüllt meine Bedarfs- und Preisbedingungen nicht."
             is SpielAktion.HandelsangebotErstellen -> {
                 if(a.angeboteneRohstoffe.isEmpty() && a.geforderterGeldbetrag==Geld.NULL &&
-                    vorgezogenerHolzkauf(a.geforderteRohstoffe,a.angebotenerGeldbetrag)) return null
-                if (a.angeboteneRohstoffe.any { (r, q) -> vorrat(r) - q < reserve.getOrDefault(r, 0) }) return null
+                    vorgezogenerBretterkauf(a.geforderteRohstoffe,a.angebotenerGeldbetrag)) return null
+                if (a.angeboteneRohstoffe.any { (r, q) ->
+                        s.frei(p.id).rohstoffe.getOrDefault(r, 0) - q < reserve.getOrDefault(r, 0)
+                    }) return null
                 if (s.handelsAngebote.any { it.anbieter == p.id && it.status == HandelsAngebotStatus.OFFEN &&
                     (it.angeboteneRohstoffe.keys.intersect(a.angeboteneRohstoffe.keys).isNotEmpty() ||
                         it.geforderteRohstoffe.keys.intersect(a.geforderteRohstoffe.keys).isNotEmpty() &&
@@ -315,9 +426,11 @@ class BotStrategie {
                     val akut=prozug && a.geforderteRohstoffe.keys.any { plan?.fehlendeRohstoffe?.getOrDefault(it,0)?.let { q -> q>0 }==true }
                     if (a.angebotenerGeldbetrag>Geld.NULL && a.angebotenerGeldbetrag > p.geldkonto -
                         (if(akut) pflichtGeld(s,p.id) else geldReserve.value)) return null
-                    if (a.geforderteRohstoffe.any { (r, _) -> vorrat(r) >= reserve.getOrDefault(r, 0) }) return null
+                    if (a.geforderteRohstoffe.any { (r, q) ->
+                        val fehlt = reserve.getOrDefault(r, 0) - vorrat(r)
+                        fehlt <= 0 || (s.einzelzug || reinerTausch) && q > fehlt
+                    }) return null
                     if(reinerTausch) {
-                        if(a.geforderteRohstoffe.any { (r,q) -> q>reserve.getOrDefault(r,0)-vorrat(r) }) return null
                         var abgabe=Geld.NULL; var nutzen=Geld.NULL
                         for((r,q) in a.angeboteneRohstoffe) abgabe+=preis(r,q) ?: return null
                         for((r,q) in a.geforderteRohstoffe) nutzen+=preis(r,q) ?: return null
@@ -337,10 +450,19 @@ class BotStrategie {
                 }
                 val empfaenger = s.spieler.filter { it.id != p.id && it.id !in s.ausgeschiedeneSpieler &&
                     (a.empfaenger == null || it.id == a.empfaenger) }
+                val ersteWare = a.angeboteneRohstoffe.keys.singleOrNull()
+                if (ersteWare != null && a.angeboteneRohstoffe[ersteWare] == 1 &&
+                    a.geforderterGeldbetrag > Geld.NULL && s.ohnePreis(ersteWare) &&
+                    p.geldkonto >= geldReserve.value && empfaenger.isNotEmpty()) {
+                    if (empfaenger.any { it.steuerung == SpielerSteuerung.BOT && it.rohstoffe.getOrDefault(ersteWare, 0) == 0 })
+                        return 780 to "Überschuss für einen ersten Marktpreis anbieten."
+                    if (empfaenger.any { it.steuerung == SpielerSteuerung.MENSCH })
+                        return 740 to "Eine Einheit ohne Marktpreis zum geschätzten Stückpreis anbieten."
+                }
                 if (a.angeboteneRohstoffe.isNotEmpty() && empfaenger.none { ziel ->
                     ziel.steuerung != SpielerSteuerung.BOT || a.angeboteneRohstoffe.keys.any { r ->
                         handelsBedarf.getOrPut(ziel.id) {
-                            val grund = grundReserve(s,ziel.id)
+                            val grund = planReserve(s,ziel.id)
                             val zielReserve = mitProduktionsBedarf(s,ziel.id,grund)
                             val deckung = bevorrateterProduktionsErtrag(s,ziel.id,grund)
                             zielReserve.mapValues { (ware,q) -> (q-ziel.rohstoffe.getOrDefault(ware,0)-deckung.getOrDefault(ware,0)).coerceAtLeast(0) }
@@ -354,7 +476,19 @@ class BotStrategie {
                 } ?: 0
                 val finanzierung=a.angeboteneRohstoffe.isNotEmpty() && a.geforderterGeldbetrag>a.angebotenerGeldbetrag && p.geldkonto<geldReserve.value
                 if(finanzierung) return 9100+paket to "Waren zur Finanzierung bekannter Zahlungen anbieten, bevor Insolvenz festgestellt wird."
-                return (if (prozug) 6000+paket else 500+paket) to "Überschuss zum berechneten Preis anbieten."
+                // Bei nur einem freiwilligen Verkauf zuerst die größte freie Menge anbieten.
+                val ueberschuss = if (s.einzelzug && empfaenger.singleOrNull()?.steuerung == SpielerSteuerung.MENSCH)
+                    a.angeboteneRohstoffe.keys.minOfOrNull { vorrat(it) - reserve.getOrDefault(it, 0) }?.coerceIn(0, 50) ?: 0
+                else 0
+                return (if (prozug) 6000+paket else 500+paket+ueberschuss) to "Überschuss zum berechneten Preis anbieten."
+            }
+            is SpielAktion.SeewegEinrichten -> {
+                if (!eigen || s.entwurf == null) return null
+                val nachher = StandardSpielEngine(false).anwenden(s, a).getOrNull()?.zustand ?: return null
+                if (de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.anzahlBereiche(nachher, p.id) <
+                    de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.anzahlBereiche(s, p.id))
+                    return 6800 to "Getrennte Versorgungsbereiche mit freiem Frachter verbinden."
+                return null
             }
             is SpielAktion.MitAuslandHandeln -> {
                 val fehlt = plan?.takeIf { it.spieler == p.id }?.fehlendeRohstoffe.orEmpty()
@@ -363,9 +497,9 @@ class BotStrategie {
                 if (a.art == AussenhandelsArt.IMPORT) {
                     if(!baustoffKaufBezahlbar(mapOf(a.rohstoff to a.menge),a.preis)) return null
                     val benoetigt = (reserve.getOrDefault(a.rohstoff,0)-vorrat(a.rohstoff)).coerceAtLeast(0)
-                    // Eine freiwillige Baureserve nicht mit teurem Importholz
+                    // Eine freiwillige Baureserve nicht mit teuren importierten Brettern
                     // fuellen, wenn der naechste echte eigene Prozug sie deckt.
-                    if(a.rohstoff==Rohstoff.HOLZ && benoetigt>0 && s.karte!=null &&
+                    if(a.rohstoff==Rohstoff.BRETTER && benoetigt>0 && s.karte!=null &&
                         holzNachschub.value>=benoetigt) {
                         zeitwert=holzKaufVorziehen(a)
                         if(zeitwert==null) return null
@@ -374,10 +508,13 @@ class BotStrategie {
                         return 8050 to kaufGrund("Berechnete Rohstoffreserve über einen freien Hafen ergänzen.")
                 }
                 if (a.art == AussenhandelsArt.EXPORT && vorrat(a.rohstoff) - a.menge >= reserve.getOrDefault(a.rohstoff, 0) &&
-                    (pflichtGeld(s, p.id) > p.geldkonto || fehlt.isNotEmpty())) return 8000 to "Überschuss zur Finanzierung der Pflichten exportieren."
+                    a.preis > Geld.NULL && (geldReserve.value > s.frei(p.id).geld || fehlt.isNotEmpty()))
+                    return 8000 to "Überschuss für laufende oder nächste fällige Zahlungen exportieren."
                 return null
             }
             is SpielAktion.AnleiheEmittieren, is SpielAktion.AnleiheAufstocken -> {
+                if (a is SpielAktion.AnleiheAufstocken &&
+                    !AnleihenAuswertung.finanziertPflichten(s, a.alteAnleihe, a.neuerNennwert)) return null
                 if (prozug && plan?.kannErfolgreichAbschliessen == false)
                     return 6500 to "Zulässige Bankfinanzierung für offene Pflichten beschaffen."
                 return null
@@ -465,10 +602,10 @@ class BotStrategie {
     internal fun bauImportGeldPuffer(s: SpielZustand,id: SpielerId): Geld {
         val k=s.karte ?: return Geld.NULL
         if(s.spielabschnitt!=Spielabschnitt.REGULAER || id in s.ausgeschiedeneSpieler ||
-            !KartenAuswertung.kannAussenhandelBetreiben(k,id,s.konflikte)) return Geld.NULL
+            AussenhandelsAuswertung.hafenpunkte(s,id) == 0) return Geld.NULL
         val bedarf=KartenAuswertung.verwaltungsStandorte(k,id).flatMap { it.bedarf.entries }
             .groupBy({it.key},{it.value}).mapValues { it.value.sum().toLong() }
-        val abbau=KartenAuswertung.abbauErtrag(k,id,s.konflikte)
+        val abbau=WirtschaftsAuswertung.versorgungsErtrag(s, id)
         val jetzt=s.zugStatus?.takeIf { it.spieler==id && it.phase==ZugPhase.Prozug }?.prozug?.let { zug ->
             zug.verwaltungsVerpflichtungen.filter { it.id !in zug.versorgteStandorte }.flatMap { it.bedarf.entries }
                 .groupBy({it.key},{it.value}).mapValues { it.value.sum().toLong() }
@@ -480,9 +617,8 @@ class BotStrategie {
                 jetzt.getOrDefault(r,0)-bestand.getOrDefault(r,0)).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
             if(q==0) continue
             if(MarktAuswertung.aktuellerPreis(s,r)==null) return Geld.NULL
-            // Die normale Policy kauft auch einzeln. Jede Einheit wird dabei
-            // auf Cent aufgerundet; ein Sammelpreis kann zu niedrig sein.
-            geld+=AussenhandelsAuswertung.gesamtpreis(s,id,r,1,AussenhandelsArt.IMPORT)*q
+            // Kumulierte Hafenpreise berücksichtigen auch bereits geplante Teilkäufe.
+            geld+=AussenhandelsAuswertung.gesamtpreis(s,id,r,q,AussenhandelsArt.IMPORT)
         }
         return geld
     }
@@ -504,3 +640,6 @@ class BotStrategie {
         p.verbindlichkeiten.filter { it.id !in p.beglicheneVerbindlichkeiten }.fold(Geld.NULL) { a, v -> a + v.betrag }
     } ?: Geld.NULL
 }
+
+private fun SpielZustand.ohnePreis(ware: Rohstoff) =
+    mk3 && MarktAuswertung.aktuellerPreis(this, ware) == null && handelsumsaetze?.containsKey(ware) != true

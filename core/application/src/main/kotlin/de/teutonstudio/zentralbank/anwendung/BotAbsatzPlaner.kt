@@ -78,7 +78,7 @@ internal class BotAbsatzPlaner(private val s: SpielZustand,private val id: Spiel
     private val cache=mutableMapOf<Schluessel,BotAbsatzBewertung?>()
     fun bewerten(a: SpielAktion.AnlageErrichten): BotAbsatzBewertung? {
         val typ=(a.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return null
-        if(s.aktiverSpieler!=id || s.zugStatus?.phase!=ZugPhase.Epizug || s.spielabschnitt!=Spielabschnitt.REGULAER ||
+        if(s.aktiverSpieler!=id || s.zugStatus?.phase==ZugPhase.Prozug || s.spielabschnitt!=Spielabschnitt.REGULAER ||
             typ !in setOf(BauteilTyp.VIEHHOF,BauteilTyp.ANGLER) || eigenerErtrag<eigenBedarf || kunden.isEmpty()) return null
         if(s.handelsAngebote.any { it.anbieter==id && it.status==HandelsAngebotStatus.OFFEN && it.angeboteneRohstoffe.getOrDefault(r,0)>0 }) return null
         if(typ.kosten.keys.any { s.marktpreise[it]?.let { preis -> preis>Geld.NULL }!=true }) return null

@@ -23,7 +23,7 @@ class BotReserveLastTest {
             // Ein echter erreichbarer Ausbauplatz begruendet die Baureserve;
             // die 600 entfernten Anlagen messen weiterhin wiederholte Lesungen.
             belegung = KartenBelegung(felder = anlagen, ecken = listOf(EckBelegung(KartenEcke(0,0), EckGebaeudeTyp.HAUPTBAHNHOF, anna))))
-        return SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.HOLZ to 1000)), Spieler(bert, "Bert")),
+        return SpielZustand(spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.BRETTER to 1000)), Spieler(bert, "Bert")),
             karte = karte, rundenzähler = 1, zugStatus = ZugStatus(1, anna, ZugPhase.Epizug,
                 ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true))) to anlagen
     }
@@ -31,7 +31,7 @@ class BotReserveLastTest {
     @Test fun tausendAblehnungenBehaltenEntscheidungOhneUnnoetigeAnlagenauswertung() {
         val (basis, felder) = fixture()
         val angebote = List(1000) { i -> HandelsAngebot(HandelsAngebotId(i.toLong()), bert, anna,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1), erstelltInZug = 1, erstelltInRunde = 1) }
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to 1), erstelltInZug = 1, erstelltInRunde = 1) }
         val s = basis.copy(handelsAngebote = angebote)
         val aktionen = angebote.map { SpielAktion.HandelsangebotAblehnen(anna, it.id) }.reversed()
         val erwartet = aktionen.minBy(AktionsAuswertung::aktionsSchluessel)
@@ -48,19 +48,19 @@ class BotReserveLastTest {
     @Test fun benoetigteReserveBleibtBeiAusschluessenUndNeuenSnapshotsKorrekt() {
         val (basis, felder) = fixture()
         val strategie = BotStrategie()
-        assertTrue(strategie.reserve(basis, anna).getOrDefault(Rohstoff.HOLZ, 0) > 0)
+        assertTrue(strategie.reserve(basis, anna).getOrDefault(Rohstoff.BRETTER, 0) > 0)
         val ohneBedarf = basis.copy(karte = basis.karte!!.copy(belegung = basis.karte!!.belegung.copy(ecken = emptyList())))
-        val knapper = basis.copy(spieler = basis.spieler.map { if (it.id == anna) it.copy(rohstoffe = mapOf(Rohstoff.HOLZ to 10)) else it })
+        val knapper = basis.copy(spieler = basis.spieler.map { if (it.id == anna) it.copy(rohstoffe = mapOf(Rohstoff.BRETTER to 10)) else it })
         var mitBedarf: SpielAktion? = null
         var ohneBedarfEntscheidung: SpielAktion? = null
         for ((index, s) in listOf(basis, ohneBedarf, knapper).withIndex()) {
-            val bestand = s.spieler.first().rohstoffe.getValue(Rohstoff.HOLZ)
+            val bestand = s.spieler.first().rohstoffe.getValue(Rohstoff.BRETTER)
             val aktionen = (1..bestand).map { menge -> SpielAktion.HandelsangebotErstellen(anna, bert,
-                angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to menge), geforderterGeldbetrag = Geld.mark(1)) }
+                angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to menge), geforderterGeldbetrag = Geld.mark(1)) }
             felder.gelesen = 0
-            val reserve = strategie.reserve(s, anna).getOrDefault(Rohstoff.HOLZ, 0)
+            val reserve = strategie.reserve(s, anna).getOrDefault(Rohstoff.BRETTER, 0)
             val einmal = felder.gelesen
-            val sicher = aktionen.filter { bestand - it.angeboteneRohstoffe.getValue(Rohstoff.HOLZ) >= reserve }
+            val sicher = aktionen.filter { bestand - it.angeboteneRohstoffe.getValue(Rohstoff.BRETTER) >= reserve }
                 .sortedBy(AktionsAuswertung::aktionsSchluessel)
             for (ausgeschlossen in listOf(emptySet(), setOf(AktionsAuswertung.aktionsSchluessel(sicher.first())))) {
                 val erwartet = sicher.first { AktionsAuswertung.aktionsSchluessel(it) !in ausgeschlossen }
@@ -79,6 +79,6 @@ class BotReserveLastTest {
             }
         }
         assertNotEquals(mitBedarf, ohneBedarfEntscheidung)
-        assertEquals(1000, basis.spieler.first().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(1000, basis.spieler.first().rohstoffe[Rohstoff.BRETTER])
     }
 }

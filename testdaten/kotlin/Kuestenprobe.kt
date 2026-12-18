@@ -10,6 +10,18 @@ object Kuestenprobe {
     val ost = KartenEcke(0, 0)
     val west = KartenEcke(-8, 0)
     val hbf = KartenEcke(4, -8)
+    val wasserOel = KartenFeld(2, 0, DreieckHaelfte.UNTEN)
+
+    fun mitWasseroel(schiff: Boolean = true): SpielZustand {
+        val s = start(stahl = 2, schiff = schiff)
+        val lager = s.spieler.first().rohstoffe + (Rohstoff.BRETTER to 3)
+        return s.copy(
+            zonenwirtschaftAktiv = true, bankUndOffshoreRegelnAktiv = true,
+            spieler = s.spieler.map { if (it.id == bruno) it.copy(rohstoffe = lager) else it },
+            karte = requireNotNull(s.karte).copy(vorkommen = listOf(RohstoffVorkommen(wasserOel, VorkommensArt.WASSEROEL))),
+        )
+    }
+
     val bau = SpielAktion.EckGebaeudeBauen(bruno, west, EckGebaeudeTyp.HAFEN, Seeanschluss(ost, "frachter-1"))
     val angebot = SpielAktion.HandelsangebotErstellen(bruno, clara, geforderteRohstoffe = mapOf(Rohstoff.STAHL to 2),
         angebotenerGeldbetrag = Geld.mark(20), kuerzel = "B")
@@ -27,7 +39,7 @@ object Kuestenprobe {
         return SpielZustand(
             spieler = listOf(
                 Spieler(bruno, bruno.wert, geldkonto = Geld.mark(91),
-                    rohstoffe = mapOf(Rohstoff.HOLZ to 2, Rohstoff.ZIEGEL to 4, Rohstoff.STAHL to stahl).filterValues { it > 0 },
+                    rohstoffe = mapOf(Rohstoff.BRETTER to 2, Rohstoff.ZIEGEL to 4, Rohstoff.STAHL to stahl).filterValues { it > 0 },
                     bauteile = mapOf(BauteilTyp.HAFEN to 1, BauteilTyp.FRACHTSCHIFF to if (schiff) 1 else 0)),
                 Spieler(clara, clara.wert, rohstoffe = mapOf(Rohstoff.STAHL to 2)),
                 Spieler(SpielerId("Anna"), "Anna"),

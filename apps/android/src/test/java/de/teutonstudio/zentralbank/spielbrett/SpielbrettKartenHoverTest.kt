@@ -102,8 +102,10 @@ class SpielbrettKartenHoverTest {
         for (winkel in listOf(.35, .9, 1.15)) {
             val kamera = Kamera(winkel = winkel)
             assertEquals(KartenOrt.Feld(land.position.zuKartenFeld()), hover(geometrie, land.mittelpunkt, kamera = kamera)?.ort)
-            assertEquals(KartenOrt.Feld(wasser.position.zuKartenFeld()),
-                hover(geometrie, wasser.mittelpunkt, WASSER_DREIECK_HOEHE, kamera)?.ort)
+            val tipp = requireNotNull(hover(geometrie, wasser.mittelpunkt, WASSER_DREIECK_HOEHE, kamera))
+            assertEquals(KartenOrt.Feld(wasser.position.zuKartenFeld()), tipp.ort)
+            assertEquals(WASSER_DREIECK_HOEHE, tipp.hoehe, .001f)
+            assertEquals(3, tipp.punkte.size)
         }
     }
 

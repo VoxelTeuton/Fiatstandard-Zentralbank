@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.daten.karten.KartenEintrag
 import de.teutonstudio.zentralbank.daten.karten.KartenQuelle
@@ -40,5 +45,13 @@ class KartenvorlagenDialogTest {
         compose.onNodeWithText("Mittel").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("vorlage-amerika-3-mittel", ausgewaehlt) }
         compose.onNodeWithText("Amerikanischer Doppelkontinent · Auflösung").assertDoesNotExist()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Westeros"))
+        compose.onNodeWithText("Westeros").performClick()
+        compose.onNodeWithText("Westeros · Auflösung").assertIsDisplayed()
+        compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog()))
+            .performScrollToNode(hasText("Kontinental"))
+        compose.onNodeWithText("Kontinental").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("vorlage-westeros-5-kontinental", ausgewaehlt) }
     }
 }

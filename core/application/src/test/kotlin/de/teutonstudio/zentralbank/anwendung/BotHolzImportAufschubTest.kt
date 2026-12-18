@@ -30,41 +30,49 @@ class BotHolzImportAufschubTest {
                 belegung=KartenBelegung(ecken=listOf(EckBelegung(KartenEcke(0,0),EckGebaeudeTyp.HAUPTBAHNHOF,bot),
                     EckBelegung(KartenEcke(6,0),EckGebaeudeTyp.HAFEN,bot)),
                     kanten=(0..2).map { KantenBelegung(KartenKante.zwischen(KartenEcke(it*2,0),KartenEcke(it*2+2,0))) },
-                    felder=felder.filter { it!=frei }.map { FeldBelegung(it,if(it==wald) FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER) else FeldAnlage.Geschaeftsbank) })))
+                    felder=felder.filter { it!=frei }.map { FeldBelegung(it,when (it) {
+                        wald -> FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER)
+                        nahe[2] -> FeldAnlage.Wirtschaftsregion(BauteilTyp.SCHREINER)
+                        else -> FeldAnlage.Geschaeftsbank
+                    }) })))
         return s to frei
     }
-    private fun holzImport()=SpielAktion.MitAuslandHandeln(bot,Rohstoff.HOLZ,1,Geld.cent(130),AussenhandelsArt.IMPORT)
+    private fun bretterHerstellen(stand: SpielZustand): SpielZustand {
+        val feld = stand.karte!!.belegung.felder.single { it.anlage == FeldAnlage.Wirtschaftsregion(BauteilTyp.SCHREINER) }.position
+        return engine.anwenden(stand, SpielAktion.VerarbeitungAusfuehren(3, feld, 3)).getOrThrow().zustand
+    }
+    private fun holzImport()=SpielAktion.MitAuslandHandeln(bot,Rohstoff.BRETTER,1,Geld.cent(130),AussenhandelsArt.IMPORT)
     @Test fun sichererEigenerHolzzyklusVerhindertVorzeitigenBauimport() {
         val (s,_)=start()
         engine.anwenden(s,holzImport()).getOrThrow()
-        assertEquals(3,BotStrategie().reserve(s,bot)[Rohstoff.HOLZ])
+        assertEquals(3,BotStrategie().reserve(s,bot)[Rohstoff.BRETTER])
         assertEquals(SpielAktion.ZugBeenden,BotStrategie().entscheiden(s,bot,listOf(holzImport(),SpielAktion.ZugBeenden))!!.aktion)
     }
     @Test fun einHolzFuerEineFrueherProduzierendeFarmDarfTrotzEigenemNachschubGekauftWerden() {
         val (basis,_)=start()
         val s=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+
-            mapOf(Rohstoff.HOLZ to 2,Rohstoff.ZIEGEL to 3)) else it },
+            mapOf(Rohstoff.BRETTER to 2,Rohstoff.ZIEGEL to 3)) else it },
             marktpreise=basis.marktpreise+(Rohstoff.NAHRUNG to Geld.mark(5)))
-        assertEquals(3,BotBauPlaner(s,s.spieler.first()).sichererHolzNachschub())
+        assertEquals(6,BotBauPlaner(s,s.spieler.first()).sichererHolzNachschub())
         assertEquals(holzImport(),BotStrategie().entscheiden(s,bot,listOf(holzImport(),SpielAktion.ZugBeenden))!!.aktion)
     }
     private fun frueherBauStart(): Pair<SpielZustand,KartenFeld> {
         val (basis,feld)=start()
         return basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+
-            mapOf(Rohstoff.HOLZ to 2,Rohstoff.ZIEGEL to 3)) else it },
+            mapOf(Rohstoff.BRETTER to 2,Rohstoff.ZIEGEL to 3)) else it },
             marktpreise=basis.marktpreise+(Rohstoff.NAHRUNG to Geld.mark(5))) to feld
     }
     @Test fun lokalerHolzkaufOhneHafenErfindetKeineAusgleichsexporteUndPausiertNicht() {
         val (basis, _) = frueherBauStart()
         val karte = requireNotNull(basis.karte)
         val angebot = HandelsAngebot(HandelsAngebotId(1), mensch, bot,
-            angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1), geforderterGeldbetrag = Geld.mark(1),
+            angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to 1), geforderterGeldbetrag = Geld.mark(1),
             erstelltInZug = 0, erstelltInRunde = 1)
         val s = basis.copy(
             karte = karte.copy(belegung = karte.belegung.copy(ecken = karte.belegung.ecken.filter {
                 it.typ != EckGebaeudeTyp.HAFEN
             })),
-            spieler = basis.spieler.map { if (it.id == mensch) it.copy(rohstoffe = mapOf(Rohstoff.HOLZ to 1)) else it },
+            spieler = basis.spieler.map { if (it.id == mensch) it.copy(rohstoffe = mapOf(Rohstoff.BRETTER to 1)) else it },
             handelsAngebote = listOf(angebot), naechsteAngebotsNummer = 2,
         )
         val kauf = SpielAktion.HandelsangebotAnnehmen(bot, angebot.id)
@@ -81,7 +89,7 @@ class BotHolzImportAufschubTest {
     @Test fun gepruefterFrueherVersorgungsbauDarfSeinenEigenenImportbedarfSenken() {
         val (basis,_)=frueherBauStart()
         val s=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.mark(30),
-            rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 4,Rohstoff.KOHLE to 3)) else it })
+            rohstoffe=it.rohstoffe+mapOf(Rohstoff.NAHRUNG to 4,Rohstoff.KOHLE to 4)) else it })
         assertNotNull(BotBauPlaner(s,s.spieler.first()).holzKaufVorziehen(holzImport()))
         assertEquals(holzImport(),BotStrategie().entscheiden(s,bot,listOf(holzImport(),SpielAktion.ZugBeenden))!!.aktion)
         val gekauft=engine.anwenden(s,holzImport()).getOrThrow().zustand
@@ -119,15 +127,15 @@ class BotHolzImportAufschubTest {
     }
     @Test fun auchEchteInlandsangeboteUndBestaetigteBotlieferungenKoennenDenBauVorziehen() {
         val (basis,_)=frueherBauStart()
-        val angebot=HandelsAngebot(HandelsAngebotId(1),mensch,bot,angeboteneRohstoffe=mapOf(Rohstoff.HOLZ to 1),
+        val angebot=HandelsAngebot(HandelsAngebotId(1),mensch,bot,angeboteneRohstoffe=mapOf(Rohstoff.BRETTER to 1),
             geforderterGeldbetrag=Geld.mark(1),erstelltInZug=0,erstelltInRunde=1)
-        val s=basis.copy(spieler=basis.spieler.map { if(it.id==mensch) it.copy(rohstoffe=mapOf(Rohstoff.HOLZ to 1)) else it },
+        val s=basis.copy(spieler=basis.spieler.map { if(it.id==mensch) it.copy(rohstoffe=mapOf(Rohstoff.BRETTER to 1)) else it },
             naechsteAngebotsNummer=2,handelsAngebote=listOf(angebot))
         val annahme=SpielAktion.HandelsangebotAnnehmen(bot,angebot.id)
         assertEquals(annahme,BotStrategie().entscheiden(s,bot,listOf(annahme,SpielAktion.ZugBeenden))!!.aktion)
         val lieferant=basis.copy(spieler=basis.spieler.map { if(it.id==mensch) it.copy(steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 1)) else it })
-        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 1),angebotenerGeldbetrag=Geld.mark(1))
+            rohstoffe=mapOf(Rohstoff.BRETTER to 1)) else it })
+        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.BRETTER to 1),angebotenerGeldbetrag=Geld.mark(1))
         assertEquals(anfrage,BotStrategie().entscheiden(lieferant,bot,listOf(anfrage,SpielAktion.ZugBeenden))!!.aktion)
         val mittellos=lieferant.copy(spieler=lieferant.spieler.map { if(it.id==mensch) it.copy(rohstoffe=emptyMap()) else it })
         assertNull(BotBauPlaner(mittellos,mittellos.spieler.first()).holzKaufVorziehen(anfrage))
@@ -135,14 +143,14 @@ class BotHolzImportAufschubTest {
     }
     @Test fun gleichwertigerFrueherBauNutztDieGuenstigsteBestaetigteHolzlieferung() {
         val (basis,_)=frueherBauStart()
-        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 1),angebotenerGeldbetrag=Geld.mark(1))
+        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.BRETTER to 1),angebotenerGeldbetrag=Geld.mark(1))
         val annahme=SpielAktion.HandelsangebotAnnehmen(bot,HandelsAngebotId(1))
         for(profil in BotProfil.entries) {
             val lieferant=basis.copy(spieler=basis.spieler.map {
-                if(it.id==bot) it.copy(botProfil=profil) else it.copy(steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.HOLZ to 1)) })
+                if(it.id==bot) it.copy(botProfil=profil) else it.copy(steuerung=SpielerSteuerung.BOT,rohstoffe=mapOf(Rohstoff.BRETTER to 1)) })
             for(preis in listOf(Geld.cent(120),Geld.cent(80))) {
                 val s=lieferant.copy(naechsteAngebotsNummer=2,handelsAngebote=listOf(HandelsAngebot(HandelsAngebotId(1),mensch,bot,
-                    angeboteneRohstoffe=mapOf(Rohstoff.HOLZ to 1),geforderterGeldbetrag=preis,erstelltInZug=0,erstelltInRunde=1)))
+                    angeboteneRohstoffe=mapOf(Rohstoff.BRETTER to 1),geforderterGeldbetrag=preis,erstelltInZug=0,erstelltInRunde=1)))
                 val erwartet=if(preis>Geld.mark(1)) anfrage else annahme
                 val entscheidung=BotStrategie().entscheiden(s,bot,listOf(holzImport(),anfrage,annahme,SpielAktion.ZugBeenden))!!
                 assertEquals("$profil bei Angebot $preis",erwartet,entscheidung.aktion)
@@ -174,13 +182,13 @@ class BotHolzImportAufschubTest {
             for(v in stand.zugStatus!!.prozug.verwaltungsVerpflichtungen)
                 if(v.id !in stand.zugStatus!!.prozug.versorgteStandorte)
                     stand=engine.anwenden(stand,SpielAktion.VerwaltungsstandortVersorgen(3,v.id.ecke)).getOrThrow().zustand
-            return engine.anwenden(stand,SpielAktion.ProzugAbschliessen(3)).getOrThrow().zustand
+            return engine.anwenden(bretterHerstellen(stand),SpielAktion.ProzugAbschliessen(3)).getOrThrow().zustand
         }
         for(profil in BotProfil.entries) {
             val (basis,feld)=frueherBauStart()
             val s=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(botProfil=profil) else it })
             val nachweis=requireNotNull(BotBauPlaner(s,s.spieler.first()).holzKaufVorziehen(holzImport()))
-            assertEquals(Geld.cent(990),nachweis.vorteil)
+            assertEquals(Geld.cent(915),nachweis.vorteil)
             assertEquals(holzImport(),BotStrategie().entscheiden(s,bot,BotAktionsAuswahl.erlaubteAktionen(s,bot))!!.aktion)
             val gekauft=engine.anwenden(s,holzImport()).getOrThrow().zustand
             val bau=SpielAktion.AnlageErrichten(bot,feld,FeldAnlage.Wirtschaftsregion(BauteilTyp.VIEHHOF))
@@ -189,8 +197,8 @@ class BotHolzImportAufschubTest {
             var frueher=naechstePhase(engine.anwenden(gekauft,bau).getOrThrow().zustand)
             val spaeter=engine.anwenden(naechstePhase(s),bau).getOrThrow().zustand
             assertEquals(3,frueher.spieler.first().rohstoffe.getValue(Rohstoff.NAHRUNG)-spaeter.spieler.first().rohstoffe.getValue(Rohstoff.NAHRUNG))
-            assertEquals(1,frueher.spieler.first().rohstoffe.getValue(Rohstoff.HOLZ)-spaeter.spieler.first().rohstoffe.getValue(Rohstoff.HOLZ))
-            for((r,q) in listOf(Rohstoff.NAHRUNG to 3,Rohstoff.HOLZ to 1)) {
+            assertEquals(1,frueher.spieler.first().rohstoffe.getValue(Rohstoff.BRETTER)-spaeter.spieler.first().rohstoffe.getValue(Rohstoff.BRETTER))
+            for((r,q) in listOf(Rohstoff.NAHRUNG to 3,Rohstoff.BRETTER to 1)) {
                 val preis=AussenhandelsAuswertung.gesamtpreis(frueher,bot,r,q,AussenhandelsArt.EXPORT)
                 frueher=engine.anwenden(frueher,SpielAktion.MitAuslandHandeln(bot,r,q,preis,AussenhandelsArt.EXPORT)).getOrThrow().zustand
             }
@@ -199,7 +207,7 @@ class BotHolzImportAufschubTest {
             val vorteil=frueher.spieler.first().geldkonto-spaeter.spieler.first().geldkonto
             assertTrue(vorteil>Geld.NULL)
             assertTrue(frueher.ausgeschiedeneSpieler.isEmpty()); assertTrue(spaeter.ausgeschiedeneSpieler.isEmpty())
-            println("BOT_HOLZZEITWERT profil=$profil vorschau=${nachweis.vorteil} realerVorsprung=$vorteil")
+            println("BOT_BRETTERZEITWERT profil=$profil vorschau=${nachweis.vorteil} realerVorsprung=$vorteil")
         }
     }
     @Test fun nurTatsaechlichErreichbarerUndAusreichenderNachschubWirdAngerechnet() {
@@ -211,31 +219,34 @@ class BotHolzImportAufschubTest {
         },belegung=k.belegung.copy(felder=k.belegung.felder.map {
             when(it.position) { wald -> it.copy(anlage=FeldAnlage.Geschaeftsbank); schwach -> it.copy(anlage=FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER)); else -> it }
         })))
-        assertEquals(1,BotBauPlaner(weniger,weniger.spieler.first()).sichererHolzNachschub())
+        assertEquals(2,BotBauPlaner(weniger,weniger.spieler.first()).sichererHolzNachschub())
+        val ohneSchreiner = s.copy(karte = k.copy(belegung = k.belegung.copy(felder = k.belegung.felder.filterNot {
+            it.anlage == FeldAnlage.Wirtschaftsregion(BauteilTyp.SCHREINER)
+        })))
         val ruine=s.copy(karte=k.copy(belegung=k.belegung.copy(felder=k.belegung.felder.map {
             if(it.position==wald) it.copy(zustand=AnlagenZustand.ZERSTOERT) else it })))
         val unversorgt=s.copy(spieler=s.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.NAHRUNG to 0)) else it })
         val schuld=Anleihe(AnleiheId("rueckzahlung"),bot,Geld.mark(100),100,1,emissionsRunde=0)
         val unterfinanziert=s.copy(anleihen=mapOf(schuld.id to schuld),bankAnleihen=listOf(schuld.id),
             spieler=s.spieler.map { if(it.id==bot) it.copy(geldkonto=Geld.mark(99)) else it })
-        for(stand in listOf(ruine,unversorgt,unterfinanziert)) assertEquals(0,BotBauPlaner(stand,stand.spieler.first()).sichererHolzNachschub())
+        for(stand in listOf(ohneSchreiner,ruine,unversorgt,unterfinanziert)) assertEquals(0,BotBauPlaner(stand,stand.spieler.first()).sichererHolzNachschub())
         for(stand in listOf(weniger,ruine,unversorgt))
             assertEquals(holzImport(),BotStrategie().entscheiden(stand,bot,listOf(holzImport(),SpielAktion.ZugBeenden))!!.aktion)
-        val einsFehlt=weniger.copy(spieler=weniger.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.HOLZ to 2)) else it })
+        val einsFehlt=weniger.copy(spieler=weniger.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+(Rohstoff.BRETTER to 2)) else it })
         assertEquals(SpielAktion.ZugBeenden,BotStrategie().entscheiden(einsFehlt,bot,listOf(holzImport(),SpielAktion.ZugBeenden))!!.aktion)
     }
     @Test fun inlandskaeufeWerdenNichtZumTeurenErsatzAberGuenstigeAngeboteBleibenMoeglich() {
         val (basis,_)=start()
-        val s=basis.copy(spieler=basis.spieler.map { if(it.id==mensch) it.copy(rohstoffe=mapOf(Rohstoff.HOLZ to 3)) else it })
+        val s=basis.copy(spieler=basis.spieler.map { if(it.id==mensch) it.copy(rohstoffe=mapOf(Rohstoff.BRETTER to 3)) else it })
         for(preis in listOf(Geld.cent(50),Geld.mark(1))) {
             val stand=s.copy(naechsteAngebotsNummer=2,handelsAngebote=listOf(HandelsAngebot(HandelsAngebotId(1),mensch,bot,
-                angeboteneRohstoffe=mapOf(Rohstoff.HOLZ to 1),geforderterGeldbetrag=preis,erstelltInZug=0,erstelltInRunde=1)))
+                angeboteneRohstoffe=mapOf(Rohstoff.BRETTER to 1),geforderterGeldbetrag=preis,erstelltInZug=0,erstelltInRunde=1)))
             val kauf=SpielAktion.HandelsangebotAnnehmen(bot,HandelsAngebotId(1))
             engine.anwenden(stand,kauf).getOrThrow()
             assertEquals(if(preis==Geld.cent(50)) kauf else SpielAktion.ZugBeenden,
                 BotStrategie().entscheiden(stand,bot,listOf(kauf,SpielAktion.ZugBeenden))!!.aktion)
         }
-        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.HOLZ to 1),angebotenerGeldbetrag=Geld.mark(1))
+        val anfrage=SpielAktion.HandelsangebotErstellen(bot,mensch,geforderteRohstoffe=mapOf(Rohstoff.BRETTER to 1),angebotenerGeldbetrag=Geld.mark(1))
         assertEquals(SpielAktion.ZugBeenden,BotStrategie().entscheiden(s,bot,listOf(anfrage,SpielAktion.ZugBeenden))!!.aktion)
     }
     @Test fun wartenLiefertEchtesBauholzUndErhaeltDasGeldBisZumBau() {
@@ -248,14 +259,14 @@ class BotHolzImportAufschubTest {
             for(v in stand.zugStatus!!.prozug.verwaltungsVerpflichtungen)
                 if(v.id !in stand.zugStatus!!.prozug.versorgteStandorte)
                     stand=engine.anwenden(stand,SpielAktion.VerwaltungsstandortVersorgen(3,v.id.ecke)).getOrThrow().zustand
-            stand=engine.anwenden(stand,SpielAktion.ProzugAbschliessen(3)).getOrThrow().zustand
-            assertEquals(3,stand.spieler.first().rohstoffe[Rohstoff.HOLZ])
+            stand=engine.anwenden(bretterHerstellen(stand),SpielAktion.ProzugAbschliessen(3)).getOrThrow().zustand
+            assertEquals(6,stand.spieler.first().rohstoffe[Rohstoff.BRETTER])
             assertEquals(Geld.mark(100),stand.spieler.first().geldkonto)
             val bau=SpielAktion.AnlageErrichten(bot,feld,FeldAnlage.Wirtschaftsregion(BauteilTyp.ZIEGELBRENNER))
             assertEquals(bau,BotStrategie().entscheiden(stand,bot,listOf(bau,holzImport(),SpielAktion.ZugBeenden))!!.aktion)
             val gebaut=engine.anwenden(stand,bau).getOrThrow().zustand
             assertEquals(Geld.mark(100),gebaut.spieler.first().geldkonto)
-            assertEquals(0,gebaut.spieler.first().rohstoffe.getOrDefault(Rohstoff.HOLZ,0))
+            assertEquals(3,gebaut.spieler.first().rohstoffe.getOrDefault(Rohstoff.BRETTER,0))
             assertTrue(gebaut.ausgeschiedeneSpieler.isEmpty())
             assertEquals(gebaut,SpielSitzung(gebaut).alsGespeichertesSpiel(1).sitzung().zustand)
         }

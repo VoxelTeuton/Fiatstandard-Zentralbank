@@ -1,5 +1,9 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
+import de.teutonstudio.zentralbank.spielbrett.BewegungsDialog
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +27,7 @@ internal fun WlanTruppenAuswahl(
     beiAuswahl: (SpielInteraktion) -> Unit,
     beiSchliessen: () -> Unit,
     vorauswahl: Set<String>? = null,
+    beiKosten: suspend (Set<String>, Long, KartenKante) -> BewegungsKosten? = { _, _, _ -> null },
 ) {
     val anfangsGruppe = remember(stapel, vorauswahl) {
         vorauswahl?.takeIf { it.isNotEmpty() }?.let { auswahl ->
@@ -88,18 +93,42 @@ internal fun WlanTruppenAuswahl(
         }
     }
     bestaetigung?.let { aktion ->
-        AlertDialog(onDismissRequest = { bestaetigung = null }, title = { Text("Bewegung übernehmen?") },
-            text = { Text("${ids.size} Einheit(en): ${bewegungsZielText(aktion)}") },
-            confirmButton = { Button(onClick = { bestaetigung = null; beiAuswahl(SpielInteraktionsKatalog.zuordnen(aktion)) }) { Text("Übernehmen") } },
-            dismissButton = { TextButton(onClick = { bestaetigung = null }) { Text("Abbrechen") } })
+        var kosten by remember(aktion, revision) { mutableStateOf<Result<BewegungsKosten?>?>(null) }
+        LaunchedEffect(aktion, revision) {
+            kosten = try { Result.success(beiKosten(ids, revision, bewegungsZiel(aktion))) }
+            catch (abbruch: CancellationException) { throw abbruch }
+            catch (fehler: Exception) { Result.failure(fehler) }
+        }
+        val abbrechen = { bestaetigung = null }
+        val uebernehmen = {
+            bestaetigung = null
+            beiAuswahl(SpielInteraktionsKatalog.zuordnen(aktion))
+        }
+        val aufstellung = kosten?.getOrNull()
+        if (aufstellung != null) {
+            BewegungsDialog(aufstellung, "Bewegung übernehmen?", "Übernehmen", true, null, abbrechen, uebernehmen)
+        } else {
+            SpielHinweis(onDismissRequest = abbrechen, title = { Text("Bewegung übernehmen?") },
+                text = {
+                    when {
+                        kosten == null -> Text("Kosten werden geprüft …")
+                        kosten?.isFailure == true -> Text("Kosten konnten nicht geprüft werden. Bitte erneut auswählen.")
+                        else -> Text("${ids.size} Einheit(en) · ${bewegungsZielText(aktion)}")
+                    }
+                },
+                confirmButton = { Button(onClick = uebernehmen, enabled = kosten?.isSuccess == true) { Text("Übernehmen") } },
+                dismissButton = { TextButton(onClick = abbrechen) { Text("Abbrechen") } })
+        }
     }
 }
 
-internal fun bewegungsZielText(aktion: SpielAktion): String = when (aktion) {
-    is SpielAktion.KriegsEinheitBewegen -> "Nach ${truppenKantenText(aktion.naechsteKante)} bewegen"
-    is SpielAktion.KriegsEinheitenBewegen -> "Nach ${truppenKantenText(aktion.naechsteKante)} bewegen"
+private fun bewegungsZiel(aktion: SpielAktion): KartenKante = when (aktion) {
+    is SpielAktion.KriegsEinheitBewegen -> aktion.naechsteKante
+    is SpielAktion.KriegsEinheitenBewegen -> aktion.naechsteKante
     else -> error("Keine Truppenbewegung.")
 }
 
-private fun truppenKantenText(kante: de.teutonstudio.zentralbank.fachlogik.modell.KartenKante): String =
+internal fun bewegungsZielText(aktion: SpielAktion) = "Nach ${truppenKantenText(bewegungsZiel(aktion))} bewegen"
+
+private fun truppenKantenText(kante: KartenKante): String =
     "${kante.anfang.x}/${kante.anfang.y} – ${kante.ende.x}/${kante.ende.y}"

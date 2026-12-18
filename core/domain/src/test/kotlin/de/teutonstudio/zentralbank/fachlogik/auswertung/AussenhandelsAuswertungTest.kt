@@ -7,6 +7,17 @@ import org.junit.Test
 
 class AussenhandelsAuswertungTest {
     @Test
+    fun aufteilenAendertDenPreisNichtUndJedeWeitereEinheitHatUnguenstigereKonditionen() {
+        for (art in AussenhandelsArt.entries) {
+            fun preis(n: Int, bisher: Long = 0) =
+                AussenhandelsAuswertung.gesamtpreis(Geld.cent(10001), n, 2, art, bisher)
+            assertEquals(preis(10), preis(3) + preis(2, 3) + preis(5, 5))
+            assertEquals(art == AussenhandelsArt.IMPORT, preis(1, 1) > preis(1))
+            assertEquals(art == AussenhandelsArt.EXPORT, preis(1, 9) < preis(1, 1))
+        }
+    }
+
+    @Test
     fun einHafenErzeugtDreissigProzentAufschlagUndAbschlag() {
         assertEquals(
             Geld.cent(130),

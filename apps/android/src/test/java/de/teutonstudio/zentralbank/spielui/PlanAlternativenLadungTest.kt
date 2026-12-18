@@ -16,13 +16,13 @@ class PlanAlternativenLadungTest {
         val auftrag = async(start = CoroutineStart.UNDISPATCHED) { planAlternativenLaden("p999") { id, ergebnis ->
             assertEquals("p999", id); antwort = ergebnis
         } }
-        val original = MutableList<SpielAktion>(2000) { SpielAktion.WarenkorbAendern(mapOf(Rohstoff.HOLZ to it + 1)) }
+        val original = MutableList<SpielAktion>(2000) { SpielAktion.WarenkorbAendern(mapOf(Rohstoff.BRETTER to it + 1)) }
         antwort!!(original)
         val ergebnis = auftrag.await()
         original.clear()
         antwort!!(emptyList())
         assertEquals(2000, ergebnis.size)
-        assertEquals(SpielAktion.WarenkorbAendern(mapOf(Rohstoff.HOLZ to 2000)), ergebnis.last())
+        assertEquals(SpielAktion.WarenkorbAendern(mapOf(Rohstoff.BRETTER to 2000)), ergebnis.last())
         val abgebrochen = async(start = CoroutineStart.UNDISPATCHED) { planAlternativenLaden("p0") { _, callback -> antwort = callback } }
         abgebrochen.cancelAndJoin()
         antwort!!(ergebnis)
@@ -35,7 +35,7 @@ class PlanAlternativenLadungTest {
 
     @Test fun echteComposeAbnahmeVerwirftAntwortenNachEintragsPlanUndPhasenwechsel() = runBlocking {
         val plan = PhasenPlan(SpielerId("Anna"), 1, ZugPhase.Epizug, 0,
-            List(1000) { PlanEintrag("p$it", SpielAktion.WarenkorbAendern(mapOf(Rohstoff.HOLZ to 1))) })
+            List(1000) { PlanEintrag("p$it", SpielAktion.WarenkorbAendern(mapOf(Rohstoff.BRETTER to 1))) })
         val input = mutableStateOf(Eingabe(0, plan, "p0"))
         val clock = BroadcastFrameClock()
         val recomposer = Recomposer(coroutineContext + clock)
@@ -76,7 +76,7 @@ class PlanAlternativenLadungTest {
             erste.antwort(listOf(SpielAktion.ZugBeenden))
             recomposer.awaitIdle()
             assertNull(letzte!!.alternativen)
-            val passend = List(2000) { SpielAktion.WarenkorbAendern(mapOf(Rohstoff.HOLZ to it + 1)) }
+            val passend = List(2000) { SpielAktion.WarenkorbAendern(mapOf(Rohstoff.BRETTER to it + 1)) }
             dritte.antwort(passend)
             assertEquals(passend, ausgabe(2, true).alternativen)
             input.value = input.value.copy(marker = 3, id = null)

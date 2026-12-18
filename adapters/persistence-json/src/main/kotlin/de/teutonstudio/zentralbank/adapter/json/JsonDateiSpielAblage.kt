@@ -3,6 +3,11 @@ package de.teutonstudio.zentralbank.adapter.json
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
+import de.teutonstudio.zentralbank.anwendung.SpielstandStart
+import de.teutonstudio.zentralbank.anwendung.neustart
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -25,7 +30,7 @@ class JsonDateiSpielAblage(
 
     init {
         Files.createDirectories(verzeichnis)
-        uebersichten.value = ladeAlleSynchron().map(GespeichertesSpiel::zuUebersicht)
+        uebersichten.value = ladeUebersichten()
     }
 
     override fun spielstaendeBeobachten(): Flow<List<SpielstandUebersicht>> =
@@ -33,6 +38,21 @@ class JsonDateiSpielAblage(
 
     override suspend fun spielLaden(id: Long): GespeichertesSpiel? = withContext(Dispatchers.IO) {
         sperre.withLock { ladeSynchron(id) }
+    }
+
+    override suspend fun neustartLaden(id: Long): GespeichertesSpiel? = withContext(Dispatchers.IO) {
+        sperre.withLock {
+            val datei = dateiFuer(id)
+            if (Files.exists(datei)) neuStarten(id, Files.readString(datei)) else null
+        }
+    }
+
+    private fun neuStarten(id: Long, inhalt: String): GespeichertesSpiel {
+        val daten = spielstandJson.parseToJsonElement(inhalt).jsonObject
+        require(daten["spielId"]?.jsonPrimitive?.longOrNull == id) { "Die Spiel-ID stimmt nicht überein." }
+        val start = spielstandJson.decodeFromJsonElement(SpielstandStart, daten.getValue("startzustand"))
+        val seed = runCatching { daten["seed"]?.jsonPrimitive?.longOrNull }.getOrNull()
+        return GespeichertesSpiel(id, start, seed = seed).neustart()
     }
 
     override suspend fun spielSpeichern(spiel: GespeichertesSpiel) = schreibe(spiel, null)
@@ -82,28 +102,34 @@ class JsonDateiSpielAblage(
             .also { require(it.id == id) { "Spiel-ID in ${datei.fileName} stimmt nicht überein." } }
     }
 
-    private fun ladeAlleSynchron(): List<GespeichertesSpiel> {
+    private fun ladeUebersichten(): List<SpielstandUebersicht> {
         if (!Files.exists(verzeichnis)) return emptyList()
         return Files.list(verzeichnis).use { dateien ->
-            dateien
-                .filter { datei -> datei.fileName.toString().matches(SPIEL_DATEI_REGEX) }
-                .map { datei ->
-                    spielstandJson.decodeFromString<GespeichertesSpielFormat>(Files.readString(datei))
-                        .zuGespeichertemSpiel()
+            dateien.iterator().asSequence().mapNotNull { datei ->
+                val nummer = SPIEL_DATEI_REGEX.matchEntire(datei.fileName.toString())?.groupValues?.get(1)
+                val id = nummer?.toLongOrNull() ?: return@mapNotNull null
+                val inhalt = Files.readString(datei)
+                try {
+                    val spiel = spielstandJson.decodeFromString<GespeichertesSpielFormat>(inhalt).zuGespeichertemSpiel()
+                    require(spiel.id == id) { "Die Spiel-ID stimmt nicht überein." }
+                    spiel.zuUebersicht()
+                } catch (fehler: Exception) {
+                    val neu = runCatching { neuStarten(id, inhalt) }.getOrNull()
+                    SpielstandUebersicht(id, neu?.startzustand?.spieler.orEmpty().map { it.name }, 0,
+                        ladeFehler = fehler.message ?: "Spielstand nicht lesbar.", hatRundeNull = neu != null)
                 }
-                .sorted { links, rechts -> links.id.compareTo(rechts.id) }
-                .toList()
+            }.sortedBy { it.id }.toList()
         }
     }
 
     private fun aktualisiereUebersichten() {
-        uebersichten.value = ladeAlleSynchron().map(GespeichertesSpiel::zuUebersicht)
+        uebersichten.value = ladeUebersichten()
     }
 
     private fun dateiFuer(id: Long): Path = verzeichnis.resolve("spiel-$id.json")
 
     private companion object {
         val sperren = java.util.concurrent.ConcurrentHashMap<Path, Mutex>()
-        val SPIEL_DATEI_REGEX = Regex("spiel-[0-9]+\\.json")
+        val SPIEL_DATEI_REGEX = Regex("spiel-([0-9]+)\\.json")
     }
 }

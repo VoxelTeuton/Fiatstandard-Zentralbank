@@ -13,6 +13,27 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class LokalerHafentest {
+    @Test fun hafenbauMitZukaufUndAbbruchDesGanzenStapels() = runBlocking {
+        val stand = Kuestenprobe.start().copy(marktpreise = mapOf(Rohstoff.STAHL to Geld.mark(10)))
+        val hafen = bauauswahl(stand, KartenOrt.Ecke(Kuestenprobe.west))
+            .optionen.single { it.werkzeug == SpielKartenWerkzeug.HAFEN }
+        val plan = bereiteBauplanVor(BauplanQuelle(stand, listOf(requireNotNull(hafen.auftrag))))
+        assertTrue(plan.lager.isFailure)
+        assertEquals(mapOf(Rohstoff.STAHL to 2), plan.fehlende)
+        val beleg = plan.einkauf.getOrThrow().single()
+        assertEquals(Geld.cent(2655), beleg.preis)
+        val einkauf = SpielAktion.MitAuslandHandeln(beleg.spieler, beleg.rohstoff, beleg.menge, beleg.preis, beleg.art)
+        val partie = SpielSitzung(stand)
+        val vorher = partie.vorschauZustand
+        val vorhaben = listOf(listOf(Kuestenprobe.bau))
+        assertTrue(partie.bauplanAnwenden(vorhaben + vorhaben, listOf(einkauf)).isFailure)
+        assertEquals(vorher, partie.vorschauZustand)
+        partie.bauplanAnwenden(vorhaben, listOf(einkauf)).getOrThrow()
+        assertEquals(stand, partie.zustand)
+        assertEquals(Geld.cent(6445), partie.vorschauZustand.spieler.first().geldkonto)
+        assertEquals("frachter-1", partie.vorschauZustand.karte!!.belegung.seewege.single().id)
+    }
+
     @Test fun vertragBauplanSpeichernUndZugWechseln() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(context.packageName.endsWith(".mk3test"))

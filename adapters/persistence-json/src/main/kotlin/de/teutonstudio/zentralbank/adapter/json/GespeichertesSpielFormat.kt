@@ -16,7 +16,7 @@ data class GespeichertesSpielFormat(
     val schemaVersion: Int = AKTUELLE_JSON_SCHEMA_VERSION,
     val engineVersion: String = AKTUELLE_ENGINE_VERSION,
     val spielId: String,
-    val startzustand: SpielZustand,
+    @Serializable(with = de.teutonstudio.zentralbank.anwendung.SpielstandStart::class) val startzustand: SpielZustand,
     val ereignisse: List<SpielEreignis>,
     val arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = emptyMap(),
     val seed: Long? = null,

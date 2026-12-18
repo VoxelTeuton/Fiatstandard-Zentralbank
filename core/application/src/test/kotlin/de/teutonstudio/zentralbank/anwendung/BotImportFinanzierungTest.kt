@@ -15,8 +15,8 @@ class BotImportFinanzierungTest {
         val hex=KartenHexagon(radius=5)
         val felder=hex.felder().filter { it.ecken().all { e -> e.x<=6 } }
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.KOHLE to 6,Rohstoff.SCHWEROEL to 1,
-                Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2)),Spieler(mensch,"Andere")),
+            rohstoffe=mapOf(Rohstoff.NAHRUNG to 1,Rohstoff.KOHLE to 8,Rohstoff.SCHWEROEL to 2,
+                Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2)),Spieler(mensch,"Andere")),
             rundenzähler=1,aktiverSpieler=bot,auslandskonto=Geld.mark(1000),
             zugStatus=ZugStatus(1,bot,ZugPhase.Prozug),marktpreise=Rohstoff.entries.associateWith { Geld.mark(1) },
             karte=Spielkarte(formatVersion=4,id="importfinanzierung",name="Importfinanzierung",hexagon=hex,
@@ -31,10 +31,10 @@ class BotImportFinanzierungTest {
         for(profil in BotProfil.entries) {
             val s=start().let { it.copy(spieler=it.spieler.map { p -> if(p.id==bot) p.copy(botProfil=profil) else p }) }
             val reserve=BotStrategie().reserve(s,bot)
-            assertEquals(3,reserve[Rohstoff.KOHLE])
+            assertEquals(4,reserve[Rohstoff.KOHLE])
             assertEquals(1,reserve[Rohstoff.SCHWEROEL])
             assertEquals(4,reserve[Rohstoff.NAHRUNG])
-            assertEquals(0,reserve.getOrDefault(Rohstoff.HOLZ,0))
+            assertEquals(0,reserve.getOrDefault(Rohstoff.BRETTER,0))
             val sitzung=SpielSitzung(s); val gewaehlt=mutableListOf<SpielAktion>(); val strategie=BotStrategie()
             val bots=BotKoordinator(sitzung,entscheide={ stand,id,aktionen,ausgeschlossen ->
                 strategie.entscheiden(stand,id,aktionen,ausgeschlossen)?.also { gewaehlt+=it.aktion }
@@ -59,8 +59,8 @@ class BotImportFinanzierungTest {
         val ohneHafen=s.copy(karte=k.copy(belegung=k.belegung.copy(ecken=k.belegung.ecken.filter { it.typ!=EckGebaeudeTyp.HAFEN })))
         for(stand in listOf(genugGeld,keinPreis,ohneHafen)) {
             val reserve=BotStrategie().reserve(stand,bot)
-            assertEquals(3,reserve.getOrDefault(Rohstoff.HOLZ,0))
-            assertEquals(6,reserve[Rohstoff.KOHLE])
+            assertEquals(3,reserve.getOrDefault(Rohstoff.BRETTER,0))
+            assertEquals(if (stand === ohneHafen) 7 else 8,reserve[Rohstoff.KOHLE])
             assertTrue(reserve.getOrDefault(Rohstoff.NAHRUNG,0)>4)
         }
     }

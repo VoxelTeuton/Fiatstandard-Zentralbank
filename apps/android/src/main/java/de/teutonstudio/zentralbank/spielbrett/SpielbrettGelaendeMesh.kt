@@ -1,14 +1,12 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.modell.binnenmeerFelder
 import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal const val GELAENDE_BEVEL_BREITE = 0.24f
 internal const val GELAENDE_BEVEL_HOEHE = 0.10f
 internal const val WASSER_DREIECK_HOEHE = 0.045f
-internal const val WASSER_BEVEL_BREITE = 0.42f
-internal const val WASSER_BEVEL_HOEHE = 0.18f
-internal const val WASSER_AUSSEN_HOEHE = WASSER_DREIECK_HOEHE - WASSER_BEVEL_HOEHE
 
 internal data class GelaendeMeshVektor(
     val x: Float,
@@ -32,9 +30,10 @@ internal data class GelaendeMeshDaten(
     }
 }
 
-internal data class WasserRandMeshDaten(
-    val aussenKontur: List<BrettPunkt>,
-    val mesh: GelaendeMeshDaten,
+internal data class WasserMeshes(
+    val meer: GelaendeMeshDaten,
+    val binnen: GelaendeMeshDaten?,
+    val kueste: Kueste?,
 )
 
 /** Zwei gemeinsame Rasterflächen statt eines Scene-Nodes je Dreieck. */
@@ -80,9 +79,11 @@ internal fun erstelleWasserMesh(
     auflagen: List<DreieckAuflage>,
 ): GelaendeMeshDaten? = erstelleFlachesDreiecksMesh(wasserdreiecke(geometrie, auflagen), WASSER_DREIECK_HOEHE)
 
-private fun erstelleFlachesDreiecksMesh(
+internal fun erstelleFlachesDreiecksMesh(
     dreiecke: Sequence<GrundDreieck>,
     hoehe: Float,
+    kueste: List<BrettPunkt> = emptyList(),
+    aussenFaktor: Float = 1f,
 ): GelaendeMeshDaten? {
     val ecken = mutableListOf<GelaendeMeshEcke>()
     val indizes = mutableListOf<Int>()
@@ -97,6 +98,16 @@ private fun erstelleFlachesDreiecksMesh(
         indizes += if (nachOben) listOf(basis, basis + 1, basis + 2)
             else listOf(basis, basis + 2, basis + 1)
     }
+    // Das Außenmeer setzt dasselbe Mesh mit unveränderter Höhe und Normale fort.
+    for (i in kueste.indices) {
+        val a = kueste[i]
+        val b = kueste[(i + 1) % kueste.size]
+        val basis = ecken.size
+        for (punkt in listOf(a, b, b * aussenFaktor, a * aussenFaktor)) {
+            ecken.add(GelaendeMeshEcke(GelaendeMeshVektor(punkt.x, hoehe, punkt.z), normale))
+        }
+        indizes += listOf(basis, basis + 1, basis + 2, basis, basis + 2, basis + 3)
+    }
     return if (indizes.isEmpty()) null else GelaendeMeshDaten(ecken, indizes)
 }
 
@@ -109,74 +120,19 @@ private fun wasserdreiecke(
     return geometrie.dreiecke.asSequence().filterNot { it.position in landPositionen }
 }
 
-/**
- * Verbindet die tiefer liegende, große Wasserfläche lückenlos mit der Außenkontur des Bretts.
- * Die innere Kante endet auf derselben Höhe wie die Wasserfelder.
- */
-internal fun erstelleAbgeschraegtenWasserRand(
-    geometrie: SpielbrettGeometrie,
-): WasserRandMeshDaten {
-    val innenKontur = geometrie.aussenKontur()
-    require(innenKontur.size >= 3)
-    val mitte = BrettPunkt(
-        x = innenKontur.sumOf { punkt -> punkt.x.toDouble() }.toFloat() / innenKontur.size,
-        z = innenKontur.sumOf { punkt -> punkt.z.toDouble() }.toFloat() / innenKontur.size,
-    )
-    val innenRadius = innenKontur.indices.minOf { index ->
-        abstandZuGerade(
-            punkt = mitte,
-            a = innenKontur[index],
-            b = innenKontur[(index + 1) % innenKontur.size],
-        )
-    }
-    require(innenRadius > 0f)
-    val aussenFaktor = 1f + WASSER_BEVEL_BREITE / innenRadius
-    val aussenKontur = innenKontur.map { punkt ->
-        BrettPunkt(
-            x = mitte.x + (punkt.x - mitte.x) * aussenFaktor,
-            z = mitte.z + (punkt.z - mitte.z) * aussenFaktor,
-        )
-    }
-    val innenY = WASSER_DREIECK_HOEHE
-    val ecken = mutableListOf<GelaendeMeshEcke>()
-    val indizes = mutableListOf<Int>()
+internal fun binnenmeerDreiecke(geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>): Set<DreieckPosition> =
+    binnenmeerFelder(wasserdreiecke(geometrie, auflagen).map { it.position.zuKartenFeld() }) {
+        geometrie.enthaelt(it.zu3DPosition())
+    }.mapTo(hashSetOf()) { it.zu3DPosition() }
 
-    innenKontur.indices.forEach { index ->
-        val naechsterIndex = (index + 1) % innenKontur.size
-        val innenA = innenKontur[index]
-        val innenB = innenKontur[naechsterIndex]
-        val aussenA = aussenKontur[index]
-        val aussenB = aussenKontur[naechsterIndex]
-        val tangenteX = aussenB.x - aussenA.x
-        val tangenteZ = aussenB.z - aussenA.z
-        val nachInnenX = innenA.x - aussenA.x
-        val nachInnenY = WASSER_BEVEL_HOEHE
-        val nachInnenZ = innenA.z - aussenA.z
-        val normale = normalisiere(
-            x = nachInnenY * tangenteZ,
-            y = nachInnenZ * tangenteX - nachInnenX * tangenteZ,
-            z = -nachInnenY * tangenteX,
-        )
-        val ersterIndex = ecken.size
-        listOf(
-            GelaendeMeshVektor(aussenA.x, WASSER_AUSSEN_HOEHE, aussenA.z),
-            GelaendeMeshVektor(aussenB.x, WASSER_AUSSEN_HOEHE, aussenB.z),
-            GelaendeMeshVektor(innenB.x, innenY, innenB.z),
-            GelaendeMeshVektor(innenA.x, innenY, innenA.z),
-        ).forEach { position -> ecken += GelaendeMeshEcke(position, normale) }
-        indizes += listOf(
-            ersterIndex,
-            ersterIndex + 2,
-            ersterIndex + 1,
-            ersterIndex,
-            ersterIndex + 3,
-            ersterIndex + 2,
-        )
-    }
-
-    return WasserRandMeshDaten(
-        aussenKontur = aussenKontur,
-        mesh = GelaendeMeshDaten(ecken = ecken, indizes = indizes),
+internal fun erstelleWasserMeshes(geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>): WasserMeshes {
+    val binnen = binnenmeerDreiecke(geometrie, auflagen)
+    val meer = wasserdreiecke(geometrie, auflagen).filterNot { it.position in binnen }
+    return WasserMeshes(
+        meer = requireNotNull(erstelleFlachesDreiecksMesh(meer, WASSER_DREIECK_HOEHE,
+            geometrie.aussenKontur(), maxOf(64f, 10_000f / geometrie.tiefe))),
+        binnen = erstelleFlachesDreiecksMesh(binnen.asSequence().map(geometrie::dreieck), WASSER_DREIECK_HOEHE),
+        kueste = erstelleKueste(geometrie, auflagen, binnen),
     )
 }
 

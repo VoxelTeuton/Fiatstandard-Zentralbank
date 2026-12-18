@@ -99,7 +99,7 @@ class DomainMappingTest {
                 Rohstoff.NAHRUNG,
                 Rohstoff.LEHM,
                 Rohstoff.ZIEGEL,
-                Rohstoff.HOLZ,
+                Rohstoff.BRETTER,
                 Rohstoff.ROHOEL,
                 Rohstoff.DIESEL,
                 Rohstoff.KOHLE,

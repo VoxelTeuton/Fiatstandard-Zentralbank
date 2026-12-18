@@ -47,7 +47,8 @@ fun zeigeHandbuch(
 /** Der Inhalt bleibt während des Lesens im Bestand, einschließlich unbestätigter Eingaben. */
 @Composable
 fun RegelwerkDialog(abschnitt: RegelwerkAbschnitt, beiSchliessen: () -> Unit) {
-    SpielVollbildDialog("Verfassung des Lebensraums", beiSchliessen, darstellung = Darstellung.REGELBUCH) {
+    SpielVollbildDialog("Verfassung des Lebensraums", beiSchliessen, darstellung = Darstellung.REGELBUCH,
+        zustandsId = "handbuch:${abschnitt.kennung}") {
         BlattBereich {
             Leseblatt(Modifier.fillMaxSize()) {
                 zeigeHandbuch(Modifier.fillMaxSize(), abschnitt)
@@ -102,7 +103,7 @@ internal fun Regelbuch(schliessen: () -> Unit) {
     when (katalog) {
         true -> KatalogDialog(beiSchliessen = schliessen)
         false -> RegelwerkDialog(LocalRegelwerkAbschnitt.current, schliessen)
-        null -> AlertDialog(
+        null -> SpielHinweis(
             onDismissRequest = schliessen,
             containerColor = blattFarben.kopf,
             titleContentColor = Elfenbein,

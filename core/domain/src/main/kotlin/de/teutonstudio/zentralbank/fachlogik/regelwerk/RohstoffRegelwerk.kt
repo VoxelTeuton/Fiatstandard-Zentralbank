@@ -50,6 +50,7 @@ internal object RohstoffRegelwerk {
             "Rohstoffmengen muessen positiv sein."
         }
 
+        if (zustand.entwurf?.spieler == spieler) return zustand.entwurf.buchen(zustand, mengen, faktor)
         if (zustand.lagerwirtschaft != null) return LagerRegelwerk.bucheReich(zustand, spieler, mengen, faktor)
 
         return SpielerRegelwerk.aendereSpieler(zustand, spieler) { bestand ->

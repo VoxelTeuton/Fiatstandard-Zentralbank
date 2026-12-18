@@ -5,6 +5,7 @@ import de.teutonstudio.zentralbank.fachlogik.beobachtung.KartenBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.spielbrett.GeschaeftsbankBestand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerFarbe
 import de.teutonstudio.zentralbank.spielbrett.Spielbrett3DModell
 import de.teutonstudio.zentralbank.spielbrett.zu3DModell
 import kotlinx.coroutines.Dispatchers
@@ -16,11 +17,12 @@ internal suspend fun bereiteSpielbrettModellVor(
     spieler: List<SpielerId>,
     vorherigesModell: Spielbrett3DModell? = null,
     festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
+    spielerFarben: Map<SpielerId, SpielerFarbe> = emptyMap(),
 ): Spielbrett3DModell =
     withContext(Dispatchers.Default) {
         ensureActive()
         val modell = karte.zu3DModell(spielerReihenfolge = spieler, vorherigesModell = vorherigesModell,
-            festeBankBestaende = festeBankBestaende)
+            festeBankBestaende = festeBankBestaende, spielerFarben = spielerFarben)
         ensureActive()
         modell
     }

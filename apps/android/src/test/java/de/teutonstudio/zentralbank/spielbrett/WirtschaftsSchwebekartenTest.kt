@@ -24,6 +24,30 @@ class WirtschaftsSchwebekartenTest {
     }
 
     @Test
+    fun geschaeftsbankBleibtInAllenStufenKompaktUndDieTafelGleichGross() {
+        val hexagon = KartenHexagon(radius = 1)
+        val brett = berechneSpielbrettGeometrie(hexagon)
+        val plan = brett.gleisplan(emptyList(), emptyList(), emptyList())
+        val banken = listOf(
+            SpielbrettModellAsset.GESCHAEFTSBANK,
+            SpielbrettModellAsset.GESCHAEFTSBANK_EINE_ANLEIHE,
+            SpielbrettModellAsset.GESCHAEFTSBANK_ZWEI_ANLEIHEN,
+            SpielbrettModellAsset.GESCHAEFTSBANK_VIELE_ANLEIHEN,
+        ).mapIndexed { stufe, asset ->
+            val typ = SpielObjektTyp("Geschäftsbank", Color.White, SpielObjektForm.GESCHAEFTSBANK,
+                modellAsset = asset, bankBestand = GeschaeftsbankBestand(stufe, Geld.NULL, stufe))
+            FeldObjektAuflage(brett.dreiecke[stufe].position, typ)
+        }
+        val ziele = erstelleBauwerkHoverZiele(Spielbrett3DModell(hexagon, feldObjekte = banken), brett, plan)
+        val hoehen = ziele.map { it.trefferEnde.y - it.trefferAnfang.y }
+        assertEquals(4, hoehen.size)
+        assertTrue(hoehen.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(hoehen.last() <= 0.70f)
+        assertTrue(ziele.all { it.trefferRadius <= 0.48f })
+        assertEquals(1, ziele.map { requireNotNull(it.kartenUmriss).weltBreite() }.distinct().size)
+    }
+
+    @Test
     fun reichswirtschaftZeigtEinzelorteUndReichskreiseNurDieStandortsaldi() {
         val reich = SpielerId("Nordmark")
         val eigenerHafen = KartenEcke(0, 0)
@@ -69,7 +93,7 @@ class WirtschaftsSchwebekartenTest {
                 GebaeudeWirtschaft(bahnhof, "BAHNHOF", emptyMap(), mapOf(Rohstoff.KOHLE to 1), WirtschaftsBuchung.GEPLANT),
                 GebaeudeWirtschaft(fabrik, "STAHLFABRIK", mapOf(Rohstoff.STAHL to 2),
                     mapOf(Rohstoff.KOHLE to 1), WirtschaftsBuchung.MOEGLICH),
-                GebaeudeWirtschaft(foerster, "FOERSTER", mapOf(Rohstoff.HOLZ to 1), emptyMap(), WirtschaftsBuchung.GEBUCHT),
+                GebaeudeWirtschaft(foerster, "FOERSTER", mapOf(Rohstoff.BRETTER to 1), emptyMap(), WirtschaftsBuchung.GEBUCHT),
             ),
         )
         fun karten(z: ZonenBeobachtung) = WirtschaftsStand(listOf(z), emptyMap()).gebaeudekarten()
@@ -104,7 +128,7 @@ class WirtschaftsSchwebekartenTest {
     @Test
     fun ansichtenWaehlenPassendeKartenobjekteAus() {
         val bahnhof = SpielObjektTyp("Bahnhof", Color.White, SpielObjektForm.BAHNHOF,
-            infos = listOf(SpielObjektInfoEintrag("Kosten", "2 × Holz", mapOf(Rohstoff.HOLZ to 2))))
+            infos = listOf(SpielObjektInfoEintrag("Kosten", "2 × Bretter", mapOf(Rohstoff.BRETTER to 2))))
         val panzer = SpielObjektTyp("Panzer", Color.White, SpielObjektForm.PANZER)
         val belagert = bahnhof.copy(zustand = ObjektDarstellungsZustand.BELAGERT)
         assertTrue(KartenAnsicht.WIRTSCHAFTLICH.zeigt(bahnhof))

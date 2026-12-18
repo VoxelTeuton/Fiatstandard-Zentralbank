@@ -7,8 +7,8 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
-import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
-import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AktionsAuswertung
+import de.teutonstudio.zentralbank.anwendung.SpielSitzung
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.*
@@ -25,7 +25,9 @@ internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
                 farbe = SpielerFarbe.entries[index],
                 geldkonto = Geld.mark(180L + index * 30),
                 rohstoffe = Rohstoff.entries.associateWith { 16 + (index + it.ordinal) % 4 * 3 } +
-                    mapOf(Rohstoff.NAHRUNG to 36, Rohstoff.KOHLE to 50),
+                    mapOf(Rohstoff.NAHRUNG to 36, Rohstoff.KOHLE to 50) +
+                    (if (testreiche[index].endbahnhof == EckGebaeudeTyp.HAFEN)
+                        mapOf(Rohstoff.SCHWEROEL to 36) else emptyMap()),
                 bauteile = mapOf(BauteilTyp.HAUPTBAHNHOF to 1,
                     BauteilTyp.EISENBAHNLINIE to testreiche[index].schienenweg.lastIndex,
                     BauteilTyp.valueOf(testreiche[index].endbahnhof.name) to 1,
@@ -40,19 +42,21 @@ internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
         marktpreise = Rohstoff.entries.associateWith { Geld.mark(5L + it.ordinal) },
         zonenwirtschaftAktiv = true,
         bankUndOffshoreRegelnAktiv = true,
-    )
+    ).neuesRegelprofil()
     val spiel = start.alsSchnellstartSpiel()
     spiel.beginneNaechsteRunde(2f)
     val tabelleSpieler = spiel.spielerListe.associateBy { SpielerId(it.name) }
-    val engine = StandardSpielEngine(automatischenProzugBeginnen = false)
+    val sitzung = SpielSitzung(start)
     val ereignisse = mutableListOf<SpielEreignis>()
-    var stand = start
+    var stand = sitzung.vorschauZustand
 
     fun buche(aktion: SpielAktion) {
-        val schritt = engine.anwenden(stand, aktion).getOrElse { fehler ->
+        val schritt = sitzung.planungsAktionAnwenden(aktion).getOrElse { fehler ->
             error("Testspiel, Runde ${stand.rundenzähler}, ${stand.aktiverSpieler?.wert}, $aktion: ${fehler.message}")
         }
-        schritt.ereignisse.forEach { ereignis ->
+        schritt.ereignisse.flatMap { e ->
+            if (e is SpielEreignis.ZugplanGebucht) e.posten.map { it.ereignis } else listOf(e)
+        }.forEach { ereignis ->
             ereignis.alsTestspielHandel(tabelleSpieler)?.let(spiel::fuegeHandelZurAktuellenRundeHinzu)
         }
         ereignisse += schritt.ereignisse
@@ -65,20 +69,9 @@ internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
     for (runde in 1 until TESTSPIEL_RUNDE) {
         for ((index, spieler) in start.spieler.withIndex()) {
             val reich = testreiche[index]
-            val zug = requireNotNull(stand.zugStatus).zugId
             check(stand.rundenzähler == runde && stand.aktiverSpieler == spieler.id)
-            buche(SpielAktion.ProzugBeginnen(zug))
-            val prozug = requireNotNull(stand.zugStatus).prozug
-            prozug.verbindlichkeiten.filterNot { it.id in prozug.beglicheneVerbindlichkeiten }.forEach {
-                buche(SpielAktion.VerbindlichkeitBegleichen(zug, it.id))
-            }
-            prozug.verwaltungsVerpflichtungen.filterNot { it.id in prozug.versorgteStandorte }.forEach {
-                buche(SpielAktion.VerwaltungsstandortVersorgen(zug, it.id.ecke))
-            }
-            ProzugAuswertung.plan(stand, mitVarianten = false)?.produktionsStandorte.orEmpty()
-                .firstOrNull { it.mitBestandMoeglicheLaeufe > 0 }
-                ?.let { buche(SpielAktion.VerarbeitungAusfuehren(zug, it.standort.feld, 1)) }
-            buche(SpielAktion.ProzugAbschliessen(zug))
+            AktionsAuswertung.erlaubteAktionenVomTyp(stand, spieler.id, SpielAktion.VerarbeitungAusfuehren::class)
+                .aktionen.firstOrNull()?.let(::buche)
 
             val rohstoff = Rohstoff.entries[(runde + index * 2) % Rohstoff.entries.size]
             val partner = start.spieler[(index + 1) % start.spieler.size]
@@ -87,14 +80,16 @@ internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
             buche(SpielAktion.RohstoffHandeln(partner.id, spieler.id, rohstoff, menge, preis))
             if (reich.endbahnhof == EckGebaeudeTyp.HAFEN) {
                 val art = if ((runde + index) % 2 == 0) AussenhandelsArt.IMPORT else AussenhandelsArt.EXPORT
-                val ware = if (art == AussenhandelsArt.IMPORT) Rohstoff.KOHLE else Rohstoff.HOLZ
+                val ware = if (art == AussenhandelsArt.IMPORT) Rohstoff.KOHLE else Rohstoff.BRETTER
                 val gesamtpreis = AussenhandelsAuswertung.gesamtpreis(stand, spieler.id, ware, menge, art)
                 buche(SpielAktion.MitAuslandHandeln(spieler.id, ware, menge, gesamtpreis, art))
             }
             if ((runde == 1 && index < 3) || (runde == 4 && index >= 3)) {
                 val grenzeInMark = MarktAuswertung.spielerMarktwert(stand, spieler.id).cent / 1_000
                 val nennwert = Geld.mark(minOf(25L + index * 5, grenzeInMark))
-                buche(SpielAktion.AnleiheEmittieren(spieler.id, nennwert, maxOf(800, stand.leitzins.wert), 2 + index))
+                val zeichen = "Testspiel · ${spieler.name}".take(24)
+                buche(SpielAktion.AnleiheEmittieren(spieler.id, nennwert, maxOf(800, stand.leitzins.wert), 2 + index,
+                    zeichnung = AnleiheZeichnung(zeichen, AnleiheUnterschriften(zeichen, AnleiheUnterschriften.BANK))))
             }
             if (runde == 2) {
                 val upgrade = if (reich.endbahnhof == EckGebaeudeTyp.HAFEN) EckGebaeudeTyp.GROSSHAFEN else EckGebaeudeTyp.GROSSBAHNHOF
@@ -126,7 +121,8 @@ private fun SpielEreignis.alsTestspielHandel(spieler: Map<SpielerId, Spieler>): 
         val emittent = spieler.getValue(anleihe.emittent)
         val zinssumme = AnleihenAuswertung.zinszahlung(anleihe)
         Anleihenhandel(emittent, Geschäftsbank, Anleihe(emittent,
-            anleihe.nennwert.alsTestspielGeld(), zinssumme.alsTestspielGeld(), anleihe.laufzeitRunden), erloes.alsTestspielGeld())
+            anleihe.nennwert.alsTestspielGeld(), zinssumme.alsTestspielGeld(), anleihe.laufzeitRunden), erloes.alsTestspielGeld(),
+            unterschriften, anleihe.emittentenZeichen)
     }
     else -> null
 }

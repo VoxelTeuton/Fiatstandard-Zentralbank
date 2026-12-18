@@ -1,5 +1,10 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
+import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.modell.Geld
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsUntergrund
+import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import de.teutonstudio.zentralbank.fachlogik.ereignis.KartenAenderungsGrund
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
@@ -27,11 +32,11 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
-import de.teutonstudio.zentralbank.fachlogik.modell.bewegungsKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.enthaeltFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.istBefahrbar
+import de.teutonstudio.zentralbank.fachlogik.modell.istSchienenbruecke
 import de.teutonstudio.zentralbank.fachlogik.modell.istSpezialfeldInnenkante
 import de.teutonstudio.zentralbank.fachlogik.modell.istSpezialfeldMittelpunkt
 import de.teutonstudio.zentralbank.fachlogik.modell.istTeichfeld
@@ -39,7 +44,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.benachbarteEcken
 import de.teutonstudio.zentralbank.fachlogik.modell.bauKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import de.teutonstudio.zentralbank.fachlogik.modell.sindBenachbarteKanten
-import de.teutonstudio.zentralbank.fachlogik.modell.gruppenBewegungsKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 
@@ -119,12 +123,19 @@ internal object KartenRegelwerk {
                 ZugStatus(
                     zugId = zustand.zugStatus?.zugId ?: 1L,
                     spieler = naechster,
-                    phase = ZugPhase.Prozug,
+                    phase = if (zustand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug,
                 )
             } else {
                 zustand.zugStatus?.copy(spieler = naechster ?: zustand.zugStatus.spieler)
             },
         )
+    }
+
+    private fun pruefeHafenstandort(karte: Spielkarte, ecke: KartenEcke) {
+        require(KartenAuswertung.istHafenstandort(karte, ecke)) {
+            "Ein Hafen braucht mindestens zwei Wasserfelder und zwei Landfelder. " +
+                "Wasser und Land müssen um die Ecke jeweils zusammenhängen."
+        }
     }
 
     fun eckGebaeudeBauen(
@@ -156,18 +167,15 @@ internal object KartenRegelwerk {
             "Die Teichmitte eines Spezialfelds darf nicht bebaut werden."
         }
         pruefeEckMindestabstand(karte, ereignis.ecke)
-        require(anschluss == null || anschluss.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) {
+        require(zustand.einzelzug || anschluss == null || anschluss.richtung == de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.A_NACH_B) {
             "Der neue Hafen braucht den Frachtweg zum angebundenen Gegenhafen."
         }
         if (anschluss == null) pruefeHandelslinienAnschluss(karte, ereignis.ecke)
         else require(anschluss.gegenhafen in FlottenAuswertung.angeschlosseneHaefen(zustand, ereignis.spieler)) {
-            "Der eigene Gegenhafen muss bereits mit dem Hauptbahnhof verbunden sein."
+            if (zustand.einzelzug) "Ein eigener, intakter und ungesperrter Starthafen ist erforderlich."
+            else "Der eigene Gegenhafen muss bereits mit dem Hauptbahnhof verbunden sein."
         }
-        if (ereignis.typ == EckGebaeudeTyp.HAFEN || ereignis.typ == EckGebaeudeTyp.GROSSHAFEN) {
-            require(KartenAuswertung.istHafenstandort(karte, ereignis.ecke)) {
-                "Ein Hafen braucht mindestens zwei Wasser- und zwei angrenzende Geländefelder."
-            }
-        }
+        if (ereignis.typ == EckGebaeudeTyp.HAFEN) pruefeHafenstandort(karte, ereignis.ecke)
         val nachKosten = bucheBauteil(zustand, ereignis.spieler, ereignis.typ.bauteilTyp(), 1)
         val aktuelleKarte = requireNotNull(nachKosten.karte)
         val gebaut = nachKosten.copy(
@@ -187,7 +195,8 @@ internal object KartenRegelwerk {
             anschluss.frachter, ereignis.spieler, ereignis.ecke, anschluss.gegenhafen, anschluss.richtung,
         ))
         require(ereignis.ecke in FlottenAuswertung.angeschlosseneHaefen(verbunden, ereignis.spieler)) {
-            "Der neue Hafen braucht einen freien Seeweg in Richtung Hauptbahnhof."
+            if (zustand.einzelzug) "Der neue Hafen ist blockiert."
+            else "Der neue Hafen braucht einen freien Seeweg in Richtung Hauptbahnhof."
         }
         return verbunden
     }
@@ -205,6 +214,7 @@ internal object KartenRegelwerk {
             bisher.typ == EckGebaeudeTyp.BAHNHOF && ereignis.zu == EckGebaeudeTyp.GROSSBAHNHOF ||
                 bisher.typ == EckGebaeudeTyp.HAFEN && ereignis.zu == EckGebaeudeTyp.GROSSHAFEN,
         ) { "Diese Gebäudeaufwertung ist nicht erlaubt." }
+        if (ereignis.zu == EckGebaeudeTyp.GROSSHAFEN) pruefeHafenstandort(karte, ereignis.ecke)
         val nachKosten = bucheBauteil(zustand, ereignis.spieler, ereignis.zu.bauteilTyp(), 1)
         val nachTausch = bisher.typ.bauteilTyp()?.let { alt ->
             bucheBauteil(nachKosten, ereignis.spieler, alt, -1, kostenBuchen = false)
@@ -228,6 +238,16 @@ internal object KartenRegelwerk {
         )
     }
 
+    private fun pruefeSchienenbauplatz(karte: Spielkarte, kante: KartenKante) {
+        require(kante !in karte.belegung.kantenNachPosition) { "Die gewählte Kante ist bereits belegt." }
+        require(!karte.istSpezialfeldInnenkante(kante)) {
+            "Eine zur Teichmitte führende Kante darf nicht bebaut werden."
+        }
+        require(karte.istSchienenkante(kante)) {
+            "Schienen brauchen eine Landkante, eine Küstenkante oder eine Brücke zwischen zwei Ufern."
+        }
+    }
+
     fun schieneBauen(
         zustand: SpielZustand,
         ereignis: SpielEreignis.SchieneGebaut,
@@ -236,16 +256,7 @@ internal object KartenRegelwerk {
             return startSchienePlatzieren(zustand, ereignis)
         }
         val karte = regulaereKarte(zustand)
-        require(karte.belegung.kanten.none { it.position == ereignis.kante }) {
-            "Die gewählte Kante ist bereits belegt."
-        }
-        require(!karte.istSpezialfeldInnenkante(ereignis.kante)) {
-            "Eine zur Teichmitte führende Kante darf nicht bebaut werden."
-        }
-        val nachbarn = angrenzendeFelder(ereignis.kante)
-        require(nachbarn.size == 2 && nachbarn.all { it in karte.landNachPosition }) {
-            "Eine Handelslinie ist nur zwischen zwei Geländefeldern erlaubt."
-        }
+        pruefeSchienenbauplatz(karte, ereignis.kante)
         val probeKarte = karte.copy(
             belegung = karte.belegung.copy(
                 kanten = karte.belegung.kanten + KantenBelegung(ereignis.kante),
@@ -300,7 +311,7 @@ internal object KartenRegelwerk {
             pruefeRundeNullPlatzierung(zustand, ereignis.errichter, bauteil)
         } else {
             val spieler = zustand.spieler.first { it.id == ereignis.errichter }
-            bauteil.kosten.forEach { (rohstoff, menge) ->
+            if (zustand.entwurf == null) bauteil.kosten.forEach { (rohstoff, menge) ->
                 require(spieler.rohstoffe.getOrDefault(rohstoff, 0) >= menge) {
                     "${spieler.name} hat nicht genug ${rohstoff.name}."
                 }
@@ -369,7 +380,12 @@ internal object KartenRegelwerk {
                         "Nur ein Besitzer an einem Ende der Handelslinie darf sie abbauen."
                     }
                 }
-                zustand.mitBelegung { belegung ->
+                val erloes = if (ereignis.schienenerstattung &&
+                    ereignis.grund == KartenAenderungsGrund.SPIELERAKTION &&
+                    bisher.zustand == BauwerkZustand.INTAKT) MarktAuswertung.schienenerstattung(zustand) else Geld.NULL
+                val danach = if (erloes.istNull()) zustand else FinanzRegelwerk.geldUebertragen(
+                    zustand, KontoId.Ausland, KontoId.Spieler(ereignis.spieler), erloes)
+                danach.mitBelegung { belegung ->
                     belegung.copy(kanten = belegung.kanten.filterNot { it.position == ort.position })
                 }
             }
@@ -495,6 +511,9 @@ internal object KartenRegelwerk {
         ereignis: SpielEreignis.SeewegEingerichtet,
     ): SpielZustand {
         val karte = regulaereKarte(zustand)
+        require(zustand.einzelzug || ereignis.richtung != de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.BEIDE) {
+            "Historische Routen benötigen die ursprüngliche Fahrtrichtung."
+        }
         require(ereignis.id.isNotBlank()) { "Eine Seeweg-ID darf nicht leer sein." }
         require(karte.belegung.seewege.none { it.id == ereignis.id }) {
             "Die Seeweg-ID ist bereits vergeben."
@@ -523,7 +542,7 @@ internal object KartenRegelwerk {
                         hafenA = ereignis.hafenA,
                         hafenB = ereignis.hafenB,
                         besitzer = ereignis.spieler,
-                        richtung = ereignis.richtung,
+                        richtung = if (zustand.einzelzug) de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.BEIDE else ereignis.richtung,
                     )).sortedBy(SeewegBelegung::id),
                 ),
             ),
@@ -691,6 +710,7 @@ internal object KartenRegelwerk {
         spieler = ereignis.spieler,
         ids = listOf(ereignis.id),
         weg = ereignis.weg,
+        unterBruecken = ereignis.unterBruecken,
     )
 
     fun kriegsEinheitenBewegen(
@@ -701,6 +721,7 @@ internal object KartenRegelwerk {
         spieler = ereignis.spieler,
         ids = ereignis.ids,
         weg = ereignis.weg,
+        unterBruecken = ereignis.unterBruecken,
     )
 
     private fun kriegsEinheitenBewegen(
@@ -708,8 +729,9 @@ internal object KartenRegelwerk {
         spieler: SpielerId,
         ids: List<String>,
         weg: List<KartenKante>,
+        unterBruecken: Set<Int>?,
     ): SpielZustand {
-        val vorbereitet = bereiteTruppenBewegungVor(zustand, spieler, ids, weg)
+        val vorbereitet = bereiteTruppenBewegungVor(zustand, spieler, ids, weg, unterBruecken)
         return vorbereitet.nachTreibstoff.mitBelegung { belegung ->
             belegung.copy(
                 kriegseinheiten = belegung.kriegseinheiten.map { bisher ->
@@ -731,7 +753,8 @@ internal object KartenRegelwerk {
         spieler: SpielerId,
         ids: List<String>,
         weg: List<KartenKante>,
-    ): VorbereiteteTruppenBewegung = bereiteTruppenBewegungVor(bereiteTruppenAuswahlVor(zustand, spieler, ids), weg)
+        unterBruecken: Set<Int>?,
+    ): VorbereiteteTruppenBewegung = bereiteTruppenBewegungVor(bereiteTruppenAuswahlVor(zustand, spieler, ids), weg, unterBruecken)
 
     internal class VorbereiteteTruppenAuswahl(
         val zustand: SpielZustand,
@@ -740,7 +763,10 @@ internal object KartenRegelwerk {
         val ids: Set<String>,
         val start: KartenKante,
         val typ: KriegsEinheitTyp,
-    )
+    ) {
+        val gewalthaber = KartenAuswertung.gewalthaberSuche(karte)
+        val ueberfahrten by lazy { TruppenWege.ueberfahrten(zustand, spieler) }
+    }
 
     internal fun bereiteTruppenAuswahlVor(zustand: SpielZustand, spieler: SpielerId, ids: List<String>): VorbereiteteTruppenAuswahl {
         val karte = regulaereKarte(zustand)
@@ -761,29 +787,42 @@ internal object KartenRegelwerk {
         return VorbereiteteTruppenAuswahl(zustand, spieler, karte, eindeutigeIds, start, typ)
     }
 
-    internal fun bereiteTruppenBewegungVor(auswahl: VorbereiteteTruppenAuswahl, weg: List<KartenKante>): VorbereiteteTruppenBewegung {
+    internal fun bereiteTruppenBewegungVor(
+        auswahl: VorbereiteteTruppenAuswahl, weg: List<KartenKante>, unterBruecken: Set<Int>?,
+    ): VorbereiteteTruppenBewegung {
         val zustand = auswahl.zustand
         val spieler = auswahl.spieler
         val karte = auswahl.karte
         val typ = auswahl.typ
         require(weg.isNotEmpty()) { "Der Bewegungsweg darf nicht leer sein." }
+        require(unterBruecken.orEmpty().all { i ->
+            i in weg.indices && typ == KriegsEinheitTyp.PANZER && karte.istSchienenbruecke(weg[i])
+        }) { "Eine Brückendurchfahrt erfordert eine Schienenbrücke auf dem Weg." }
+        val kosten = TruppenWege.kostenaufstellung(zustand, spieler, typ, auswahl.ids.size, weg, unterBruecken)
+        fun perSchiff(index: Int) = typ == KriegsEinheitTyp.PANZER &&
+            kosten.abschnitte[index].untergrund == BewegungsUntergrund.SEE
         var vorher = auswahl.start
-        weg.forEach { ziel ->
-            require(sindBenachbarteKanten(vorher, ziel)) {
-                "Kriegseinheiten können nur auf eine benachbarte Kante ziehen."
+        var i = 0
+        while (i < weg.size) {
+            if (perSchiff(i)) {
+                // Auch bei direkt eingespielten Ereignissen nur vollständige Fahrten zwischen den beiden Häfen.
+                val abfahrt = i
+                while (i < weg.size && perSchiff(i)) i++
+                require(i < weg.size && auswahl.ueberfahrten[vorher].orEmpty().any {
+                    it.ziel == weg[i] && it.wasserweg == weg.subList(abfahrt, i)
+                }) { "Panzer brauchen eine aktive eigene Frachtroute und eine Landkante am Zielhafen." }
+            } else {
+                require(sindBenachbarteKanten(vorher, weg[i])) {
+                    "Kriegseinheiten können nur auf eine benachbarte Kante ziehen."
+                }
             }
-            pruefeBewegungsZiel(zustand, karte, spieler, typ, ziel)
+            val ziel = weg[i++]
+            pruefeBewegungsZiel(zustand, karte, spieler, typ, ziel, auswahl.gewalthaber)
+            require(i == weg.size || karte.belegung.kriegseinheitenNachPosition[ziel].orEmpty()
+                .none { it.typ == typ && it.besitzer != spieler }) { "Die Bewegung endet an der ersten Schlacht." }
             vorher = ziel
         }
-        val treibstoff = weg.sumOf { ziel ->
-            gruppenBewegungsKosten(auswahl.ids.size, bewegungsGrundkosten(karte, typ, ziel))
-        }
-        val nachTreibstoff = RohstoffRegelwerk.rohstoffeBuchen(
-            zustand = zustand,
-            spieler = spieler,
-            mengen = mapOf(typ.bewegungsRohstoff to treibstoff),
-            faktor = -1,
-        )
+        val nachTreibstoff = RohstoffRegelwerk.rohstoffeBuchen(zustand, spieler, kosten.mengen, -1)
         return VorbereiteteTruppenBewegung(nachTreibstoff, auswahl.ids, weg.last())
     }
 
@@ -877,9 +916,15 @@ internal object KartenRegelwerk {
         spieler: SpielerId,
         typ: KriegsEinheitTyp,
         ziel: KartenKante,
+        gewalthaber: (KartenKante) -> SpielerId? = { KartenAuswertung.gewalthaber(karte, it) },
     ) {
         pruefeBefahrbareKante(karte, typ, ziel)
-        pruefeFremdeHandelslinie(zustand, karte, spieler, ziel)
+        if (ziel in karte.belegung.kantenNachPosition) {
+            val besitzer = gewalthaber(ziel)
+            require(besitzer == null || besitzer == spieler || zustand.konflikte.any { it.betrifft(spieler, besitzer) }) {
+                "Eine fremde Handelslinie darf nur während eines Krieges mit ihrem Besitzer befahren werden."
+            }
+        }
         pruefeFeindlicheEinheiten(zustand, karte, spieler, typ, ziel)
     }
 
@@ -891,26 +936,10 @@ internal object KartenRegelwerk {
         require(karte.istBefahrbar(typ, kante)) {
             when (typ) {
                 KriegsEinheitTyp.PANZER ->
-                    "Ein Panzer muss auf einer an Gelände grenzenden Kartenkante stehen."
+                    "Ein Panzer braucht eine Kante mit Landkontakt oder eine intakte Schienenbrücke."
                 KriegsEinheitTyp.KRIEGSSCHIFF ->
                     "Ein Kriegsschiff muss auf einer an Wasser grenzenden Kartenkante stehen."
             }
-        }
-    }
-
-    private fun pruefeFremdeHandelslinie(
-        zustand: SpielZustand,
-        karte: Spielkarte,
-        spieler: SpielerId,
-        kante: KartenKante,
-    ) {
-        if (kante !in karte.belegung.kantenNachPosition) return
-        val fremderSpieler = KartenAuswertung.gewalthaber(karte, kante)
-            ?.takeIf { besitzer -> besitzer != spieler }
-            ?: return
-        require(zustand.konflikte.any { konflikt -> konflikt.betrifft(spieler, fremderSpieler) }) {
-            "Eine fremde Handelslinie darf nur während eines Krieges mit ihrem Besitzer " +
-                "befahren werden."
         }
     }
 
@@ -938,12 +967,15 @@ internal object KartenRegelwerk {
         karte: Spielkarte,
         typ: KriegsEinheitTyp,
         kante: KartenKante,
-    ): Int {
-        if (typ == KriegsEinheitTyp.KRIEGSSCHIFF) return typ.grundkostenJeKante()
-        val intakteSchiene = karte.belegung.kantenNachPosition[kante]?.zustand == BauwerkZustand.INTAKT
-        val amGebirge = !intakteSchiene &&
-            angrenzendeFelder(kante).any { karte.landNachPosition[it] == GelaendeTyp.GEBIRGE }
-        return typ.grundkostenJeKante(intakteSchiene, amGebirge)
+    ): Int = bewegungsUntergrund(karte, typ, kante).grundkosten
+
+    internal fun bewegungsUntergrund(
+        karte: Spielkarte, typ: KriegsEinheitTyp, kante: KartenKante,
+    ): BewegungsUntergrund = when {
+        typ == KriegsEinheitTyp.KRIEGSSCHIFF -> BewegungsUntergrund.SEE
+        karte.belegung.kantenNachPosition[kante]?.zustand == BauwerkZustand.INTAKT -> BewegungsUntergrund.SCHIENE
+        angrenzendeFelder(kante).any { karte.landNachPosition[it] == GelaendeTyp.GEBIRGE } -> BewegungsUntergrund.GEBIRGE
+        else -> BewegungsUntergrund.GELAENDE
     }
 
     private fun startEckGebaeudePlatzieren(
@@ -961,11 +993,7 @@ internal object KartenRegelwerk {
         }
         pruefeEckMindestabstand(karte, ereignis.ecke)
         pruefeHandelslinienAnschluss(karte, ereignis.ecke)
-        if (ereignis.typ == EckGebaeudeTyp.HAFEN || ereignis.typ == EckGebaeudeTyp.GROSSHAFEN) {
-            require(KartenAuswertung.istHafenstandort(karte, ereignis.ecke)) {
-                "Ein Hafen braucht mindestens zwei Wasser- und zwei angrenzende Geländefelder."
-            }
-        }
+        if (ereignis.typ == EckGebaeudeTyp.HAFEN) pruefeHafenstandort(karte, ereignis.ecke)
         val danach = zustand.copy(
             karte = karte.copy(
                 belegung = karte.belegung.copy(
@@ -987,16 +1015,7 @@ internal object KartenRegelwerk {
     ): SpielZustand {
         pruefeRundeNullPlatzierung(zustand, ereignis.spieler, BauteilTyp.EISENBAHNLINIE)
         val karte = requireNotNull(zustand.karte) { "Der Spielstand besitzt keine Spielkarte." }
-        require(karte.belegung.kanten.none { it.position == ereignis.kante }) {
-            "Die gewählte Kante ist bereits belegt."
-        }
-        require(!karte.istSpezialfeldInnenkante(ereignis.kante)) {
-            "Eine zur Teichmitte führende Kante darf nicht bebaut werden."
-        }
-        val nachbarn = angrenzendeFelder(ereignis.kante)
-        require(nachbarn.size == 2 && nachbarn.all { it in karte.landNachPosition }) {
-            "Eine Handelslinie ist nur zwischen zwei Geländefeldern erlaubt."
-        }
+        pruefeSchienenbauplatz(karte, ereignis.kante)
         val neueKarte = karte.copy(
             belegung = karte.belegung.copy(
                 kanten = (karte.belegung.kanten + KantenBelegung(
@@ -1084,7 +1103,7 @@ internal object KartenRegelwerk {
                 ZugStatus(
                     zugId = zustand.zugStatus?.zugId ?: 1L,
                     spieler = naechster,
-                    phase = ZugPhase.Prozug,
+                    phase = if (zustand.einzelzug) ZugPhase.Zug else ZugPhase.Prozug,
                 )
             } else {
                 zustand.zugStatus?.copy(

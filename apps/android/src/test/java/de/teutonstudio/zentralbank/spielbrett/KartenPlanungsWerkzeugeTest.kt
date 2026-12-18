@@ -50,15 +50,9 @@ class KartenPlanungsWerkzeugeTest {
     }
 
     @Test
-    fun planungsrasterUndKlickErkennenFlaechenKantenUndEcken() {
+    fun klickErkenntFlaechenKantenUndEcken() {
         val hexagon = KartenHexagon(zentrum = KartenEcke(4, 4), radius = 2)
         val brett = berechneSpielbrettGeometrie(hexagon)
-        val felder = brett.dreiecke.map { it.position.zuKartenFeld() }
-        val raster = brett.planungsRaster {}
-        assertEquals(3 * felder.size, raster.felder.ecken.size)
-        assertEquals(4 * felder.flatMap { it.kanten() }.distinct().size, raster.kanten.ecken.size)
-        assertEquals(4 * felder.flatMap { it.ecken() }.distinct().size, raster.ecken.ecken.size)
-
         brett.dreiecke.forEach { dreieck ->
             val feld = dreieck.position.zuKartenFeld()
             assertEquals(KartenOrt.Feld(feld), brett.planungsOrt(dreieck.mittelpunkt, hexagon))

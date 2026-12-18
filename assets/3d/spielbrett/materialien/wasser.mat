@@ -1,0 +1,88 @@
+material {
+    name : Wasser,
+    shadingModel : lit,
+    variables : [ brett ],
+    parameters : [
+        { type : float, name : phase },
+        { type : float, name : nacht },
+        { type : float, name : binnen }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // Beide Wasserflächen verwenden dasselbe lokale Koordinatensystem des Bretts.
+        // Filaments Weltursprung verschiebt sich dagegen mit der Kamera.
+        material.brett.xy = getPosition().xz;
+    }
+}
+
+fragment {
+    // Glatt interpoliertes Rauschen von -1 bis 1. Die vier Eckwerte werden
+    // gemeinsam berechnet, auch für negative Brettkoordinaten.
+    highp float rauschen(highp vec2 p) {
+        highp uvec2 zelle = uvec2(ivec2(floor(p)));
+        highp uvec4 h = (zelle.x + uvec4(0, 1, 0, 1)) * 1597334677u
+                      + (zelle.y + uvec4(0, 0, 1, 1)) * 3812015801u;
+        h = (h ^ (h >> 16u)) * 2246822519u;
+        highp vec4 ecken = vec4(h) * (2.0 / 4294967296.0) - 1.0;
+        highp vec2 f = smoothstep(0.0, 1.0, fract(p));
+        highp vec2 reihen = mix(ecken.xy, ecken.zw, f.y);
+        return mix(reihen.x, reihen.y, f.x);
+    }
+
+    void material(inout MaterialInputs material) {
+        // Eine Periode dauert 48 Sekunden. Ganzzahlige Frequenzen schließen den Umlauf nahtlos.
+        highp vec2 p = variable_brett.xy;
+        highp float t = materialParams.phase;
+        float nacht = materialParams.nacht;
+        float pixelbreite = max(fwidth(p.x), fwidth(p.y));
+        float detail = 1.0 - smoothstep(0.055, 0.21, pixelbreite);
+        float glanz;
+        vec2 neigung;
+        vec3 farbe;
+        if (materialParams.binnen > 0.5) {
+            // Leichter Wind und einzelne, zeitversetzte Kreiswellen mit weichem Auslauf.
+            highp vec2 q = mat2(0.52, -0.21, 0.21, 0.52) * p;
+            highp vec2 zelle = floor(q) + vec2(7.5, 2.4);
+            highp vec2 zufall = fract(sin(vec2(dot(zelle, vec2(23.7, 37.1)),
+                dot(zelle, vec2(57.7, 19.3)))) * 3421.31);
+            vec2 v = fract(q) - 0.5 + (zufall - 0.5) * 0.35;
+            float r = length(v);
+            float alter = fract(t * (6.0 + floor(zufall.y*5.0)) / 6.2831853 + zufall.x);
+            float ring = 86.0 * (r - alter * 0.56);
+            float staerke = smoothstep(0.0, 0.08, alter) * (1.0 - smoothstep(0.08, 0.32, r))
+                * (1.0 - smoothstep(1.0, 9.0, abs(ring))) * detail;
+            float kraeuseln = sin(dot(p, vec2(2.5, 6.7)) - 4.0*t + sin(3.1*p.x + 2.0*t));
+            neigung = vec2(0.015, 0.026) * kraeuseln + 0.11 * cos(ring) * staerke * v / max(0.01, r);
+            glanz = staerke * smoothstep(0.1, 1.0, sin(ring)) + 0.055 * kraeuseln;
+            farbe = mix(vec3(0.033, 0.34, 0.29), vec3(0.006, 0.095, 0.105), nacht);
+        } else {
+            // Unterschiedlich gedrehte Rauschfelder verformen die Wellenzüge.
+            // Die kreisförmigen Versätze schließen den Umlauf nahtlos.
+            highp vec2 drift = vec2(cos(t), sin(t));
+            float stroemung = rauschen(mat2(0.61, -0.29, 0.29, 0.61)*p + 1.7*drift);
+            float wind = rauschen(mat2(1.13, 0.82, -0.82, 1.13)*p + 2.2*drift.yx);
+            float kraeuseln = rauschen(mat2(3.2, -1.6, 1.6, 3.2)*p - 3.7*drift);
+            highp float a = dot(p, vec2(1.4, 3.8)) - 11.0*t + 3.6*stroemung + wind;
+            highp float b = dot(p, vec2(-3.3, 5.2)) - 14.0*t + 2.8*wind - 1.8*stroemung;
+            highp float c = dot(p, vec2(5.3, 12.6)) - 19.0*t + 2.1*wind + 1.6*stroemung + 1.2*kraeuseln;
+            float duenung = 0.52*sin(a) + 0.30*sin(b);
+            float welle = duenung + 0.18*sin(c)*detail;
+            neigung = vec2(0.06, 0.13)*cos(a) + vec2(-0.07, 0.085)*cos(b)
+                + vec2(0.05, 0.065)*cos(c)*detail;
+            // Die schmalen Schaumkronen vor der Dünung ausblenden, damit sie in der Ferne nicht flimmern.
+            float kamm = smoothstep(0.43, 0.87, duenung + 0.24*kraeuseln)
+                * smoothstep(0.70, 1.0, sin(c + 0.72*sin(b)));
+            glanz = kamm * (1.0 - smoothstep(0.035, 0.11, pixelbreite));
+            farbe = mix(vec3(0.016, 0.155, 0.39), vec3(0.004, 0.032, 0.095), nacht)
+                * (1.0 + 0.27*welle);
+        }
+        material.normal = normalize(vec3(neigung * (0.25 + 0.75*detail), 1.0));
+        prepareMaterial(material);
+        material.baseColor = vec4(farbe + vec3(0.27, 0.46, 0.40)*glanz, 1.0);
+        material.roughness = 0.32 + 0.15*(1.0-detail);
+        material.reflectance = 0.38;
+        material.emissive = vec4(farbe*0.16 + vec3(0.22, 0.39, 0.44)*max(0.0, glanz)*(0.4 - 0.31*nacht), 0.0);
+    }
+}

@@ -8,14 +8,16 @@ Die Quelldaten und ihre Lizenzen sind in quellen/README.md dokumentiert.
 import json
 import math
 import heapq
-from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from shapely.geometry import Point, shape
+from shapely.geometry import Point, Polygon, shape
 from shapely.ops import unary_union, transform
 from shapely.prepared import prep
 from shapely.strtree import STRtree
+
+from kuestenraster import CoastRaster, corner_rings, island_sites, mainland_path, neighbours, offshore_oil
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -61,7 +63,47 @@ def terrain(x, y, source):
     return 'EBENE'
 
 
-def preserve_topology(chosen, triangles, source, forward, inverse, radius, anchors):
+def mediterranean(grid, adjacent, forward, radius, land, protected):
+    """Durchgehende Wasserdreiecke vom Atlantik bis vor die Levante sichern."""
+    route = [(-15, 36), (-5.5, 35.9), (3, 38), (11.5, 36.5), (18, 35), (25, 34), (31, 33)]
+    return sea_passage(grid, adjacent, forward, radius, land, protected, route)
+
+
+def sea_passage(grid, adjacent, forward, radius, land, protected, route):
+    centers = [center for _, _, center in grid]
+    anchors = []
+    for location in route:
+        point = tuple(x * radius for x in forward(*location))
+        anchors.append(min((i for i in range(len(grid)) if i not in protected),
+                           key=lambda i: math.dist(centers[i], point)))
+    # Zwischen den Stützpunkten bevorzugt vorhandenes Wasser nutzen.
+    # Ein gemeinsamer Eckpunkt allein öffnet keine Meerenge.
+    water = set(anchors)
+    for start, end in zip(anchors, anchors[1:]):
+        queue = [(0, start)]
+        costs, previous = {start: 0}, {}
+        while queue:
+            cost, i = heapq.heappop(queue)
+            if cost != costs[i]:
+                continue
+            if i == end:
+                while i != start:
+                    water.add(i)
+                    i = previous[i]
+                break
+            for j in adjacent[i]:
+                if j in protected:
+                    continue
+                new = cost + (3 if j in land and j not in water else 1)
+                if new < costs.get(j, math.inf):
+                    costs[j], previous[j] = new, i
+                    heapq.heappush(queue, (new, j))
+        else:
+            raise ValueError(f'Seeweg zwischen {route[0]} und {route[-1]} ist blockiert')
+    return water
+
+
+def preserve_topology(family, chosen, triangles, source, forward, inverse, radius, anchors):
     """Erhält Landverbindungen und trennt Inseln trotz grobem Raster.
 
     Erst schließen wir winzige Vereinfachungsspalten an Ländergrenzen; Grenzen
@@ -77,16 +119,7 @@ def preserve_topology(chosen, triangles, source, forward, inverse, radius, ancho
     tree = STRtree(parts)
     points = [Point(center) for _, _, center in triangles]
     tags = {i: int(tree.nearest(points[i])) for i in chosen}
-    edge_map = defaultdict(list)
-    for i, (_, corners, _) in enumerate(triangles):
-        for j in range(3):
-            edge = tuple(sorted((tuple(round(v, 7) for v in corners[j]),
-                                 tuple(round(v, 7) for v in corners[(j+1)%3]))))
-            edge_map[edge].append(i)
-    adj = defaultdict(set)
-    for ids in edge_map.values():
-        for i in ids:
-            adj[i].update(j for j in ids if j != i)
+    adj = [set(edges) for edges in neighbours(triangles)]
     protected = set()
     originals = {a['name']: a['point'] for a in source['anchors']}
     ordered = []
@@ -94,9 +127,17 @@ def preserve_topology(chosen, triangles, source, forward, inverse, radius, ancho
         x, y = forward(*originals[anchor['name']])
         point = Point(x*radius, y*radius)
         ordered.append((int(tree.nearest(point)), anchor, point))
+    water = set()
+    if family == 'europa':
+        # Kleine Inseln dürfen ausweichen, die Festlandanker bleiben an ihrem Ort.
+        mainland_anchors = {min(range(len(points)), key=lambda i: points[i].distance(p))
+                            for tag, anchor, p in ordered if tag == 0 and anchor['name'] != 'Sizilien'}
+        water = mediterranean(triangles, adj, forward, radius, chosen, mainland_anchors)
+        for i in water:
+            chosen.pop(i, None)
     for tag, anchor, point in sorted(ordered, key=lambda a: a[0]):
         candidates = sorted(range(len(triangles)), key=lambda i: points[i].distance(point))
-        i = next(i for i in candidates if not any(
+        i = next(i for i in candidates if i not in water and not any(
             j in protected and tags[j] != tag for j in adj[i] | {i}))
         if points[i].distance(point) > 1.6:
             raise ValueError(f'Inselanker {anchor["name"]} braucht eine höhere Auflösung')
@@ -124,7 +165,7 @@ def preserve_topology(chosen, triangles, source, forward, inverse, radius, ancho
                 todo.extend(j for j in adj[i] if j in mainland and j not in seen)
         return seen
     joined = max((component(i) for i in mainland), key=len)
-    forbidden = {j for i in chosen if tags[i] != 0 for j in adj[i] | {i}}
+    forbidden = water | {j for i in chosen if tags[i] != 0 for j in adj[i] | {i}}
     distances = [p.distance(parts[0]) for p in points]
     while mainland - joined:
         start = min(mainland - joined)
@@ -153,7 +194,81 @@ def preserve_topology(chosen, triangles, source, forward, inverse, radius, ancho
             mainland.add(end)
             end = previous[end]
         joined = component(start)
+    if family == 'westeros':
+        land = westeros_coast(triangles, adj, mainland, points, parts[0], ordered, forward, radius)
+        return {i: terrain(*inverse(points[i].x/radius, points[i].y/radius), source) for i in land}
     return chosen
+
+
+def westeros_coast(grid, adjacent, mainland, points, outline, anchors, forward, radius):
+    """Den Landweg Norden–Dorne und die Inseln beim Glätten der Hafenküsten erhalten."""
+    topology = corner_rings(grid)
+    land = dict.fromkeys(mainland, 0)
+    endpoints = [p for tag, _, p in anchors if tag == 0]
+    fixed = mainland_path(land, 0, adjacent, points, endpoints)
+    water = {i for i in range(len(grid)) if len(adjacent[i]) < 3}
+    # Die Bucht nördlich von Dorne darf beim Glätten nicht zum Binnensee werden.
+    water.update(sea_passage(grid, adjacent, forward, radius, land, fixed, [(20, -5.5), (29, -5.5)]))
+    for i in water:
+        land.pop(i, None)
+    islands = {}
+    for tag, anchor, point in anchors:
+        if tag == 0:
+            continue
+        distances = [p.distance(point) for p in points]
+        nearest = min(range(len(points)), key=distances.__getitem__)
+        choices = []
+        for ring, shore in island_sites(topology, distances, 1.6, fixed, water):
+            if anchor['name'] == 'Bear Island' and nearest not in ring:
+                continue
+            displaced = len((set(ring) | shore) & mainland)
+            choices.append((displaced, sum(distances[i] for i in ring), ring, shore))
+        # Great Wyk und Pyke liegen im groben Raster oft innerhalb desselben Hexagons.
+        if anchor['name'] == 'Pyke' and not any(cost == 0 for cost, *_ in choices):
+            candidates = [i for i in islands.get('Great Wyk', ()) if distances[i] <= 1.6]
+            if candidates:
+                anchor['position'] = grid[min(candidates, key=distances.__getitem__)][0]
+                continue
+        if not choices:
+            raise ValueError(f'Kein Platz für {anchor["name"]} mit freier Küste')
+        _, _, ring, shore = min(choices)
+        islands[anchor['name']] = ring
+        for i in shore:
+            land.pop(i, None)
+        land.update((i, tag) for i in ring)
+        water.update(shore)
+        fixed.update(ring)
+        anchor['position'] = grid[min(ring, key=distances.__getitem__)][0]
+
+    @cache
+    def change_cost(i):
+        triangle = Polygon(grid[i][1])
+        share = outline.intersection(triangle).area / triangle.area
+        return 1 + (share if i in land else 1 - share)
+
+    return CoastRaster(topology, adjacent, land, fixed | water, lambda i: land.get(i, 0), change_cost).smooth()
+
+
+def westeros_deposits(grid, land, forward, inverse, radius):
+    """Feste spielerische Abbaugebiete in den Koordinaten der Fan-Karte."""
+    deposits = {}
+    locations = {i: inverse(x/radius, y/radius) for i, (_, _, (x, y)) in enumerate(grid) if i in land}
+    for kind, centers in {
+        'EISENERZ': [(9, 47), (12, 39), (19, 30), (8, 24), (6, 12), (19, 15), (10, 7), (14, -5), (21, -8)],
+        'KOHLE': [(6, 45), (14, 37), (15, 29), (18, 24), (13, 18), (21, 13), (11, 9), (18, 2), (10, -5)],
+        'LEHM': [(15, 45), (10, 38), (20, 33), (13, 23), (15, 14), (18, 10), (9, 3), (16, -2), (20, -9)],
+        'ROHOEL': [(13, 42), (18, 35), (22, 29), (10, 22), (15, 18), (20, 8), (13, 4), (19, -4), (13, -9)],
+    }.items():
+        for center in centers:
+            # Auch ein Gebiet, das zwischen Rasterzentren liegt, erhält ein Feld.
+            nearest = min((i for i in land if i not in deposits),
+                          key=lambda i: (math.dist(locations[i], center), i))
+            deposits[nearest] = kind
+            for i, point in locations.items():
+                if math.dist(point, center) <= 1.1:
+                    deposits.setdefault(i, kind)
+    deposits.update(offshore_oil(grid, land, forward, radius, [(6, 26), (24, 21), (6, 9), (24, 1), (12, -11)]))
+    return deposits
 
 
 def generate(family, source, radius, index):
@@ -183,14 +298,16 @@ def generate(family, source, radius, index):
                 (triangles[i][2][0]/radius-ax)**2 + (triangles[i][2][1]/radius-ay)**2)
         if not any(l['position'] == triangles[i][0] for l in landmarks):
             chosen.pop(i, None)
-    chosen = preserve_topology(chosen, triangles, source, forward, inverse, radius, landmarks)
+    chosen = preserve_topology(family, chosen, triangles, source, forward, inverse, radius, landmarks)
+    deposits = westeros_deposits(triangles, chosen, forward, inverse, radius) if family == 'westeros' else {}
     filename = f'{family}-{index+1}-{NAMES[index]}.json'
     title = 'Europa / Eurasien' if family == 'europa' else 'Westeros'
-    result = {'formatVersion': 4, 'id': 'vorlage-'+filename[:-5],
+    result = {'formatVersion': 5 if deposits else 4, 'id': 'vorlage-'+filename[:-5],
               'name': f'{title} – {TITLES[index]}',
               'hexagon': {'zentrum': {'x': 0, 'y': 0}, 'radius': radius},
               'landfelder': [{'position': triangles[i][0], 'gelaende': chosen[i]} for i in sorted(chosen)],
-              'spezialfelder': [], 'vorkommen': []}
+              'spezialfelder': [],
+              'vorkommen': [{'position': triangles[i][0], 'art': deposits[i]} for i in sorted(deposits)]}
     (OUT / filename).write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n')
     # Prüfung verwendet dieselben Koordinaten wie Android: x rechts, z/Zeilen unten.
     img = Image.new('RGB', (960, 900), '#dfecf2')

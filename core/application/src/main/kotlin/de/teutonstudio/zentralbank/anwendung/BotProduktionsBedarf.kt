@@ -1,6 +1,10 @@
 package de.teutonstudio.zentralbank.anwendung
 
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
+import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 /** Begrenzter Produktionsvorrat; konkrete Reserven und drei Verwaltungszyklen gehen vor. */
@@ -23,7 +27,10 @@ internal fun mitProduktionsBedarf(s: SpielZustand, id: SpielerId, grund: Map<Roh
         } ?: 0
         val laeufe = minOf(benoetigteLaeufe, anlage.maximaleLaeufe)
         if (laeufe == 0) continue
-        for ((r,q) in anlage.einsatzJeLauf) einsatz[r] = maxOf(einsatz.getOrDefault(r,0),q*laeufe)
+        val rezept = anlage.typ.rezepte.minBy { rezept ->
+            rezept.verbrauch.entries.sumOf { (r, q) -> (q * laeufe - bestand.getOrDefault(r, 0)).coerceAtLeast(0) }
+        }
+        for ((r,q) in rezept.verbrauch) einsatz[r] = maxOf(einsatz.getOrDefault(r,0),q*laeufe)
     }
     if (einsatz.isEmpty()) return grund
     return (grund.keys + einsatz.keys).associateWith { grund.getOrDefault(it,0) + einsatz.getOrDefault(it,0) }
@@ -38,7 +45,7 @@ internal fun bevorrateterProduktionsErtrag(s: SpielZustand, id: SpielerId, grund
     val bestand = s.spieler.single { it.id==id }.rohstoffe
     val verwaltung = KartenAuswertung.verwaltungsStandorte(k,id).flatMap { it.bedarf.entries }
         .groupBy({ it.key },{ it.value }).mapValues { it.value.sum() }
-    val abbau=if(verwaltungDurchAbbauDecken) KartenAuswertung.abbauErtrag(k,id,s.konflikte) else emptyMap()
+    val abbau=if(verwaltungDurchAbbauDecken) WirtschaftsAuswertung.versorgungsErtrag(s, id) else emptyMap()
     val gedeckt=verwaltung.mapValues { (r,q) -> minOf(q,abbau.getOrDefault(r,0)) }
     if (verwaltung.any { (r,q) -> bestand.getOrDefault(r,0)<q-gedeckt.getOrDefault(r,0) }) return emptyMap()
     val frei = Rohstoff.entries.associateWith {
@@ -51,11 +58,34 @@ internal fun bevorrateterProduktionsErtrag(s: SpielZustand, id: SpielerId, grund
             val fehlt = (grund.getOrDefault(r,0)-bestand.getOrDefault(r,0)-ertrag.getOrDefault(r,0)).coerceAtLeast(0)
             fehlt/q + if (fehlt%q==0) 0 else 1
         } ?: 0
-        val verfuegbar = anlage.einsatzJeLauf.minOfOrNull { (r,q) -> frei.getOrDefault(r,0)/q } ?: 0
-        val laeufe = minOf(ziel,anlage.maximaleLaeufe,verfuegbar)
-        if (laeufe==0) continue
-        anlage.einsatzJeLauf.forEach { (r,q) -> frei[r]=frei.getOrDefault(r,0)-q*laeufe }
-        anlage.ertragJeLauf.forEach { (r,q) -> ertrag[r]=ertrag.getOrDefault(r,0)+q*laeufe }
+        var offen = minOf(ziel, anlage.maximaleLaeufe)
+        for (rezept in anlage.typ.rezepte) {
+            if (offen == 0) break
+            val laeufe = minOf(offen, rezept.verbrauch.minOf { (r, q) -> frei.getOrDefault(r, 0) / q })
+            if (laeufe == 0) continue
+            rezept.verbrauch.forEach { (r, q) -> frei[r] = frei.getOrDefault(r, 0) - q * laeufe }
+            rezept.ertrag.forEach { (r, q) -> ertrag[r] = ertrag.getOrDefault(r, 0) + q * laeufe }
+            offen -= laeufe
+        }
     }
     return ertrag
+}
+
+/** Prognose mit den echten Standortlimits und den im Prozug verfügbaren Stämmen. */
+internal fun StandardSpielEngine.bretterVorschau(s: SpielZustand, staemme: Int = Int.MAX_VALUE): SpielZustand {
+    val zugId = s.zugStatus?.zugId ?: return s
+    val spieler = s.spieler.single { it.id == s.aktiverSpieler }
+    var rest = minOf(staemme, spieler.rohstoffe.getOrDefault(Rohstoff.STAMM, 0))
+    if (rest <= 0) return s
+    var stand = s
+    for (ort in ProzugAuswertung.plan(s, false)?.produktionsStandorte.orEmpty()) {
+        if (Rohstoff.BRETTER !in ort.ertragJeLauf) continue
+        val laeufe = minOf(rest, ort.mitBestandMoeglicheLaeufe, ort.verbleibendeLaeufe)
+        if (laeufe <= 0) continue
+        val aktion = SpielAktion.VerarbeitungAusfuehren(zugId, ort.standort.feld, laeufe)
+        stand = anwenden(stand, aktion).getOrNull()?.zustand ?: continue
+        rest -= laeufe
+        if (rest == 0) break
+    }
+    return stand
 }

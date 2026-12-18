@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
@@ -40,13 +41,32 @@ internal fun KonfliktHinweis(konflikt: PlanKonflikt) {
 }
 
 @Composable
+internal fun VerarbeitungAuswahl(gruppe: PlanGruppe, gewaehlt: PlanZeile, waehlen: (PlanZeile) -> Unit) {
+    if (gruppe.schritte.size == 1) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (schritt in gruppe.schritte) {
+            val aktion = schritt.eintrag.aktion as SpielAktion.VerarbeitungAusfuehren
+            val zutat = aktion.zutat?.let { " ${it.zuRohstoffe().str.replaceFirstChar(Char::uppercase)}" }.orEmpty()
+            FilterChip(schritt == gewaehlt, { waehlen(schritt) },
+                label = { Text("Schritt ${schritt.nummer} · ${aktion.laeufe}×$zutat") },
+                colors = FilterChipDefaults.filterChipColors(labelColor = LocalContentColor.current))
+        }
+    }
+}
+
+@Composable
 internal fun PlanDetail(
     plan: PhasenPlan, verlauf: PlanVerlauf, zeilen: List<PlanZeile>, zeile: PlanZeile, beleg: Handelsbeleg?,
     bearbeiten: (String) -> Unit, entfernen: (String) -> Unit, waehlen: (PlanZeile) -> Unit,
+    senden: (Bereichsauftrag) -> Unit, wlan: Boolean,
 ) {
     val eintrag = zeile.eintrag
     val titel = zeile.kurzname(beleg, plan.spieler)
-    val status = "Schritt ${zeile.nummer}" + if (eintrag.fest) " · Fest im Plan" else ""
+    val status = "Schritt ${zeile.nummer}" + when {
+        eintrag.fest -> " · Fest im Plan"
+        !zeile.geplant -> " · Ungeplant"
+        else -> ""
+    }
     if (beleg != null) {
         var offen by rememberSaveable(beleg.nummer) { mutableStateOf(false) }
         val leistungen = beleg.leistungen()
@@ -70,8 +90,9 @@ internal fun PlanDetail(
             DokumentBereich({ Urkunde(beleg) }) {
                 Text("ZUGPLAN   /   $status", color = Gold, style = MaterialTheme.typography.labelLarge)
                 Text(titel, style = MaterialTheme.typography.headlineSmall)
+                Text("Vorschau · Erst der Zugabschluss bucht den Handel.", style = MaterialTheme.typography.bodyMedium)
                 val vorher = if (zeile.nummer == 1) verlauf.anfang
-                    else verlauf.nachSchritt[zeilen[zeile.nummer - 2].eintrag.id]
+                    else verlauf.nachSchritt[plan.eintraege[zeile.nummer - 2].id]
                 val danach = verlauf.nachSchritt[eintrag.id]
                 if (vorher != null && danach != null) {
                     Text("${plan.spieler.wert} · Bestand vor und nach dem Handel", fontWeight = FontWeight.Bold)
@@ -82,8 +103,8 @@ internal fun PlanDetail(
                     }
                 }
                 val erhalten = zeile.aenderung?.rohstoffe?.filterValues { it > 0 }.orEmpty()
-                val folge = zeilen.drop(zeile.nummer).firstOrNull { schritt ->
-                    schritt.aenderung?.rohstoffe?.any { (art, q) -> art in erhalten && q < 0 } == true
+                val folge = zeilen.firstOrNull { schritt ->
+                    schritt.nummer > zeile.nummer && schritt.aenderung?.rohstoffe?.any { (art, q) -> art in erhalten && q < 0 } == true
                 }
                 if (folge != null) {
                     Text("Schritt ${folge.nummer} · ${folge.kurzname(null, plan.spieler)}", style = MaterialTheme.typography.titleMedium)
@@ -110,22 +131,47 @@ internal fun PlanDetail(
             kosten.forEach { (art, zahl) -> Kennzahl(art.zuRohstoffe().str.replaceFirstChar(Char::uppercase), "−$zahl", art) }
         }
     }
+    val vertrag = verlauf.vertraege.firstOrNull { it.schritt == eintrag.id }
+    if (vertrag != null) Rueckabwicklung(plan, vertrag, wlan, senden)
     if (!eintrag.fest) FlowRow(Modifier.testTag("plan_aktionen:${eintrag.id}")) {
-        if (eintrag.einigungId == null) SpielTaste("Bearbeiten", Zeichen.Blatt) { bearbeiten(eintrag.id) }
-        SpielTaste(if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben", Zeichen.Schliessen) { entfernen(eintrag.id) }
+        val geschuetzt = eintrag.id in verlauf.geschuetzt
+        if (zeile.ohneVersorgung) {
+            SpielTaste("Standort versorgen", Zeichen.Pruefen) { senden(planAuftrag(true, zeile.zone)) }
+        } else if (plan.phase == ZugPhase.Zug && eintrag.einigungId == null) {
+            SpielTaste(if (zeile.geplant) "Ausplanen" else "Einplanen", Zeichen.Pruefen) {
+                senden(planAuftrag(!zeile.geplant, schritte = setOf(eintrag.id)))
+            }
+        }
+        if (eintrag.einigungId == null) SpielTaste(if (geschuetzt) "Verbindung ersetzen" else "Bearbeiten", Zeichen.Blatt) { bearbeiten(eintrag.id) }
+        SpielTaste(if (geschuetzt) "Verbindung entfernen" else if (eintrag.einigungId == null) "Verwerfen" else "Einigung aufheben", Zeichen.Schliessen) { entfernen(eintrag.id) }
     }
 }
 
 @Composable
-internal fun AbschlussPruefung(plan: PhasenPlan, ergebnis: PlanBestand?, zurueck: () -> Unit, buchen: () -> Unit) {
-    AlertDialog(
+internal fun AbschlussPruefung(plan: PhasenPlan, verlauf: PlanVerlauf?, zurueck: () -> Unit, buchen: () -> Unit) {
+    SpielHinweis(
         onDismissRequest = zurueck, title = { Text("${plan.phase} abschließen?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Kennzahl("Schritte", plan.eintraege.size.toString())
+                val geplant = plan.eintraege.count { e -> e.geplant && !(e.aktion is SpielAktion.VerarbeitungAusfuehren &&
+                    verlauf?.bereiche.orEmpty().any { it.zonen[e.id] in plan.unversorgt }) }
+                Kennzahl("Geplante Schritte", geplant.toString())
+                if (geplant < plan.eintraege.size) Kennzahl("Ungeplant", (plan.eintraege.size - geplant).toString())
+                if (plan.unversorgt.isNotEmpty()) Kennzahl("Nicht versorgte Standorte", plan.unversorgt.size.toString())
                 Kennzahl("Fest im Plan", plan.eintraege.count { it.fest }.toString())
-                ergebnis?.let { Kennzahl("Mit Plan", it.geld.zuMarkString()) }
-                Text("Der Abschluss bucht die gesamte Phase. Unterzeichnete Verträge bleiben verbindlich.")
+                if (verlauf != null && verlauf.bereiche.size > 1) {
+                    Kennzahl("Reichskonto", verlauf.bereiche.first().ende.geld.zuMarkString())
+                    verlauf.bereiche.forEach { Kennzahl(it.name, it.ende.rohstoffe.warenText().ifEmpty { "0" }) }
+                } else verlauf?.ergebnis(plan)?.let { ende ->
+                    Kennzahl("Mit Plan", ende.geld.zuMarkString())
+                    Rohstoff.entries.forEach { art ->
+                        val vorher = verlauf.anfang.rohstoffe.getOrDefault(art, 0)
+                        val nachher = ende.rohstoffe.getOrDefault(art, 0)
+                        if (vorher != nachher) Kennzahl(art.zuRohstoffe().str, "$vorher → $nachher", art)
+                    }
+                }
+                Text("Der Abschluss bucht alle geplanten Schritte. Ausgegraute Zeilen entfallen.")
+                if (plan.rueckabwicklungen.any { !it.fertig }) Text("Ohne Gegenzeichnung bleibt der ursprüngliche Vertrag verbindlich.")
             }
         },
         confirmButton = { SpielTaste("${plan.phase} beenden", Zeichen.Ende, betont = true, beiKlick = buchen) },

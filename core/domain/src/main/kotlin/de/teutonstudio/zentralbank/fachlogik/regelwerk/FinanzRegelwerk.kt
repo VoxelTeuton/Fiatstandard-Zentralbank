@@ -42,7 +42,7 @@ internal object FinanzRegelwerk {
         KontoId.Ausland -> zustand.copy(auslandskonto = zustand.auslandskonto + aenderung)
         is KontoId.Spieler -> SpielerRegelwerk.aendereSpieler(zustand, konto.id) { spieler ->
             val neuerStand = spieler.geldkonto + aenderung
-            require(neuerStand >= Geld.NULL) { "${spieler.name} hat nicht genug Geld." }
+            require(zustand.entwurf?.spieler == konto.id || neuerStand >= Geld.NULL) { "${spieler.name} hat nicht genug Geld." }
             spieler.copy(geldkonto = neuerStand)
         }
     }

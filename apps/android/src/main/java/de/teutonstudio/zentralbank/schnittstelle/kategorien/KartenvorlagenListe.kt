@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,7 @@ internal fun KartenvorlagenListe(
     modifier: Modifier = Modifier,
 ) {
     val ordner = remember(eintraege) { gruppiereKartenvorlagen(eintraege) }
-    var geoeffnet by remember { mutableStateOf<String?>(null) }
+    var geoeffnet by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(ordner, key = { it.schluessel }) { gruppe ->
             val ausgewaehlt = gruppe.eintraege.firstOrNull { it.vorlage.id == ausgewaehlteId }
@@ -83,7 +84,7 @@ internal fun KartenvorlagenListe(
         }
     }
     ordner.firstOrNull { it.schluessel == geoeffnet }?.let { gruppe ->
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = { geoeffnet = null },
             title = { Text("${gruppe.titel} · Auflösung") },
             text = {

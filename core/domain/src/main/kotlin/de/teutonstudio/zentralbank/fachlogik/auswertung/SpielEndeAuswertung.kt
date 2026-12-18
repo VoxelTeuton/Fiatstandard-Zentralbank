@@ -10,7 +10,7 @@ object SpielEndeAuswertung {
         val verbleibend = zustand.spieler
             .map { it.id }
             .filterNot(zustand.ausgeschiedeneSpieler::contains)
-        if (verbleibend.size > 1) return null
+        if (verbleibend.size > 1 || zustand.alleinspiel && verbleibend.isNotEmpty()) return null
         val gewinner = verbleibend.singleOrNull()
         val platzierungen = listOfNotNull(gewinner) +
             zustand.ausscheidensReihenfolge.asReversed().filterNot { it == gewinner }

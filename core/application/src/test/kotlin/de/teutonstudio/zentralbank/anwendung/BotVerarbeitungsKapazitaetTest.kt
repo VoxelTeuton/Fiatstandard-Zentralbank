@@ -14,13 +14,13 @@ class BotVerarbeitungsKapazitaetTest {
         val leer=Spielkarte(formatVersion=3,id="kapazitaet",name="Kapazitaet",hexagon=hex,gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
         val gebiet=KartenAuswertung.felderImEinzugsgebiet(leer,KartenEcke(0,0),3).sortedWith(compareBy({it.zeile},{it.spalte},{it.haelfte}))
         val typen=listOf(BauteilTyp.ZIEGELBRENNER,BauteilTyp.FOERSTER,BauteilTyp.VIEHHOF,BauteilTyp.VIEHHOF,BauteilTyp.KOHLEMINE,BauteilTyp.KOHLEMINE)+List(minen) { BauteilTyp.LEHMINE }
-        val gesetzt=gebiet.zip(typen).toMap()
+        val gesetzt=gebiet.zip(typen).toMap()+(gebiet.last() to BauteilTyp.SCHREINER)
         val frei=gebiet[typen.size]
         val k=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,if(gesetzt[it]==BauteilTyp.FOERSTER) GelaendeTyp.WALD else GelaendeTyp.EBENE) },
             belegung=KartenBelegung(ecken=listOf(EckBelegung(KartenEcke(0,0),EckGebaeudeTyp.HAUPTBAHNHOF,bot)),
                 felder=hex.felder().filter { it!=frei }.map { f -> FeldBelegung(f,gesetzt[f]?.let { FeldAnlage.Wirtschaftsregion(it) } ?: FeldAnlage.Geschaeftsbank) }))
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,botProfil=profil,
-            rohstoffe=mapOf(Rohstoff.HOLZ to 3,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to vorrat,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),Spieler(SpielerId("mensch"),"Mensch")),
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.LEHM to vorrat,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30)),Spieler(SpielerId("mensch"),"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),karte=k)
         return s to SpielAktion.AnlageErrichten(bot,frei,FeldAnlage.Wirtschaftsregion(BauteilTyp.ZIEGELBRENNER))
     }

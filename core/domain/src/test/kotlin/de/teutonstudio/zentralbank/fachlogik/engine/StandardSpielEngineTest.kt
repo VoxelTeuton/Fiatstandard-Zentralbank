@@ -37,7 +37,7 @@ class StandardSpielEngineTest {
     fun inkonsistenterEingangszustandWirdVorDerAktionAbgelehnt() {
         val fehlerhafterStart = start.copy(
             spieler = listOf(
-                start.spieler.single().copy(rohstoffe = mapOf(Rohstoff.HOLZ to -1)),
+                start.spieler.single().copy(rohstoffe = mapOf(Rohstoff.BRETTER to -1)),
             ),
         )
 
@@ -47,7 +47,7 @@ class StandardSpielEngineTest {
         )
 
         assertTrue(ergebnis.isFailure)
-        assertEquals(-1, fehlerhafterStart.spieler.single().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(-1, fehlerhafterStart.spieler.single().rohstoffe[Rohstoff.BRETTER])
     }
 
     @Test
@@ -57,7 +57,7 @@ class StandardSpielEngineTest {
             VerwaltungsVerpflichtungId(7L, ecke),
             EckGebaeudeTyp.HAUPTBAHNHOF,
             bedarf = mapOf(Rohstoff.NAHRUNG to 1),
-            auszahlbarerErtrag = mapOf(Rohstoff.HOLZ to 2),
+            auszahlbarerErtrag = mapOf(Rohstoff.BRETTER to 2),
         )
         val prozug = SpielZustand(
             spieler = listOf(Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.NAHRUNG to 1))),
@@ -75,7 +75,7 @@ class StandardSpielEngineTest {
         val ergebnis = engine.anwenden(prozug, aktion).getOrThrow()
 
         assertEquals(ZugPhase.Epizug, ergebnis.zustand.zugStatus?.phase)
-        assertEquals(2, ergebnis.zustand.spieler.single().rohstoffe[Rohstoff.HOLZ])
+        assertEquals(2, ergebnis.zustand.spieler.single().rohstoffe[Rohstoff.BRETTER])
         assertEquals(2, ergebnis.ereignisse.size)
 
         val veraendert = prozug.copy(spieler = listOf(Spieler(anna, "Anna")))
@@ -114,19 +114,19 @@ class StandardSpielEngineTest {
                     anna,
                     "Anna",
                     geldkonto = Geld.mark(100),
-                    rohstoffe = mapOf(Rohstoff.HOLZ to 1),
+                    rohstoffe = mapOf(Rohstoff.BRETTER to 1),
                 ),
                 Spieler(
                     bert,
                     "Bert",
                     geldkonto = Geld.mark(100),
-                    rohstoffe = mapOf(Rohstoff.HOLZ to 3),
+                    rohstoffe = mapOf(Rohstoff.BRETTER to 3),
                 ),
             ),
-            warenkorb = mapOf(Rohstoff.HOLZ to 1),
-            marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(5)),
+            warenkorb = mapOf(Rohstoff.BRETTER to 1),
+            marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(5)),
             marktpreisBeobachtungen = mapOf(
-                Rohstoff.HOLZ to listOf(Geld.mark(10), Geld.mark(20)),
+                Rohstoff.BRETTER to listOf(Geld.mark(10), Geld.mark(20)),
             ),
             leitzins = Basispunkte.prozent(2),
         )
@@ -145,14 +145,14 @@ class StandardSpielEngineTest {
         ausfuehren(SpielAktion.ZugBeenden)
 
         assertEquals(1, zustand.rundenzähler)
-        assertEquals(Geld.mark(15), zustand.marktpreise[Rohstoff.HOLZ])
+        assertEquals(Geld.mark(15), zustand.marktpreise[Rohstoff.BRETTER])
         assertTrue(zustand.zugStatus?.prozug?.begonnen == true)
 
         ausfuehren(
             SpielAktion.RohstoffHandeln(
                 kaeufer = anna,
                 verkaeufer = bert,
-                rohstoff = Rohstoff.HOLZ,
+                rohstoff = Rohstoff.BRETTER,
                 menge = 1,
                 preis = Geld.mark(20),
             ),
@@ -163,14 +163,14 @@ class StandardSpielEngineTest {
         ausfuehren(SpielAktion.ZugBeenden)
 
         assertEquals(2, zustand.rundenzähler)
-        assertEquals(Geld.mark(20), zustand.marktpreise[Rohstoff.HOLZ])
+        assertEquals(Geld.mark(20), zustand.marktpreise[Rohstoff.BRETTER])
         assertEquals(Basispunkte.prozent(4), zustand.leitzins)
         assertEquals(2, zustand.rundenwerte.size)
         assertEquals(4, zustand.preisHistorie.size)
         assertEquals(listOf(1, 2, 3, 4), zustand.preisHistorie.map { it.zeitpunkt.achsenPosition })
         assertEquals(listOf(0, 0, 1, 1), zustand.preisHistorie.map { it.zeitpunkt.runde })
         // Inflation bleibt eine Vollrundengröße und folgt nicht der Zahl der Preis-Snapshots.
-        assertEquals(1, zustand.rundenwerte.mapNotNull { it.preisinflation }.size)
+        assertEquals(2, zustand.rundenwerte.mapNotNull { it.preisinflation }.size)
         assertEquals(
             zustand,
             SpielAblauf(
@@ -180,19 +180,19 @@ class StandardSpielEngineTest {
                             anna,
                             "Anna",
                             geldkonto = Geld.mark(100),
-                            rohstoffe = mapOf(Rohstoff.HOLZ to 1),
+                            rohstoffe = mapOf(Rohstoff.BRETTER to 1),
                         ),
                         Spieler(
                             bert,
                             "Bert",
                             geldkonto = Geld.mark(100),
-                            rohstoffe = mapOf(Rohstoff.HOLZ to 3),
+                            rohstoffe = mapOf(Rohstoff.BRETTER to 3),
                         ),
                     ),
-                    warenkorb = mapOf(Rohstoff.HOLZ to 1),
-                    marktpreise = mapOf(Rohstoff.HOLZ to Geld.mark(5)),
+                    warenkorb = mapOf(Rohstoff.BRETTER to 1),
+                    marktpreise = mapOf(Rohstoff.BRETTER to Geld.mark(5)),
                     marktpreisBeobachtungen = mapOf(
-                        Rohstoff.HOLZ to listOf(Geld.mark(10), Geld.mark(20)),
+                        Rohstoff.BRETTER to listOf(Geld.mark(10), Geld.mark(20)),
                     ),
                     leitzins = Basispunkte.prozent(2),
                 ),

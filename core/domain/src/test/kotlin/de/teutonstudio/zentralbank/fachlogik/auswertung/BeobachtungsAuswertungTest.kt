@@ -38,7 +38,7 @@ class BeobachtungsAuswertungTest {
                     anna,
                     "Anna",
                     passwortHash = "NIEMALS_EXPORTIEREN",
-                    rohstoffe = hashMapOf(Rohstoff.STAHL to 2, Rohstoff.HOLZ to 1),
+                    rohstoffe = hashMapOf(Rohstoff.STAHL to 2, Rohstoff.BRETTER to 1),
                     geldkonto = Geld.mark(50),
                     bauteile = hashMapOf(BauteilTyp.BAHNHOF to 1, BauteilTyp.EISENBAHNLINIE to 2),
                 ),
@@ -69,12 +69,12 @@ class BeobachtungsAuswertungTest {
         val zustand = SpielZustand(
             spieler = listOf(Spieler(anna, "Anna")),
             preisHistorie = listOf(
-                PreisSnapshot(PreisZeitpunkt(3, 0, 1, 11), mapOf(Rohstoff.HOLZ to Geld.mark(4))),
-                PreisSnapshot(PreisZeitpunkt(4, 0, 1, 12), mapOf(Rohstoff.HOLZ to Geld.mark(5))),
+                PreisSnapshot(PreisZeitpunkt(3, 0, 1, 11), mapOf(Rohstoff.BRETTER to Geld.mark(4))),
+                PreisSnapshot(PreisZeitpunkt(4, 0, 1, 12), mapOf(Rohstoff.BRETTER to Geld.mark(5))),
             ),
             rundenwerte = listOf(
                 de.teutonstudio.zentralbank.fachlogik.modell.Rundenwerte(
-                    3, mapOf(Rohstoff.HOLZ to Geld.mark(4)),
+                    3, mapOf(Rohstoff.BRETTER to Geld.mark(4)),
                     de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte.NULL,
                     de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte.prozent(2),
                 ),
@@ -96,8 +96,8 @@ class BeobachtungsAuswertungTest {
             aussenhandelsHistorie = listOf(
                 AussenhandelsBilanz(
                     runde = 2,
-                    geldNachRohstoff = mapOf(Rohstoff.HOLZ to Geld.mark(7)),
-                    mengeNachRohstoff = mapOf(Rohstoff.HOLZ to 3, Rohstoff.KOHLE to -1),
+                    geldNachRohstoff = mapOf(Rohstoff.BRETTER to Geld.mark(7)),
+                    mengeNachRohstoff = mapOf(Rohstoff.BRETTER to 3, Rohstoff.KOHLE to -1),
                 ),
             ),
         )
@@ -105,7 +105,7 @@ class BeobachtungsAuswertungTest {
         val bilanz = BeobachtungsAuswertung.fuerSpieler(zustand, anna).aussenhandelsHistorie.single()
 
         assertEquals(2, bilanz.runde)
-        assertEquals(Geld.mark(7), bilanz.werte.single { it.rohstoff == Rohstoff.HOLZ }.geld)
+        assertEquals(Geld.mark(7), bilanz.werte.single { it.rohstoff == Rohstoff.BRETTER }.geld)
         assertEquals(-1, bilanz.werte.single { it.rohstoff == Rohstoff.KOHLE }.menge)
     }
 
@@ -113,7 +113,7 @@ class BeobachtungsAuswertungTest {
     fun adressiertesAngebotIstAlsEingetretenerZustandOeffentlichSichtbar() {
         val start = SpielZustand(
             spieler = listOf(
-                Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.HOLZ to 1)),
+                Spieler(anna, "Anna", rohstoffe = mapOf(Rohstoff.BRETTER to 1)),
                 Spieler(bert, "Bert", geldkonto = Geld.mark(10)),
                 Spieler(carla, "Carla", geldkonto = Geld.mark(10)),
             ),
@@ -125,7 +125,7 @@ class BeobachtungsAuswertungTest {
             SpielAktion.HandelsangebotErstellen(
                 anna,
                 bert,
-                angeboteneRohstoffe = mapOf(Rohstoff.HOLZ to 1),
+                angeboteneRohstoffe = mapOf(Rohstoff.BRETTER to 1),
                 geforderterGeldbetrag = Geld.mark(1),
             ),
         ).getOrThrow().zustand

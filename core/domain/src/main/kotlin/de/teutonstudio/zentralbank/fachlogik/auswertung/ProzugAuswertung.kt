@@ -24,6 +24,7 @@ data class ProduktionsStandortPlan(
     val mitBestandMoeglicheLaeufe: Int,
     val einsatzJeLauf: Map<Rohstoff, Int>,
     val ertragJeLauf: Map<Rohstoff, Int>,
+    val zutat: Rohstoff? = null,
 )
 
 data class ProzugPlan(
@@ -118,6 +119,7 @@ object ProzugAuswertung {
                     mitBestandMoeglicheLaeufe = minOf(verbleibend, mitBestand),
                     einsatzJeLauf = standort.einsatzJeLauf,
                     ertragJeLauf = standort.ertragJeLauf,
+                    zutat = standort.zutat,
                 )
             }
         val ueberschuesse = LagerAuswertung.ueberschuesse(zustand, zug.spieler)
@@ -228,7 +230,7 @@ object ProzugAuswertung {
                 suche(s.copy(
                     bestand = buchen(s.bestand, p.einsatzJeLauf, p.ertragJeLauf),
                     verarbeitet = s.verarbeitet + (p.standort to (s.verarbeitet.getOrDefault(p.standort, 0) + 1)),
-                    schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld),
+                    schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld, p.zutat),
                     ausgaben = summe(s.ausgaben, p.einsatzJeLauf),
                     einnahmen = summe(s.einnahmen, p.ertragJeLauf),
                 ))
@@ -310,7 +312,7 @@ object ProzugAuswertung {
                     sucheVorschau(VorschauZustand(s.copy(
                         bestand = bestand,
                         verarbeitet = s.verarbeitet + (p.standort to (s.verarbeitet.getOrDefault(p.standort, 0) + 1)),
-                        schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld),
+                        schritte = s.schritte + SpielAktion.ProzugVariantenSchritt.Verarbeiten(p.standort.feld, p.zutat),
                         ausgaben = summe(s.ausgaben, p.einsatzJeLauf),
                         einnahmen = summe(s.einnahmen, p.ertragJeLauf),
                     ), fehlt))

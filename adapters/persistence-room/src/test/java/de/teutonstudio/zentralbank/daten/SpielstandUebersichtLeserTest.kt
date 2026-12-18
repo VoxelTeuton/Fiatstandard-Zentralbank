@@ -13,7 +13,7 @@ import org.junit.Test
 class SpielstandUebersichtLeserTest {
     private fun spiel(id: Long) = GespeichertesSpiel(id, SpielZustand(
         spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }, rundenzähler = 123),
-        ereignisse = List(50) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to it % 9 + 1)) })
+        ereignisse = List(50) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to it % 9 + 1)) })
 
     @Test
     fun jederSpielstandWirdVorDemNaechstenLesenAusgewertet() = runBlocking {
@@ -125,7 +125,7 @@ class SpielstandUebersichtLeserTest {
     @Test
     fun einEinzelnesGrossesArchivBrauchtKeineZusaetzlicheInhaltspruefsumme() = runBlocking {
         val daten = spiel(1).copy(ereignisse = List(50000) {
-            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to it % 9 + 1))
+            SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to it % 9 + 1))
         }).zuEntitaet()
         var auswertungen = 0
         val leser = SpielstandUebersichtLeser({ daten }, { auswertungen++; it.zuSichereUebersicht() })

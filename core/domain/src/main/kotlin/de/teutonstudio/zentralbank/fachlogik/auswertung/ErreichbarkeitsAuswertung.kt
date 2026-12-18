@@ -62,11 +62,18 @@ object ErreichbarkeitsAuswertung {
         spieler: SpielerId,
         konflikte: Set<Konflikt>,
     ): Set<KartenFeld> {
-        val ecken = erreichbareEcken(karte, spieler, konflikte)
-        return karte.belegung.felder.asSequence()
-            .filter { feld -> feld.position.ecken().any { it in ecken } }
-            .mapTo(linkedSetOf()) { it.position }
+        val anschluesse by lazy { KartenAuswertung.anschlussStaerkenFuerSpieler(karte, spieler, konflikte) }
+        return erreichbareFelder(karte, erreichbareEcken(karte, spieler, konflikte)) { it in anschluesse }
     }
+
+    internal fun erreichbareFelder(
+        karte: Spielkarte, ecken: Set<KartenEcke>, angeschlossen: (KartenFeld) -> Boolean,
+    ): Set<KartenFeld> = karte.belegung.felder.asSequence()
+        .filter { feld ->
+            if (karte.gitterringe && (AnleihenAuswertung.istGeschaeftsbank(feld.anlage) ||
+                    karte.verarbeitungBrauchtStandort(feld.position))) angeschlossen(feld.position)
+            else feld.position.ecken().any { it in ecken }
+        }.mapTo(linkedSetOf()) { it.position }
 
     fun kontrollierendeSpieler(
         karte: Spielkarte,
@@ -84,29 +91,60 @@ object ErreichbarkeitsAuswertung {
         konflikte: Set<Konflikt>,
     ): Boolean = ecke in erreichbareEcken(karte, spieler, konflikte)
 
+    /** Von den anderen Bahnhöfen aus rückwärts suchen. Der zu prüfende Standort
+     * darf kein Durchgangspunkt sein, sonst führt jede Sackgasse über ihn zurück
+     * ins Netz. Besatzung und Gleiserbauer ändern den Verlauf der Strecke nicht. */
+    private fun bahnhofsZufahrten(karte: Spielkarte, standort: KartenEcke): Set<KartenKante> {
+        val erreicht = karte.belegung.ecken.asSequence().filter {
+            it.position != standort && it.zustand != BauwerkZustand.ZERSTOERT && when (it.typ) {
+                EckGebaeudeTyp.BAHNHOF, EckGebaeudeTyp.GROSSBAHNHOF, EckGebaeudeTyp.HAUPTBAHNHOF -> true
+                EckGebaeudeTyp.HAFEN, EckGebaeudeTyp.GROSSHAFEN -> false
+            }
+        }.mapTo(hashSetOf()) { it.position }
+        if (erreicht.isEmpty()) return emptySet()
+        val netz = mutableMapOf<KartenEcke, MutableList<KartenEcke>>()
+        for (gleis in karte.belegung.kanten) {
+            if (gleis.zustand != BauwerkZustand.INTAKT) continue
+            val (a, b) = gleis.position
+            netz.getOrPut(a) { mutableListOf() }.add(b)
+            netz.getOrPut(b) { mutableListOf() }.add(a)
+        }
+        val nachbarn = netz[standort] ?: return emptySet()
+        val offen = ArrayDeque(erreicht)
+        while (offen.isNotEmpty()) {
+            for (ziel in netz[offen.removeFirst()].orEmpty()) {
+                if (ziel != standort && erreicht.add(ziel)) offen.add(ziel)
+            }
+        }
+        return nachbarn.filter { it in erreicht }.mapTo(hashSetOf()) { KartenKante.zwischen(standort, it) }
+    }
+
     fun blockierendePanzerNachSpieler(
         karte: Spielkarte,
         standort: KartenEcke,
         verteidiger: SpielerId,
         konflikte: Set<Konflikt>,
+        nurBahnhofsverbindungen: Boolean = true,
     ): Map<SpielerId, Int> {
-        val linien = karte.belegung.kanten.filter {
-            it.position.anfang == standort || it.position.ende == standort
+        fun grenztAn(kante: KartenKante) = kante.anfang == standort || kante.ende == standort
+        if (konflikte.isEmpty()) return emptyMap()
+        val besetzt = karte.belegung.kriegseinheiten.filter { einheit ->
+            einheit.typ == KriegsEinheitTyp.PANZER && grenztAn(einheit.position) &&
+                einheit.besitzer != verteidiger && konflikte.any {
+                    it.betrifft(verteidiger, einheit.besitzer) && !it.hatWaffenstillstand(verteidiger, einheit.besitzer)
+                }
+        }.groupBy { it.position }
+        if (besetzt.isEmpty()) return emptyMap()
+        val erforderlich = if (nurBahnhofsverbindungen) {
+            // Ohne Bahnhofsverbindung genügt eine besetzte Kante an der Standortecke.
+            bahnhofsZufahrten(karte, standort).ifEmpty { besetzt.keys }
+        } else {
+            // Bereits gespeicherte Belagerungsereignisse zählten jede anliegende Schiene.
+            karte.belegung.kanten.mapNotNull { it.position.takeIf(::grenztAn) }
         }
-        if (linien.isEmpty()) return emptyMap()
-        val jeLinie = linien.map { linie ->
-            karte.belegung.kriegseinheiten.filter { einheit ->
-                einheit.typ == KriegsEinheitTyp.PANZER &&
-                    einheit.position == linie.position &&
-                    einheit.besitzer != verteidiger &&
-                    konflikte.any { it.betrifft(verteidiger, einheit.besitzer) &&
-                        !it.hatWaffenstillstand(verteidiger, einheit.besitzer) }
-            }
-        }
-        if (jeLinie.any { it.isEmpty() }) return emptyMap()
-        return jeLinie.flatten().groupingBy { it.besitzer }.eachCount().toSortedMap(
-            compareBy { it.wert },
-        )
+        if (!besetzt.keys.containsAll(erforderlich)) return emptyMap()
+        return erforderlich.flatMap { besetzt.getValue(it) }.groupingBy { it.besitzer }.eachCount()
+            .toSortedMap(compareBy { it.wert })
     }
 
     fun istVollstaendigFeindlichBlockiert(

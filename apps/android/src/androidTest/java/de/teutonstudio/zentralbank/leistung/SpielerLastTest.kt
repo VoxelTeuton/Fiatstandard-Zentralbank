@@ -115,8 +115,8 @@ class SpielerLastTest {
         compose.onAllNodesWithText("Ausland").onLast().performClick()
         compose.onNodeWithText("Geschäftspartner: Ausland ▾").assertIsDisplayed()
         compose.onNodeWithText("Handelsgüter: Alle ▾").performClick()
-        compose.onAllNodesWithText("holz").onLast().performClick()
-        val gefiltert = ablauf.filter { it.geschaeftspartner == "Ausland" && it.rohstoffOderVorgang == "holz" }
+        compose.onAllNodesWithText("bretter").onLast().performClick()
+        val gefiltert = ablauf.filter { it.geschaeftspartner == "Ausland" && it.rohstoffOderVorgang == "bretter" }
         compose.onNodeWithText("minRunde").performTextReplacement("995")
         liste.performScrollToIndex(gefiltert.count { it.runde > 995 } + 1)
         compose.onNodeWithText("kumulativ").assertIsDisplayed()

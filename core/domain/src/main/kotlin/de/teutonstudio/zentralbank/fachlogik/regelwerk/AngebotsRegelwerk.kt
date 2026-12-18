@@ -1,11 +1,16 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
+import de.teutonstudio.zentralbank.fachlogik.modell.Unterschrift
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleihenAngebot
 import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
 import de.teutonstudio.zentralbank.fachlogik.modell.frei
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebot
+import de.teutonstudio.zentralbank.fachlogik.planung.Verkehrsnetz
+import de.teutonstudio.zentralbank.fachlogik.planung.ZugRechnung
+import de.teutonstudio.zentralbank.fachlogik.planung.plusMengen
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
@@ -18,6 +23,7 @@ internal object AngebotsRegelwerk {
     ): SpielZustand {
         val angebot = ereignis.angebot
         pruefeNeuesAngebot(zustand, angebot.anbieter, angebot.empfaenger)
+        pruefeHandelsbereich(zustand, angebot)
         require(angebot.id.wert == zustand.naechsteAngebotsNummer) {
             "Die Handelsangebot-ID wurde nicht vom Spielkern vergeben."
         }
@@ -80,24 +86,31 @@ internal object AngebotsRegelwerk {
             )
             original.copy(angeboteneRohstoffe = mapOf(ware to menge), geforderterGeldbetrag = preis * menge)
         } ?: original
-        if (zustand.mk3) {
+        if (zustand.mk3 && zustand.entwurf?.spieler != ereignis.angenommenVon) {
             val frei = zustand.frei(ereignis.angenommenVon)
-            require(frei.geld >= angebot.geforderterGeldbetrag && angebot.geforderteRohstoffe.all {
+            require((angebot.geforderterGeldbetrag.istNull() || frei.geld >= angebot.geforderterGeldbetrag) && angebot.geforderteRohstoffe.all {
                 (art, menge) -> frei.rohstoffe.getOrDefault(art, 0) >= menge
             }) { "Die Gegenleistung ist nicht gedeckt." }
         }
-        var danach = rohstoffeUebertragen(
-            zustand,
-            angebot.anbieter,
-            ereignis.angenommenVon,
-            angebot.angeboteneRohstoffe,
-        )
-        danach = rohstoffeUebertragen(
-            danach,
-            ereignis.angenommenVon,
-            angebot.anbieter,
-            angebot.geforderteRohstoffe,
-        )
+        pruefeHandelsbereich(zustand, angebot)
+        val ort = angebot.bereich
+        var danach = zustand
+        if (ort != null && zustand.entwurf?.spieler != angebot.anbieter) {
+            // Der Anbieter ist außerhalb seines Zugs. Seine Warenbewegungen
+            // werden zusammen am vereinbarten Ort verrechnet.
+            val id = angebot.anbieter
+            val bestand = zustand.spieler.single { it.id == id }.rohstoffe
+            val delta = angebot.geforderteRohstoffe.plusMengen(angebot.angeboteneRohstoffe, -1)
+            val abrechnung = ZugRechnung(id, bestand, bewegungen = mapOf(ort to delta))
+            danach = abrechnung.verteilen(zustand).copy(entwurf = zustand.entwurf)
+            if (angebot.angeboteneRohstoffe.isNotEmpty()) danach = RohstoffRegelwerk.rohstoffeBuchen(
+                danach, ereignis.angenommenVon, angebot.angeboteneRohstoffe, 1)
+            if (angebot.geforderteRohstoffe.isNotEmpty()) danach = RohstoffRegelwerk.rohstoffeBuchen(
+                danach, ereignis.angenommenVon, angebot.geforderteRohstoffe, -1)
+        } else {
+            danach = rohstoffeUebertragen(danach, angebot.anbieter, ereignis.angenommenVon, angebot.angeboteneRohstoffe)
+            danach = rohstoffeUebertragen(danach, ereignis.angenommenVon, angebot.anbieter, angebot.geforderteRohstoffe)
+        }
         if (angebot.angebotenerGeldbetrag > Geld.NULL) {
             danach = FinanzRegelwerk.geldUebertragen(
                 danach,
@@ -126,8 +139,13 @@ internal object AngebotsRegelwerk {
         if (!zustand.mk3) return danach.handelsstatusAendern(angebot, HandelsAngebotStatus.ANGENOMMEN)
         val zug = requireNotNull(zustand.zugStatus)
         val nummer = "H-${zustand.rundenzähler}-${angebot.id.wert.toString().padStart(2, '0')}"
-        val teil = zustand.handelsbelege.count { it.leistung.id == angebot.id } + 1
-        val beleg = Handelsbeleg(if (original.mindestabnahme == null) nummer else "$nummer-$teil",
+        val urkunde = if (original.mindestabnahme == null) nummer else {
+            val vergeben = zustand.handelsbelege.filter { it.leistung.id == angebot.id }.mapTo(hashSetOf()) { it.nummer }
+            var teil = vergeben.size + 1
+            while ("$nummer-$teil" in vergeben || "$nummer-$teil" in zustand.aufgehobeneTeilverkaeufe) teil++
+            "$nummer-$teil"
+        }
+        val beleg = Handelsbeleg(urkunde,
             zustand.rundenzähler, zug.zugId, zug.phase, angebot.copy(status = HandelsAngebotStatus.ANGENOMMEN),
             ereignis.angenommenVon, ereignis.kuerzel)
         return danach.copy(
@@ -162,6 +180,11 @@ internal object AngebotsRegelwerk {
         ereignis: SpielEreignis.AnleihenangebotErstellt,
     ): SpielZustand {
         val angebot = ereignis.angebot
+        require(Unterschrift.gueltig(angebot.verkaeuferZeichen) ||
+            angebot.verkaeuferZeichen.isEmpty() && zustand.anleihen[angebot.anleihe]?.emittentenZeichen.isNullOrEmpty()) {
+            "Die Unterschrift des Verkäufers fehlt."
+        }
+
         pruefeNeuesAngebot(zustand, angebot.anbieter, angebot.empfaenger)
         require(angebot.id.wert == zustand.naechsteAngebotsNummer) {
             "Die Anleihenangebot-ID wurde nicht vom Spielkern vergeben."
@@ -190,6 +213,8 @@ internal object AngebotsRegelwerk {
                 verkaeufer = angebot.anbieter,
                 kaeufer = KontoId.Spieler(ereignis.angenommenVon),
                 preis = angebot.preis,
+                unterschriften = if (angebot.verkaeuferZeichen.isEmpty() && ereignis.kaeuferZeichen.isEmpty()) null
+                    else AnleiheUnterschriften(angebot.verkaeuferZeichen, ereignis.kaeuferZeichen),
             ),
         )
         return danach.anleihenstatusAendern(angebot, HandelsAngebotStatus.ANGENOMMEN)
@@ -257,6 +282,15 @@ internal object AngebotsRegelwerk {
         require(spieler != angebot.anbieter) { "Der Anbieter kann sein eigenes Angebot nicht annehmen." }
         require(angebot.empfaenger == null || angebot.empfaenger == spieler) {
             "Das Angebot richtet sich an einen anderen Spieler."
+        }
+    }
+
+    private fun pruefeHandelsbereich(zustand: SpielZustand, angebot: HandelsAngebot) {
+        val ort = angebot.bereich ?: return
+        val netz = Verkehrsnetz(zustand, angebot.anbieter)
+        val gruppe = netz.ort(ort)
+        require(zustand.einzelzug && netz.kennt(ort) && (gruppe == null || netz.punkte(gruppe, nurVersorgte = false) > 0)) {
+            "Zum Handel benötigt dieser Bereich einen freien Hafen mit Zugang zum offenen Meer."
         }
     }
 

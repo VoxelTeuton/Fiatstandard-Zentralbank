@@ -24,6 +24,12 @@ import de.teutonstudio.zentralbank.fachlogik.modell.VerwaltungsVerpflichtung
 import de.teutonstudio.zentralbank.fachlogik.modell.VerwaltungsVerpflichtungId
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 
+/** Alte Spielstände berechnen die damaligen Lieferungen beim Nachspielen erneut. */
+internal fun Map<Rohstoff, Int>.abbauFuerHolzkette(holzkette: Boolean): Map<Rohstoff, Int> {
+    if (holzkette || Rohstoff.STAMM !in this) return this
+    return (this - Rohstoff.STAMM) + (Rohstoff.BRETTER to (getOrDefault(Rohstoff.BRETTER, 0) + getValue(Rohstoff.STAMM)))
+}
+
 internal object ProzugRegelwerk {
     fun beginnen(
         ausgang: SpielZustand,
@@ -53,24 +59,29 @@ internal object ProzugRegelwerk {
         }
 
         val karte = zustand.karte
+        val standorte = karte?.let {
+            KartenAuswertung.verwaltungsStandorte(it, spieler, ereignis.erhoehterHafenbedarf.takeUnless { ereignis.hafenkohle })
+        }.orEmpty().associateBy { it.ecke }
         val eigenproduktion = if (zustand.lagerwirtschaft == null) emptyMap() else
-            intakteZonen.associate { it.standort.position to ZonenAuswertung.eigenproduktion(it) }
+            intakteZonen.associate { zone ->
+                val ort = zone.standort.position
+                ort to ZonenAuswertung.eigenproduktion(zone, zustand.einzelzug, standorte.getValue(ort).bedarf)
+            }
         val ertraegeNachVerwaltungsstandort = if (zustand.zonenwirtschaftAktiv) {
             intakteZonen.associate { it.standort.position to
                 (eigenproduktion[it.standort.position]?.first ?: it.bruttoErtrag) }
         } else karte?.let {
             KartenAuswertung.abbauErtragNachVerwaltungsstandort(it, spieler, zustand.konflikte)
         }.orEmpty()
-        val verwaltung = karte?.let { KartenAuswertung.verwaltungsStandorte(it, spieler) }.orEmpty()
-            .map { standort ->
-                versorgungsverpflichtung(
-                    id = VerwaltungsVerpflichtungId(zug.zugId, standort.ecke),
-                    typ = standort.typ,
-                    bedarf = standort.bedarf,
-                    bruttoErtrag = ertraegeNachVerwaltungsstandort[standort.ecke].orEmpty(),
-                )
-            }
-        val automatischVersorgt = verwaltung.filter { it.bedarf.isEmpty() }
+        val verwaltung = standorte.values.map { standort ->
+            versorgungsverpflichtung(
+                id = VerwaltungsVerpflichtungId(zug.zugId, standort.ecke),
+                typ = standort.typ,
+                bedarf = standort.bedarf,
+                bruttoErtrag = ertraegeNachVerwaltungsstandort[standort.ecke].orEmpty().abbauFuerHolzkette(ereignis.holzkette),
+            )
+        }
+        val automatischVersorgt = verwaltung.filter { !zustand.einzelzug && it.bedarf.isEmpty() }
         val reichsertrag = rohstoffeSummieren(automatischVersorgt.filterNot { it.id.ecke in getrennt }
             .map(VerwaltungsVerpflichtung::auszahlbarerErtrag))
         automatischVersorgt.filter { it.id.ecke in getrennt }.forEach { pflicht ->
@@ -87,7 +98,7 @@ internal object ProzugRegelwerk {
             abgetrennteStandorte = getrennt,
             uebertrageneZonenlager = uebertraege,
             zonenAbbauertraege = intakteZonen.flatMap { zone ->
-                zone.abbau.map { (feld, mengen) -> ZonenAbbauertrag(feld, zone.standort.position, mengen) }
+                zone.abbau.map { (feld, mengen) -> ZonenAbbauertrag(feld, zone.standort.position, mengen.abbauFuerHolzkette(ereignis.holzkette)) }
             },
         )))
         return bucheRohstoffe(mitSnapshot, spieler, null, reichsertrag, 1)
@@ -105,8 +116,8 @@ internal object ProzugRegelwerk {
         require(ereignis.laeufe > 0) {
             "Die Zahl der Verarbeitungsläufe muss positiv sein."
         }
-        val standort = ZonenAuswertung.verarbeitung(zustand, zug.spieler)
-            .firstOrNull { it.feld == ereignis.feld }
+        val rezepte = ZonenAuswertung.verarbeitung(zustand, zug.spieler).filter { it.feld == ereignis.feld }
+        val standort = rezepte.firstOrNull()
             ?: error("Der Verarbeitungsstandort ist für den aktiven Spieler nicht nutzbar.")
         val verwaltungsstandort = VerwaltungsVerpflichtungId(
             zugId = zug.zugId,
@@ -128,13 +139,25 @@ internal object ProzugRegelwerk {
                 "Das Verarbeitungskontingent dieses Standorts ist ausgeschöpft."
             }
         }
-        val einsatz = standort.einsatzJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
-        val ertrag = standort.ertragJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
         val getrennt = if (epizug && zustand.zonenwirtschaftAktiv) {
             val karte = requireNotNull(zustand.karteMitHandelswegen())
             standort.verwaltungsstandort !in KartenAuswertung.verwaltungswege(karte, zug.spieler, zustand.konflikte)
         } else standort.verwaltungsstandort in zug.prozug.abgetrennteStandorte
-        val lager = standort.verwaltungsstandort.takeIf { getrennt }
+        val lager = standort.verwaltungsstandort.takeIf { getrennt && !zustand.einzelzug }
+        val rezept = when {
+            ereignis.zutat != null -> rezepte.firstOrNull { it.zutat == ereignis.zutat }
+                ?: error("Diese Zutat gehört zu keinem Rezept des Standorts.")
+            rezepte.size == 1 -> standort
+            else -> {
+                val bestand = if (lager == null) zustand.spieler.single { it.id == zug.spieler }.rohstoffe
+                    else zustand.zonenBestand(zug.spieler, lager)
+                rezepte.firstOrNull { variante ->
+                    variante.einsatzJeLauf.all { (art, menge) -> bestand.getOrDefault(art, 0) >= menge * ereignis.laeufe }
+                } ?: error("Für die gewählten Läufe fehlt Fleisch oder Fisch.")
+            }
+        }
+        val einsatz = rezept.einsatzJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
+        val ertrag = rezept.ertragJeLauf.mapValues { (_, menge) -> menge * ereignis.laeufe }
         val nachEinsatz = bucheRohstoffe(zustand, zug.spieler, lager, einsatz, -1)
         val nachErtrag = if (epizug && lager != null && zustand.lagerwirtschaft != null) {
             LagerRegelwerk.lokalEinlagern(nachEinsatz, zug.spieler, lager, ertrag)
@@ -143,7 +166,7 @@ internal object ProzugRegelwerk {
             zugStatus = zug.copy(
                 prozug = zug.prozug.copy(
                     produktionsBuchungen = zug.prozug.produktionsBuchungen +
-                        ProduktionsBuchung(id, ereignis.laeufe),
+                        ProduktionsBuchung(id, ereignis.laeufe, rezept.zutat),
                 ),
             ),
         )
@@ -195,14 +218,17 @@ internal object ProzugRegelwerk {
         val nachEinloesung = if (verbindlichkeit.id.art == VerbindlichkeitArt.RUECKKAUF) {
             AnleihenRegelwerk.anleiheAusloesen(nachZahlung, verbindlichkeit.id.anleihe)
         } else {
-            nachZahlung.copy(
-                anleihen = nachZahlung.anleihen + (
-                    verbindlichkeit.id.anleihe to
-                        requireNotNull(nachZahlung.anleihen[verbindlichkeit.id.anleihe]).let {
-                            it.copy(geleisteteZinszahlungen = it.geleisteteZinszahlungen + 1)
-                        }
-                    ),
-            )
+            // Nur ältere Buchungen zahlten auch nach der Ablösung noch den Rundenzins.
+            // Beim Wiedergeben dieser Züge darf das alte Papier nicht neu entstehen.
+            val papier = nachZahlung.anleihen[verbindlichkeit.id.anleihe]
+            if (papier == null) {
+                require(nachZahlung.anleiheVertraege.any {
+                    it.abgeloest == verbindlichkeit.id.anleihe ||
+                        (it.anleihe.id == verbindlichkeit.id.anleihe && it.kaeufer == KontoId.Spieler(it.anleihe.emittent))
+                }) { "Die Anleihe zur Zinszahlung fehlt." }
+                nachZahlung
+            } else nachZahlung.copy(anleihen = nachZahlung.anleihen +
+                (papier.id to papier.copy(geleisteteZinszahlungen = papier.geleisteteZinszahlungen + 1)))
         }
         return nachEinloesung.copy(
             zugStatus = zug.copy(
@@ -256,7 +282,7 @@ internal object ProzugRegelwerk {
         zugId: Long,
         begonnen: Boolean = true,
     ) = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }.also { zug ->
-        require(zug.phase == ZugPhase.Prozug) { "Diese Aktion ist nur im Prozug erlaubt." }
+        require(zug.phase != ZugPhase.Epizug) { "Diese Aktion ist nur im Prozug erlaubt." }
         require(zug.zugId == zugId) { "Die Zugkennung ist veraltet." }
         require(zug.spieler == zustand.aktiverSpieler) { "Der aktive Spieler stimmt nicht überein." }
         require(zug.prozug.begonnen == begonnen) {

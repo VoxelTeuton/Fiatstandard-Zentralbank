@@ -60,9 +60,9 @@ class WlanAussenhandelLastTest {
         compose.onNodeWithText("Keine Rohstoffreihen ausgewählt.").assertIsDisplayed()
         compose.onAllNodesWithTag("wlan-bilanzplot").assertCountEquals(0)
         assertTrue(diagramm.fetchSemanticsNode().config[WlanBilanzReihenSichtbar].isEmpty())
-        compose.onNode(hasText("Holz") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Bretter") and hasClickAction()).performScrollTo().performClick()
         warten()
-        assertEquals(listOf("wlan-aussen:HOLZ"), diagramm.fetchSemanticsNode().config[WlanBilanzReihenSichtbar])
+        assertEquals(listOf("wlan-aussen:BRETTER"), diagramm.fetchSemanticsNode().config[WlanBilanzReihenSichtbar])
         compose.runOnIdle { historie = historie.take(2) }
         compose.waitUntil(timeoutMillis = 10000) {
             diagramm.fetchSemanticsNode().config[WlanBilanzPunkte] == listOf(2) &&

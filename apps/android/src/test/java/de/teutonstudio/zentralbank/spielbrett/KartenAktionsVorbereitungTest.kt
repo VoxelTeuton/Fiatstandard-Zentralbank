@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsUntergrund
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
@@ -111,6 +112,31 @@ class KartenAktionsVorbereitungTest {
         assertEquals(0, s.karte!!.belegung.felder.size)
         println("KARTEN_AKTION_VORBEREITUNG truppen=20000 worker_lesezugriffe=$worker ui_schluessel_lesezugriffe=0")
     }
+    @Test fun freieZielwahlPrueftDenGanzenWegSamtGruppenkosten() = runBlocking {
+        fun k(x: Int) = KartenKante.zwischen(KartenEcke(x, 0), KartenEcke(x + 2, 0))
+        val roh = basis(5, 9)
+        val ids = listOf("1", "2")
+        val truppen = ids.map { KriegsEinheitBelegung(it, KriegsEinheitTyp.PANZER, anna, ort = KartenOrt.Kante(k(-6))) }
+        val s = roh.copy(karte = roh.karte!!.copy(belegung = KartenBelegung(kriegseinheiten = truppen)))
+        suspend fun pruefen(x: Int) = bereiteKartenAktionVor(KartenAktionsQuelle(s,
+            SpielKartenWerkzeug.TRUPPE_BEWEGEN, KartenOrt.Kante(k(x)),
+            truppenStart = KartenOrt.Kante(k(-6)), truppenIds = ids))
+        val vorschau = pruefen(0)
+        val kosten = requireNotNull(vorschau.bewegung)
+        assertTrue(vorschau.hinweis.isEmpty())
+        assertEquals(Rohstoff.DIESEL, kosten.typ.bewegungsRohstoff)
+        assertEquals(listOf(k(-4), k(-2), k(0)), kosten.abschnitte.map { it.kante })
+        assertEquals(listOf(3, 3, 3), kosten.abschnitte.map { it.menge })
+        assertEquals(9, kosten.gesamt)
+        assertEquals(9, kosten.verfuegbar)
+        assertEquals(SpielEreignis.KriegsEinheitenBewegt(anna, ids, listOf(k(-4), k(-2), k(0))),
+            vorschau.lager.getOrThrow())
+        val zuWeit = pruefen(2)
+        assertTrue(zuWeit.lager.isFailure)
+        assertEquals(12, zuWeit.bewegung!!.gesamt)
+        assertEquals(9, zuWeit.bewegung!!.verfuegbar)
+    }
+
     @Test fun zehntausendGewaehlteSchiffeBehaltenBewegungsereignisUndTreibstoffhinweis() = runBlocking {
         val roh = basis(32, 20000)
         val wasser = roh.karte!!.copy(gelaendefelder = emptyList())
@@ -131,7 +157,12 @@ class KartenAktionsVorbereitungTest {
         val neu = bereiteKartenAktionVor(quelle)
         assertTrue(neu.lager.isSuccess)
         assertNull(neu.bauteil); assertNull(neu.finanziert)
-        assertEquals("Treibstoff: 10000 × schweroel", neu.hinweis)
+        val kosten = requireNotNull(neu.bewegung)
+        assertEquals(Rohstoff.SCHWEROEL, kosten.typ.bewegungsRohstoff)
+        assertEquals(10000, kosten.anzahl)
+        assertEquals(BewegungsUntergrund.SEE, kosten.abschnitte.single().untergrund)
+        assertEquals(1, kosten.gesamt)
+        assertTrue(neu.hinweis.isEmpty())
         assertEquals(SpielEreignis.KriegsEinheitenBewegt(anna, auswahl, listOf(ziel)), neu.lager.getOrThrow())
         val vorher = lesen.get()
         repeat(1000) { assertEquals(quelle, q()); assertEquals(quelle.hashCode(), q().hashCode()) }

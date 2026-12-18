@@ -12,7 +12,7 @@ class BotProduktionsBedarfTest {
     private fun basis(): SpielZustand {
         val hex=KartenHexagon(radius=6)
         return SpielZustand(spieler=listOf(Spieler(id,"Bot",geldkonto=Geld.mark(100),steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.HOLZ to 3)),Spieler(fremd,"Andere")),
+            rohstoffe=mapOf(Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,Rohstoff.BRETTER to 3)),Spieler(fremd,"Andere")),
             rundenzähler=1,aktiverSpieler=id,
             zugStatus=ZugStatus(1,id,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=Spielkarte(formatVersion=3,id="einsatzbedarf",name="Einsatzbedarf",hexagon=hex,

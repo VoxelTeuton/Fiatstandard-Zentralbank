@@ -1,7 +1,10 @@
 package de.teutonstudio.zentralbank.spielui
 
 import androidx.activity.compose.BackHandler
-import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -12,13 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +32,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
+import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +55,17 @@ const val SPIEL_EVENT_SCHEMA_VERSION = 1
 const val MAXIMALE_SPIEL_EVENTS = 64
 
 @Serializable
-enum class EventDatenseite { SALDO, SCHULDEN, MARKTPLATZ, AUSSENHANDEL }
+enum class EventDatenseite(val titel: String, val untertitel: String? = null) {
+    // Die Namen sind auch Schlüssel gespeicherter Arbeitsbereiche.
+    SALDO("Eigenkapital", "Saldo"),
+    SCHULDEN("Fremdkapital", "Anleihen"),
+    WAEHRUNGSPOLITIK("Währungspolitik"),
+    MARKTPLATZ("Inlandsbilanz", "Handel zwischen Spielern"),
+    AUSSENHANDEL("Auslandsbilanz", "Importe und Exporte"),
+    PREISE("Preise", "Markt, Import und Export");
+
+    internal val handel get() = this == MARKTPLATZ || this == AUSSENHANDEL || this == PREISE
+}
 
 @Serializable
 sealed interface SpielEventInhalt {
@@ -91,6 +106,7 @@ sealed interface SpielEventInhalt {
         val nennwertCent: String = "0",
         val zinsBasispunkte: Int = 0,
         val laufzeitRunden: Int = 1,
+        val zinsText: String? = null,
     ) : SpielEventInhalt
 
     @Serializable
@@ -129,7 +145,13 @@ data class SpielEvent(
 data class SpielEventArbeitsbereich(
     val aktivesEventId: String? = null,
     val events: List<SpielEvent> = emptyList(),
-)
+    val geleseneUrkunden: Set<String> = emptySet(),
+) {
+    fun nurDatenseiten(): SpielEventArbeitsbereich {
+        val seiten = events.filter { it.inhalt is SpielEventInhalt.Datenseite }
+        return copy(aktivesEventId = aktivesEventId?.takeIf { id -> seiten.any { it.id == id } }, events = seiten)
+    }
+}
 
 object SpielEventArbeitsbereichCodec {
     private val json = Json {
@@ -145,8 +167,17 @@ object SpielEventArbeitsbereichCodec {
         require(eventSchemaVersion == SPIEL_EVENT_SCHEMA_VERSION) {
             "Unbekannte Event-Schemaversion $eventSchemaVersion."
         }
-        if (inhalt is JsonObject && inhalt.isEmpty()) SpielEventArbeitsbereich()
-        else json.decodeFromJsonElement(SpielEventArbeitsbereich.serializer(), inhalt)
+        if (inhalt is JsonObject && inhalt.isEmpty()) return@runCatching SpielEventArbeitsbereich()
+        val bereich = json.decodeFromJsonElement(SpielEventArbeitsbereich.serializer(), inhalt)
+        // Kartenentwürfe speichern die Werkzeug- und Bauteilnamen als freie Zeichenketten.
+        bereich.copy(events = bereich.events.map { event ->
+            val karte = event.inhalt as? SpielEventInhalt.Kartenentwurf ?: return@map event
+            if (karte.werkzeug != "FELD" && karte.geplanterBau != "FELD") return@map event
+            event.copy(inhalt = karte.copy(
+                werkzeug = if (karte.werkzeug == "FELD") "ACKERBAU" else karte.werkzeug,
+                geplanterBau = if (karte.geplanterBau == "FELD") "ACKERBAU" else karte.geplanterBau,
+            ))
+        })
     }
 }
 
@@ -169,14 +200,42 @@ object SpielEventReducer {
         } else datenseiteOeffnen(arbeitsbereich, seite)
     }
 
+    fun kategorieOeffnen(arbeitsbereich: SpielEventArbeitsbereich, name: String): SpielEventArbeitsbereich {
+        val event = arbeitsbereich.events.firstOrNull { it.istPhase } ?: return arbeitsbereich
+        val inhalt = event.inhalt as SpielEventInhalt.Phase
+        return aktualisieren(arbeitsbereich, event.copy(inhalt = inhalt.copy(ausgewaehlterBereich = name)))
+            .copy(aktivesEventId = event.id)
+    }
+
+    /** Die Bretttaste setzt den minimierten Dialog fort. Direkte Verweise wählen immer ihren Zielreiter. */
+    fun dialogOeffnen(arbeitsbereich: SpielEventArbeitsbereich, start: EventDatenseite): SpielEventArbeitsbereich {
+        val offen = arbeitsbereich.events.lastOrNull { it.gehoertZu(start) }
+        return datenseiteOeffnen(arbeitsbereich, (offen?.inhalt as? SpielEventInhalt.Datenseite)?.seite ?: start)
+    }
+
+    private fun SpielEvent.gehoertZu(seite: EventDatenseite) =
+        (inhalt as? SpielEventInhalt.Datenseite)?.seite?.handel == seite.handel
+
+    fun anleiheOeffnen(
+        arbeitsbereich: SpielEventArbeitsbereich,
+        ziel: Map<String, String> = mapOf("aktion" to "emission"),
+    ): SpielEventArbeitsbereich {
+        val neu = datenseiteOeffnen(arbeitsbereich, EventDatenseite.SCHULDEN)
+        val event = neu.events.find { it.id == neu.aktivesEventId } ?: return neu
+        val seite = event.inhalt as? SpielEventInhalt.Datenseite ?: return neu
+        return aktualisieren(neu, event.copy(inhalt = seite.copy(filter = ziel)))
+    }
+
     fun datenseiteOeffnen(
         arbeitsbereich: SpielEventArbeitsbereich,
         seite: EventDatenseite,
     ): SpielEventArbeitsbereich {
+        // Auch ältere Spielstände mit mehreren Einzelseiten belegen nur einen Platz je Dialog.
         val id = "datenseite:${seite.name.lowercase()}"
-        val events = if (arbeitsbereich.events.any { it.id == id }) arbeitsbereich.events
-        else arbeitsbereich.events + SpielEvent(id, SpielEventInhalt.Datenseite(seite))
-        return arbeitsbereich.copy(events = events.take(MAXIMALE_SPIEL_EVENTS), aktivesEventId = id)
+        val event = arbeitsbereich.events.firstOrNull { it.id == id } ?: SpielEvent(id, SpielEventInhalt.Datenseite(seite))
+        val andere = arbeitsbereich.events.filterNot { it.gehoertZu(seite) }
+        if (andere.size >= MAXIMALE_SPIEL_EVENTS) return arbeitsbereich
+        return arbeitsbereich.copy(events = andere + event, aktivesEventId = id)
     }
 
     fun entwurfOeffnen(
@@ -250,13 +309,21 @@ object SpielEventReducer {
 }
 
 // Datenseiten und die laufende Phase bleiben über ihre normalen Menüpunkte erreichbar.
-internal val LocalEntwuerfeOeffnen = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalEntwuerfe = compositionLocalOf<(@Composable (schliessen: () -> Unit) -> Unit)?> { null }
 
 @Composable
 fun SpielEventHost(
     arbeitsbereich: SpielEventArbeitsbereich,
     beiAenderung: (SpielEventArbeitsbereich) -> Unit,
     modifier: Modifier = Modifier,
+    belege: List<Handelsbeleg> = emptyList(),
+    anleihenArchiv: AnleihenArchiv = AnleihenArchiv(),
+    belagerungsinfos: Map<KartenEcke, String> = emptyMap(),
+    zeichner: SpielerId? = null,
+    lokaleSpieler: Set<SpielerId> = emptySet(),
+    beitrittshinweise: List<String> = emptyList(),
+    beiUrkunde: (SpielAktion.KriegsurkundeBeantworten) -> Unit = {},
+    abschlussArchiv: (@Composable () -> Unit)? = null,
     spielbrett: @Composable BoxScope.(fenster: @Composable BoxScope.(PaddingValues) -> Unit) -> Unit,
     eventInhalt: @Composable (SpielEvent, (SpielEvent) -> Unit) -> Unit,
 ) {
@@ -271,16 +338,94 @@ fun SpielEventHost(
     val entwuerfe = arbeitsbereich.events.filter {
         it.id != aktiv?.id && !it.istPhase && it.inhalt !is SpielEventInhalt.Datenseite
     }
-    var auswahlOffen by remember(arbeitsbereich.aktivesEventId) { mutableStateOf(false) }
-    val oeffnen: (() -> Unit)? = if (entwuerfe.isEmpty()) null else ({ auswahlOffen = true })
-    CompositionLocalProvider(LocalEntwuerfeOeffnen provides oeffnen) {
+    val liste: (@Composable (() -> Unit) -> Unit)? = if (entwuerfe.isEmpty()) null else ({ schliessen ->
+        BlattBereich {
+            Leseblatt(Modifier.widthIn(max = 780.dp).fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxWidth().testTag("spiel_entwuerfe")) {
+                    items(entwuerfe, key = { it.id }) { event ->
+                        TextButton(onClick = {
+                            schliessen()
+                            beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id))
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(eventTitel(event, arbeitsbereich), Modifier.weight(1f))
+                            if (event.ungueltig) Text("Ungültig", color = MaterialTheme.colorScheme.error)
+                            else if (event.veraendert) Text("Geändert")
+                        }
+                    }
+                }
+            }
+        }
+    })
+    val datenseitenInhalt: @Composable () -> Unit = {
+        if (datenseite != null) {
+            val seite = (datenseite.inhalt as SpielEventInhalt.Datenseite).seite
+            val gruppe = if (seite.handel) "dialog:handel" else "dialog:finanzen"
+            holder.SaveableStateProvider(gruppe) {
+                var archiv by rememberSaveable { mutableStateOf(false) }
+                val reiter = if (seite.handel) listOf(DialogReiter.MARKTPLATZ, DialogReiter.AUSSENHANDEL, DialogReiter.PREISE, DialogReiter.URKUNDEN)
+                    else listOf(DialogReiter.SALDO, DialogReiter.SCHULDEN, DialogReiter.WAEHRUNGSPOLITIK)
+                val aktuell = if (archiv) DialogReiter.URKUNDEN else DialogReiter.valueOf(seite.name)
+                val inhalte = rememberSaveableStateHolder()
+                SpielVollbildDialog(
+                    titel = aktuell.titel, hauptseite = true,
+                    beiSchliessen = {
+                        holder.removeState(gruppe)
+                        beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, datenseite.id))
+                    },
+                    modifier = Modifier.testTag("spiel_datenseite_vollbild"),
+                    beiMinimieren = minimieren,
+                    darstellung = Darstellung.TABELLE,
+                    reiter = {
+                        DialogReiterLeiste(reiter, aktuell) { neu ->
+                            archiv = neu == DialogReiter.URKUNDEN
+                            if (!archiv && neu.name != seite.name) {
+                                beiAenderung(SpielEventReducer.datenseiteOeffnen(arbeitsbereich, EventDatenseite.valueOf(neu.name)))
+                            }
+                        }
+                    },
+                ) {
+                    inhalte.SaveableStateProvider(aktuell.name) {
+                        when {
+                            !archiv -> eventInhalt(datenseite) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+                            abschlussArchiv != null -> abschlussArchiv()
+                            else -> UrkundenInhalt(belege, anleihenArchiv)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    var dokument by rememberSaveable(zeichner?.wert) { mutableStateOf<String?>(null) }
+    val urkunde = anleihenArchiv.frieden.find { it.vertrag.id.wert == dokument }
+        ?: anleihenArchiv.frieden.firstOrNull {
+            zeichner != null && it.meldungFuer(zeichner) !in arbeitsbereich.geleseneUrkunden
+        }
+    CompositionLocalProvider(LocalEntwuerfe provides liste, LocalBelagerungen provides belagerungsinfos,
+        LocalFriedensurkunde provides { dokument = it }) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            val breit = maxWidth >= 640.dp
-            val panelBreite = if (breit) 375.dp else maxWidth
-            val panelHoehe = if (breit) maxHeight else maxHeight * 0.55f
+            val panelBreite = minOf(640.dp, maxWidth)
+            val panelHoehe = maxHeight * .55f
             spielbrett { freiraum ->
+                datenseitenInhalt()
                 val links = freiraum.calculateStartPadding(LocalLayoutDirection.current)
                 randEvent?.let { event ->
+                    val schliessen: () -> Unit = {
+                        when {
+                            event.istPhase -> minimieren()
+                            event.veraendert -> verwerfen = event
+                            else -> {
+                                holder.removeState(event.id)
+                                beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, event.id))
+                            }
+                        }
+                    }
+                    val inhalt: @Composable () -> Unit = {
+                        holder.SaveableStateProvider(event.id) {
+                            CompositionLocalProvider(LocalVonUnten provides true) {
+                                eventInhalt(event) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
+                            }
+                        }
+                    }
                     if ((event.inhalt as? SpielEventInhalt.Kartenentwurf)?.ortsauswahlAktiv == true) {
                         Surface(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(start = links, end = 8.dp, bottom = freiraum.calculateBottomPadding() + 8.dp),
@@ -297,10 +442,24 @@ fun SpielEventHost(
                                 }
                             }
                         }
+                    } else if (event.inhalt is SpielEventInhalt.Handelsentwurf ||
+                        event.inhalt is SpielEventInhalt.Anleiheentwurf ||
+                        event.inhalt is SpielEventInhalt.Phase && (event.inhalt.ausgewaehlterBereich != null ||
+                            event.inhalt.phase != "Zug")) {
+                        SpielVollbildDialog(eventTitel(event, arbeitsbereich), schliessen,
+                            modifier = Modifier.testTag("spiel_aktion_vollbild"), hauptseite = true,
+                            beiMinimieren = if (event.istPhase) null else minimieren) {
+                            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                                if ((event.inhalt as? SpielEventInhalt.Phase)?.ausgewaehlterBereich == "DIPLOMATIE")
+                                    beitrittshinweise.forEach { Text(it) }
+                                event.meldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                inhalt()
+                            }
+                        }
                     } else {
                         Surface(
                             modifier = Modifier
-                                .align(if (breit) Alignment.CenterEnd else Alignment.BottomCenter)
+                                .align(Alignment.BottomCenter).testTag("spiel_aktion_kompakt")
                                 .padding(
                                     start = links,
                                     end = 8.dp,
@@ -309,13 +468,13 @@ fun SpielEventHost(
                                 )
                                 .widthIn(max = panelBreite)
                                 .fillMaxWidth()
-                                .heightIn(max = panelHoehe)
-                                .fillMaxHeight(),
-                            shape = MaterialTheme.shapes.extraLarge,
-                            tonalElevation = 8.dp,
+                                .heightIn(max = panelHoehe),
+                            shape = MaterialTheme.shapes.large,
+                            color = blattFarben.papier,
+                            contentColor = blattFarben.text,
                             shadowElevation = 12.dp,
                         ) {
-                            Column(Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -327,23 +486,15 @@ fun SpielEventHost(
                                             Text("Minimieren")
                                         }
                                         if (!event.istPhase) {
-                                            TextButton(onClick = {
-                                                if (event.veraendert) verwerfen = event
-                                                else {
-                                                    holder.removeState(event.id)
-                                                    beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, event.id))
-                                                }
-                                            }) { Text("Schließen") }
+                                            TextButton(onClick = schliessen) { Text("Schließen") }
                                         }
                                     }
                                 }
                                 event.meldung?.let {
                                     Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp))
                                 }
-                                Box(Modifier.fillMaxSize().padding(12.dp)) {
-                                    holder.SaveableStateProvider(event.id) {
-                                        eventInhalt(event) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
-                                    }
+                                Box(Modifier.fillMaxWidth().weight(1f, fill = false).padding(12.dp)) {
+                                    inhalt()
                                 }
                             }
                         }
@@ -353,57 +504,15 @@ fun SpielEventHost(
         }
     }
 
-    if (auswahlOffen && entwuerfe.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { auswahlOffen = false },
-            title = { Text("Entwürfe") },
-            text = {
-                LazyColumn(Modifier.fillMaxWidth().testTag("spiel_entwuerfe")) {
-                    items(entwuerfe, key = { it.id }) { event ->
-                        TextButton(
-                            onClick = {
-                                auswahlOffen = false
-                                beiAenderung(SpielEventReducer.umschalten(arbeitsbereich, event.id))
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(eventTitel(event, arbeitsbereich), Modifier.weight(1f))
-                            if (event.ungueltig) Text("Ungültig", color = MaterialTheme.colorScheme.error)
-                            else if (event.veraendert) Text("Geändert")
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { auswahlOffen = false }) { Text("Zurück") } },
-        )
-    }
-
-    if (datenseite != null) {
-        SpielVollbildDialog(
-            titel = eventTitel(datenseite, arbeitsbereich),
-            beiSchliessen = {
-                holder.removeState(datenseite.id)
-                beiAenderung(SpielEventReducer.schliessen(arbeitsbereich, datenseite.id))
-            },
-            modifier = Modifier.testTag("spiel_datenseite_vollbild"),
-            beiMinimieren = minimieren,
-            darstellung = Darstellung.TABELLE,
-        ) {
-            BlattBereich {
-                Leseblatt(Modifier.fillMaxSize()) {
-                    datenseite.meldung?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
-                        holder.SaveableStateProvider(datenseite.id) {
-                            eventInhalt(datenseite) { beiAenderung(SpielEventReducer.aktualisieren(arbeitsbereich, it)) }
-                        }
-                    }
-                }
-            }
+    if (urkunde != null) {
+        Friedensdialog(urkunde, anleihenArchiv, zeichner, lokaleSpieler, beiUrkunde) {
+            dokument = null
+            if (zeichner != null) beiAenderung(arbeitsbereich.copy(
+                geleseneUrkunden = arbeitsbereich.geleseneUrkunden + urkunde.meldungFuer(zeichner)))
         }
     }
-
     verwerfen?.let { event ->
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = { verwerfen = null },
             title = { Text("Entwurf verwerfen?") },
             text = { Text("Die nicht ausgeführten Änderungen dieses Events gehen verloren.") },
@@ -421,13 +530,8 @@ fun SpielEventHost(
 
 private fun eventTitel(event: SpielEvent, arbeitsbereich: SpielEventArbeitsbereich): String {
     val basis = when (val inhalt = event.inhalt) {
-        is SpielEventInhalt.Phase -> if (inhalt.phase.contains("PRO", true)) "Prozug" else "Epizug"
-        is SpielEventInhalt.Datenseite -> when (inhalt.seite) {
-            EventDatenseite.SALDO -> "Saldo"
-            EventDatenseite.SCHULDEN -> "Schulden"
-            EventDatenseite.MARKTPLATZ -> "Marktplatz"
-            EventDatenseite.AUSSENHANDEL -> "Außenhandel"
-        }
+        is SpielEventInhalt.Phase -> when { inhalt.phase.contains("PRO", true) -> "Prozug"; inhalt.phase.contains("EPI", true) -> "Epizug"; else -> "Zug" }
+        is SpielEventInhalt.Datenseite -> inhalt.seite.titel
         is SpielEventInhalt.Handelsentwurf -> "Handel"
         is SpielEventInhalt.Anleiheentwurf -> "Anleihe"
         is SpielEventInhalt.Aktionsentwurf -> "Aktion"

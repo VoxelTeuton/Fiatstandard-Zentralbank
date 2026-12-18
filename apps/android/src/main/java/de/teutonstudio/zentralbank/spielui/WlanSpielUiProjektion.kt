@@ -41,6 +41,7 @@ internal class WlanSpielUiProjektion {
             revision = antwort?.revision ?: sitzung?.revision ?: 0L,
             erlaubteAktionen = letzteAktionen,
             bewegungsStapel = letzteStapel,
+            geplanteBewegungen = antwort?.planVerlauf?.bewegungen.orEmpty(),
             verbindung = when {
                 wlan.fehler != null -> VerbindungsZustand.FEHLER
                 antwort != null -> VerbindungsZustand.AKTUALISIERT

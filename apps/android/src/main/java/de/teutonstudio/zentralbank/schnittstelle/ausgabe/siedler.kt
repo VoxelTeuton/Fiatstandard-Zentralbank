@@ -34,7 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielAuswahlmenue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -76,6 +76,7 @@ import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.datenbank.Zahlungsmittel
 import de.teutonstudio.zentralbank.daten.zuordnung.zuBauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.Spielabschnitt
 import de.teutonstudio.zentralbank.datenbank.Bauteil
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe
@@ -151,6 +152,7 @@ fun SpielerBilanz(
             DiagrammLegendenEintrag(
                 id = "spieler:${spieler.name}",
                 bezeichnung = spieler.name,
+                symbol = R.drawable.siedler,
                 farbe = spielerFarben[spieler] ?: Color.Black,
             )
         }
@@ -182,6 +184,7 @@ fun SpielerBilanz(
             DiagrammLegendenEintrag(
                 id = "spieler:${spieler.name}",
                 bezeichnung = spieler.name,
+                symbol = R.drawable.siedler,
                 farbe = spielerFarben[spieler] ?: Color.Black,
             )
         }.ifEmpty { listOf(leererDiagrammEintrag) }
@@ -271,7 +274,9 @@ fun zeigeSpieler(
                         siedlerName = spieler.name,
                         siedlerFarbe = farbe,
                         bauwerke = gebauteBauteile(
-                            fachSpieler?.bauteile ?: spieler.erhalteBauSaldoZurRunde().mapKeys { it.key.zuBauteilTyp() },
+                            if (spielZustand != null && fachSpieler != null) remember(spielZustand, fachSpieler.id) {
+                                BeobachtungsAuswertung.bauwerksbestand(spielZustand, fachSpieler)
+                            } else spieler.erhalteBauSaldoZurRunde().mapKeys { it.key.zuBauteilTyp() },
                             rest,
                         ),
                         ablauf = spiel.erhalteSpielerAblauf(spieler),
@@ -404,7 +409,7 @@ fun spielerAuswahl(
     Box(modifier = ModiPad15.clickable { ausgeklappt.value = !ausgeklappt.value }) {
         Text(text = eingabe.value, fontSize = 25.sp)
     }
-    DropdownMenu(
+    SpielAuswahlmenue(
         expanded = ausgeklappt.value,
         onDismissRequest = { ausgeklappt.value = false }
     ) { spielerListe.forEach { DropdownMenuItem(
@@ -962,7 +967,7 @@ private fun AblaufFilterZelle(
             istKopfzeile = true,
             beiKlick = { onMenueAendern(true) },
         )
-        DropdownMenu(
+        SpielAuswahlmenue(
             expanded = menueOffen,
             onDismissRequest = { onMenueAendern(false) },
         ) {

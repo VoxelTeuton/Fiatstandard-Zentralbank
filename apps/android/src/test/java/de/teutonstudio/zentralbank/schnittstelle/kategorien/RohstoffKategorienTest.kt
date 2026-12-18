@@ -6,9 +6,16 @@ import org.junit.Test
 
 class RohstoffKategorienTest {
     @Test
+    fun bestandsleisteZeigtHolzUndOeleAmEndeUndJedeWareEinmal() {
+        val ende = listOf(Rohstoff.STAMM, Rohstoff.BRETTER, Rohstoff.ROHOEL, Rohstoff.SCHWEROEL, Rohstoff.DIESEL)
+        assertEquals(ende, bestandsReihenfolge.takeLast(5))
+        assertEquals(Rohstoff.entries, bestandsReihenfolge.sortedBy { it.ordinal })
+    }
+
+    @Test
     fun verarbeiteteRohstoffeSindKorrektZugeordnet() {
         assertEquals(
-            listOf(Rohstoff.ZIEGEL, Rohstoff.DIESEL, Rohstoff.SCHWEROEL, Rohstoff.STAHL),
+            listOf(Rohstoff.NAHRUNG, Rohstoff.MEHL, Rohstoff.ZIEGEL, Rohstoff.BRETTER, Rohstoff.DIESEL, Rohstoff.SCHWEROEL, Rohstoff.STAHL),
             verarbeiteteRohstoffe,
         )
     }
@@ -17,9 +24,12 @@ class RohstoffKategorienTest {
     fun unverarbeiteteRohstoffeSindKorrektZugeordnet() {
         assertEquals(
             listOf(
-                Rohstoff.NAHRUNG,
+                Rohstoff.FLEISCH,
+                Rohstoff.FISCH,
+                Rohstoff.WOLLE,
+                Rohstoff.GETREIDE,
                 Rohstoff.LEHM,
-                Rohstoff.HOLZ,
+                Rohstoff.STAMM,
                 Rohstoff.ROHOEL,
                 Rohstoff.KOHLE,
                 Rohstoff.EISEN,

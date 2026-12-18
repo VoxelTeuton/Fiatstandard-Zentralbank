@@ -21,16 +21,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JsonDateiSpielAblageTest {
+    @Test fun unbekannterEreignistypSperrtNurDasFortsetzen() = runBlocking {
+        val ordner = Files.createTempDirectory("spiel-neustart")
+        val basis = SpielZustand(spieler = listOf(Spieler(SpielerId("anna"), "Anna"))).neuesRegelprofil()
+        val daten = GespeichertesSpiel(7L, basis, listOf(SpielEreignis.ZugBeendet), seed = 42L)
+        val inhalt = spielstandJson.encodeToString(daten.zuJsonFormat()).replace("ZugBeendet", "Unbekannt")
+        Files.writeString(ordner.resolve("spiel-7.json"), inhalt)
+        val ablage = JsonDateiSpielAblage(ordner)
+        val info = ablage.spielstaendeBeobachten().first().single()
+        assertTrue(!info.istLadbar && info.hatRundeNull)
+        val neu = requireNotNull(ablage.neustartLaden(7))
+        assertEquals(42L, neu.seed)
+        assertEquals(basis, neu.sitzung().zustand)
+        assertEquals(inhalt, Files.readString(ordner.resolve("spiel-7.json")))
+    }
+
     @Test
     fun dateiErhaeltPrivatenEntwurfUndEinigungenNachNeustart() = runBlocking {
         val anna = SpielerId("Anna")
         val bert = SpielerId("Bert")
         val sitzung = de.teutonstudio.zentralbank.anwendung.SpielSitzung(SpielZustand(
             spieler = listOf(Spieler(anna, "Anna", geldkonto = de.teutonstudio.zentralbank.fachlogik.modell.Geld.mark(10)),
-                Spieler(bert, "Bert", rohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.HOLZ to 1))),
+                Spieler(bert, "Bert", rohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.BRETTER to 1))),
         ))
         sitzung.planungsAktionAnwenden(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.HandelsangebotErstellen(
-            bert, anna, angeboteneRohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.HOLZ to 1),
+            bert, anna, angeboteneRohstoffe = mapOf(de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff.BRETTER to 1),
             geforderterGeldbetrag = de.teutonstudio.zentralbank.fachlogik.modell.Geld.mark(1),
         )).getOrThrow()
         sitzung.planungsAktionAnwenden(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.HandelsangebotAnnehmen(

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
+import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -185,7 +185,7 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
     }
 
     zuLoeschen?.let { eintrag ->
-        AlertDialog(
+        SpielHinweis(
             onDismissRequest = { zuLoeschen = null },
             title = { RegelwerkDialogTitel("Lebensraum löschen?", RegelwerkAbschnitt.AUFBAU) },
             text = {

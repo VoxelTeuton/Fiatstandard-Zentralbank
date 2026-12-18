@@ -8,7 +8,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.*
 
 internal data class BotHolzZeitwert(val bau: SpielAktion.AnlageErrichten,val vorteil: Geld,val importPufferNachBau: Geld)
 
-/** Ein fehlendes Holz: Kauf und sofortiger Abbaubau gegen Warten und denselben Bau.
+/** Ein fehlendes Brett: Kauf und sofortiger Abbaubau gegen Warten und denselben Bau.
  * Beide Vorschauen enden nach einem echten eigenen Prozug mit identischen Bauten. */
 internal class BotHolzZeitwertPlaner(private val s: SpielZustand,private val id: SpielerId,
     private val naechsterEpizug: (SpielZustand) -> SpielZustand?,
@@ -24,15 +24,15 @@ internal class BotHolzZeitwertPlaner(private val s: SpielZustand,private val id:
     }
     private fun vergleichen(kauf: SpielAktion): BotHolzZeitwert? {
         val p=s.spieler.single { it.id==id }
-        if(s.aktiverSpieler!=id || s.zugStatus?.phase!=ZugPhase.Epizug ||
-            p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)!=BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.HOLZ)-1) return null
-        val holz=mapOf(Rohstoff.HOLZ to 1)
+        if(s.aktiverSpieler!=id || s.zugStatus?.phase==ZugPhase.Prozug ||
+            p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)!=BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.BRETTER)-1) return null
+        val brett=mapOf(Rohstoff.BRETTER to 1)
         val passend=when(kauf) {
-            is SpielAktion.MitAuslandHandeln -> kauf.art==AussenhandelsArt.IMPORT && kauf.rohstoff==Rohstoff.HOLZ && kauf.menge==1
+            is SpielAktion.MitAuslandHandeln -> kauf.art==AussenhandelsArt.IMPORT && kauf.rohstoff==Rohstoff.BRETTER && kauf.menge==1
             is SpielAktion.HandelsangebotAnnehmen -> s.handelsAngebote.singleOrNull { it.id==kauf.angebot }?.let {
-                it.angeboteneRohstoffe==holz && it.geforderteRohstoffe.isEmpty() && it.geforderterGeldbetrag>it.angebotenerGeldbetrag
+                it.angeboteneRohstoffe==brett && it.geforderteRohstoffe.isEmpty() && it.geforderterGeldbetrag>it.angebotenerGeldbetrag
             }==true
-            is SpielAktion.HandelsangebotErstellen -> kauf.geforderteRohstoffe==holz && kauf.angeboteneRohstoffe.isEmpty() &&
+            is SpielAktion.HandelsangebotErstellen -> kauf.geforderteRohstoffe==brett && kauf.angeboteneRohstoffe.isEmpty() &&
                 kauf.geforderterGeldbetrag==Geld.NULL && kauf.angebotenerGeldbetrag>Geld.NULL &&
                 s.spieler.any { it.id==kauf.empfaenger && it.steuerung==SpielerSteuerung.BOT && it.id !in s.ausgeschiedeneSpieler }
             else -> false
@@ -50,7 +50,7 @@ internal class BotHolzZeitwertPlaner(private val s: SpielZustand,private val id:
         if(gekauft.spieler.single { it.id==id }.geldkonto<strategie.freiwilligeGeldReserve(s,id)) return null
         val bau=besterBau(gekauft) ?: return null
         val typ=(bau.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return null
-        if(typ.produktionsArt!=ProduktionsArt.ABBAU) return null
+        if(gekauft.karte!!.rezept(typ).produktionsArt!=ProduktionsArt.ABBAU) return null
         val sofort=engine.anwenden(gekauft,bau).getOrNull()?.zustand ?: return null
         var frueher=naechsterEpizug(sofort) ?: return null
         val spaeter=engine.anwenden(warten,bau).getOrNull()?.zustand ?: return null
@@ -63,7 +63,7 @@ internal class BotHolzZeitwertPlaner(private val s: SpielZustand,private val id:
             if(differenz==0) continue
             // Der Zeitvorteil setzt wirklich ausführbare Ausgleichsgeschäfte voraus.
             // Ein lokaler Holzkauf allein schafft noch keinen Zugang zum Ausland.
-            if(frueher.karte?.let { KartenAuswertung.kannAussenhandelBetreiben(it,id,frueher.konflikte) }!=true) return null
+            if(AussenhandelsAuswertung.hafenpunkte(frueher,id) == 0) return null
             if(frueher.marktpreise[r]?.let { it>Geld.NULL }!=true) return null
             val art=if(differenz>0) AussenhandelsArt.EXPORT else AussenhandelsArt.IMPORT
             val q=kotlin.math.abs(differenz)

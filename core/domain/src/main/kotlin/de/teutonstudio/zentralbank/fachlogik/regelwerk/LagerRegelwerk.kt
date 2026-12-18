@@ -19,6 +19,7 @@ internal object LagerRegelwerk {
     }
 
     fun spiegel(zustand: SpielZustand, spieler: SpielerId): SpielZustand {
+        if (zustand.entwurf?.spieler == spieler) return zustand.entwurf.spiegel(zustand)
         val lager = zustand.lagerwirtschaft ?: return zustand
         val erreichbar = LagerAuswertung.lager(zustand, spieler).filter { it.angeschlossen }
         val summe = if (zustand.spielabschnitt == Spielabschnitt.RUNDE_NULL)
@@ -27,9 +28,9 @@ internal object LagerRegelwerk {
     }
 
     fun netzAbgleichen(vorher: SpielZustand, nachher: SpielZustand): SpielZustand {
-        val lager = nachher.lagerwirtschaft ?: return nachher
         if (vorher.karte === nachher.karte && vorher.konflikte === nachher.konflikte &&
             vorher.zugStatus?.prozug?.oelabholungen === nachher.zugStatus?.prozug?.oelabholungen) return nachher
+        val lager = nachher.lagerwirtschaft ?: return nachher.entwurf?.spiegel(nachher) ?: nachher
         val belegungen = nachher.karte?.belegung?.felderNachPosition
         val vorhanden = lager.gebaeude.filter {
             val anlage = belegungen?.get(it.feld)
@@ -75,7 +76,7 @@ internal object LagerRegelwerk {
             val gesammelt = zustand.copy(lagerwirtschaft = lager.copy(
                 hauptbestaende = lager.hauptbestaende + (spieler to aendere(haupt, mengen, 1)),
             ))
-            if (zustand.zugStatus?.let { it.spieler == spieler && it.phase == ZugPhase.Prozug } == true) {
+            if (zustand.zugStatus?.let { it.spieler == spieler && it.phase != ZugPhase.Epizug } == true) {
                 return spiegel(gesammelt, spieler)
             }
             return reichEinlagern(gesammelt, spieler)
@@ -106,6 +107,11 @@ internal object LagerRegelwerk {
             stand = lokalEinlagern(stand, spieler, puffer.standort, puffer.bestand)
             stand = setzePuffer(stand, spieler, puffer.standort, emptyMap())
         }
+        return beuteEinlagern(stand, spieler)
+    }
+
+    internal fun beuteEinlagern(zustand: SpielZustand, spieler: SpielerId): SpielZustand {
+        var stand = zustand
         val lager = requireNotNull(stand.lagerwirtschaft)
         val beute = lager.offeneBeute.filter { it.spieler == spieler }
         if (beute.isEmpty()) return stand
@@ -154,7 +160,7 @@ internal object LagerRegelwerk {
         require(zug.spieler == aktion.spieler && zustand.aktiverSpieler == aktion.spieler)
         return when (aktion) {
             is LagerAktion.Verlagern -> {
-                require(zug.phase == ZugPhase.Epizug) { "Verlagerung ist im Epizug möglich." }
+                require(zug.phase != ZugPhase.Prozug) { "Eine Verlagerung ist erst nach der Gründung möglich." }
                 val bericht = LagerAuswertung.verlagerung(zustand, aktion.spieler, aktion.von,
                     aktion.nach, aktion.mengen).getOrThrow()
                 require(aktion.erwarteteGebuehr == null || aktion.erwarteteGebuehr == bericht.gebuehr) {
@@ -170,11 +176,11 @@ internal object LagerRegelwerk {
                 spiegel(setzeBestand(entnommen, aktion.spieler, ziel.ort, aendere(ziel.bestand, aktion.mengen, 1)), aktion.spieler)
             }
             is LagerAktion.UeberschussBehandeln -> {
-                require(zug.phase == ZugPhase.Prozug && zug.prozug.begonnen)
+                require(zug.phase != ZugPhase.Epizug && zug.prozug.begonnen)
                 ueberschussBehandeln(zustand, aktion)
             }
             is LagerAktion.Pluendern -> {
-                require(zug.phase == ZugPhase.Epizug)
+                require(zug.phase != ZugPhase.Prozug)
                 pluendern(zustand, aktion)
             }
         }
@@ -192,7 +198,7 @@ internal object LagerRegelwerk {
         require(mengen.all { (art, menge) -> ueberschuss.bestand.getOrDefault(art, 0) >= menge }) {
             "Der Überschussbereich hat nicht genug von diesem Rohstoff."
         }
-        require(standort == null || export.isEmpty()) { "Eine abgetrennte Zone kann nicht exportieren." }
+        require(zustand.einzelzug || standort == null || export.isEmpty()) { "Eine abgetrennte Zone kann nicht exportieren." }
         require(standort != null || entsorgen.none { (art, menge) ->
             LagerAuswertung.moeglicherExport(zustand, spieler, art, menge) != null
         }) { "Exportfähige Überschüsse müssen verkauft werden." }
@@ -200,11 +206,12 @@ internal object LagerRegelwerk {
         for ((art, menge) in export) {
             val preis = LagerAuswertung.moeglicherExport(stand, spieler, art, menge) ?: error("Export für ${art.name} ist nicht möglich.")
             stand = HandelsRegelwerk.mitAuslandHandeln(stand, SpielEreignis.AuslandsHandel(
-                spieler, art, menge, preis, AussenhandelsArt.EXPORT,
+                spieler, art, menge, preis, AussenhandelsArt.EXPORT, mengenpreis = true,
             ))
         }
         return when {
             entsorgen.isEmpty() -> stand
+            stand.entwurf != null -> RohstoffRegelwerk.rohstoffeBuchen(stand, spieler, entsorgen, -1)
             standort == null -> bucheReich(stand, spieler, entsorgen, -1)
             else -> bucheLokal(stand, spieler, standort, entsorgen, -1)
         }

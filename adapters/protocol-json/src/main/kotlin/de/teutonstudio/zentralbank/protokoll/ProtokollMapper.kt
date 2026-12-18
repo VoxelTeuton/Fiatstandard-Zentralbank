@@ -7,6 +7,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt
@@ -44,6 +45,7 @@ fun SpielZustand.zuDto(): SpielZustandDto = SpielZustandDto(
             phase = when (status.phase) {
                 ZugPhase.Prozug -> "PROZUG"
                 ZugPhase.Epizug -> "EPIZUG"
+                ZugPhase.Zug -> "ZUG"
             },
             prozugBegonnen = status.prozug.begonnen,
             prozugAbgeschlossen = status.prozug.erfolgreichAbgeschlossen,
@@ -60,6 +62,7 @@ fun SpielAktion.zuDto(): SpielAktionDto = when (this) {
         zugId = zugId,
         feld = feld.zuDto(),
         laeufe = laeufe,
+        zutat = zutat?.name,
     )
     is SpielAktion.VerwaltungsstandortVersorgen ->
         SpielAktionDto.VerwaltungsstandortVersorgen(zugId, ecke.zuDto())
@@ -72,7 +75,7 @@ fun SpielAktion.zuDto(): SpielAktionDto = when (this) {
                 is SpielAktion.ProzugVariantenSchritt.Versorgen ->
                     ProzugVariantenSchrittDto.Versorgen(schritt.ecke.zuDto())
                 is SpielAktion.ProzugVariantenSchritt.Verarbeiten ->
-                    ProzugVariantenSchrittDto.Verarbeiten(schritt.feld.zuDto())
+                    ProzugVariantenSchrittDto.Verarbeiten(schritt.feld.zuDto(), schritt.zutat?.name)
             }
         },
     )
@@ -89,6 +92,7 @@ fun SpielAktionDto.zuDomain(): SpielAktion = when (this) {
         zugId = zugId,
         feld = feld.zuDomain(),
         laeufe = laeufe,
+        zutat = zutat?.let(Rohstoff::valueOf),
     )
     is SpielAktionDto.VerwaltungsstandortVersorgen ->
         SpielAktion.VerwaltungsstandortVersorgen(zugId, ecke.zuDomain())
@@ -101,7 +105,7 @@ fun SpielAktionDto.zuDomain(): SpielAktion = when (this) {
                 is ProzugVariantenSchrittDto.Versorgen ->
                     SpielAktion.ProzugVariantenSchritt.Versorgen(schritt.ecke.zuDomain())
                 is ProzugVariantenSchrittDto.Verarbeiten ->
-                    SpielAktion.ProzugVariantenSchritt.Verarbeiten(schritt.feld.zuDomain())
+                    SpielAktion.ProzugVariantenSchritt.Verarbeiten(schritt.feld.zuDomain(), schritt.zutat?.let(Rohstoff::valueOf))
             }
         },
     )

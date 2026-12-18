@@ -126,7 +126,7 @@ class SchuldenProjektionLastTest {
             assertEquals(kupon * minOf(runde, 8), spiel.bankZinsgewinneMitProjektion[runde])
         }
         val leer = Spiel(mutableListOf(Runde(0, 2f)), listOf(anna),
-            inflationsziel = Triple(2f, 1f, 3f), handel = Handelsregister(setOf(RohstoffHandel(anna, Ausland, 1.toZahlungsmittel(), 1, Rohstoffe.HOLZ))), konflikt = Kriegsregister())
+            inflationsziel = Triple(2f, 1f, 3f), handel = Handelsregister(setOf(RohstoffHandel(anna, Ausland, 1.toZahlungsmittel(), 1, Rohstoffe.BRETTER))), konflikt = Kriegsregister())
         assertEquals(leer.spielerSchulden, leer.spielerSchuldenMitProjektion)
         assertEquals(leer.spielerZinsschulden, leer.spielerZinsschuldenMitProjektion)
         assertEquals(leer.spielerKombinierteSchulden, leer.spielerKombinierteSchuldenMitProjektion)

@@ -2,14 +2,14 @@ package de.teutonstudio.zentralbank.netzwerk
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
+import de.teutonstudio.zentralbank.schnittstelle.theme.*
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,8 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,28 +38,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
-import de.teutonstudio.zentralbank.datenbank.Rohstoffe as WarenkorbRohstoff
-import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
-import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
-import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerFarbe
-import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
-import de.teutonstudio.zentralbank.protokoll.LobbyKonfigurationDto
-import de.teutonstudio.zentralbank.schnittstelle.kategorien.KartenAuswahl
-import de.teutonstudio.zentralbank.schnittstelle.eingabe.WarenkorbBearbeitenDialog
-import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.Gastgeber
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.PartieEinrichtung
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageEntwurf
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageSeite
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class WlanSpielErstellenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        spielVollbild()
         WlanLobbyLaufzeit.initialisieren(applicationContext)
         setContent {
             CZBOracleRechnerTheme {
@@ -77,7 +71,7 @@ class WlanSpielErstellenActivity : AppCompatActivity() {
 class WlanSpielBeitretenActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        spielVollbild()
         WlanLobbyLaufzeit.initialisieren(applicationContext)
         setContent {
             CZBOracleRechnerTheme {
@@ -95,47 +89,47 @@ class WlanSpielBeitretenActivity : AppCompatActivity() {
     }
 }
 
+internal class WlanGruendungViewModel : ViewModel() {
+    val host = Gastgeber()
+    val entwurf = SpielanlageEntwurf(gastgeber = host)
+    var fehler by mutableStateOf<String?>(null)
+        private set
+
+    fun berechtigung(erlaubt: Boolean) {
+        if (entwurf.seite != SpielanlageSeite.WIRD_ANGELEGT) return
+        if (!erlaubt) {
+            fehler = "Für die WLAN-Lobby bitte den Zugriff auf Geräte in der Nähe erlauben und erneut versuchen."
+            entwurf.abgeschlossen(false)
+            return
+        }
+        fehler = null
+        viewModelScope.launch {
+            try {
+                WlanLobbyLaufzeit.neueLobbyHosten(
+                    konfiguration = entwurf.lobbyDaten(requireNotNull(entwurf.karte)),
+                    spielerName = host.name.trim(),
+                    passwort = host.passwort,
+                    farbe = host.farbe.name,
+                )
+                val ergebnis = WlanLobbyLaufzeit.zustand.value
+                fehler = ergebnis.fehler
+                entwurf.abgeschlossen(ergebnis.host != null && ergebnis.lobby != null)
+            } catch (abbruch: kotlinx.coroutines.CancellationException) {
+                throw abbruch
+            } catch (problem: Exception) {
+                fehler = problem.message ?: "Lobby konnte nicht geöffnet werden."
+                entwurf.abgeschlossen(false)
+            }
+        }
+    }
+}
+
 @Composable
 private fun WlanSpielErstellenBildschirm(
     zustand: WlanLobbyZustand,
     beiZurueck: () -> Unit,
+    gruendung: WlanGruendungViewModel = viewModel(),
 ) {
-    val scope = rememberCoroutineScope()
-    val berechtigung = lokaleNetzwerkBerechtigung()
-    var seite by remember { mutableIntStateOf(1) }
-    var lobbyName by remember { mutableStateOf("Fiatstandard WLAN-Spiel") }
-    var maximaleSpieler by remember { mutableStateOf("7") }
-    var hostName by remember { mutableStateOf("") }
-    var hostPasswort by remember { mutableStateOf("") }
-    var hostFarbe by remember { mutableStateOf(SpielerFarbe.ORANGE) }
-    var spielVorlageId by remember { mutableStateOf(SpielVorlagen.FREIER_AUFBAU.id) }
-    var leitzins by remember { mutableStateOf("2") }
-    var inflationsziel by remember { mutableStateOf("2") }
-    var normaleAbweichung by remember { mutableStateOf("0,5") }
-    var starkeAbweichung by remember { mutableStateOf("2") }
-    var zinsstufen by remember { mutableStateOf("") }
-    var leitzinsSchritt by remember { mutableStateOf("1") }
-    var startGuthaben by remember { mutableStateOf("100") }
-    var karte by remember { mutableStateOf<KartenVorlage?>(null) }
-    val warenkorb = remember {
-        mutableStateMapOf<WarenkorbRohstoff, Int>().apply {
-            WarenkorbRohstoff.entries.forEach { put(it, 1) }
-        }
-    }
-    var warenkorbDialogOffen by remember { mutableStateOf(false) }
-    val startRohstoffe = remember {
-        mutableStateMapOf<Rohstoff, String>().apply {
-            put(Rohstoff.NAHRUNG, "6")
-            put(Rohstoff.KOHLE, "6")
-        }
-    }
-    val startBauteile = remember {
-        mutableStateMapOf<BauteilTyp, String>().apply {
-            put(BauteilTyp.HAUPTBAHNHOF, "1")
-            put(BauteilTyp.EISENBAHNLINIE, "9")
-        }
-    }
-
     LaunchedEffect(zustand.sitzung?.sessionToken) {
         if (zustand.sitzung == null) return@LaunchedEffect
         while (isActive) {
@@ -145,174 +139,18 @@ private fun WlanSpielErstellenBildschirm(
     }
 
     if (zustand.host != null && zustand.lobby != null) {
-        LobbyBildschirm(
-            zustand = zustand,
-            istHost = true,
-            beiZurueck = beiZurueck,
-        )
+        LobbyBildschirm(zustand = zustand, istHost = true, beiZurueck = beiZurueck)
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Kopf("Neues Spiel (WLAN)", beiZurueck)
-        FehlerUndMeldung(zustand)
-
-        when (seite) {
-            1 -> LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item { Text("Lobby und eigener Spieler", style = MaterialTheme.typography.titleLarge) }
-                item { Text("Der Host legt die Partie fest; jeder Spieler legt sein eigenes Profil und Passwort fest.") }
-                item {
-                    Text("Spielvorlage", style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(SpielVorlagen.alle) { vorlage ->
-                            if (spielVorlageId == vorlage.id) {
-                                Button(onClick = {}) { Text(vorlage.name) }
-                            } else {
-                                OutlinedButton(onClick = { spielVorlageId = vorlage.id }) {
-                                    Text(vorlage.name)
-                                }
-                            }
-                        }
-                    }
-                }
-                item { Eingabe("Lobbyname", lobbyName) { lobbyName = it } }
-                item { Eingabe("Maximale Spieler (3–7)", maximaleSpieler) { maximaleSpieler = it } }
-                item { Eingabe("Dein Spielername", hostName) { hostName = it } }
-                item {
-                    OutlinedTextField(
-                        value = hostPasswort,
-                        onValueChange = { hostPasswort = it },
-                        label = { Text("Dein Passwort") },
-                        supportingText = { Text("Wird für Wiederverbindung und spätere Fortsetzung benötigt.") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                item { FarbAuswahl(hostFarbe) { hostFarbe = it } }
-                item { Text("Zentralbank", style = MaterialTheme.typography.titleMedium) }
-                item { Eingabe("Leitzins in %", leitzins) { leitzins = it } }
-                item { Eingabe("Inflationsziel in %", inflationsziel) { inflationsziel = it } }
-                item { Eingabe("Normale Abweichung in %", normaleAbweichung) { normaleAbweichung = it } }
-                item { Eingabe("Starke Abweichung in %", starkeAbweichung) { starkeAbweichung = it } }
-                item { Eingabe("Leitzinsschritt in %", leitzinsSchritt) { leitzinsSchritt = it } }
-                item {
-                    Eingabe("Eigene Stufen in Prozentpunkten, z. B. 0,5/1 2/2", zinsstufen) { zinsstufen = it }
-                    if (zinsstufen.isNotBlank()) Text("Eigene Stufen ersetzen die beiden Standardschwellen und den Zinsschritt.")
-                }
-            }
-            2 -> Column(modifier = Modifier.weight(1f)) {
-                KartenAuswahl(
-                    ausgewaehlteKarte = karte,
-                    beiAuswahl = { karte = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            3 -> LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Inflationswarenkorb", style = MaterialTheme.typography.titleMedium)
-                                val anzahl = warenkorb.count { it.value > 0 }
-                                Text(if (anzahl == 0) "Mindestens einen Rohstoff auswählen" else "$anzahl Rohstoffe ausgewählt")
-                            }
-                            OutlinedButton(onClick = { warenkorbDialogOffen = true }) {
-                                Text("Bearbeiten")
-                            }
-                        }
-                    }
-                }
-                item { Text("Gemeinsame Startrohstoffe je Spieler", style = MaterialTheme.typography.titleLarge) }
-                items(Rohstoff.entries) { rohstoff ->
-                    MengenEingabe(rohstoff.name, startRohstoffe[rohstoff].orEmpty()) { startRohstoffe[rohstoff] = it }
-                }
-                item { Eingabe("Startguthaben je Spieler in Mark", startGuthaben) { startGuthaben = it } }
-                item { Text("Startbauteile je Spieler", style = MaterialTheme.typography.titleLarge) }
-                items(BauteilTyp.entries) { bauteil ->
-                    MengenEingabe(bauteil.name, startBauteile[bauteil].orEmpty()) { startBauteile[bauteil] = it }
-                }
-            }
-            else -> Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Lobby öffnen", style = MaterialTheme.typography.titleLarge)
-                Text("${karte?.name ?: "Keine Karte"} · bis $maximaleSpieler Spieler · Leitzins $leitzins %")
-                Text("$hostName · ${hostFarbe.name}")
-                Text("Der Spielstand wird erst erzeugt, wenn in der Lobby alle Spieler bereit sind und du das Spiel startest.")
-            }
+    val context = LocalContext.current
+    val anfrage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), gruendung::berechtigung)
+    PartieEinrichtung(gruendung.entwurf, beiZurueck, gruendung.fehler) {
+        if (ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) == PackageManager.PERMISSION_GRANTED) {
+            gruendung.berechtigung(true)
+        } else {
+            anfrage.launch(WLAN_BERECHTIGUNG)
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            OutlinedButton(onClick = { if (seite > 1) seite-- else beiZurueck() }) { Text("Zurück") }
-            if (seite < 4) {
-                Button(
-                    onClick = { seite++ },
-                    enabled = when (seite) {
-                        2 -> karte != null
-                        3 -> warenkorb.values.any { it > 0 }
-                        else -> true
-                    },
-                ) { Text("Weiter") }
-            } else {
-                Button(onClick = {
-                    val ausgewaehlteKarte = karte ?: return@Button
-                    berechtigung {
-                        scope.launch {
-                            runCatching {
-                                LobbyKonfigurationDto(
-                                    name = lobbyName,
-                                    spielVorlageId = spielVorlageId,
-                                    maximaleSpieler = maximaleSpieler.toInt(),
-                                    karte = ausgewaehlteKarte,
-                                    leitzinsBasispunkte = prozentZuBasispunkte(leitzins),
-                                    inflationszielBasispunkte = prozentZuBasispunkte(inflationsziel),
-                                    normaleAbweichungBasispunkte = prozentZuBasispunkte(normaleAbweichung),
-                                    starkeAbweichungBasispunkte = prozentZuBasispunkte(starkeAbweichung),
-                                    zinsstufen = eigeneStufen(zinsstufen),
-                                    leitzinsSchrittBasispunkte = prozentZuBasispunkte(leitzinsSchritt),
-                                    warenkorb = warenkorb.alsLobbyWarenkorb(),
-                                    startGuthabenCent = markZuCent(startGuthaben).toString(),
-                                    startRohstoffe = startRohstoffe.positiveWerte(),
-                                    startBauteile = startBauteile.positiveWerte(),
-                                )
-                            }.onSuccess { konfiguration ->
-                                WlanLobbyLaufzeit.neueLobbyHosten(
-                                    konfiguration = konfiguration,
-                                    spielerName = hostName,
-                                    passwort = hostPasswort,
-                                    farbe = hostFarbe.name,
-                                )
-                            }
-                        }
-                    }
-                }, enabled = warenkorb.values.any { it > 0 }) { Text("Lobby öffnen") }
-            }
-        }
-    }
-
-    if (warenkorbDialogOffen) {
-        WarenkorbBearbeitenDialog(
-            warenkorb = warenkorb,
-            beiAbbruch = { warenkorbDialogOffen = false },
-            beiSpeichern = { neuerWarenkorb ->
-                warenkorb.clear()
-                warenkorb.putAll(neuerWarenkorb)
-                warenkorbDialogOffen = false
-            },
-        )
     }
 }
 
@@ -497,7 +335,17 @@ private fun LobbyBildschirm(
             style = MaterialTheme.typography.titleMedium,
         )
         val frei = (lobby.konfiguration.maximaleSpieler - lobby.spieler.size).coerceAtLeast(0)
-        Text("$frei frei · ${lobby.spieler.count { it.bereit }} bereit · Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
+        val ausstehend = lobby.spieler.filterNot { it.bereit }
+        Text("$frei frei · ${lobby.spieler.size - ausstehend.size} bereit · Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
+        if (lobby.spielId == null) {
+            val fehlen = MehrspielerLobbyDienst.MINDEST_SPIELER - lobby.spieler.size
+            Text(when {
+                fehlen > 0 -> "Noch benötigte Spieler · $fehlen"
+                ausstehend.isNotEmpty() -> "Wartet auf ${ausstehend.joinToString { it.name }}"
+                istHost -> "Alle sind bereit. Du kannst starten."
+                else -> "Alle sind bereit. Der Host startet die Partie."
+            }, style = MaterialTheme.typography.labelLarge)
+        }
         if (zustand.host != null) {
             BluetoothAuswahl()
             Text("Host: ${zustand.host.adresse}:${zustand.host.port}", style = MaterialTheme.typography.bodySmall)
@@ -515,7 +363,7 @@ private fun LobbyBildschirm(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(spieler.name)
-                            Text(spieler.farbe)
+                            Text(if (spieler.id == eigenerSpieler?.id) "${spieler.farbe} · Dein Platz" else spieler.farbe)
                         }
                         Text(if (spieler.bereit) "Bereit" else "Nicht bereit")
                     }
@@ -557,12 +405,14 @@ private fun LobbyBildschirm(
 
 @Composable
 private fun Kopf(titel: String, beiZurueck: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(titel, style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = beiZurueck) { Text("Zurück") }
+    Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), color = blattFarben.kopf,
+        contentColor = Elfenbein, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MarkSiegel(klein = true)
+            Text(titel, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            SpielTaste("Zurück", Zeichen.Zurueck, beiKlick = beiZurueck)
+        }
     }
 }
 
@@ -584,17 +434,6 @@ private fun Eingabe(label: String, wert: String, beiAenderung: (String) -> Unit)
     OutlinedTextField(
         value = wert,
         onValueChange = beiAenderung,
-        label = { Text(label) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-private fun MengenEingabe(label: String, wert: String, beiAenderung: (String) -> Unit) {
-    OutlinedTextField(
-        value = wert,
-        onValueChange = { neu -> beiAenderung(neu.filter(Char::isDigit)) },
         label = { Text(label) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
@@ -634,32 +473,6 @@ private fun lokaleNetzwerkBerechtigung(): ((() -> Unit) -> Unit) {
         }
     }
 }
-
-private fun eigeneStufen(text: String) = text.split(' ').filter(String::isNotBlank).map { paar ->
-    val teile = paar.split('/')
-    require(teile.size == 2) { "Jede Stufe braucht Schwelle und Zinsschritt, z. B. 0,5/1." }
-    de.teutonstudio.zentralbank.fachlogik.modell.Zinsstufe(
-        prozentZuBasispunkte(teile[0]), prozentZuBasispunkte(teile[1]))
-}
-
-private fun prozentZuBasispunkte(text: String): Int =
-    text.trim().replace(',', '.').toBigDecimal().movePointRight(2).intValueExact()
-
-private fun markZuCent(text: String): Long =
-    (text.trim().replace(',', '.').toDouble() * 100.0).roundToInt().toLong()
-
-private fun <K : Enum<K>> Map<K, String>.positiveWerte(): Map<String, Int> = entries
-    .mapNotNull { (schluessel, text) ->
-        val menge = text.toIntOrNull() ?: 0
-        if (menge > 0) schluessel.name to menge else null
-    }
-    .toMap()
-
-private fun Map<WarenkorbRohstoff, Int>.alsLobbyWarenkorb(): Map<String, Int> = entries
-    .mapNotNull { (rohstoff, menge) ->
-        menge.takeIf { it > 0 }?.let { rohstoff.zuRohstoff().name to it }
-    }
-    .toMap()
 
 private fun basispunkteText(wert: Int): String =
     "${wert / 100},${kotlin.math.abs(wert % 100).toString().padStart(2, '0')} %"

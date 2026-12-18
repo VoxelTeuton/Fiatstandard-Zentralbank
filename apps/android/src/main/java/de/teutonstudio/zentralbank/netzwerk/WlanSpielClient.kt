@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionErgebnisDto
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
@@ -61,7 +62,7 @@ class WlanSpielClient(
         }
 
     suspend fun beobachten(token: String, spieler: String? = null): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
-        get("/api/v1/games/${endpunkt.spielId}/observation${rohstoffPlanQuery(spieler)}", token)
+        get("/api/v1/games/${endpunkt.spielId}/observation${beobachtungsQuery(spieler)}", token)
     }
 
     suspend fun erlaubteAktionen(token: String, spieler: String? = null, bewegungenAlsAuswahl: Boolean = false): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
@@ -70,8 +71,19 @@ class WlanSpielClient(
         get("/api/v1/games/${endpunkt.spielId}/actions$query$auswahl", token)
     }
 
-    suspend fun bewegungsZiele(token: String, spieler: String?, ids: Set<String>, revision: Long): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
-        post("/api/v1/games/${endpunkt.spielId}/movement-options${spielerQuery(spieler)}",
+    suspend fun bewegungsZiele(token: String, spieler: String?, ids: Set<String>, revision: Long,
+        mitReichweite: Boolean = false,
+        kostenziel: KartenKante? = null,
+    ): ErlaubteAktionenDto = withContext(Dispatchers.IO) {
+        val query = spielerQuery(spieler)
+        // Ältere Hosts ignorieren die Zusatzparameter und erhalten dieselbe Anfrage wie bisher.
+        val zusatz = buildString {
+            if (mitReichweite || kostenziel != null) {
+                append(if (query.isEmpty()) "?reichweite=1" else "&reichweite=1")
+                if (kostenziel != null) append("&kostenziel=" + URLEncoder.encode(json.encodeToString(kostenziel), "UTF-8"))
+            }
+        }
+        post("/api/v1/games/${endpunkt.spielId}/movement-options$query$zusatz",
             json.encodeToString(de.teutonstudio.zentralbank.protokoll.BewegungsZieleAnfrageDto(einheitenIds = ids.sorted(), expectedRevision = revision)), token)
     }
 
@@ -99,7 +111,7 @@ class WlanSpielClient(
     }
 
     suspend fun planAendern(token: String, spieler: String, anfrage: de.teutonstudio.zentralbank.protokoll.PlanAendernAnfrageDto): SpielBeobachtungAntwortDto = withContext(Dispatchers.IO) {
-        put("/api/v1/games/${endpunkt.spielId}/plan${rohstoffPlanQuery(spieler)}", json.encodeToString(anfrage), token)
+        put("/api/v1/games/${endpunkt.spielId}/plan${beobachtungsQuery(spieler)}", json.encodeToString(anfrage), token)
     }
 
     suspend fun planAlternativen(token: String, spieler: String, id: String): de.teutonstudio.zentralbank.protokoll.PlanAlternativenDto = withContext(Dispatchers.IO) {
@@ -111,8 +123,8 @@ class WlanSpielClient(
         ?.let { "?spieler=${URLEncoder.encode(it, Charsets.UTF_8.name())}" }
         .orEmpty()
 
-    private fun rohstoffPlanQuery(spieler: String?): String =
-        spielerQuery(spieler).let { if (it.isEmpty()) "?rohstoffPlan=1" else "$it&rohstoffPlan=1" }
+    private fun beobachtungsQuery(spieler: String?): String =
+        spielerQuery(spieler).let { if (it.isEmpty()) "?" else "$it&" } + "rohstoffPlan=1&planVerlauf=1&rundenwerte=1&zwischenpreise=1&bankdetails=1&militaer=1&kapital=1&lagerplan=1"
 
     suspend fun aktionAusfuehren(
         token: String,

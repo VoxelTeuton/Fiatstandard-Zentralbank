@@ -9,6 +9,35 @@ import kotlin.system.measureNanoTime
 class SpielKartenAktionsIndexTest {
     private val spieler = SpielerId("p0")
 
+    @Test fun seewegeAnBeidenHaefenUndWasseroelAufDerKarte() {
+        val ost = KartenEcke(4, 0)
+        val west = KartenEcke(-4, 0)
+        val feld = KartenFeld(2, 0, DreieckHaelfte.UNTEN)
+        val route = SpielAktion.SeewegEinrichten(spieler, west, ost, FrachtRichtung.B_NACH_A, "frachter-1")
+        val insel = SpielAktion.Offshore.BohrinselBauen(spieler, feld)
+        val auftrag = SpielAktion.Offshore.OelauftragSetzen(spieler, feld, ost, "frachter-1")
+        val index = SpielKartenAktionsIndex(SpielInteraktionsKatalog.erstellen(listOf(route, insel, auftrag)))
+        val vonOsten = index.amOrt(KartenOrt.Ecke(ost)).single()
+        assertEquals(index.amOrt(KartenOrt.Ecke(west)).single(), vonOsten)
+        assertEquals(route, vonOsten.aktion)
+        assertTrue(vonOsten.beschriftung.contains("(-4, 0) ← (4, 0)"))
+        assertEquals(vonOsten.beschriftung, planAktionsText(route))
+        val aktionen = index.amOrt(KartenOrt.Feld(feld))
+        assertEquals(listOf("bau:Bohrinsel", "bau:Ölauftrag einrichten"), aktionen.map { it.aktion.kartenAuswahlSchluessel() })
+        assertTrue(aktionen.last().beschriftung.contains("Hafen (4, 0) · frachter-1"))
+    }
+
+    @Test fun beideMetzgerrezepteSindAmSelbenFeldEinzelnAuswaehlbar() {
+        val feld = KartenFeld(0, 0, DreieckHaelfte.UNTEN)
+        val aktionen = listOf(Rohstoff.FLEISCH, Rohstoff.FISCH).map {
+            SpielAktion.VerarbeitungAusfuehren(1L, feld, zutat = it)
+        }
+        val index = SpielKartenAktionsIndex(SpielInteraktionsKatalog.erstellen(aktionen))
+        val amFeld = index.amOrt(KartenOrt.Feld(feld))
+        assertEquals(aktionen, amFeld.map { it.aktion })
+        assertEquals(listOf("Fleisch zu Nahrung", "Fisch zu Nahrung"), amFeld.map { it.beschriftung })
+    }
+
     @Test fun grosseKarteBehaeltAlleOrteUndAktionsalternativenInHostReihenfolge() {
         val felder = KartenHexagon(radius = 32).felder()
         val kanten = felder.flatMap { it.kanten() }.distinct()

@@ -15,7 +15,7 @@ class SpielerAblaufFilterungTest {
         spieler = "Anna",
         geschaeftspartner = listOf("Ausland", "Geschäftsbank", "Bernd")[index % 3],
         anzahl = if (index % 3 == 2) null else index + 1,
-        rohstoffOderVorgang = listOf("holz", "lehm", "Zinszahlung")[index % 3],
+        rohstoffOderVorgang = listOf("bretter", "lehm", "Zinszahlung")[index % 3],
         preis = (if (index % 2 == 0) index + 1 else -index - 1).toZahlungsmittel(),
         zugPosition = index % 7,
     ) }
@@ -34,7 +34,7 @@ class SpielerAblaufFilterungTest {
     @Test fun zwanzigtausendVorgaengeBehaltenFilterGruppenSaldenUndReihenfolge() {
         val ablauf = grosseHistorie()
         for (partner in listOf(null, "Ausland", "Geschäftsbank", "unbekannt")) {
-            for (rohstoff in listOf(null, "holz", "Zinszahlung", "unbekannt")) {
+            for (rohstoff in listOf(null, "bretter", "Zinszahlung", "unbekannt")) {
                 val sach = spielerAblaufSachfilter(ablauf, partner, rohstoff)
                 for (min in listOf(Int.MIN_VALUE, -2, 0, 1, 998, 1997, 1998, Int.MAX_VALUE)) {
                     val erhalten = spielerAblaufRundenfilter(sach, min)
@@ -100,11 +100,11 @@ class SpielerAblaufFilterungTest {
             assertEquals(referenz(roh, null, null, 998), runde)
             assertNotSame(erste, runde)
             assertEquals(20000, gelesen)
-            input.value = input.value.copy(marker = 62, partner = "Ausland", rohstoff = "holz")
-            assertEquals(referenz(roh, "Ausland", "holz", 998), ausgabe(62))
-            val geaendert = roh + roh.last().copy(runde = 5000, geschaeftspartner = "Ausland", rohstoffOderVorgang = "holz")
+            input.value = input.value.copy(marker = 62, partner = "Ausland", rohstoff = "bretter")
+            assertEquals(referenz(roh, "Ausland", "bretter", 998), ausgabe(62))
+            val geaendert = roh + roh.last().copy(runde = 5000, geschaeftspartner = "Ausland", rohstoffOderVorgang = "bretter")
             input.value = input.value.copy(marker = 63, ablauf = geaendert)
-            assertEquals(referenz(geaendert, "Ausland", "holz", 998), ausgabe(63))
+            assertEquals(referenz(geaendert, "Ausland", "bretter", 998), ausgabe(63))
             input.value = input.value.copy(marker = 64, ablauf = emptyList())
             assertTrue(ausgabe(64).eintraege.isEmpty())
             assertEquals(referenz(roh, null, null, 0), erste)

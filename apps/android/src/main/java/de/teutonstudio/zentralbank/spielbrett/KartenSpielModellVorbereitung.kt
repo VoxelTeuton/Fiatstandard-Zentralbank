@@ -15,14 +15,16 @@ internal class KartenModellQuelle(
     val konflikte: Set<Konflikt>,
     val bankZinsenJeAnleihe: Map<SpielerId, List<Geld>> = emptyMap(),
     val festeBankBestaende: Map<KartenFeld, GeschaeftsbankBestand>? = null,
+    val spielerFarben: Map<SpielerId, SpielerFarbe> = emptyMap(),
 ) {
     override fun equals(other: Any?): Boolean = other is KartenModellQuelle &&
-        karte === other.karte && spieler == other.spieler && hervorhebung == other.hervorhebung &&
+        karte === other.karte && spieler == other.spieler && spielerFarben == other.spielerFarben && hervorhebung == other.hervorhebung &&
         route === other.route && konflikte === other.konflikte &&
         bankZinsenJeAnleihe == other.bankZinsenJeAnleihe && festeBankBestaende == other.festeBankBestaende
     override fun hashCode(): Int {
         var hash = System.identityHashCode(karte)
         hash = hash * 31 + spieler.hashCode()
+        hash = hash * 31 + spielerFarben.hashCode()
         hash = hash * 31 + (hervorhebung?.hashCode() ?: 0)
         hash = hash * 31 + System.identityHashCode(route)
         hash = hash * 31 + System.identityHashCode(konflikte)
@@ -30,7 +32,7 @@ internal class KartenModellQuelle(
         return hash * 31 + festeBankBestaende.hashCode()
     }
 
-    fun gleicherInhalt(other: KartenModellQuelle): Boolean = spieler == other.spieler &&
+    fun gleicherInhalt(other: KartenModellQuelle): Boolean = spieler == other.spieler && spielerFarben == other.spielerFarben &&
         hervorhebung == other.hervorhebung && route == other.route && konflikte == other.konflikte &&
         bankZinsenJeAnleihe == other.bankZinsenJeAnleihe && festeBankBestaende == other.festeBankBestaende && karte == other.karte
 }
@@ -57,7 +59,7 @@ internal suspend fun bereiteKartenSpielModellVor(
     val modell = gleich?.modell ?: quelle.karte.zu3DModell(spielerReihenfolge = quelle.spieler,
         hervorhebung = quelle.hervorhebung, routenHervorhebung = quelle.route, konflikte = quelle.konflikte,
         vorherigesModell = vorher?.modell, bankZinsenJeAnleihe = quelle.bankZinsenJeAnleihe,
-        festeBankBestaende = quelle.festeBankBestaende)
+        festeBankBestaende = quelle.festeBankBestaende, spielerFarben = quelle.spielerFarben)
     ensureActive()
     VorbereitetesKartenModell(quelle, modell, neuBerechnet = gleich == null)
 }

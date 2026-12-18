@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.fachlogik.beobachtung
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung.Bankangebot
 import de.teutonstudio.zentralbank.fachlogik.auswertung.LagerBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlinx.serialization.Serializable
@@ -35,6 +36,33 @@ data class SpielBeobachtung(
     val freieFrachter: List<Frachter> = emptyList(),
     val freiVerfuegbar: FreierBestand? = null,
     val zahlungskalender: List<Zahlungsreihe> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bankangebote: List<Bankangebot>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val militaer: MilitaerBeobachtung? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val hafenpunkte: Int = 0,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zugHandel: Handelsmengen = Handelsmengen(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val anleiheVertraege: List<AnleiheVertrag> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val finanzierung: Finanzierung? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val aussenhandelsbelege: List<Aussenhandelsbeleg> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kriegsurkunden: List<Kriegsurkunde> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fremdeVertraege: FremdeVertraege = FremdeVertraege(),
 ) {
     val eigeneWirtschaft: SpielerBeobachtung
         get() = spieler.single { it.id == betrachtenderSpieler }
@@ -137,13 +165,19 @@ data class MarktBeobachtung(
     val inflationsWarenkorb: Map<Rohstoff, Int> = emptyMap(),
     val vergleichsWarenkorb: Map<Rohstoff, Int> = emptyMap(),
     val preisinflation: Basispunkte? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val inflationsRunden: Int = 5,
 )
 
 @Serializable
 data class PreisSnapshotBeobachtung(
-    val zeitpunkt: PreisZeitpunkt,
+    override val zeitpunkt: PreisZeitpunkt,
     val preise: List<RohstoffPreisBeobachtung>,
-)
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    override val zwischenpreise: Map<Rohstoff, Geld>? = null,
+) : Zugpreisstand
 
 @Serializable
 data class InflationswertBeobachtung(
@@ -155,6 +189,9 @@ data class InflationswertBeobachtung(
 data class AussenhandelsBilanzBeobachtung(
     val runde: Int,
     val werte: List<RohstoffBilanzBeobachtung>,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val importausgaben: Map<Rohstoff, Geld>? = null,
 )
 
 @Serializable
@@ -192,6 +229,9 @@ sealed interface AngebotBeobachtung {
         val anleihe: AnleiheId,
         val preis: Geld,
         override val status: String,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val verkaeuferZeichen: String = "",
     ) : AngebotBeobachtung
 }
 
@@ -232,7 +272,11 @@ data class KartenBeobachtung(
     val blockaden: List<BlockadeBeobachtung>,
     val vorkommen: List<RohstoffVorkommen> = emptyList(),
     val ausrichtung: KartenAusrichtung = KartenAusrichtung.fuerKarte(id, name),
-)
+    val nahrungskette: Boolean = false,
+    val gitterringe: Boolean = nahrungskette,
+) {
+    val gewaesser by lazy { Kartengewaesser(hexagon, gelaendefelder.mapTo(hashSetOf()) { it.position }) }
+}
 
 @Serializable
 data class TopologieFeldBeobachtung(

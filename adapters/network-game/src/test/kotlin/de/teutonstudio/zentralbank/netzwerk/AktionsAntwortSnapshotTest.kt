@@ -12,13 +12,13 @@ import org.junit.Test
 class AktionsAntwortSnapshotTest {
     @Test fun revisionUndAktionenStammenAusEinemLadevorgangAuchBeiZeitgleicherAenderung() = runBlocking {
         val spieler = List(7) { Spieler(SpielerId("p$it"), "Spieler $it") }
-        val vorher = GespeichertesSpiel(7, SpielZustand(spieler = spieler, rundenzähler = 1,
-            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Epizug,
-                ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true))),
-            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.HOLZ to (it % 10 + 1))) })
+        val vorher = GespeichertesSpiel(7, SpielZustand(einzelzug = true, dualzugRegelnAktiv = true, spieler = spieler, rundenzähler = 1,
+            zugStatus = ZugStatus(1, spieler[0].id, ZugPhase.Zug,
+                ProzugStatus(begonnen = true))),
+            ereignisse = List(50000) { SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to (it % 10 + 1))) })
         val nachher = vorher.copy(startzustand = vorher.startzustand.copy(aktiverSpieler = spieler[1].id,
-            zugStatus = ZugStatus(2, spieler[1].id, ZugPhase.Epizug,
-                ProzugStatus(begonnen = true, erfolgreichAbgeschlossen = true))), planungsRevision = 1)
+            zugStatus = ZugStatus(2, spieler[1].id, ZugPhase.Zug,
+                ProzugStatus(begonnen = true))), planungsRevision = 1)
         val basis = ArbeitsspeicherSpielAblage()
         basis.spielSpeichern(vorher)
         var ladeAnzahl = 0

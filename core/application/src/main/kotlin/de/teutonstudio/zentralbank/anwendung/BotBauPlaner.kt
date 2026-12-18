@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.anwendung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.radiusFuer
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AussenhandelsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
@@ -13,10 +14,12 @@ import java.util.ArrayDeque
  * Alle Baufolgen werden auf Kopien mit der gemeinsamen Engine geprüft. */
 internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler) {
     private val k = requireNotNull(s.karte)
+    private val BauteilTyp.rezept get() = k.rezept(this)
     private val engine = StandardSpielEngine(false)
     private val start = s.spielabschnitt == Spielabschnitt.RUNDE_NULL
-    private val ertrag = KartenAuswertung.abbauErtrag(k, p.id, s.konflikte)
+    private val ertrag = WirtschaftsAuswertung.versorgungsErtrag(s, p.id)
     private val bedarf = bedarf(k)
+    private val versorgungFehlt = bedarf.any { (r, q) -> ertrag.getOrDefault(r, 0) < q }
     private val anschluss by lazy(LazyThreadSafetyMode.NONE) {
         KartenAuswertung.anschlussStaerkenFuerSpieler(k, p.id, s.konflikte)
     }
@@ -25,12 +28,23 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         k.belegung.felder.mapNotNull { belegung ->
             val typ = (belegung.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
             typ?.takeIf { belegung.zustand == AnlagenZustand.AKTIV &&
-                it.produktionsArt == ProduktionsArt.VERARBEITUNG && staerke(belegung.position) > 0 }
-        }.flatMap { it.ertrag.keys }.toSet()
+                it.rezept.produktionsArt == ProduktionsArt.VERARBEITUNG && staerke(belegung.position) > 0 }
+        }.flatMap { it.rezept.ertrag.keys }.toSet()
     }
     private fun bedarf(karte: Spielkarte) = KartenAuswertung.verwaltungsStandorte(karte, p.id)
         .flatMap { it.bedarf.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
     private fun staerke(f: KartenFeld) = anschluss.getOrDefault(f, 0)
+    private fun nachschub(r: Rohstoff): Int {
+        val typ = when (r) {
+            Rohstoff.BRETTER -> BauteilTyp.SCHREINER
+            Rohstoff.FISCH -> BauteilTyp.ANGLER
+            Rohstoff.MEHL -> BauteilTyp.WINDMUEHLE
+            else -> return ertrag.getOrDefault(r, 0)
+        }
+        val kapazitaet = vorhandeneVerarbeitungsStandorte.filter { it.typ == typ }.sumOf { it.maximaleLaeufe }
+        val zutat = typ.verbrauch.keys.single()
+        return minOf(ertrag.getOrDefault(zutat, 0), kapazitaet) * typ.ertrag.getValue(r)
+    }
     private val vorhandeneVerarbeitungsStandorte by lazy(LazyThreadSafetyMode.NONE) {
         KartenAuswertung.verarbeitungsStandorte(k,p.id,s.konflikte)
     }
@@ -49,7 +63,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     private val holzZeitwert by lazy(LazyThreadSafetyMode.NONE) {
         BotHolzZeitwertPlaner(s,p.id,{ stand -> eigenerEpizugFuerAufbau(stand,naechster=true) },{ stand ->
             val planer=BotBauPlaner(stand,stand.spieler.single { it.id==p.id })
-            val typen=BauteilTyp.entries.filter { it.art==BauteilArt.WIRTSCHAFTSREGION && it.ertrag.isNotEmpty() }
+            val typen=BauteilTyp.entries.filter { it.art==BauteilArt.WIRTSCHAFTSREGION && it.rezept.ertrag.isNotEmpty() }
             planer.einsatzFelder.asSequence().filter { planer.staerke(it)>0 }.take(12).flatMap { feld ->
                 typen.asSequence().map { typ -> SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(typ)) }
             }.mapNotNull { a -> planer.bewerten(a)?.let { a to it.first } }
@@ -85,13 +99,16 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         return maxOf(basis,verarbeitungsEinsatzWert.getOrDefault(r,0))
     }
     private fun basisGewicht(r: Rohstoff): Int {
-        val menge = ertrag.getOrDefault(r, 0)
+        val menge = if (r == Rohstoff.BRETTER) maxOf(nachschub(r), produktVorratAusEinsaetzen.getOrDefault(r, 0))
+            else ertrag.getOrDefault(r, 0)
         val mangel = bedarf.getOrDefault(r, 0) - menge
         val ziel = when(r) {
             Rohstoff.NAHRUNG, Rohstoff.KOHLE, Rohstoff.SCHWEROEL -> bedarf.getOrDefault(r, 0) + 1
-            Rohstoff.HOLZ, Rohstoff.STAHL, Rohstoff.ZIEGEL -> if (p.botProfil == BotProfil.WIRTSCHAFTSORIENTIERT) 6 else 3
+            Rohstoff.STAMM, Rohstoff.BRETTER, Rohstoff.STAHL, Rohstoff.ZIEGEL -> if (p.botProfil == BotProfil.WIRTSCHAFTSORIENTIERT) 6 else 3
             else -> 3
         }
+        // Auch bei laufender Produktion haben die letzten Bretter im Lager einen Bauwert.
+        if (r == Rohstoff.BRETTER && menge > 0 && p.rohstoffe.getOrDefault(r, 0) < ziel) return 60
         if (menge >= ziel) return 0
         // Bei teilweise gedeckter Versorgung unterscheiden die Vorräte die
         // verbleibenden Ertragslücken. Die erste Produktionskette behält ihre
@@ -101,23 +118,23 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             (bedarf.getOrDefault(r, 0) * 3 - p.rohstoffe.getOrDefault(r, 0)).coerceAtLeast(0) else 0
         return when {
             mangel > 0 -> 500 + 50 * mangel + 25 * versorgungsDruck
-            r == Rohstoff.HOLZ -> if (ertrag.getOrDefault(r, 0) == 0) 220 else 60
+            r == Rohstoff.STAMM || r == Rohstoff.BRETTER -> if (menge == 0) 220 else 60
             r == Rohstoff.STAHL || r == Rohstoff.ZIEGEL -> 160
             r == Rohstoff.LEHM || r == Rohstoff.EISEN -> 90
             else -> 40
         }
     }
     private fun geeignet(f: KartenFeld, typ: BauteilTyp): Boolean {
-        if (f in k.belegung.felderNachPosition) return false
+        if (f in k.belegung.felderNachPosition || typ.benoetigtNahrungskette && !k.nahrungskette) return false
         if (k.istTeichfeld(f)) return typ == BauteilTyp.ANGLER
         return when (typ) {
-            BauteilTyp.VIEHHOF -> k.landNachPosition[f] == GelaendeTyp.EBENE
+            BauteilTyp.VIEHHOF, BauteilTyp.ACKERBAU -> k.landNachPosition[f] == GelaendeTyp.EBENE
             BauteilTyp.FOERSTER -> k.landNachPosition[f] == GelaendeTyp.WALD
-            BauteilTyp.ANGLER -> false
+            BauteilTyp.ANGLER -> k.istFischerstandort(f)
             else -> typ.benoetigtesVorkommen?.let { k.hatVorkommenFuerAbbau(f, it) } ?: true
         }
     }
-    private val abbauTypen = BauteilTyp.entries.filter { it.produktionsArt == ProduktionsArt.ABBAU }
+    private val abbauTypen = BauteilTyp.entries.filter { it.rezept.produktionsArt == ProduktionsArt.ABBAU }
     private val einsatzFelder by lazy(LazyThreadSafetyMode.NONE) {
         k.baufelder(p.id, s.konflikte)
             .filter { it in k.landNachPosition && it !in k.belegung.felderNachPosition }
@@ -127,7 +144,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         einsatzFelder.filter { k.landNachPosition[it]==GelaendeTyp.EBENE && !k.istTeichfeld(it) && staerke(it)>0 }
     }
     private fun nahrungsAbsatzFlaeche(feld: KartenFeld): Boolean {
-        if(s.aktiverSpieler!=p.id || s.zugStatus?.phase!=ZugPhase.Epizug || feld !in nahrungsFelder) return false
+        if(k.nahrungskette || s.aktiverSpieler!=p.id || s.zugStatus?.phase==ZugPhase.Prozug || feld !in nahrungsFelder) return false
         val ziel=absatz.nahrungsFlaechenZiel
         if(ziel<=bedarf.getOrDefault(Rohstoff.NAHRUNG,0)) return false
         val moeglich=ertrag.getOrDefault(Rohstoff.NAHRUNG,0).toLong()+nahrungsFelder.sumOf { staerke(it).toLong() }
@@ -136,7 +153,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     private fun letzteEinsatzQuelle(feld: KartenFeld,typ: BauteilTyp,faktor: Int): Boolean = typ.verbrauch.any { (r,q) ->
         if(ertrag.getOrDefault(r,0).toLong()>=bedarf.getOrDefault(r,0).toLong()+q.toLong()*faktor) false else {
             val felder=abbauPlaetze.getOrPut(r) {
-                val typen=abbauTypen.filter { it.ertrag.getOrDefault(r,0)>0 }
+                val typen=abbauTypen.filter { it.rezept.ertrag.getOrDefault(r,0)>0 }
                 einsatzFelder.asSequence().filter { f -> typen.any { geeignet(f,it) } && staerke(f)>0 }.take(2).toList()
             }
             felder.singleOrNull()==feld
@@ -146,17 +163,17 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val felder=mutableMapOf<KartenFeld,MutableSet<Rohstoff>>()
         // Eine bereits offene Importverbindung kann eine bewusste Alternative
         // sein: bekannte Preise und Geld fuer zwei Versorgungszyklen voraussetzen.
-        if(KartenAuswertung.kannAussenhandelBetreiben(k,p.id,s.konflikte)) {
+        if(AussenhandelsAuswertung.hafenpunkte(s,p.id) > 0) {
             val luecken=bedarf.mapValues { (r,q) -> (q-ertrag.getOrDefault(r,0)).coerceAtLeast(0) }.filterValues { it>0 }
             if(luecken.keys.all { s.marktpreise[it]?.let { preis -> preis>Geld.NULL }==true }) {
                 val kosten=luecken.entries.fold(Geld.NULL) { summe,(r,q) -> summe+
-                    AussenhandelsAuswertung.gesamtpreis(s,p.id,r,1,AussenhandelsArt.IMPORT)*(q*2) }
+                    AussenhandelsAuswertung.gesamtpreis(s,p.id,r,q*2,AussenhandelsArt.IMPORT) }
                 if(p.geldkonto>=BotStrategie().freiwilligeGeldReserve(s,p.id)+kosten) return@lazy felder
             }
         }
         for((r,q) in bedarf) {
             if(ertrag.getOrDefault(r,0)>=q) continue
-            val typen=abbauTypen.filter { it.ertrag.getOrDefault(r,0)>0 }
+            val typen=abbauTypen.filter { it.rezept.ertrag.getOrDefault(r,0)>0 }
             if(typen.isEmpty()) continue
             val frei=k.landNachPosition.keys.asSequence().filter { it !in k.belegung.felderNachPosition &&
                 typen.any { typ -> geeignet(it,typ) } && staerke(it)>0 }.take(2).toList()
@@ -169,13 +186,13 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     private fun potential(felder: Set<KartenFeld>, nurStart: Boolean = false): Int {
         val frei = felder.filter { it !in k.belegung.felderNachPosition }.toMutableSet()
         val typen = if (nurStart && s.rundeNullFreieWirtschaftseinheiten.getOrDefault(p.id, 0) == 0)
-            rest.filter { it.key.produktionsArt == ProduktionsArt.ABBAU }.flatMap { (t, n) -> List(n) { t } }
+            rest.filter { it.key.rezept.produktionsArt == ProduktionsArt.ABBAU }.flatMap { (t, n) -> List(n) { t } }
         else abbauTypen
         var wert = 0
-        for (typ in typen.sortedByDescending { t -> t.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q } }) {
+        for (typ in typen.sortedByDescending { t -> t.rezept.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q } }) {
             val feld = frei.firstOrNull { geeignet(it, typ) } ?: continue
             frei.remove(feld)
-            wert += typ.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q }
+            wert += typ.rezept.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q }
         }
         return wert
     }
@@ -184,7 +201,9 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         is SpielAktion.HauptbahnhofPlatzieren -> {
             val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, a.ecke, k.radiusFuer(EckGebaeudeTyp.HAUPTBAHNHOF))
             val grund = potential(gebiet, nurStart = true)
-            val versorgung = listOf(BauteilTyp.VIEHHOF, BauteilTyp.KOHLEMINE).sumOf { typ ->
+            val quellen = if (k.nahrungskette) listOf(BauteilTyp.VIEHHOF, BauteilTyp.ANGLER, BauteilTyp.KOHLEMINE)
+                else listOf(BauteilTyp.VIEHHOF, BauteilTyp.KOHLEMINE)
+            val versorgung = quellen.sumOf { typ ->
                 if (gebiet.any { geeignet(it, typ) }) 2500 else 0
             }
             val pflichtAbdeckung = rest.keys.count { typ -> typ.art == BauteilArt.WIRTSCHAFTSREGION && gebiet.any { geeignet(it, typ) } }
@@ -198,7 +217,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         is SpielAktion.EckGebaeudeBauen, is SpielAktion.EckGebaeudeAufwerten,
         is SpielAktion.VerwaltungsruineReparieren -> {
             val neu = engine.anwenden(s, a).getOrNull()?.zustand
-            if (neu == null) null else {
+            if (neu == null || !ausbauTragbar(neu)) null else {
                 val nk = requireNotNull(neu.karte)
                 var delta = netzNutzen(nk)
                 if (!start && delta <= 0) delta = maxOf(delta, folgeNutzen(neu) - 200)
@@ -217,13 +236,13 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val faktor = staerke(a.feld)
         if (faktor == 0) return null
         val typ = (a.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
-        val ausgabe = typ?.ertrag ?: (a.anlage as? FeldAnlage.Abbaueinheit)?.let { mapOf(it.rohstoff to 1) }.orEmpty()
+        val ausgabe = typ?.rezept?.ertrag ?: (a.anlage as? FeldAnlage.Abbaueinheit)?.let { mapOf(it.rohstoff to 1) }.orEmpty()
         if (ausgabe.isEmpty()) return null
         // Einen einmaligen Vorrat nicht mit einer dauerhaft verlorenen eigenen
         // Versorgungsquelle verwechseln. Alternative Bauplätze bleiben bewertbar.
         val letzte=if(start) emptySet() else letzteVersorgungsFelder[a.feld].orEmpty()
         if(letzte.isNotEmpty() && letzte.none { it in ausgabe }) return null
-        val verarbeitet = typ?.produktionsArt == ProduktionsArt.VERARBEITUNG
+        val verarbeitet = typ?.rezept?.produktionsArt == ProduktionsArt.VERARBEITUNG
         if(!start && verarbeitet && ausgabe.keys.all { r ->
             (p.rohstoffe.getOrDefault(r,0)-typ!!.kosten.getOrDefault(r,0)).coerceAtLeast(0)>=produktionsVorratsZiel(r,bedarf)
         }) return null
@@ -244,7 +263,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         }) return null
         // Erst bereits bezahlte Einsaetze nutzen. Die Mine darf ihren eigenen
         // Bedarf nicht erst durch den Verbrauch der vorhandenen Bauprodukte erzeugen.
-        if(!start && typ?.produktionsArt==ProduktionsArt.ABBAU && ausgabe.keys.all { r ->
+        if(!start && typ?.rezept?.produktionsArt==ProduktionsArt.ABBAU && ausgabe.keys.all { r ->
             val verbraucher=vorhandeneVerarbeitungsStandorte.filter { r in it.einsatzJeLauf }
             (r==Rohstoff.LEHM || r==Rohstoff.EISEN) && bedarf.getOrDefault(r,0)==0 &&
                 verbraucher.isNotEmpty() && verbraucher.all { ort -> ort.ertragJeLauf.keys.all { produkt ->
@@ -254,8 +273,8 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         }) return null
         // Volle Lager rechtfertigen ohne nutzbaren Verbraucher keinen weiteren
         // Abbau. Verwaltung und erneuerbare Bauholzversorgung bleiben vorrangig.
-        if(!start && typ?.produktionsArt==ProduktionsArt.ABBAU && ausgabe.keys.all { r ->
-            r!=Rohstoff.HOLZ && bedarf.getOrDefault(r,0)==0 &&
+        if(!start && typ?.rezept?.produktionsArt==ProduktionsArt.ABBAU && ausgabe.keys.all { r ->
+            r!=Rohstoff.STAMM && bedarf.getOrDefault(r,0)==0 &&
                 (p.rohstoffe.getOrDefault(r,0)-typ.kosten.getOrDefault(r,0)).coerceAtLeast(0)>=produktionsVorratsZiel(r,bedarf) &&
                 vorhandeneVerarbeitungsStandorte.none { ort ->
                     r in ort.einsatzJeLauf && ort.ertragJeLauf.keys.any { aus ->
@@ -265,10 +284,12 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
                                 ertrag.getOrDefault(anderer,0)-bedarf.getOrDefault(anderer,0))>=q }
                 }
         }) return null
-        var laeufe = if (verarbeitet) minOf(faktor, typ!!.verbrauch.minOf { (r, q) ->
-            val vorrat = (p.rohstoffe.getOrDefault(r, 0) - bedarf.getOrDefault(r, 0)).coerceAtLeast(0)
-            val nachschub = (ertrag.getOrDefault(r, 0) - bedarf.getOrDefault(r, 0)).coerceAtLeast(0)
-            maxOf(vorrat, nachschub) / q
+        var laeufe = if (verarbeitet) minOf(typ!!.maximaleLaeufe(faktor), typ.rezepte.sumOf { rezept ->
+            rezept.verbrauch.minOf { (r, q) ->
+                val vorrat = (p.rohstoffe.getOrDefault(r, 0) - bedarf.getOrDefault(r, 0)).coerceAtLeast(0)
+                val nachschub = (nachschub(r) - bedarf.getOrDefault(r, 0)).coerceAtLeast(0)
+                maxOf(vorrat, nachschub) / q
+            }
         }) else faktor
         if(!start && verarbeitet) {
             val vorhanden=vorhandeneVerarbeitungsStandorte.filter { it.typ==typ }
@@ -276,16 +297,18 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
                 val kapazitaet=vorhanden.sumOf { it.maximaleLaeufe }
                 // Vorhandener Vorrat verteilt auf drei Bewertungszyklen plus
                 // tatsächlich bestehender Nachschub; keine erwarteten Käufe.
-                val einsatzLaeufe=typ!!.verbrauch.minOf { (r,q) ->
-                    val vorrat=p.rohstoffe.getOrDefault(r,0).toLong()
-                    val netto=ertrag.getOrDefault(r,0).toLong()-bedarf.getOrDefault(r,0)
-                    ((vorrat+netto*3).coerceAtLeast(0)/(3L*q)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                }
+                val einsatzLaeufe = typ!!.rezepte.sumOf { rezept ->
+                    rezept.verbrauch.minOf { (r, q) ->
+                        val vorrat = p.rohstoffe.getOrDefault(r, 0).toLong()
+                        val netto = nachschub(r).toLong() - bedarf.getOrDefault(r, 0)
+                        (vorrat + netto * 3).coerceAtLeast(0) / (3L * q)
+                    }
+                }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val bestehend=minOf(kapazitaet,einsatzLaeufe)
                 val benoetigt=ausgabe.maxOf { (r,q) ->
                     val ziel=when(r) {
                         Rohstoff.NAHRUNG,Rohstoff.KOHLE,Rohstoff.SCHWEROEL -> bedarf.getOrDefault(r,0)+1
-                        Rohstoff.HOLZ,Rohstoff.STAHL,Rohstoff.ZIEGEL -> if(p.botProfil==BotProfil.WIRTSCHAFTSORIENTIERT) 6 else 3
+                        Rohstoff.BRETTER,Rohstoff.STAHL,Rohstoff.ZIEGEL -> if(p.botProfil==BotProfil.WIRTSCHAFTSORIENTIERT) 6 else 3
                         else -> 3
                     }
                     val nachBau=(p.rohstoffe.getOrDefault(r,0).toLong()-typ.kosten.getOrDefault(r,0)).coerceAtLeast(0)
@@ -298,25 +321,79 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         if (laeufe == 0) return null
         var wert = ausgabe.entries.sumOf { (r, q) -> gewicht(r) * q * laeufe }
         if (verarbeitet) wert -= typ!!.verbrauch.entries.sumOf { (r, q) -> gewicht(r) * q * laeufe }
-        val absatzNutzen=if(!start && !verarbeitet && typ in setOf(BauteilTyp.VIEHHOF,BauteilTyp.ANGLER)) absatz.bewerten(a) else null
+        if (k.nahrungskette && !nahrungEigenVersorgt) {
+            // Auch Vorstufen bewerten, bevor der letzte Betrieb Nahrung liefern kann.
+            val fehlen = (bedarf.getOrDefault(Rohstoff.NAHRUNG, 0) - ertrag.getOrDefault(Rohstoff.NAHRUNG, 0)).coerceAtLeast(0)
+            val zusaetzlich = when (typ) {
+                BauteilTyp.VIEHHOF -> fehlen - ertrag.getOrDefault(Rohstoff.FLEISCH, 0)
+                BauteilTyp.ANGLER -> fehlen - nachschub(Rohstoff.FISCH)
+                BauteilTyp.ACKERBAU -> fehlen - ertrag.getOrDefault(Rohstoff.GETREIDE, 0)
+                BauteilTyp.WINDMUEHLE -> fehlen - nachschub(Rohstoff.MEHL)
+                else -> 0
+            }
+            wert += minOf(laeufe, zusaetzlich.coerceAtLeast(0)) * 400
+        }
+        val absatzNutzen=if(!start && !k.nahrungskette && !verarbeitet && typ in setOf(BauteilTyp.VIEHHOF,BauteilTyp.ANGLER)) absatz.bewerten(a) else null
         // Eine bereits real gedeckte eigene Versorgung braucht ohne belegten
         // Absatz keine weitere Farm. Freigehaltene Flaechen sind kein Bauauftrag.
-        if(!start && typ in setOf(BauteilTyp.VIEHHOF,BauteilTyp.ANGLER) && nahrungEigenVersorgt && absatzNutzen==null) return null
+        if(!start && typ in setOf(BauteilTyp.VIEHHOF, BauteilTyp.ANGLER, BauteilTyp.ACKERBAU, BauteilTyp.WINDMUEHLE) && nahrungEigenVersorgt && absatzNutzen==null) return null
         wert+=absatzNutzen?.punkte ?: 0
         // Die letzten Baurohstoffe nicht in Mehrertrag binden, wenn damit eine
         // versorgte eigene Nachproduktion dieser Baurohstoffe aufgebaut werden kann.
         // Ein bereits angeschlossener Verarbeiter oder akute Versorgung verhindert
         // diesen Vorrang; die normale Kosten-/Engine-Prüfung gilt weiterhin.
         val aufbauSichern = !start && verarbeitet && ausgabe.keys.any { r ->
-            r in setOf(Rohstoff.ZIEGEL, Rohstoff.STAHL) && r !in angeschlosseneVerarbeitung &&
+            r in setOf(Rohstoff.BRETTER, Rohstoff.ZIEGEL, Rohstoff.STAHL) && r !in angeschlosseneVerarbeitung &&
                 p.rohstoffe.getOrDefault(r, 0) <= BauteilTyp.BAHNHOF.kosten.getOrDefault(r, 0)
         } && bedarf.all { (r, q) -> p.rohstoffe.getOrDefault(r, 0) >= q * 2 }
         if (aufbauSichern) wert += 2000
+        // Mit den letzten Ziegeln zuerst den Brenner bauen, wenn der Förster
+        // für einen vorhandenen Schreiner danach noch bezahlt werden kann.
+        if (!start && !versorgungFehlt && typ == BauteilTyp.ZIEGELBRENNER &&
+            Rohstoff.ZIEGEL !in angeschlosseneVerarbeitung && Rohstoff.BRETTER in angeschlosseneVerarbeitung &&
+            ertrag.getOrDefault(Rohstoff.STAMM, 0) == 0 &&
+            p.rohstoffe.getOrDefault(Rohstoff.BRETTER, 0) >= 2 * typ.kosten.getValue(Rohstoff.BRETTER) &&
+            p.rohstoffe.getOrDefault(Rohstoff.ZIEGEL, 0) < 2 * typ.kosten.getValue(Rohstoff.ZIEGEL) &&
+            minOf(laeufe, p.rohstoffe.getOrDefault(Rohstoff.LEHM, 0)) >= typ.kosten.getValue(Rohstoff.ZIEGEL)) wert += 2000
+        // Im Epizug ist nur ein sofortiger Lauf sicher. Bei einer Versorgungslücke
+        // muss deshalb noch Material für den nächsten Betrieb übrig bleiben.
+        if (!start && typ == BauteilTyp.SCHREINER && Rohstoff.BRETTER !in angeschlosseneVerarbeitung &&
+            p.rohstoffe.getOrDefault(Rohstoff.BRETTER, 0) <= 2 * typ.kosten.getValue(Rohstoff.BRETTER) &&
+            (s.einzelzug || !versorgungFehlt || typ.kosten.all { (r, q) -> p.rohstoffe.getOrDefault(r, 0) >= 2 * q }) &&
+            minOf(laeufe, s.frei(p.id).rohstoffe.getOrDefault(Rohstoff.STAMM, 0)) * typ.ertrag.getValue(Rohstoff.BRETTER) >=
+                typ.kosten.getValue(Rohstoff.BRETTER)) wert += 2000
+        if (!start && s.einzelzug && versorgungFehlt) {
+            // Ein Brenner kann die letzten beiden Ziegel noch im selben Zug ersetzen.
+            // Danach haben die Versorgung und ihre Vorstufen Vorrang vor Stahl.
+            if (typ == BauteilTyp.ZIEGELBRENNER && vorhandeneVerarbeitungsStandorte.none { it.typ == typ } &&
+                p.rohstoffe.getOrDefault(Rohstoff.ZIEGEL, 0) < 2 * typ.kosten.getValue(Rohstoff.ZIEGEL) &&
+                minOf(laeufe, s.frei(p.id).rohstoffe.getOrDefault(Rohstoff.LEHM, 0)) >= typ.kosten.getValue(Rohstoff.ZIEGEL) &&
+                ertrag.getOrDefault(Rohstoff.LEHM, 0) > 0) {
+                wert += 4000
+            }
+            if (ausgabe.keys.any { r -> ertrag.getOrDefault(r, 0) < bedarf.getOrDefault(r, 0) }) wert += 2200
+            val nahrungsLuecke = bedarf.getOrDefault(Rohstoff.NAHRUNG, 0) - ertrag.getOrDefault(Rohstoff.NAHRUNG, 0)
+            if (typ == BauteilTyp.VIEHHOF && nahrungsLuecke > 0 && ertrag.getOrDefault(Rohstoff.FLEISCH, 0) == 0) {
+                // Der Viehhof liefert erst im nächsten Zug Fleisch für den Metzger.
+                // Vor dem letzten gedeckten Zug muss die Kette bereits anlaufen.
+                wert += if (p.rohstoffe.getOrDefault(Rohstoff.NAHRUNG, 0) < 2 * nahrungsLuecke) 3600 else 1200
+            }
+            // Einen besonders ergiebigen Standort für die Mine oder den Viehhof freihalten.
+            if (verarbeitet && (geeignet(a.feld, BauteilTyp.KOHLEMINE) ||
+                    geeignet(a.feld, BauteilTyp.VIEHHOF) && ertrag.getOrDefault(Rohstoff.FLEISCH, 0) == 0)) {
+                wert -= faktor * 100
+            }
+        }
         // Neutrale Anlagen können gleichzeitig Konkurrenten versorgen.
         val fremd = s.spieler.filter { it.id != p.id && it.id !in s.ausgeschiedeneSpieler }.sumOf {
             KartenAuswertung.transportWeg(k, a.feld, it.id, s.konflikte)?.anschlussStaerke ?: 0
         }
         wert -= ausgabe.values.sum() * fremd * 60
+        // Bei gleicher Leistung Wald und Lagerstätten für den Abbau freihalten.
+        if (verarbeitet && k.vorkommenAn(a.feld) != null) wert--
+        if (verarbeitet && k.landNachPosition[a.feld] == GelaendeTyp.WALD) {
+            wert -= if (Rohstoff.BRETTER in angeschlosseneVerarbeitung || typ == BauteilTyp.SCHREINER) 2 else 1
+        }
         if (!start && typ != null) {
             val kosten = typ.kosten.entries.sumOf { (r, q) -> gewicht(r) * q }
             if (wert * 3 <= kosten) return null
@@ -328,8 +405,8 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val neu = engine.anwenden(s, a).getOrNull()?.zustand ?: return null
         val versorgungsFolge = !start && !zukunftVersorgt(neu)
         if (versorgungsFolge && (verarbeitet || versorgendeFolgeanlage(neu) == null)) return null
-        val holzSichern = !start && typ==BauteilTyp.FOERSTER &&
-            p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)<=BauteilTyp.FOERSTER.kosten.getValue(Rohstoff.HOLZ)*2 && holzAufbau?.first==a
+        val holzSichern = !start && (typ==BauteilTyp.FOERSTER || typ==BauteilTyp.SCHREINER) &&
+            p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)<=BauteilTyp.FOERSTER.kosten.getValue(Rohstoff.BRETTER)*2 && holzAufbau?.first==a
         return (if (start) 6000 + wert else 600 + wert + if(holzSichern) 3000 else 0) to
             "Angeschlossene ${typ?.name ?: "Abbaueinheit"}: ${if (verarbeitet) "$laeufe bewertbare Verarbeitungsläufe" else "eigener Ertrag ×$faktor"}; Einsatzstoffe und Versorgung berücksichtigt." +
             (if (aufbauSichern) " Nachproduktion knapper Baurohstoffe sichern." else "") +
@@ -341,22 +418,25 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     /** Nur eine weitere Anlage, höchstens zwölf Kandidaten; keine geliehenen Baurohstoffe. */
     private fun versorgendeFolgeanlage(stand: SpielZustand,dauerhafteDeckung: Boolean=false): SpielAktion.AnlageErrichten? {
         val karte = requireNotNull(stand.karte)
-        val bestand = stand.spieler.single { it.id == p.id }.rohstoffe
-        val ertrag = KartenAuswertung.abbauErtrag(karte,p.id,stand.konflikte)
+        val frei = stand.entwurf?.let { stand.frei(p.id) }
+        val bestand = frei?.rohstoffe ?: stand.spieler.single { it.id == p.id }.rohstoffe
+        val ertrag = WirtschaftsAuswertung.versorgungsErtrag(stand, p.id)
         val pflichten=bedarf(karte)
         val fehlend = pflichten.filter { (r,q) ->
             (if(dauerhafteDeckung) 0L else bestand.getOrDefault(r,0).toLong()) + ertrag.getOrDefault(r,0) < q }
         if (fehlend.isEmpty()) return null
+        val bezahlbar = if (frei == null) abbauTypen else abbauTypen.filter { frei.decktBau(it) }
+        if (bezahlbar.isEmpty()) return null
         val kandidaten = k.landNachPosition.keys.filter { it !in karte.belegung.felderNachPosition && staerke(it)>0 }
-            .flatMap { feld -> abbauTypen.filter { typ -> geeignet(feld,typ) && typ.ertrag.keys.any { it in fehlend } }
+            .flatMap { feld -> bezahlbar.filter { typ -> geeignet(feld,typ) && typ.rezept.ertrag.keys.any { it in fehlend } }
                 .map { typ -> SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(typ)) } }
-            .map { a -> a to (a.anlage as FeldAnlage.Wirtschaftsregion).bauteil.ertrag.entries
+            .map { a -> a to (a.anlage as FeldAnlage.Wirtschaftsregion).bauteil.rezept.ertrag.entries
                 .sumOf { (r,q) -> gewicht(r)*q*staerke(a.feld) } }
             .sortedWith(compareByDescending<Pair<SpielAktion.AnlageErrichten,Int>> { it.second }
                 .thenBy { it.first.feld.zeile }.thenBy { it.first.feld.spalte }.thenBy { it.first.feld.haelfte })
             .take(12).map { it.first }
         return kandidaten.firstOrNull { a -> engine.anwenden(stand,a).getOrNull()?.zustand?.let { neu ->
-            (!dauerhafteDeckung || KartenAuswertung.abbauErtrag(neu.karte!!,p.id,neu.konflikte).let { erzeugt ->
+            (!dauerhafteDeckung || WirtschaftsAuswertung.versorgungsErtrag(neu, p.id).let { erzeugt ->
                 pflichten.all { (r,q) -> erzeugt.getOrDefault(r,0)>=q }
             }) && zukunftVersorgt(neu)
         }==true }
@@ -367,7 +447,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     fun hatVersorgungsBauplatz(): Boolean {
         if(start || p.id in s.ausgeschiedeneSpieler) return false
         val typen=BauteilTyp.entries.filter { it.art==BauteilArt.WIRTSCHAFTSREGION &&
-            it.ertrag.any { (r,q) -> q>0 && ertrag.getOrDefault(r,0)<bedarf.getOrDefault(r,0) } }
+            it.rezept.ertrag.any { (r,q) -> q>0 && ertrag.getOrDefault(r,0)<bedarf.getOrDefault(r,0) } }
         return typen.isNotEmpty() && einsatzFelder.any { feld ->
             staerke(feld)>0 && typen.any { geeignet(feld,it) }
         }
@@ -392,28 +472,28 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
 
     fun holzAufbauReserve(): Map<Rohstoff,Int> = holzAufbau?.second ?: begonnenerVersorgungsAufbau()
 
-    /** Nach dem Förster die noch nötigen Versorgungsschritte samt Brennerbedarf weiter schützen. */
+    /** Nach Beginn der Bretterproduktion die noch nötigen Versorgungsschritte samt Brennerbedarf weiter schützen. */
     private fun begonnenerVersorgungsAufbau(): Map<Rohstoff,Int> {
-        if(start || p.id in s.ausgeschiedeneSpieler || ertrag.getOrDefault(Rohstoff.HOLZ,0)<=0 ||
+        if(start || p.id in s.ausgeschiedeneSpieler || nachschub(Rohstoff.BRETTER)<=0 && produktVorratAusEinsaetzen.getOrDefault(Rohstoff.BRETTER,0)<=0 ||
             bedarf.all { (r,q) -> ertrag.getOrDefault(r,0)>=q } ||
             vorhandeneVerarbeitungsStandorte.any { it.typ==BauteilTyp.ZIEGELBRENNER }) return emptyMap()
         val epi=eigenerEpizugFuerAufbau() ?: return emptyMap()
         var versuche=0
         fun suche(stand: SpielZustand,rest: Int,warten: Boolean): Map<Rohstoff,Int>? {
             val karte=stand.karte!!
-            val erzeugt=KartenAuswertung.abbauErtrag(karte,p.id,stand.konflikte)
+            val erzeugt=WirtschaftsAuswertung.versorgungsErtrag(stand, p.id)
             val fehlt=bedarf.filter { (r,q) -> erzeugt.getOrDefault(r,0)<q }
             if(fehlt.isEmpty()) {
                 if(!zukunftVersorgt(stand)) return null
                 val bestand=stand.spieler.single { it.id==p.id }.rohstoffe
-                val verbraucht=listOf(Rohstoff.HOLZ,Rohstoff.ZIEGEL).associateWith { r ->
+                val verbraucht=listOf(Rohstoff.BRETTER,Rohstoff.ZIEGEL).associateWith { r ->
                     (p.rohstoffe.getOrDefault(r,0)-bestand.getOrDefault(r,0)).coerceAtLeast(0) }
                 return ziegelAnlaufReserve(stand,verbraucht)
             }
             if(rest==0 || versuche>=144) return null
             val kandidaten=karte.landNachPosition.keys.asSequence()
                 .filter { it !in karte.belegung.felderNachPosition && staerke(it)>0 }
-                .flatMap { feld -> abbauTypen.asSequence().filter { typ -> geeignet(feld,typ) && typ.ertrag.keys.any { it in fehlt } }
+                .flatMap { feld -> abbauTypen.asSequence().filter { typ -> geeignet(feld,typ) && typ.rezept.ertrag.keys.any { it in fehlt } }
                     .map { SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(it)) } }.take(12)
             for(a in kandidaten) {
                 if(versuche++>=144) break
@@ -428,30 +508,39 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         return suche(epi,2,true).orEmpty()
     }
 
-    /** Förster plus Versorgung; ein fehlender dritter Bau muss nach echtem Prozug bezahlbar sein. */
+    /** Die fehlende Stufe der Holzkette und die Versorgung mit realen Produktionsläufen prüfen. */
     private fun holzAufbauPlan(): Pair<SpielAktion.AnlageErrichten,Map<Rohstoff,Int>>? {
-        if(start || p.id in s.ausgeschiedeneSpieler || ertrag.getOrDefault(Rohstoff.HOLZ,0)>0 ||
+        if(start || p.id in s.ausgeschiedeneSpieler ||
             bedarf.none { (r,q) -> ertrag.getOrDefault(r,0)<q } ||
             BauteilTyp.FOERSTER.kosten.any { (r,q) -> p.rohstoffe.getOrDefault(r,0)<q }) return null
+        val foerderung = ertrag.getOrDefault(Rohstoff.STAMM, 0) > 0
+        val werkstatt = Rohstoff.BRETTER in angeschlosseneVerarbeitung
+        val ersterTyp = when {
+            werkstatt && !foerderung -> BauteilTyp.FOERSTER
+            !werkstatt && (foerderung || p.rohstoffe.getOrDefault(Rohstoff.STAMM, 0) > 0) -> BauteilTyp.SCHREINER
+            else -> return null
+        }
         val epi=eigenerEpizugFuerAufbau() ?: return null
         val frei=k.landNachPosition.keys.filter { it !in k.belegung.felderNachPosition && staerke(it)>0 }
-        val foerster=frei.filter { geeignet(it,BauteilTyp.FOERSTER) }.take(12)
-        for(feld in foerster) {
-            val erste=SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER))
+        val plaetze = frei.filter { geeignet(it, ersterTyp) }.sortedBy {
+            k.landNachPosition[it] == GelaendeTyp.WALD || k.vorkommenAn(it) != null
+        }
+        for(feld in plaetze.take(12)) {
+            val erste=SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(ersterTyp))
             val neu=engine.anwenden(epi,erste).getOrNull()?.zustand ?: continue
             for(ziel in frei.filter { it!=feld }.take(12)) for(typ in abbauTypen) {
-                if(!geeignet(ziel,typ) || typ.ertrag.none { (r,_) -> ertrag.getOrDefault(r,0)<bedarf.getOrDefault(r,0) }) continue
+                if(!geeignet(ziel,typ) || typ.rezept.ertrag.none { (r,_) -> ertrag.getOrDefault(r,0)<bedarf.getOrDefault(r,0) }) continue
                 val zweite=SpielAktion.AnlageErrichten(p.id,ziel,FeldAnlage.Wirtschaftsregion(typ))
                 val ende=engine.anwenden(neu,zweite).getOrNull()?.zustand ?: continue
                 if(!zukunftVersorgt(ende)) continue
-                val kosten=listOf(BauteilTyp.FOERSTER,typ).flatMap { it.kosten.entries }
+                val kosten=listOf(ersterTyp,typ).flatMap { it.kosten.entries }
                     .groupBy({it.key},{it.value}).mapValues { it.value.sum() }
-                val erzeugt=KartenAuswertung.abbauErtrag(ende.karte!!,p.id,ende.konflikte)
+                val erzeugt=WirtschaftsAuswertung.versorgungsErtrag(ende, p.id)
                 if(bedarf.all { (r,q) -> erzeugt.getOrDefault(r,0)>=q }) return erste to ziegelAnlaufReserve(ende,kosten)
                 val folge=eigenerEpizugFuerAufbau(ende,naechster=true) ?: continue
                 val dritte=versorgendeFolgeanlage(folge) ?: continue
                 val fertig=engine.anwenden(folge,dritte).getOrNull()?.zustand ?: continue
-                val ertragDanach=KartenAuswertung.abbauErtrag(fertig.karte!!,p.id,fertig.konflikte)
+                val ertragDanach=WirtschaftsAuswertung.versorgungsErtrag(fertig, p.id)
                 if(bedarf.any { (r,q) -> ertragDanach.getOrDefault(r,0)<q }) continue
                 val zusatz=(dritte.anlage as FeldAnlage.Wirtschaftsregion).bauteil.kosten
                 val vorher=ende.spieler.single { it.id==p.id }.rohstoffe
@@ -488,24 +577,25 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             minOf(p.rohstoffe.getOrDefault(r,0),typ.verbrauch.getOrDefault(r,0)*laeufe)) }
     }
 
-    /** Holz aus einem vollstaendig abgewickelten naechsten eigenen Prozug, ohne weitere Kaeufe. */
+    /** Bretter aus einem vollstaendig abgewickelten naechsten eigenen Prozug, ohne weitere Kaeufe. */
     fun sichererHolzNachschub(): Int {
-        if(start || s.aktiverSpieler!=p.id || s.zugStatus?.phase!=ZugPhase.Epizug || ertrag.getOrDefault(Rohstoff.HOLZ,0)==0) return 0
-        val folge=eigenerEpizugFuerAufbau(s,naechster=true) ?: return 0
-        return (folge.spieler.single { it.id==p.id }.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)-p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)).coerceAtLeast(0)
+        if(start || s.aktiverSpieler!=p.id || s.zugStatus?.phase==ZugPhase.Prozug || nachschub(Rohstoff.BRETTER)==0) return 0
+        val folge=eigenerEpizugFuerAufbau(s,naechster=true,nurNeueStaemme=true) ?: return 0
+        return (folge.spieler.single { it.id==p.id }.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)-p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)).coerceAtLeast(0)
     }
 
     /** Nur Vorschau: vor fremden Zügen den eigenen Prozug mit echten Vorräten abwickeln. */
-    private fun eigenerEpizugFuerAufbau(stand: SpielZustand=s,naechster: Boolean=false,spielerId: SpielerId=p.id): SpielZustand? {
+    private fun eigenerEpizugFuerAufbau(stand: SpielZustand=s,naechster: Boolean=false,spielerId: SpielerId=p.id,
+        nurNeueStaemme: Boolean=false): SpielZustand? {
         val zug=stand.zugStatus ?: return null
         if(stand.aktiverSpieler==spielerId && !naechster) return when(zug.phase) {
-            ZugPhase.Epizug -> stand
+            ZugPhase.Zug, ZugPhase.Epizug -> stand
             ZugPhase.Prozug -> engine.anwenden(stand,SpielAktion.ProzugAbschliessen(zug.zugId)).getOrNull()?.zustand
         }
         if(zug.zugId==Long.MAX_VALUE || stand.rundenzähler==Int.MAX_VALUE) return null
         val runde=if(stand.spieler.indexOfFirst { it.id==spielerId }>stand.spieler.indexOfFirst { it.id==stand.aktiverSpieler }) stand.rundenzähler else stand.rundenzähler+1
         val id=zug.zugId+1
-        val probe=stand.copy(aktiverSpieler=spielerId,rundenzähler=runde,zugStatus=ZugStatus(id,spielerId,ZugPhase.Prozug))
+        val probe=stand.copy(aktiverSpieler=spielerId,rundenzähler=runde,zugHandel=emptyMap(),zugStatus=ZugStatus(id,spielerId,ZugPhase.Prozug))
         val begonnen=engine.anwenden(probe,SpielAktion.ProzugBeginnen(id)).getOrNull()?.zustand ?: return null
         val offen=ArrayDeque<SpielZustand>(); offen.add(begonnen)
         val besucht=mutableSetOf(begonnen.zugStatus!!.prozug.versorgteStandorte)
@@ -517,6 +607,8 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             if(rest.isEmpty()) {
                 for(pflicht in prozug.verbindlichkeiten.filter { it.id !in prozug.beglicheneVerbindlichkeiten })
                     stand=engine.anwenden(stand,SpielAktion.VerbindlichkeitBegleichen(id,pflicht.id)).getOrNull()?.zustand ?: return null
+                val limit = if (nurNeueStaemme) prozug.abbauErtraege.getOrDefault(Rohstoff.STAMM, 0) else Int.MAX_VALUE
+                stand = engine.bretterVorschau(stand, limit)
                 return engine.anwenden(stand,SpielAktion.ProzugAbschliessen(id)).getOrNull()?.zustand
             }
             for(pflicht in rest) {
@@ -535,8 +627,8 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             // Vor fremden Handelsantworten den eigenen bevorstehenden Prozug
             // wirklich abwickeln. Nur schon finanzierbare Zweibaufolgen schützen.
             if(p.rohstoffe.getOrDefault(Rohstoff.ZIEGEL,0)<BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.ZIEGEL)*2 ||
-                p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0).toLong()+ertrag.getOrDefault(Rohstoff.HOLZ,0)<
-                    BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.HOLZ)*2L) return emptyMap()
+                p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0).toLong()+nachschub(Rohstoff.BRETTER)<
+                    BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.BRETTER)*2L) return emptyMap()
             val epi=eigenerEpizugFuerAufbau() ?: return emptyMap()
             val nachher=epi.spieler.single { it.id==p.id }
             val kosten=BotBauPlaner(epi,nachher).versorgungsBauReserve()
@@ -547,20 +639,20 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             val epizug = engine.anwenden(s,SpielAktion.ProzugAbschliessen(zug.zugId)).getOrNull()?.zustand ?: return emptyMap()
             return BotBauPlaner(epizug,epizug.spieler.single { it.id == p.id }).versorgungsBauReserve()
         }
-        if (zug.phase != ZugPhase.Epizug) return emptyMap()
+        if (zug.phase == ZugPhase.Prozug) return emptyMap()
         val naechsterZugVersorgt=zukunftVersorgt(s)
         // Ein vorhandener Verwaltungszyklus ist noch keine eigene Versorgung.
         // Auch dann ein voll bezahlbares Paar schuetzen, das den gesamten
         // Verwaltungsabbau deckt; ohne diesen Nachweis bleibt nur die Einzelreserve.
-        if(naechsterZugVersorgt && (p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0)<BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.HOLZ)*2 ||
+        if(naechsterZugVersorgt && (p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0)<BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.BRETTER)*2 ||
             p.rohstoffe.getOrDefault(Rohstoff.ZIEGEL,0)<BauteilTyp.VIEHHOF.kosten.getValue(Rohstoff.ZIEGEL)*2)) return emptyMap()
         val fehlend = bedarf.filter { (r,q) ->
             (if(naechsterZugVersorgt) 0L else p.rohstoffe.getOrDefault(r,0).toLong()) + ertrag.getOrDefault(r,0) < q }
         val kandidaten = k.landNachPosition.keys.filter { staerke(it)>0 }
-            .flatMap { feld -> abbauTypen.filter { typ -> geeignet(feld,typ) && typ.ertrag.keys.any { it in fehlend } }
+            .flatMap { feld -> abbauTypen.filter { typ -> geeignet(feld,typ) && typ.rezept.ertrag.keys.any { it in fehlend } }
                 .map { typ -> SpielAktion.AnlageErrichten(p.id,feld,FeldAnlage.Wirtschaftsregion(typ)) } }
             .sortedWith(compareByDescending<SpielAktion.AnlageErrichten> { a ->
-                (a.anlage as FeldAnlage.Wirtschaftsregion).bauteil.ertrag.entries.sumOf { (r,q) -> gewicht(r)*q*staerke(a.feld) }
+                (a.anlage as FeldAnlage.Wirtschaftsregion).bauteil.rezept.ertrag.entries.sumOf { (r,q) -> gewicht(r)*q*staerke(a.feld) }
             }.thenBy { it.feld.zeile }.thenBy { it.feld.spalte }.thenBy { it.feld.haelfte }).take(12)
         for (erste in kandidaten) {
             val neu = engine.anwenden(s,erste).getOrNull()?.zustand ?: continue
@@ -573,7 +665,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
     }
 
     private fun netzNutzen(nk: Spielkarte): Int {
-        val neuerErtrag = KartenAuswertung.abbauErtrag(nk, p.id, s.konflikte)
+        val neuerErtrag = WirtschaftsAuswertung.versorgungsErtrag(s.copy(karte = nk), p.id)
         val neuerBedarf = bedarf(nk)
         return Rohstoff.entries.sumOf { r -> gewicht(r) * (
             neuerErtrag.getOrDefault(r, 0) - ertrag.getOrDefault(r, 0) -
@@ -587,14 +679,19 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         var strahl = listOf(neu)
         repeat(3) {
             val kandidaten = strahl.flatMap { stand ->
+                // Ein Zugentwurf erlaubt vorübergehend negative Bestände. Solche
+                // Folgeanlagen sind kein finanzierter Ertrag eines neuen Bahnhofs.
+                val frei = stand.entwurf?.let { stand.frei(p.id) }
+                val bezahlbar = if (frei == null) abbauTypen else abbauTypen.filter { frei.decktBau(it) }
+                if (bezahlbar.isEmpty()) return@flatMap emptyList()
                 val nk = requireNotNull(stand.karte)
                 val felder = nk.baufelder(p.id, stand.konflikte)
                 felder.filter { feld -> feld !in nk.belegung.felderNachPosition &&
                     (KartenAuswertung.transportWeg(nk, feld, p.id, stand.konflikte)?.anschlussStaerke ?: 0) > staerke(feld)
-                }.flatMap { feld -> abbauTypen.filter { typ -> geeignet(feld, typ) && typ.ertrag.keys.any { gewicht(it) > 0 } }
+                }.flatMap { feld -> bezahlbar.filter { typ -> geeignet(feld, typ) && typ.rezept.ertrag.keys.any { gewicht(it) > 0 } }
                     .map { typ -> SpielAktion.AnlageErrichten(p.id, feld, FeldAnlage.Wirtschaftsregion(typ)) } }
                     .sortedWith(compareByDescending<SpielAktion.AnlageErrichten> {
-                        (it.anlage as FeldAnlage.Wirtschaftsregion).bauteil.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q }
+                        (it.anlage as FeldAnlage.Wirtschaftsregion).bauteil.rezept.ertrag.entries.sumOf { (r, q) -> gewicht(r) * q }
                     }.thenBy { it.feld.zeile }.thenBy { it.feld.spalte }.thenBy { it.feld.haelfte })
                     .take(12).mapNotNull { engine.anwenden(stand, it).getOrNull()?.zustand }
             }.filter { zukunftVersorgt(it) }.sortedByDescending { netzNutzen(requireNotNull(it.karte)) }.take(4)
@@ -602,6 +699,21 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             strahl = kandidaten
         }
         return best
+    }
+
+    private fun FreierBestand.decktBau(typ: BauteilTyp) =
+        typ.kosten.all { (r, q) -> rohstoffe.getOrDefault(r, 0) >= q }
+
+    /** Ein Ausbau darf die knappen Vorräte des Hauptbahnhofs nicht verplanen. */
+    private fun ausbauTragbar(neu: SpielZustand): Boolean {
+        if (start || !s.einzelzug) return true
+        val frei = neu.frei(p.id).rohstoffe
+        if (frei.values.any { it < 0 }) return false
+        val produktion = WirtschaftsAuswertung.versorgungsErtrag(neu, p.id)
+        return bedarf(requireNotNull(neu.karte)).all { (r, q) ->
+            val luecke = q - produktion.getOrDefault(r, 0)
+            luecke <= 0 || !versorgungFehlt && frei.getOrDefault(r, 0) >= 3 * luecke
+        }
     }
 
     private fun zukunftVersorgt(neu: SpielZustand): Boolean {
@@ -612,12 +724,16 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
                 standort.besitzer == p.id && standort.zustand == BauwerkZustand.BELAGERT &&
                     k.belegung.eckenNachPosition[standort.position]?.zustand != BauwerkZustand.BELAGERT
             }) return false
-        val np = neu.spieler.single { it.id == p.id }
         val pflichten = bedarf(nk)
-        if (pflichten.all { (r,q) -> np.rohstoffe.getOrDefault(r,0) >= q }) return true
+        val vorrat = if (neu.einzelzug) neu.frei(p.id).rohstoffe else neu.spieler.single { it.id == p.id }.rohstoffe
+        if (pflichten.all { (r, q) -> vorrat.getOrDefault(r, 0) >= q }) return true
+        if (neu.einzelzug && !start) {
+            val produktion = WirtschaftsAuswertung.versorgungsErtrag(neu, p.id)
+            return pflichten.all { (r, q) -> vorrat.getOrDefault(r, 0).toLong() + produktion.getOrDefault(r, 0) >= q }
+        }
         if (start) {
-            val produktion = KartenAuswertung.abbauErtrag(nk,p.id,neu.konflikte)
-            return pflichten.all { (r,q) -> np.rohstoffe.getOrDefault(r,0) >= q || produktion.getOrDefault(r,0) >= q }
+            val produktion = WirtschaftsAuswertung.versorgungsErtrag(neu, p.id)
+            return pflichten.all { (r,q) -> vorrat.getOrDefault(r,0) >= q || produktion.getOrDefault(r,0) >= q }
         }
         // Eigenversorgung wird beim Beginn verrechnet; Überschüsse werden erst
         // nach Versorgung des zuständigen Standorts ausgezahlt. Eine globale
@@ -650,13 +766,10 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
      * Null-/Eins-Suche zählt gemeinsame intakte Gleise kostenlos mit. */
     private fun bestehendenStandortAnschliessen(schienen: List<SpielAktion.SchieneBauen>): Pair<SpielAktion,Pair<Int,String>>? {
         val hbf=k.belegung.ecken.firstOrNull { it.besitzer==p.id && it.typ==EckGebaeudeTyp.HAUPTBAHNHOF && it.zustand==BauwerkZustand.INTAKT } ?: return null
-        val budget=minOf(6,p.rohstoffe.getOrDefault(Rohstoff.HOLZ,0),p.rohstoffe.getOrDefault(Rohstoff.STAHL,0))
+        val budget=minOf(6,p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0),p.rohstoffe.getOrDefault(Rohstoff.STAHL,0))
         if(budget==0) return null
         val bestand=k.belegung.kanten.filter { it.zustand==BauwerkZustand.INTAKT }.map { it.position }.toSet()
-        val land=k.landNachPosition.keys
-        val graph=land.flatMap { it.kanten() }.distinct().filter { e ->
-            angrenzendeFelder(e).all { it in land } && !k.istSpezialfeldInnenkante(e)
-        }.sortedWith(compareBy({it.anfang},{it.ende})).flatMap { listOf(it.anfang to it,it.ende to it) }.groupBy({it.first},{it.second})
+        val graph=k.moeglicheSchienenkanten().sortedWith(compareBy({it.anfang},{it.ende})).flatMap { listOf(it.anfang to it,it.ende to it) }.groupBy({it.first},{it.second})
         val offen=ArrayDeque<Route>(); offen.add(Route(hbf.position,emptyList()))
         val wege=mutableMapOf(hbf.position to emptyList<KartenKante>())
         while(offen.isNotEmpty()) {
@@ -664,6 +777,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             if(wege.getValue(route.ziel).size!=route.kanten.size) continue
             for(kante in graph[route.ziel].orEmpty()) {
                 val ziel=if(kante.anfang==route.ziel) kante.ende else kante.anfang
+                if (kante !in bestand && !k.kuestenfolgeErlaubt(kante, route.kanten)) continue
                 val neu=if(kante in bestand) route.kanten else route.kanten+kante
                 if(neu.size>budget || neu.size>=(wege[ziel]?.size ?: Int.MAX_VALUE)) continue
                 wege[ziel]=neu
@@ -688,7 +802,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
 
     private data class Route(val ziel: KartenEcke, val kanten: List<KartenKante>)
 
-    /** Kürzeste Landverbindungen, anschließend vollständige Engine-Prüfung der besten Ziele.
+    /** Kürzeste Schienenverbindungen, anschließend vollständige Engine-Prüfung der besten Ziele.
      * Begrenzung: sechs neue Schienen und zwölf Zielkandidaten pro Entscheidung. */
     fun schienenProjekt(aktionen: List<SpielAktion>): Pair<SpielAktion, Pair<Int, String>>? {
         val schienen = aktionen.filterIsInstance<SpielAktion.SchieneBauen>()
@@ -702,18 +816,16 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             if (direkt != null) return direkt.first to (800 + direkt.second to "Schienenlücke schließt einen tatsächlich ertragreichen Standort an.")
         }
         if (!start) bestehendenStandortAnschliessen(schienen)?.let { return it }
+        if (!start && s.einzelzug && (versorgungFehlt || !s.frei(p.id).decktBau(BauteilTyp.BAHNHOF))) return null
         val hbf = k.belegung.ecken.firstOrNull { it.besitzer == p.id && it.typ == EckGebaeudeTyp.HAUPTBAHNHOF } ?: return null
         val stationTyp = if (start) listOf(BauteilTyp.BAHNHOF, BauteilTyp.HAFEN).firstOrNull { rest.getOrDefault(it, 0) > 0 }
             else BauteilTyp.BAHNHOF
         val budget = if (start) minOf(6, rest.getOrDefault(BauteilTyp.EISENBAHNLINIE, 0))
-            else minOf(6, p.rohstoffe.getOrDefault(Rohstoff.HOLZ, 0) - 2,
+            else minOf(6, p.rohstoffe.getOrDefault(Rohstoff.BRETTER, 0) - 2,
                 p.rohstoffe.getOrDefault(Rohstoff.STAHL, 0) - 1).coerceAtLeast(0)
         if (budget == 0) return null
         val bestand = k.belegung.kanten.filter { it.zustand == BauwerkZustand.INTAKT }.map { it.position }.toSet()
-        val land = k.landNachPosition.keys
-        val alle = land.flatMap { it.kanten() }.distinct().filter { edge ->
-            angrenzendeFelder(edge).all { it in land } && !k.istSpezialfeldInnenkante(edge)
-        }
+        val alle = k.moeglicheSchienenkanten()
         val graph = alle.flatMap { listOf(it.anfang to it, it.ende to it) }.groupBy({ it.first }, { it.second })
         val quellen = mutableSetOf(hbf.position)
         val q = ArrayDeque<KartenEcke>(); q.add(hbf.position)
@@ -731,7 +843,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             val route = offen.removeFirst()
             if (route.kanten.size >= budget) continue
             for (kante in graph[route.ziel].orEmpty().sortedWith(compareBy({ it.anfang }, { it.ende }))) {
-                if (kante in bestand) continue
+                if (kante in bestand || !k.kuestenfolgeErlaubt(kante, route.kanten)) continue
                 val n = if (kante.anfang == route.ziel) kante.ende else kante.anfang
                 if (!besucht.add(n)) continue
                 val neu = Route(n, route.kanten + kante)
@@ -744,7 +856,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             val gebiet = KartenAuswertung.felderImEinzugsgebiet(k, route.ziel, k.radiusFuer(EckGebaeudeTyp.BAHNHOF))
             val vorhandene = gebiet.filter { staerke(it) == 0 }.sumOf { feld ->
                 val typ = (k.belegung.felderNachPosition[feld]?.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
-                typ?.ertrag?.entries?.sumOf { (r, n) -> gewicht(r) * n } ?: 0
+                typ?.rezept?.ertrag?.entries?.sumOf { (r, n) -> gewicht(r) * n } ?: 0
             }
             route to (vorhandene * 3 + potential(gebiet.filterTo(mutableSetOf()) { staerke(it) == 0 }, nurStart = start) - route.kanten.size * 100)
         }.sortedWith(compareByDescending<Pair<Route, Int>> { it.second }.thenBy { it.first.ziel }).take(12)
@@ -762,6 +874,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
                 val bau = SpielAktion.EckGebaeudeBauen(p.id, route.ziel,
                     if (stationTyp == BauteilTyp.HAFEN) EckGebaeudeTyp.HAFEN else EckGebaeudeTyp.BAHNHOF)
                 val gebaut = engine.anwenden(probe, bau).getOrNull()?.zustand ?: continue
+                if (!ausbauTragbar(gebaut)) continue
                 if (start) return erste to (4500 - route.kanten.size * 50 to
                     "Startnetz: ${route.kanten.size} Schienen bis zum erreichbaren ${bau.typ} bei ${route.ziel}.")
                 // Ein neuer Standort allein reicht nicht: das ganze Projekt muss sich tragen.

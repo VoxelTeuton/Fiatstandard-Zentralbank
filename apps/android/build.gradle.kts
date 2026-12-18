@@ -10,6 +10,7 @@ android {
     if (providers.gradleProperty("geraetetest").orNull == "true") {
         sourceSets.getByName("debug").res.srcDir("src/geraetetest/res")
     }
+    sourceSets.getByName("test").kotlin.srcDir(rootProject.file("testdaten/kotlin"))
     sourceSets.getByName("androidTest").kotlin.srcDir(rootProject.file("testdaten/kotlin"))
     namespace = "de.teutonstudio.zentralbank"
     compileSdk {
@@ -73,12 +74,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.sceneview)
     implementation(libs.filament.android)
-    constraints {
-        // SceneView bringt diese JNI-Bibliotheken transitiv mit. Alle müssen zur
-        // Filament-Patchversion mit dem DisplayHelper-Lebenszyklusfix passen.
-        implementation("com.google.android.filament:gltfio-android:${libs.versions.filament.get()}")
-        implementation("com.google.android.filament:filament-utils-android:${libs.versions.filament.get()}")
-    }
+    implementation(libs.filament.gltfio)
+    implementation(libs.filament.utils)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.activity.compose)
@@ -133,4 +130,13 @@ val spielbrettAssets = tasks.register<SpielbrettAssetsTask>("spielbrettAssets") 
 androidComponents.onVariants { variant ->
     checkNotNull(variant.sources.assets) { "Android-Assets fehlen für ${variant.name}" }
         .addGeneratedSourceDirectory(spielbrettAssets) { it.ausgabe }
+}
+
+// Offline-Export für Blender. Der Test-Classpath enthält den Gleisbau des Spiels.
+tasks.register<JavaExec>("kuestenlandSzene") {
+    classpath = tasks.named<Test>("testDebugUnitTest").get().classpath
+    mainClass.set("de.teutonstudio.zentralbank.spielbrett.KuestenlandKt")
+    val szene = layout.buildDirectory.file("kuestenland.json").get().asFile
+    outputs.file(szene)
+    args(szene)
 }

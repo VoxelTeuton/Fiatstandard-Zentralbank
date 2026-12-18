@@ -1,14 +1,17 @@
 package de.teutonstudio.zentralbank.protokoll
 
+import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.SpielBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
+import de.teutonstudio.zentralbank.fachlogik.modell.Rundenwerte
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val API_VERSION = 4
+const val API_VERSION = 5
 
 @Serializable
 data class LobbyKonfigurationDto(
@@ -30,8 +33,11 @@ data class LobbyKonfigurationDto(
         "HAUPTBAHNHOF" to 1,
         "EISENBAHNLINIE" to 9,
     ),
-    val freieStartWirtschaftseinheiten: Int = 3,
+    val freieStartWirtschaftseinheiten: Int = de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN,
     val seed: Long? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val inflationsRunden: Int = 5,
 )
 
 @Serializable
@@ -155,6 +161,20 @@ data class SpielBeobachtungAntwortDto(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val rohstoffPlan: de.teutonstudio.zentralbank.fachlogik.planung.PhasenRohstoffBestand? = null,
+    // Nur auf ausdrückliche Anfrage, damit ältere Clients mit strengem JSON-Decoder funktionieren.
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val planVerlauf: de.teutonstudio.zentralbank.fachlogik.planung.PlanVerlauf? = null,
+    // Preise bei Rundenbeginn. Die Preisstände einzelner Züge reichen für die Inflationsreihen nicht aus.
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val rundenwerte: List<Rundenwerte>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kapitalverlauf: List<de.teutonstudio.zentralbank.fachlogik.auswertung.Kapitalreihe>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gegenzeichnungen: List<de.teutonstudio.zentralbank.fachlogik.planung.Rueckabwicklungsvertrag> = emptyList(),
 )
 
 @Serializable
@@ -168,6 +188,7 @@ data class PlanAendernAnfrageDto(
     val eintragId: String? = null,
     val ersatz: SpielAktionDto? = null,
     val legacyPreis: de.teutonstudio.zentralbank.fachlogik.modell.Geld? = null,
+    val bereich: de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag? = null,
 )
 
 @Serializable
@@ -237,6 +258,14 @@ data class ErlaubteAktionenDto(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val bewegungsStapel: List<BewegungsStapelDto>? = null,
+    /** Konkrete Ziele für die einmalig angefragte Auswahl, ohne die IDs je Ziel zu wiederholen. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val erreichbareKanten: List<KartenKante>? = null,
+    /** Nur bei expliziter Vorschau für ein einzelnes Ziel. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bewegungskosten: BewegungsKosten? = null,
 )
 
 @Serializable

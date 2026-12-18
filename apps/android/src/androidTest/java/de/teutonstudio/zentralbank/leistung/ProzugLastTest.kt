@@ -21,7 +21,7 @@ class ProzugLastTest {
     fun vieleFaelligeZahlungenErlaubenVariantenwahlUndRettungsaktionen() {
         val gut = ProzugVariantenAnzeige("Alles versorgen", listOf(SpielAktion.ProzugVariantenSchritt.Versorgen(KartenEcke(0, 0))),
             "10 ℳ", "20 ℳ", "0 ℳ", "Bestand", 1, 1, emptyMap(), "1000 Zahlungen", true)
-        val knapp = gut.copy(titel = "Sparen", schritte = emptyList(), fehlendeRohstoffe = mapOf(Rohstoff.HOLZ to 2), ausfuehrbar = false)
+        val knapp = gut.copy(titel = "Sparen", schritte = emptyList(), fehlendeRohstoffe = mapOf(Rohstoff.BRETTER to 2), ausfuehrbar = false)
         val zustand = ProzugAnzeigeZustand("Spieler 0", 1_000, 1, "100000 ℳ", "Voller Bestand", "Bereit",
             List(500) { "Abbauertrag $it" }, emptyList(), emptyList(),
             List(1_000) { VerbindlichkeitAnzeige(VerbindlichkeitId(AnleiheId("A$it"), 1, VerbindlichkeitArt.UNVERMOEGEN), "Zahlung $it", false, true) },
@@ -43,8 +43,8 @@ class ProzugLastTest {
         compose.onNodeWithText("Zahlung 999").performScrollTo().assertIsDisplayed()
         liste.performScrollToIndex(zustand.abbauErtraege.size + 3)
         compose.onNodeWithText("○ Sparen").performClick()
-        compose.onNodeWithText("2 holz kaufen").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(Rohstoff.HOLZ to 2, kauf) }
+        compose.onNodeWithText("2 bretter kaufen").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Rohstoff.BRETTER to 2, kauf) }
         liste.performScrollToNode(hasText("Auswahl in Planung übernehmen"))
         compose.onNodeWithText("Auswahl in Planung übernehmen").assertIsNotEnabled()
         compose.onNodeWithText("Rohstoff / Anleihe handeln").performScrollTo().performClick()

@@ -143,7 +143,7 @@ class SpielbrettRevisionLastTest {
             warte { komponiert.get() == letzteRevision + 1 && sichtbar("Revision ${letzteRevision + 1}") && !sichtbar("Revision $letzteRevision") }
             assertTrue(sichtbar(letztes.typ.name))
             assertFalse("Metadatenänderungen dürfen nicht zum Anfang springen", sichtbar(ziel.typ.name))
-            // Nacht zuerst, Verwaltungs-Halo erst in einer späteren Modellrevision.
+            // Nacht zuerst, Fensterlicht erst in einer späteren Modellrevision.
             scenario.onActivity { himmel = HimmelsDarstellung.fuerNachtFortschritt(.5f); angefordert = letzteRevision + 2 }
             warte { komponiert.get() == letzteRevision + 2 }
             scenario.onActivity {

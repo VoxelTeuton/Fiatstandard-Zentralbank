@@ -3,7 +3,7 @@ package de.teutonstudio.zentralbank.datenbank
 
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.DIESEL
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.EISEN
-import de.teutonstudio.zentralbank.datenbank.Rohstoffe.HOLZ
+import de.teutonstudio.zentralbank.datenbank.Rohstoffe.BRETTER
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.KOHLE
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.LEHM
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.NAHRUNG
@@ -58,7 +58,8 @@ fun Map<Int, Anleihenhandel>.gläubiger(runde: Int): JuristischePerson? {
 
 fun <K,V,T> Map<out Pair<K, V>,T>.forEachTriple(action: (Triple<K,V,T>) -> Unit) = this.forEach { (pair, t) -> action((pair.first to pair.second to t).toTriple()) }
 
-fun String.zuBauteil(): Bauteil? = Bauteil.entries.firstOrNull { it.str == this }
+fun String.zuBauteil(): Bauteil? = if (equals("feld", ignoreCase = true)) Wirtschaftsregionen.ACKERBAU
+    else Bauteil.entries.firstOrNull { it.str == this }
 fun Bauteil.Companion.fromString(str: String): Bauteil? = str.zuBauteil()
 fun Bauteil.zuPreis(marktpreis: EnumMap<Rohstoffe, Zahlungsmittel>) = kosten * marktpreis
 fun Int.zuZinssatz(): String = "$this %"
@@ -73,24 +74,36 @@ fun Rohstoffe.Companion.anzahl(
     nahrung: Int = 0,
     lehm: Int = 0,
     ziegel: Int = 0,
-    holz: Int = 0,
+    bretter: Int = 0,
     rohöl: Int = 0,
     schweröl: Int = 0,
     diesel: Int = 0,
     kohle: Int = 0,
     stahl: Int = 0,
     eisen: Int = 0,
+    fleisch: Int = 0,
+    wolle: Int = 0,
+    fisch: Int = 0,
+    getreide: Int = 0,
+    mehl: Int = 0,
+    stamm: Int = 0,
 ): EnumMap<Rohstoffe,Int> = EnumMap<Rohstoffe, Int>(Rohstoffe::class.java).apply {
     this[NAHRUNG] = nahrung
     this[LEHM] = lehm
     this[ZIEGEL] = ziegel
-    this[HOLZ] = holz
+    this[BRETTER] = bretter
     this[ROHÖL] = rohöl
     this[SCHWERÖL] = schweröl
     this[DIESEL] = diesel
     this[KOHLE] = kohle
     this[STAHL] = stahl
     this[EISEN] = eisen
+    this[Rohstoffe.FLEISCH] = fleisch
+    this[Rohstoffe.WOLLE] = wolle
+    this[Rohstoffe.FISCH] = fisch
+    this[Rohstoffe.GETREIDE] = getreide
+    this[Rohstoffe.MEHL] = mehl
+    this[Rohstoffe.STAMM] = stamm
 }
 
 sealed interface Bauteil {
@@ -100,27 +113,32 @@ sealed interface Bauteil {
     companion object
 }
 enum class Handelslinie(override val str: String, override val kosten: EnumMap<Rohstoffe,Int>): Bauteil {
-    LAND("eisenbahnlinie",Rohstoffe.anzahl(holz = 1, stahl = 1)),
+    LAND("eisenbahnlinie",Rohstoffe.anzahl(bretter = 1, stahl = 1)),
     SEE("frachtschiff",Rohstoffe.anzahl(stahl = 2)),
 }
 enum class Verwaltungsstandort(override val str: String, override val kosten: EnumMap<Rohstoffe,Int>, val verbrauch: Map<Rohstoffe,Int>): Bauteil {
     HAUPTBAHNHOF("hauptbahnhof", Rohstoffe.anzahl(), Rohstoffe.anzahl(nahrung=3,kohle=3)),
-    BAHNHOF("bahnhof",Rohstoffe.anzahl(holz = 1, ziegel = 2) + Handelslinie.LAND.kosten,Rohstoffe.anzahl(nahrung=1,kohle=1)),
-    GROSSBAHNHOF("großbahnhof",Rohstoffe.anzahl(holz = 2, ziegel = 3) + 2*Handelslinie.LAND.kosten,Rohstoffe.anzahl(nahrung=2,kohle=2)),
-    HAFEN("hafen",Rohstoffe.anzahl(holz = 1, ziegel = 2) + Handelslinie.SEE.kosten,Rohstoffe.anzahl(nahrung=1,schweröl=1)),
-    GROSSHAFEN("großhafen",Rohstoffe.anzahl(holz = 2, ziegel = 3) + 2*Handelslinie.SEE.kosten,Rohstoffe.anzahl(nahrung=2,schweröl=2)),
+    BAHNHOF("bahnhof",Rohstoffe.anzahl(bretter = 1, ziegel = 2) + Handelslinie.LAND.kosten,Rohstoffe.anzahl(nahrung=1,kohle=1)),
+    GROSSBAHNHOF("großbahnhof",Rohstoffe.anzahl(bretter = 2, ziegel = 3) + 2*Handelslinie.LAND.kosten,Rohstoffe.anzahl(nahrung=2,kohle=2)),
+    HAFEN("hafen",Rohstoffe.anzahl(bretter = 1, ziegel = 2) + Handelslinie.SEE.kosten,Rohstoffe.anzahl(nahrung=1,kohle=1,schweröl=1)),
+    GROSSHAFEN("großhafen",Rohstoffe.anzahl(bretter = 2, ziegel = 3) + 2*Handelslinie.SEE.kosten,Rohstoffe.anzahl(nahrung=2,kohle=2,schweröl=2)),
 }
 
 private fun wirtschaftsstandortBaukosten(): EnumMap<Rohstoffe, Int> =
-    Rohstoffe.anzahl(holz = 3, ziegel = 2)
+    Rohstoffe.anzahl(bretter = 3, ziegel = 2)
 
 enum class Wirtschaftsregionen(override val str:String, override val kosten: EnumMap<Rohstoffe,Int>, val ertrag: Map<Rohstoffe,Int>, val verbrauch: Map<Rohstoffe,Int>): Bauteil {
     GESCHÄFTSBANK("geschäftsbank",wirtschaftsstandortBaukosten(),emptyMap(),emptyMap()),
-    VIEHHOF("viehhof",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),emptyMap()),
-    ANGLER("angler",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),emptyMap()),
+    VIEHHOF("viehhof",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(fleisch=1,wolle=1),emptyMap()),
+    ANGLER("angler",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(fisch=1),Rohstoffe.anzahl(wolle=1)),
+    METZGER("metzger",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),Rohstoffe.anzahl(fleisch=1)),
+    ACKERBAU("ackerbau",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(getreide=1),emptyMap()),
+    WINDMUEHLE("windmühle",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(mehl=1),Rohstoffe.anzahl(getreide=1)),
+    BAECKER("bäcker",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),Rohstoffe.anzahl(mehl=1)),
     ZIEGELBRENNER("ziegelbrenner",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(ziegel=1),Rohstoffe.anzahl(lehm=1)),
     LEHMINE("lehmmine",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(lehm=1),emptyMap()),
-    FÖRSTER("förster",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(holz=1),emptyMap()),
+    FÖRSTER("förster",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(stamm=1),emptyMap()),
+    SCHREINER("schreiner",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(bretter=2),Rohstoffe.anzahl(stamm=1)),
     BOHRTURM("bohrturm",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(rohöl = 1),emptyMap()),
     RAFFINERIE("raffinerie",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(rohöl=2)),
     SRAFINNERIE("synthetik raffinerie",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(kohle=3)),
@@ -133,15 +151,27 @@ enum class Rohstoffe(val str: String) {
     NAHRUNG("nahrung"),
     LEHM("lehm"),
     ZIEGEL("ziegel"),
-    HOLZ("holz"),
+    BRETTER("bretter"),
     ROHÖL("rohöl"),
     SCHWERÖL("schweröl"),
     DIESEL("diesel"),
     KOHLE("kohle"),
     STAHL("stahl"),
-    EISEN("eisen");
+    EISEN("eisen"),
+    FLEISCH("fleisch"),
+    WOLLE("wolle"),
+    FISCH("fisch"),
+    GETREIDE("getreide"),
+    MEHL("mehl"),
+    STAMM("baumstämme");
 
-    companion object
+    companion object {
+        fun ausGespeichertemNamen(name: String) = when (name) {
+            "HOLZ" -> BRETTER
+            "WEIZEN" -> GETREIDE
+            else -> valueOf(name)
+        }
+    }
 }
 
 data class AnleiheAnzeige(

@@ -123,10 +123,10 @@
 \newcommand{\grafikBaukosten}{
 \begin{regelgrafik}{Grundbau und Aufwertung sind getrennte Aufwendungen; Versorgung ist wiederkehrend. Mengen gemäß Artikel \ref{art:baukosten} und \ref{art:versorgung}.}{abb:baukosten}
 \begin{tikzpicture}[node distance=16mm]
- \node[raumkarte] (b) {Bahnhof\\2 Holz, 2 Ziegel, 1 Stahl};
- \node[raumkarte,right=25mm of b] (g) {Großbahnhof\\zusätzlich 4 Holz,\\3 Ziegel, 2 Stahl};
- \node[raumhinweis,below=of b] (bv) {je Prozug\\1 Nahrung, 1 Kohle};
- \node[raumhinweis,below=of g] (gv) {je Prozug\\2 Nahrung, 2 Kohle};
+ \node[raumkarte] (b) {Bahnhof\\2 Bretter, 2 Ziegel, 1 Stahl};
+ \node[raumkarte,right=25mm of b] (g) {Großbahnhof\\zusätzlich 4 Bretter,\\3 Ziegel, 2 Stahl};
+ \node[raumhinweis,below=of b] (bv) {je Zug\\1 Nahrung, 1 Kohle};
+ \node[raumhinweis,below=of g] (gv) {je Zug\\2 Nahrung, 2 Kohle};
  \draw[raumfluss] (b)--node[above,font=\small]{Aufwertung}(g);
  \draw[raumfluss] (b)--(bv);
  \draw[raumfluss] (g)--(gv);
@@ -152,8 +152,8 @@
 
 \newcommand{\grafikWirtschaft}{
 \begin{regelgrafik}{Verarbeitungsrezepte: Zahlen an den Stoffströmen gelten je vollständigem Lauf.}{abb:wirtschaft}
-\begin{tikzpicture}
- \foreach \y/\eingang/\anlage/\ausgang in {0/{1 Lehm}/Ziegelbrennerei/{1 Ziegel},-1.8/{1 Eisen\\1 Kohle}/Stahlwerk/{2 Stahl},-3.6/{2 Rohöl}/Raffinerie/{2 Diesel\\1 Schweröl},-5.4/{3 Kohle}/Syntheseraffinerie/{2 Diesel\\1 Schweröl}}{
+\begin{tikzpicture}[y=.77cm]
+ \foreach \y/\eingang/\anlage/\ausgang in {9/{1 Stamm}/Schreiner/{2 Bretter},7.2/{1 Getreide}/Windmühle/{1 Mehl},5.4/{1 Mehl}/Bäcker/{1 Nahrung (Brot)},3.6/{1 Wolle}/Fischer/{1 Fisch},1.8/{1 Fleisch\\oder 1 Fisch}/Metzger/{1 Nahrung},0/{1 Lehm}/Ziegelbrennerei/{1 Ziegel},-1.8/{1 Eisen\\1 Kohle}/Stahlwerk/{2 Stahl},-3.6/{2 Rohöl}/Raffinerie/{2 Diesel\\1 Schweröl},-5.4/{3 Kohle}/Syntheseraffinerie/{2 Diesel\\1 Schweröl}}{
   \node[raumhinweis] (e) at (0,\y) {\eingang};
   \node[raumkarte] (a) at (4.6,\y) {\anlage};
   \node[raumhinweis] (r) at (9.2,\y) {\ausgang};
@@ -166,10 +166,10 @@
 \newcommand{\grafikVersorgung}{
 \begin{regelgrafik}{Eigenversorgung: Nur der nach Abzug des Verbrauchs verbleibende Ertrag wird frei verfügbar.}{abb:versorgung}
 \begin{tikzpicture}
- \node[raumkarte] (brutto) at (0,0) {zugeordneter Abbauertrag\\4 Nahrung und 3 Kohle};
+ \node[raumkarte] (brutto) at (0,0) {Ertrag nach Verarbeitung\\3 Nahrung und 3 Kohle\\1 Wolle};
  \node[raumkarte] (bedarf) at (7,0) {Bedarf des Hauptbahnhofs\\3 Nahrung und 3 Kohle};
- \node[raumkarte] (netto) at (0,-2.2) {frei verfügbarer Ertrag\\1 Nahrung};
- \node[raumhinweis] (rest) at (7,-2.2) {Restbedarf aus Vorrat\\keiner};
+ \node[raumkarte] (netto) at (0,-3.3) {Frei verfügbar\\1 Wolle};
+ \node[raumhinweis] (rest) at (7,-3.3) {Kein Restbedarf\\aus dem Vorrat};
  \draw[raumfluss] (brutto)--node[above,font=\small]{Eigenversorgung}(bedarf);
  \draw[raumfluss] (brutto)--(netto);
  \draw[raumfluss] (bedarf)--(rest);
@@ -177,14 +177,14 @@
 \end{regelgrafik}}
 
 \newcommand{\grafikZugfolge}{
-\begin{regelgrafik}{Der Übergang zum Epizug setzt die Erfüllung sämtlicher festgestellten Pflichten voraus.}{abb:zug}
+\begin{regelgrafik}{Ein Zugplan umfasst alle Bereiche. Fehlbestände dürfen bis zum Abschluss ausgeglichen werden.}{abb:zug}
 \begin{tikzpicture}[node distance=10mm]
- \node[raumkarte,text width=5.8cm] (beginn) {Prozug beginnt:\\Erträge und Pflichten einmal feststellen};
- \node[raumkarte,text width=5.8cm,below=of beginn] (pflicht) {Versorgung und Zahlungen erfüllen;\\Verarbeitung freiwillig ausführen};
- \node[raumhinweis,right=9mm of pflicht,text width=3cm] (hilfe) {Handel und Finanzierung\\nach ihren Voraussetzungen};
- \node[raumkarte,text width=5.8cm,below=of pflicht] (pruef) {Sämtliche Pflichten erfüllt};
- \node[raumkarte,text width=5.8cm,below=of pruef] (epi) {Epizug:\\freie zulässige Handlungen};
- \node[raumkarte,text width=5.8cm,below=of epi] (ende) {Zugende; nach dem letzten Spieler\\Fortschreibung der Runde};
+ \node[raumkarte,text width=5.8cm] (beginn) {Erträge und Fixkosten\\einmal feststellen};
+ \node[raumkarte,text width=5.8cm,below=of beginn] (pflicht) {Produktion, Bau und weitere\\Handlungen planen};
+ \node[raumhinweis,right=9mm of pflicht,text width=3cm] (hilfe) {Handel und Finanzierung};
+ \node[raumkarte,text width=5.8cm,below=of pflicht] (pruef) {Rohstoffe je Bereich, Reichskonto\\und Lagerplatz prüfen};
+ \node[raumkarte,text width=5.8cm,below=of pruef] (epi) {Vollständig gedeckten Plan\\gemeinsam buchen};
+ \node[raumkarte,text width=5.8cm,below=of epi] (ende) {Nächster Spieler oder\\Fortschreibung der Runde};
  \draw[raumfluss] (beginn)--(pflicht);
  \draw[raumfluss,<->] (pflicht)--(hilfe);
  \draw[raumfluss] (pflicht)--(pruef);
@@ -194,13 +194,13 @@
 \end{regelgrafik}}
 
 \newcommand{\grafikPreisordnung}{
-\begin{regelgrafik}{Aus vollzogenen Geschäften entstehen Preisbeobachtungen; nur vollständige Warenkörbe erlauben eine Inflationsberechnung.}{abb:preise}
+\begin{regelgrafik}{Die Zentralbank gewichtet jede verfügbare Preisänderung mit der Menge im Warenkorb.}{abb:preise}
 \begin{tikzpicture}[node distance=10mm]
- \node[raumkarte,text width=5cm] (preise) {tatsächlich gezahlte Einzelpreise};
- \node[raumkarte,text width=5cm,below=of preise] (mittel) {arithmetisches Mittel je Rohstoff};
- \node[raumkarte,text width=5cm,below=of mittel] (korb) {neuer Warenkorbpreis};
- \node[raumkarte,text width=5cm,below=of korb] (infl) {Vergleich mit vollständig\\bepreistem früherem Warenkorb};
- \node[raumkarte,text width=5cm,below=of infl] (zins) {Preisinflation und Zielabweichung\\bestimmen Leitzinsänderung};
+ \node[raumkarte,text width=5cm] (preise) {gezahlter Betrag je Rohstoff\\geteilt durch Handelsmenge};
+ \node[raumkarte,text width=5cm,below=of preise] (mittel) {prozentuale Preisänderung\\je Rohstoff und Runde};
+ \node[raumkarte,text width=5cm,below=of mittel] (korb) {jede Änderung mit der\\Warenkorbmenge multiplizieren};
+ \node[raumkarte,text width=5cm,below=of korb] (infl) {Summe der Produkte geteilt\\durch Summe der Gewichte};
+ \node[raumkarte,text width=5cm,below=of infl] (zins) {Abweichung vom Inflationsziel\\bestimmt die Zinsänderung};
  \draw[raumfluss] (preise)--(mittel); \draw[raumfluss] (mittel)--(korb);
  \draw[raumfluss] (korb)--(infl); \draw[raumfluss] (infl)--(zins);
 \end{tikzpicture}
@@ -255,21 +255,21 @@
 \begin{regelgrafik}{Verkehrssperre und vollständige Belagerung sind unterschiedliche Tatbestände.}{abb:krieg}
 \begin{tikzpicture}[node distance=12mm and 16mm]
  \node[raumkarte] (block) {Blockade einzelner Wege};
- \node[raumkarte,right=of block] (voll) {Sämtliche angeschlossenen\\Linien feindlich besetzt};
+ \node[raumkarte,right=of block] (voll) {Alle Bahnhofszufahrten besetzt\\Ohne Verbindung genügt\\eine besetzte Kante};
  \node[raumhinweis,below=of block] (umweg) {Freier Ausweichweg\\erhält Erreichbarkeit};
- \node[raumkarte,below=of voll] (zeit) {Vollständige Belagerung:\\3, 5 oder 7 Runden};
- \node[raumkarte,below=of zeit] (ruine) {Neutrale Ruine;\\Bestand an führenden Belagerer};
- \node[raumwarnung,left=of ruine] (haupt) {Hauptbahnhof zerstört:\\Besitzer scheidet aus};
+ \node[raumkarte,below=of voll] (zeit) {Vollständige Belagerung\\3, 5 oder 7 volle Runden};
+ \node[raumkarte,below=of zeit] (ruine) {Bahnhof oder Hafen\\Ruine, Beute und Friedensangebot};
+ \node[raumwarnung,left=of ruine] (haupt) {Hauptbahnhof intakt\\Militärischer Sieg\\Nur Erträge als Beute};
  \draw[raumfluss] (block)--(umweg);
  \draw[raumfluss] (voll)--(zeit); \draw[raumfluss] (zeit)--(ruine);
- \draw[raumfluss] (ruine)--(haupt);
+ \draw[raumfluss] (zeit)-|(haupt);
 \end{tikzpicture}
 \end{regelgrafik}}
 
 \newcommand{\grafikFrieden}{
 \begin{regelgrafik}{Friedensschluss: Der Schuldner wechselt; Gläubiger und Summe der Hauptforderungen bleiben erhalten.}{abb:frieden}
 \begin{tikzpicture}[node distance=12mm]
- \node[raumkarte,text width=5cm] (vertrag) {Vertrag und erforderliche Zustimmungen};
+ \node[raumkarte,text width=5cm] (vertrag) {Unterzeichneter Frieden oder militärischer Sieg};
  \node[raumkarte,text width=5cm,below=of vertrag] (fest) {Siegeranleihen und Marktwerte\\der Verlierer feststellen};
  \node[raumkarte,text width=5cm,below=of fest] (anteil) {Schuldanteile berechnen;\\Restcent eindeutig zuweisen};
  \node[raumkarte,text width=5cm,below=of anteil] (ersatz) {Forderungen beim selben Gläubiger\\gegen die Verlierer neu begründen};
